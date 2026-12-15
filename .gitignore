@@ -13,3 +13,13 @@ studio-fattibilita.md
 /plans/
 # Personal reading data used as test fixtures
 /test_data/
+
+test-results/
+playwright-report/
+blob-report/
+dev-dist/
+
+test-results/
+playwright-report/
+blob-report/
+dev-dist/
