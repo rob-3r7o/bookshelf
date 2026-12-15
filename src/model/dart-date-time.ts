@@ -77,25 +77,69 @@ export class DartDateTime {
   }
 
   /**
-   * Valid wall-clock fields are kept as they are (see the DST note on the constructor); anything
-   * out of range rolls over like Dart (month 13 → January next year, day 0 → last day of the
-   * previous month, microseconds ≥ 1000 → milliseconds...).
+   * Dart `DateTime(...)` / `DateTime.utc(...)`: every component is normalized arithmetically first
+   * (month 13 → January next year, day 0 → last day of the previous month, hour -1 → 23:00 the
+   * day before, milliseconds/microseconds carried), then a local value is resolved to an instant
+   * once — so a time in a DST gap moves forward like Dart (unlike `parse`, which keeps backup
+   * strings as written). Values outside Dart's range (±8.64e15 ms) throw.
    */
   private static fromComponents(f: Fields, isUtc: boolean): DartDateTime {
     for (const v of Object.values(f)) {
       if (!Number.isInteger(v)) throw new Error(`DateTime components must be integers: ${v}`);
     }
-    if (f.ms >= 0 && f.ms <= 999 && f.micro >= 0 && f.micro <= 999 && isValidWallClock(f)) {
-      if (Number.isNaN(isUtc ? utcEpoch(f) : localEpoch(f))) throw new Error('Date out of range');
-      return new DartDateTime(f, isUtc);
-    }
     const micro = ((f.micro % 1000) + 1000) % 1000;
     const carryMs = (f.micro - micro) / 1000;
-    const shifted = { ...f, ms: 0 };
-    const base = isUtc ? utcEpoch(shifted) : localEpoch(shifted);
-    if (Number.isNaN(base)) throw new Error('Date out of range');
-    const normalized = DartDateTime.fromEpochMs(base + f.ms + carryMs, isUtc);
-    return new DartDateTime({ ...normalized.f, micro }, isUtc);
+    const naive = new Date(0);
+    naive.setUTCFullYear(f.year, f.month - 1, f.day);
+    naive.setUTCHours(f.hour, f.minute, f.second, f.ms + carryMs);
+    if (Number.isNaN(naive.getTime())) throw new Error('Date out of range');
+    const fields: Fields = {
+      year: naive.getUTCFullYear(),
+      month: naive.getUTCMonth() + 1,
+      day: naive.getUTCDate(),
+      hour: naive.getUTCHours(),
+      minute: naive.getUTCMinutes(),
+      second: naive.getUTCSeconds(),
+      ms: naive.getUTCMilliseconds(),
+      micro,
+    };
+    const epoch = isUtc ? naive.getTime() : localEpoch(fields);
+    if (
+      Number.isNaN(epoch) ||
+      Math.abs(epoch) > MAX_EPOCH_MS ||
+      (epoch === MAX_EPOCH_MS && micro > 0)
+    ) {
+      throw new Error('Date out of range');
+    }
+    if (isUtc) return new DartDateTime(fields, true);
+    return new DartDateTime({ ...DartDateTime.fromEpochMs(epoch, false).f, micro }, false);
+  }
+
+  /**
+   * Like `local`, but null when any component rolled over (e.g. 08/27/2023 read as day/month):
+   * the check Openreads' StoryGraph import does after `DateTime(y, m, d)`.
+   */
+  static localStrict(
+    year: number,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    millisecond = 0,
+    microsecond = 0,
+  ): DartDateTime | null {
+    const d = DartDateTime.local(year, month, day, hour, minute, second, millisecond, microsecond);
+    return d.year === year &&
+      d.month === month &&
+      d.day === day &&
+      d.hour === hour &&
+      d.minute === minute &&
+      d.second === second &&
+      d.millisecond === millisecond &&
+      d.microsecond === microsecond
+      ? d
+      : null;
   }
 
   get year(): number {
@@ -235,6 +279,9 @@ export class DartDateTime {
   }
 }
 
+/** Dart's DateTime range: ±100,000,000 days from the epoch. */
+const MAX_EPOCH_MS = 8.64e15;
+
 function localEpoch(f: Fields): number {
   const d = new Date(0);
   d.setFullYear(f.year, f.month - 1, f.day);
@@ -248,8 +295,11 @@ function isValidWallClock(f: Fields): boolean {
   return (
     f.day >= 1 &&
     f.day <= maxDay &&
+    f.hour >= 0 &&
     f.hour <= 23 &&
+    f.minute >= 0 &&
     f.minute <= 59 &&
+    f.second >= 0 &&
     f.second <= 59 &&
     Math.abs(f.year) <= 275759
   );

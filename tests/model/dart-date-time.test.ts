@@ -138,3 +138,42 @@ describe('DartDateTime.local / .utc (Dart DateTime(y, m, d, ...) constructors)',
     expect([d.year, d.month, d.day, d.millisecond, d.microsecond]).toEqual([2020, 2, 29, 999, 999]);
   });
 });
+
+describe('DartDateTime constructors — review fixes', () => {
+  it('negative time components roll back like Dart', () => {
+    expect(DartDateTime.utc(2026, 1, 1, -1).toIso8601String()).toBe('2025-12-31T23:00:00.000Z');
+    expect(DartDateTime.local(2026, 1, 1, 0, -1).toIso8601String()).toBe('2025-12-31T23:59:00.000');
+    expect(DartDateTime.utc(2026, 1, 1, 0, 0, -1).hour).toBe(23);
+  });
+
+  it('carries milliseconds before resolving the time zone', () => {
+    expect(DartDateTime.local(2026, 3, 29, 0, 0, 0, 10_800_000).toIso8601String()).toBe(
+      DartDateTime.local(2026, 3, 29, 3).toIso8601String(),
+    );
+  });
+
+  it.runIf(process.env.TZ === 'America/Santiago')(
+    'a local time in a DST gap moves forward like Dart (Santiago, 2026-09-06 00:00)',
+    () => {
+      expect(DartDateTime.local(2026, 9, 6).toIso8601String()).toBe('2026-09-06T01:00:00.000');
+      // parse keeps backup strings as written (documented deviation).
+      expect(DartDateTime.parse('2026-09-06T00:00:00.000').toIso8601String()).toBe(
+        '2026-09-06T00:00:00.000',
+      );
+    },
+  );
+
+  it('rejects values outside Dart range', () => {
+    expect(DartDateTime.utc(275760, 9, 13).toIso8601String()).toBe('+275760-09-13T00:00:00.000Z');
+    expect(() => DartDateTime.utc(275760, 9, 13, 0, 0, 0, 1000)).toThrow();
+    expect(() => DartDateTime.utc(275760, 9, 13, 0, 0, 0, 0, 1)).toThrow();
+  });
+
+  it('localStrict returns null when a component rolled over', () => {
+    expect(DartDateTime.localStrict(2023, 27, 8)).toBeNull();
+    expect(DartDateTime.localStrict(2026, 2, 29)).toBeNull();
+    expect(DartDateTime.localStrict(2023, 8, 27)?.toIso8601String()).toBe(
+      '2023-08-27T00:00:00.000',
+    );
+  });
+});
