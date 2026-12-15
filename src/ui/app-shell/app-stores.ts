@@ -34,7 +34,12 @@ import {
   type DefaultBookTagsState,
 } from '../../logic/cubit/default-book-tags-cubit';
 import { createDisplayCubit, type DisplayState } from '../../logic/cubit/display-cubit';
+import {
+  createSelectedBooksStore,
+  type SelectedBooksState,
+} from '../../logic/cubit/selected-books-cubit';
 import type { PrefOptions } from '../../logic/persist';
+import { createCoverCache, type CoverCache } from '../common/cover-cache';
 import type { ListKind } from '../../logic/sort/sort-state';
 
 export interface AppStores {
@@ -46,6 +51,10 @@ export interface AppStores {
   defaultFormat: StoreApi<DefaultBooksFormatState>;
   defaultTags: StoreApi<DefaultBookTagsState>;
   ratingType: StoreApi<RatingTypeState>;
+  /** The global book selection (Dart `SelectedBooksCubit`). */
+  selected: StoreApi<SelectedBooksState>;
+  /** Object-URL cache for covers; started and disposed by <AppStoresProvider>. */
+  covers: CoverCache;
   /** One sort/filter store per list, like Dart's four sort blocs. */
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
@@ -62,6 +71,8 @@ export function createAppStores(lib: StoreLibrary, prefs?: PrefOptions): AppStor
     defaultFormat: createDefaultBooksFormatCubit(prefs),
     defaultTags: createDefaultBookTagsCubit(prefs),
     ratingType: createRatingTypeBloc(prefs),
+    selected: createSelectedBooksStore(),
+    covers: createCoverCache(lib),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
       [BookStatus.inProgress]: createSortBloc(BookStatus.inProgress, prefs),
@@ -69,6 +80,14 @@ export function createAppStores(lib: StoreLibrary, prefs?: PrefOptions): AppStor
       [BookStatus.unfinished]: createSortBloc(BookStatus.unfinished, prefs),
     },
   };
+}
+
+/** Keeps the selection to books that still exist (contract 10); returns the unsubscribe function. */
+export function reconcileSelectionWithLibrary(stores: Pick<AppStores, 'library' | 'selected'>) {
+  return stores.library.subscribe((state, previous) => {
+    if (state.status !== 'ready' || state.books === previous.books) return;
+    stores.selected.getState().reconcile(new Set(state.books.map((b) => b.id!)));
+  });
 }
 
 export const AppStoresContext = createContext<AppStores | null>(null);
@@ -103,5 +122,7 @@ export const useDefaultBookTags = <T>(selector: (state: DefaultBookTagsState) =>
   useStore(useAppStores().defaultTags, selector);
 export const useRatingType = <T>(selector: (state: RatingTypeState) => T): T =>
   useStore(useAppStores().ratingType, selector);
+export const useSelectedBooks = <T>(selector: (state: SelectedBooksState) => T): T =>
+  useStore(useAppStores().selected, selector);
 export const useSort = <T>(listKind: ListKind, selector: (state: SortBlocState) => T): T =>
   useStore(useAppStores().sort[listKind], selector);

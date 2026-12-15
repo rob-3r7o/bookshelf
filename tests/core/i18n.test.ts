@@ -60,7 +60,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(27);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(32);
   });
 });
 

@@ -1,0 +1,146 @@
+// P2-6: the home screen around the collection: active list, count, empty states, selection bar.
+import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { BookStatus } from '../../src/core/constants/enums/book-status';
+import { SortType } from '../../src/core/constants/enums/sort-type';
+import type { Book } from '../../src/model/book';
+import { reconcileSelectionWithLibrary } from '../../src/ui/app-shell/app-stores';
+import { renderRoutes } from './helpers/app-harness';
+import { makeBook } from './helpers/books';
+import { setViewportWidth } from './helpers/viewport';
+
+beforeEach(() => {
+  setViewportWidth(1440);
+  window.scrollTo = () => undefined;
+});
+afterEach(cleanup);
+
+function load(stores: ReturnType<typeof renderRoutes>['stores'], books: Book[]) {
+  const lists = {
+    [BookStatus.read]: [] as Book[],
+    [BookStatus.inProgress]: [] as Book[],
+    [BookStatus.forLater]: [] as Book[],
+    [BookStatus.unfinished]: [] as Book[],
+  };
+  for (const b of books) lists[b.status].push(b);
+  act(() => stores.library.setState({ status: 'ready', books, lists }));
+}
+
+describe('home lists', () => {
+  const books = [
+    makeBook(1, { title: 'Finished A', status: BookStatus.read }),
+    makeBook(2, { title: 'Finished B', status: BookStatus.read, favourite: true }),
+    makeBook(3, { title: 'Reading C', status: BookStatus.inProgress }),
+  ];
+
+  it('shows the active list sorted, with its count, and switches with the tabs', async () => {
+    const { stores } = renderRoutes(['/']);
+    load(stores, books);
+    expect(await screen.findByText('Finished A')).toBeTruthy();
+    expect(screen.queryByText('Reading C')).toBeNull();
+    expect(screen.getByTestId('number-of-books').textContent).toBe('2');
+    fireEvent.click(screen.getByRole('tab', { name: 'In progress' }));
+    expect(await screen.findByText('Reading C')).toBeTruthy();
+    expect(screen.queryByText('Finished A')).toBeNull();
+    expect(screen.getByTestId('number-of-books').textContent).toBe('1');
+  });
+
+  it('keeps the total (for assistive technology and the e2e specs) as book-count', async () => {
+    const { stores } = renderRoutes(['/']);
+    load(stores, books);
+    expect((await screen.findByTestId('book-count')).textContent).toBe('3 books');
+  });
+
+  it('shows "N (M)" when a filter hides books of the list', async () => {
+    const { stores } = renderRoutes(['/']);
+    stores.sort[BookStatus.read].getState().changeOnlyFavourite(true);
+    load(stores, books);
+    await screen.findByText('Finished B');
+    expect(screen.queryByText('Finished A')).toBeNull();
+    expect(screen.getByTestId('number-of-books').textContent).toBe('1(2)');
+  });
+
+  it('says the list is empty only when the list itself is empty', async () => {
+    const { stores } = renderRoutes(['/?list=for-later']);
+    load(stores, books);
+    expect(await screen.findByTestId('list-empty')).toBeTruthy();
+    expect(screen.getByText('This list is currently empty.')).toBeTruthy();
+    expect(screen.queryByTestId('list-filtered-empty')).toBeNull();
+  });
+
+  it('offers to clear the filters when they leave nothing, and then shows the books', async () => {
+    const { stores } = renderRoutes(['/']);
+    const sort = stores.sort[BookStatus.read].getState();
+    sort.changeOnlyFavourite(true);
+    sort.changeTags('nonexistent');
+    load(stores, books);
+    expect(await screen.findByTestId('list-filtered-empty')).toBeTruthy();
+    expect(screen.getByTestId('number-of-books').textContent).toBe('0(2)');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    expect(await screen.findByText('Finished A')).toBeTruthy();
+    expect(screen.queryByTestId('list-filtered-empty')).toBeNull();
+  });
+
+  it('applies the list sort order from the sort store', async () => {
+    const { stores } = renderRoutes(['/']);
+    stores.sort[BookStatus.read].getState().changeSortType(SortType.byTitle);
+    if (stores.sort[BookStatus.read].getState().state.isAsc)
+      stores.sort[BookStatus.read].getState().toggleOrder(); // descending
+    load(stores, books);
+    await screen.findByText('Finished A');
+    const titles = screen.getAllByTestId('book-card').map((c) => c.textContent);
+    expect(titles[0]).toContain('Finished B');
+    expect(titles[1]).toContain('Finished A');
+  });
+});
+
+describe('selection bar', () => {
+  const books = [
+    makeBook(1, { title: 'A', status: BookStatus.read }),
+    makeBook(2, { title: 'B', status: BookStatus.read }),
+    makeBook(3, { title: 'C', status: BookStatus.inProgress }),
+  ];
+
+  it('replaces the app bar, counts hidden selected books, and clears with the button or Esc', async () => {
+    const { stores } = renderRoutes(['/']);
+    load(stores, books);
+    await screen.findByText('A');
+    expect(screen.queryByTestId('selection-count')).toBeNull();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    expect(screen.getByTestId('selection-count').textContent).toBe('1 selected');
+    // Another list: the selected book is no longer visible.
+    fireEvent.click(screen.getByRole('tab', { name: 'In progress' }));
+    expect((await screen.findByTestId('selection-count')).textContent).toBe(
+      '1 selected (1 not visible)',
+    );
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByTestId('selection-count')).toBeNull());
+    expect([...stores.selected.getState().ids]).toEqual([]);
+
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select C' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
+    expect([...stores.selected.getState().ids]).toEqual([]);
+  });
+
+  it('is cleared when leaving the books section', async () => {
+    const { stores, router } = renderRoutes(['/']);
+    load(stores, books);
+    await screen.findByText('A');
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    await act(() => router.navigate('/statistics'));
+    expect([...stores.selected.getState().ids]).toEqual([]);
+  });
+
+  it('drops selected books that disappear from the library', () => {
+    const { stores } = renderRoutes(['/']);
+    const stop = reconcileSelectionWithLibrary(stores);
+    load(stores, books);
+    stores.selected.getState().selectAll([1, 2, 3]);
+    load(
+      stores,
+      books.filter((b) => b.id !== 2),
+    );
+    expect([...stores.selected.getState().ids].sort()).toEqual([1, 3]);
+    stop();
+  });
+});

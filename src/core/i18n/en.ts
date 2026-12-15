@@ -176,6 +176,11 @@ export const en = {
   bookshelf_close: 'Close',
   bookshelf_shortcuts_title: 'Keyboard shortcuts',
   bookshelf_book_count: '{} books',
+  bookshelf_selected_count: '{} selected',
+  bookshelf_selected_hidden: '({} not visible)',
+  bookshelf_clear_selection: 'Clear selection',
+  bookshelf_select_book: 'Select {}',
+  bookshelf_aria_book_list: 'Books in this list',
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
 } as const;
 

@@ -1,22 +1,29 @@
-// Placeholder for lib/ui/home_screen/home_screen.dart until the books-list tasks (P2-6 to P2-8):
-// the app bar, the four list tabs with the `?list=` handling of contract 6, the add button and a
-// book count. The real lists replace the body below the tabs.
+// Port of the body of lib/ui/home_screen/home_screen.dart and lib/ui/books_screen/books_screen.dart
+// (list tabs, which replace lib/ui/books_screen/widgets/book_tag_chip.dart; the active list with sort and filters applied, selection mode). Bulk-edit actions,
+// the sort/filter panel and the display screen come with their own tasks.
 import AddIcon from '@mui/icons-material/Add';
-import { Box, Fab, Tab, Tabs, Typography } from '@mui/material';
-import { useEffect } from 'react';
+import { Box, Fab, Tab, Tabs } from '@mui/material';
+import { useEffect, useMemo } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
+import { applySortAndFilter } from '../../logic/sort/apply-sort-and-filter';
 import {
   useAppStores,
   useBookListsOrder,
   useBooksTabIndex,
   useLibrary,
+  useSelectedBooks,
+  useSort,
 } from '../app-shell/app-stores';
 import { BOTTOM_NAV_HEIGHT } from '../app-shell/navigation';
 import { LIST_PARAM, listSlug, paths, resolveActiveList } from '../app-shell/routes';
+import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
+import { BookCollection } from '../books-screen/book-collection';
+import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
 import { HomeAppBar } from './home-app-bar';
+import { SelectionAppBar } from './selection-app-bar';
 
 const LIST_LABELS: Record<BookStatus, StringKey> = {
   [BookStatus.read]: 'books_finished',
@@ -30,12 +37,20 @@ export function HomeScreen() {
   const [params, setParams] = useSearchParams();
   const order = useBookListsOrder((s) => s.order);
   const tabIndex = useBooksTabIndex((s) => s.index);
-  const { tabIndex: tabStore } = useAppStores();
+  const { tabIndex: tabStore, selected: selectedStore, sort } = useAppStores();
   const lists = useLibrary((s) => s.lists);
   const total = useLibrary((s) => s.books.length);
   const status = useLibrary((s) => s.status);
+  const selectedIds = useSelectedBooks((s) => s.ids);
 
   const active = resolveActiveList(params.get(LIST_PARAM), order, tabIndex);
+  const sortState = useSort(active, (s) => s.state);
+  const listBooks = lists[active];
+  // Memoized per list and sort state: unrelated store changes never re-sort (inventory 7.4).
+  const books = useMemo(
+    () => applySortAndFilter(listBooks, sortState, active),
+    [listBooks, sortState, active],
+  );
 
   // A `?list=` on load wins over the stored tab: bring the stored tab in line with it.
   useEffect(() => {
@@ -49,9 +64,31 @@ export function HomeScreen() {
     setParams({ [LIST_PARAM]: listSlug(next) }, { replace: true });
   };
 
+  const selecting = selectedIds.size > 0;
+  const hidden = useMemo(() => {
+    const visible = new Set(books.map((b) => b.id!));
+    let n = 0;
+    for (const id of selectedIds) if (!visible.has(id)) n++;
+    return n;
+  }, [books, selectedIds]);
+  const clearSelection = () => selectedStore.getState().clear();
+  useShortcut('Escape', clearSelection, { enabled: selecting });
+
+  const clearFilters = () => {
+    const s = sort[active].getState();
+    s.changeOnlyFavourite(false);
+    s.changeYears(null);
+    s.changeTags(null);
+    s.changeBookType(null);
+  };
+
   return (
     <>
-      <HomeAppBar />
+      {selecting ? (
+        <SelectionAppBar count={selectedIds.size} hidden={hidden} onClear={clearSelection} />
+      ) : (
+        <HomeAppBar />
+      )}
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs
           value={active}
@@ -61,20 +98,47 @@ export function HomeScreen() {
           allowScrollButtonsMobile
         >
           {order.map((s) => (
-            <Tab
-              key={s}
-              value={s}
-              label={`${t(LIST_LABELS[s])} (${lists[s].length})`}
-              id={`list-tab-${listSlug(s)}`}
-            />
+            <Tab key={s} value={s} label={t(LIST_LABELS[s])} id={`list-tab-${listSlug(s)}`} />
           ))}
         </Tabs>
       </Box>
-      <Box sx={{ p: 3 }} role="tabpanel" aria-labelledby={`list-tab-${listSlug(active)}`}>
+      {/* Total for assistive technology (and the e2e specs): the visible counts are per list. */}
+      {status === 'ready' ? (
+        <Box
+          data-testid="book-count"
+          sx={{
+            position: 'absolute',
+            width: '1px',
+            height: '1px',
+            overflow: 'hidden',
+            clip: 'rect(0 0 0 0)',
+            whiteSpace: 'nowrap',
+          }}
+        >
+          {t('bookshelf_book_count', [total])}
+        </Box>
+      ) : null}
+      <Box
+        role="tabpanel"
+        aria-labelledby={`list-tab-${listSlug(active)}`}
+        sx={{ pt: 1.5, pb: 12 }}
+      >
         {status === 'ready' ? (
-          <Typography data-testid="book-count">{t('bookshelf_book_count', [total])}</Typography>
+          <BookCollection
+            key={active}
+            books={books}
+            totalCount={listBooks.length}
+            selectable
+            focusKey={`home:${active}`}
+            empty={
+              listBooks.length === 0 ? (
+                <ThisListIsEmpty />
+              ) : (
+                <FilteredEmpty onClear={clearFilters} />
+              )
+            }
+          />
         ) : null}
-        <Typography sx={{ mt: 1 }}>{t('bookshelf_screen_pending')}</Typography>
       </Box>
       <Fab
         color="primary"

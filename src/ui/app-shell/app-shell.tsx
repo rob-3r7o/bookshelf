@@ -1,7 +1,9 @@
 // Layout route: navigation chrome around every screen. Phones get a bottom bar on the two
 // top-level screens; tablets a navigation rail; desktops a permanent drawer.
 import { Box } from '@mui/material';
+import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
+import { useAppStores } from './app-stores';
 import { GlobalShortcuts } from './global-shortcuts';
 import { BOTTOM_NAV_HEIGHT, BottomNav, SideNav } from './navigation';
 import { sectionOfPath, showsBottomNav } from './routes';
@@ -11,6 +13,11 @@ export function AppShell() {
   const layout = useLayout();
   const { pathname } = useLocation();
   const section = sectionOfPath(pathname);
+  const { selected } = useAppStores();
+  // The selection belongs to the books section: leaving it clears it (like Dart's tab switch).
+  useEffect(() => {
+    if (section !== 'books') selected.getState().clear();
+  }, [section, selected]);
   const bottomNav = layout === 'phone' && showsBottomNav(pathname);
 
   return (
