@@ -89,12 +89,16 @@ export class DartDateTime {
     }
     const micro = ((f.micro % 1000) + 1000) % 1000;
     const carryMs = (f.micro - micro) / 1000;
+    // Normalize in a UTC calendar shifted by one 400-year Gregorian cycle (identical calendar),
+    // so the intermediate value can't overflow JS Date at the edges of Dart's range; only the
+    // final instant is range-checked.
+    const cycle = f.year >= 0 ? -400 : 400;
     const naive = new Date(0);
-    naive.setUTCFullYear(f.year, f.month - 1, f.day);
+    naive.setUTCFullYear(f.year + cycle, f.month - 1, f.day);
     naive.setUTCHours(f.hour, f.minute, f.second, f.ms + carryMs);
     if (Number.isNaN(naive.getTime())) throw new Error('Date out of range');
     const fields: Fields = {
-      year: naive.getUTCFullYear(),
+      year: naive.getUTCFullYear() - cycle,
       month: naive.getUTCMonth() + 1,
       day: naive.getUTCDate(),
       hour: naive.getUTCHours(),
@@ -103,7 +107,7 @@ export class DartDateTime {
       ms: naive.getUTCMilliseconds(),
       micro,
     };
-    const epoch = isUtc ? naive.getTime() : localEpoch(fields);
+    const epoch = isUtc ? utcEpoch(fields) : localEpoch(fields);
     if (
       Number.isNaN(epoch) ||
       Math.abs(epoch) > MAX_EPOCH_MS ||

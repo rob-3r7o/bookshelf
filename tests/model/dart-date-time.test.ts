@@ -177,3 +177,20 @@ describe('DartDateTime constructors — review fixes', () => {
     );
   });
 });
+
+describe('DartDateTime constructors — range edges (review round 2)', () => {
+  it('a valid local value near the top of the range does not overflow while normalizing', () => {
+    // In zones east of UTC this instant is inside the range although the same wall clock in UTC
+    // is not; in UTC and west of it, it is out of range.
+    const offsetMin = -new Date(Date.UTC(275760, 8, 12)).getTimezoneOffset();
+    if (offsetMin > 0) {
+      expect(DartDateTime.local(275760, 9, 13, 0, 0).year).toBe(275760);
+    } else {
+      expect(() => DartDateTime.local(275760, 9, 13, 1)).toThrow();
+    }
+    expect(DartDateTime.local(275760, 9, 12, 0, 0).toIso8601String()).toBe(
+      '+275760-09-12T00:00:00.000',
+    );
+    expect(DartDateTime.utc(-271821, 4, 20).toIso8601String()).toBe('-271821-04-20T00:00:00.000Z');
+  });
+});
