@@ -1,3 +1,4 @@
+import { devToolsEnabled } from '../../core/helpers/dev-tools';
 import { DecoderLoadError, releaseFrame, type BarcodeDecoder, type Frame } from './decoder';
 import type { WorkerRequest, WorkerResponse } from './zxing-messages';
 
@@ -9,8 +10,7 @@ interface Pending {
 /** zxing-wasm running in a dedicated worker. Frames are transferred, not copied. */
 export class ZxingWorkerDecoder implements BarcodeDecoder {
   readonly kind = 'zxing';
-  /** The worker turns bitmaps into pixels with OffscreenCanvas; without it we send ImageData. */
-  readonly acceptsBitmaps = typeof OffscreenCanvas !== 'undefined';
+  private bitmapsOk = false;
   private readonly worker: Worker;
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
@@ -19,6 +19,7 @@ export class ZxingWorkerDecoder implements BarcodeDecoder {
   private rejectReady: (error: Error) => void = () => undefined;
 
   constructor() {
+    // The URL must stay inline in this call for Vite to bundle the worker.
     this.worker = new Worker(new URL('./zxing-worker.ts', import.meta.url), { type: 'module' });
     this.ready = new Promise<void>((resolve, reject) => {
       this.rejectReady = reject;
@@ -26,6 +27,7 @@ export class ZxingWorkerDecoder implements BarcodeDecoder {
         const msg = event.data;
         switch (msg.type) {
           case 'ready':
+            this.bitmapsOk = msg.acceptsBitmaps;
             resolve();
             break;
           case 'init-failed':
@@ -48,7 +50,18 @@ export class ZxingWorkerDecoder implements BarcodeDecoder {
     });
     // The rejection is reported through load()/decode(); avoid an unhandled-rejection warning.
     this.ready.catch(() => undefined);
-    this.post({ type: 'init' });
+    // Dev builds only: lets e2e tests make the worker behave like old iOS (no OffscreenCanvas).
+    const hideOffscreen =
+      devToolsEnabled && new URLSearchParams(location.search).has('noOffscreen');
+    this.post({ type: 'init', hideOffscreen });
+  }
+
+  /**
+   * The worker converts bitmaps with OffscreenCanvas and says in its 'ready' reply whether it
+   * can; otherwise frames must be sent as ImageData. Only meaningful after load() resolved.
+   */
+  get acceptsBitmaps(): boolean {
+    return this.bitmapsOk;
   }
 
   /** Resolves when the wasm module is loaded; rejects with DecoderLoadError otherwise. */

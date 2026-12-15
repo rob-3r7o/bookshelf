@@ -7,20 +7,37 @@ export const MAX_FRAME_WIDTH = 1280;
 
 export type CaptureMethod = 'bitmap-resized' | 'bitmap' | 'canvas';
 
-/** Resolves once the video has shown a frame, also if playback started before we asked. */
-export function waitForFirstFrame(video: HTMLVideoElement): Promise<void> {
+/**
+ * Resolves true once the video has shown a frame, also if playback started before we asked.
+ * Aborting the signal removes the listener or callback and resolves false.
+ */
+export function waitForFirstFrame(video: HTMLVideoElement, signal?: AbortSignal): Promise<boolean> {
   // Not in every browser's types or implementation yet.
   const withCallback = video as HTMLVideoElement & {
     requestVideoFrameCallback?: (callback: () => void) => number;
+    cancelVideoFrameCallback?: (handle: number) => void;
   };
   return new Promise((resolve) => {
+    if (signal?.aborted) return resolve(false);
+    let cleanup = () => {};
+    const done = (shown: boolean) => {
+      cleanup();
+      signal?.removeEventListener('abort', onAbort);
+      resolve(shown);
+    };
+    const onAbort = () => done(false);
+    signal?.addEventListener('abort', onAbort, { once: true });
+
     if (withCallback.requestVideoFrameCallback) {
-      withCallback.requestVideoFrameCallback(() => resolve());
+      const handle = withCallback.requestVideoFrameCallback(() => done(true));
+      cleanup = () => withCallback.cancelVideoFrameCallback?.(handle);
     } else if (video.readyState >= 2 && !video.paused) {
       // HAVE_CURRENT_DATA and playing: 'playing' already fired and will not fire again.
-      resolve();
+      done(true);
     } else {
-      video.addEventListener('playing', () => resolve(), { once: true });
+      const onPlaying = () => done(true);
+      video.addEventListener('playing', onPlaying, { once: true });
+      cleanup = () => video.removeEventListener('playing', onPlaying);
     }
   });
 }

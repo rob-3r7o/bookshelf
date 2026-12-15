@@ -61,7 +61,17 @@ test('still scans without OffscreenCanvas or createImageBitmap (older iOS), via 
     Reflect.deleteProperty(window, 'OffscreenCanvas');
     Reflect.deleteProperty(window, 'createImageBitmap');
   });
-  await page.goto('/?decoder=zxing#/dev/scanner');
+  // noOffscreen also hides OffscreenCanvas inside the worker (honoured in dev builds only).
+  await page.goto('/?decoder=zxing&noOffscreen=1#/dev/scanner');
+  await expect(page.getByTestId('scanned-isbn')).toHaveText(FAKE_CAMERA_ISBN, { timeout: 20_000 });
+  await expect.poll(() => trackCount(page)).toBe(0);
+});
+
+test('uses ImageData when only the worker lacks OffscreenCanvas (page still has it)', async ({
+  page,
+}) => {
+  await page.goto('/?decoder=zxing&noOffscreen=1#/dev/scanner');
+  expect(await page.evaluate(() => typeof OffscreenCanvas)).toBe('function');
   await expect(page.getByTestId('scanned-isbn')).toHaveText(FAKE_CAMERA_ISBN, { timeout: 20_000 });
   await expect.poll(() => trackCount(page)).toBe(0);
 });

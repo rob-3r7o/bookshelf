@@ -67,8 +67,9 @@ export function BarcodeScannerScreen({
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Loaded in parallel with the camera: the wasm download overlaps the permission prompt.
-    const loading = new AbortController();
-    const decoderPromise = createDecoder({ forceFallback, signal: loading.signal });
+    // Aborted by stop(): cancels decoder loading and the wait for the first frame.
+    const lifecycle = new AbortController();
+    const decoderPromise = createDecoder({ forceFallback, signal: lifecycle.signal });
     decoderPromise.catch(() => undefined);
 
     const stop = () => {
@@ -76,7 +77,7 @@ export function BarcodeScannerScreen({
       clearTimeout(timer);
       if (stream) stopStream(stream);
       // Terminates the worker even if it is still loading (or never answers).
-      loading.abort();
+      lifecycle.abort();
       void decoderPromise.then(
         (d) => d.dispose(),
         () => undefined,
@@ -129,8 +130,7 @@ export function BarcodeScannerScreen({
       if (!grabber) return fail('capture-failed');
 
       // Scan timer: from the first frame of the camera preview to the accepted result.
-      await waitForFirstFrame(video);
-      if (stopped) return;
+      if (!(await waitForFirstFrame(video, lifecycle.signal))) return;
       const startedAt = performance.now();
       let failures = 0;
 

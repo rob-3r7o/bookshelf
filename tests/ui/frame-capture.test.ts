@@ -10,6 +10,7 @@ function video(
     videoWidth: 1920,
     videoHeight: 1080,
     addEventListener: vi.fn(),
+    removeEventListener: vi.fn(),
     ...props,
   } as unknown as HTMLVideoElement & { addEventListener: ReturnType<typeof vi.fn> };
 }
@@ -51,6 +52,50 @@ describe('waitForFirstFrame', () => {
     listener();
     await done;
     expect(resolved).toBe(true);
+  });
+});
+
+describe('waitForFirstFrame cancellation', () => {
+  it('removes the "playing" listener when aborted before the event', async () => {
+    const v = video({ readyState: 1, paused: false });
+    const remove = vi.fn();
+    (v as unknown as { removeEventListener: unknown }).removeEventListener = remove;
+    const controller = new AbortController();
+    const pending = waitForFirstFrame(v, controller.signal);
+    const [, listener] = v.addEventListener.mock.calls[0] as [string, () => void];
+    controller.abort();
+    expect(await pending).toBe(false);
+    expect(remove).toHaveBeenCalledWith('playing', listener);
+  });
+
+  it('cancels the video frame callback when aborted', async () => {
+    const v = video();
+    const cancel = vi.fn();
+    Object.assign(v, { requestVideoFrameCallback: () => 7, cancelVideoFrameCallback: cancel });
+    const controller = new AbortController();
+    const pending = waitForFirstFrame(v, controller.signal);
+    controller.abort();
+    expect(await pending).toBe(false);
+    expect(cancel).toHaveBeenCalledWith(7);
+  });
+
+  it('registers nothing when already aborted', async () => {
+    const v = video({ readyState: 1 });
+    const controller = new AbortController();
+    controller.abort();
+    expect(await waitForFirstFrame(v, controller.signal)).toBe(false);
+    expect(v.addEventListener).not.toHaveBeenCalled();
+  });
+
+  it('resolves true and leaves nothing behind when the frame arrives first', async () => {
+    const v = video({ readyState: 1 });
+    const remove = vi.fn();
+    (v as unknown as { removeEventListener: unknown }).removeEventListener = remove;
+    const controller = new AbortController();
+    const pending = waitForFirstFrame(v, controller.signal);
+    (v.addEventListener.mock.calls[0] as [string, () => void])[1]();
+    expect(await pending).toBe(true);
+    expect(remove).toHaveBeenCalled();
   });
 });
 

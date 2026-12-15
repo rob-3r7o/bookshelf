@@ -296,4 +296,24 @@ describe('BarcodeScannerScreen', () => {
     expect(onClose).toHaveBeenCalledTimes(1);
     expect(stoppedAtClose).toBe(true);
   });
+
+  it('removes the pending "playing" listener when closed before the first frame', async () => {
+    const { stream } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    createDecoderMock.mockResolvedValue(fakeDecoder());
+    const added: [string, EventListenerOrEventListenerObject][] = [];
+    // The scanner's own one-shot listener never fires in this test.
+    vi.spyOn(HTMLMediaElement.prototype, 'addEventListener').mockImplementation(
+      (type: string, listener: EventListenerOrEventListenerObject, options?: unknown) => {
+        if (type === 'playing' && typeof options === 'object' && options !== null) {
+          added.push([type, listener]);
+        }
+      },
+    );
+    const removed = vi.spyOn(HTMLMediaElement.prototype, 'removeEventListener');
+    const { unmount } = render(<BarcodeScannerScreen onScanned={vi.fn()} />);
+    await waitFor(() => expect(added).toHaveLength(1));
+    unmount();
+    expect(removed).toHaveBeenCalledWith('playing', added[0]?.[1]);
+  });
 });
