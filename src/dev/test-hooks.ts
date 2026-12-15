@@ -9,7 +9,9 @@ import {
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
 import type { CoverStore } from '../resources/cover-store';
-import { readCoverOf } from '../resources/covers';
+import { newCoverFileName } from '../resources/cover-store';
+import { coverFiles, readCoverOf } from '../resources/covers';
+import { Repository } from '../resources/repository';
 import { browserLibrary } from '../resources/library';
 
 export interface BookshelfTestHooks {
@@ -26,6 +28,14 @@ export interface BookshelfTestHooks {
    */
   startStalledRestore(b64: string, afterCovers: number): Promise<void>;
   exportBase64(): Promise<string>;
+  /** Files in the current cover generation and the web_covers mapping (book id → file). */
+  coverState(): Promise<{ files: string[]; mapping: Record<number, string> }>;
+  /** Crash simulation: an unreferenced cover file, as if the tab died before the commit. */
+  stageOrphanCover(b64: string): Promise<void>;
+  /** Crash simulation: replace a cover but skip garbage collection, as if the tab died after the commit. */
+  replaceCoverWithoutGc(bookId: number, b64: string): Promise<void>;
+  /** The committed cover of a book, base64 (null without cover). */
+  readCoverBase64(bookId: number): Promise<string | null>;
   /** Consistency check: every book with has_cover = 1 has a file in the current generation. */
   checkCovers(): Promise<{ generation: string; generations: string[]; missing: number[] }>;
 }
@@ -72,6 +82,35 @@ export function installTestHooks(db: DbClient): void {
         };
         void restoreBackup({ ...library, covers }, fromB64(b64), { skipSafetyCopy: true });
       });
+    },
+    async coverState() {
+      const generation = await currentCoverGeneration(db);
+      const files = (await library.covers.listFiles(generation)).sort();
+      const mapping = Object.fromEntries(await coverFiles(db));
+      return { files, mapping };
+    },
+    async stageOrphanCover(b64) {
+      await library.covers.writeFile(
+        await currentCoverGeneration(db),
+        newCoverFileName(),
+        fromB64(b64),
+      );
+    },
+    async replaceCoverWithoutGc(bookId, b64) {
+      const removeFile = library.covers.removeFile.bind(library.covers);
+      library.covers.removeFile = () => Promise.reject(new Error('simulated crash before GC'));
+      try {
+        const repo = new Repository(library);
+        const book = await repo.getBook(bookId);
+        if (!book) throw new Error(`no book ${bookId}`);
+        await repo.updateBookWithCover(book, { kind: 'set', bytes: fromB64(b64) });
+      } finally {
+        library.covers.removeFile = removeFile;
+      }
+    },
+    async readCoverBase64(bookId) {
+      const bytes = await new Repository(library).readCover(bookId);
+      return bytes ? toB64(bytes) : null;
     },
     exportBase64: async () => toB64((await createBackup(library)).bytes),
     async checkCovers() {
