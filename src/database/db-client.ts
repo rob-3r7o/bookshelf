@@ -18,11 +18,30 @@ export class DbInUseError extends Error {
   }
 }
 
+export const PRIVATE_BROWSING_MESSAGE =
+  "Bookshelf can't store your library in this browser window (private browsing?). Open it in a normal window.";
+
 export class DbUnavailableError extends Error {
   constructor(reason: string) {
-    super(`Local storage is not available in this browser: ${reason}`);
+    super(
+      reason === PRIVATE_BROWSING_MESSAGE
+        ? reason
+        : `Local storage is not available in this browser: ${reason}`,
+    );
     this.name = 'DbUnavailableError';
   }
+}
+
+/** Convert Safari's transient OPFS-SAH-pool failure into the actionable storage message. */
+export function mapDatabaseOpenError(e: unknown): unknown {
+  if (
+    e instanceof Error &&
+    e.name === 'UnknownError' &&
+    e.message.toLowerCase().includes('unknown transient reason')
+  ) {
+    return new DbUnavailableError(PRIVATE_BROWSING_MESSAGE);
+  }
+  return e;
 }
 
 export class DbRemoteError extends Error {
@@ -82,7 +101,7 @@ export class DbClient {
     } catch (e) {
       worker?.terminate();
       lock.release();
-      throw e;
+      throw mapDatabaseOpenError(e);
     }
   }
 
