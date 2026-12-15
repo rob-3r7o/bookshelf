@@ -114,3 +114,22 @@ describe('bulk publisher and soft delete (one lock, one transaction, one event)'
     expect((await repo.getDeletedBooks()).map((b) => b.title)).toEqual(['c']);
   });
 });
+
+describe('bulk ops roll back as a whole (review nit)', () => {
+  it('a failure after the first update changes nothing and emits no event', async () => {
+    const { asyncDb } = await import('../helpers/library');
+    const lib = await memoryLibrary();
+    const ids = await new Repository(lib).insertBooks([book('a'), book('b')]);
+    const failing = new Repository({ ...lib, db: asyncDb(lib.sql, { failAfterStatements: 1 }) });
+    const events: string[] = [];
+    lib.events.subscribe((e) => events.push(e.kind));
+    await expect(failing.bulkUpdateBookPublisher(new Set(ids), 'P')).rejects.toThrow();
+    await expect(failing.bulkSetDeleted(new Set(ids), true)).rejects.toThrow();
+    const all = await new Repository(lib).getAllBooks();
+    expect(all.map((b) => [b.publisher, b.deleted])).toEqual([
+      [null, false],
+      [null, false],
+    ]);
+    expect(events).toEqual([]);
+  });
+});
