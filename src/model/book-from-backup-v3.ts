@@ -2,7 +2,7 @@
 // Rows of the `Book` table inside an Openreads 1.x (v3) backup's books.sql.
 import { BookFormat } from '../core/constants/enums/book-format';
 import { BookStatus } from '../core/constants/enums/book-status';
-import { dartIntTryParse } from '../core/helpers/csv/dart-number';
+import { dartDoubleToString, dartIntTryParse } from '../core/helpers/csv/dart-number';
 import { Book } from './book';
 import { DartDateTime } from './dart-date-time';
 import { Reading } from './reading';
@@ -74,6 +74,24 @@ function intParse(s: string, field: string): number {
 const noDate = (s: string | null) => s === null || s === 'null' || s === 'none';
 
 /**
+ * Dart `toString()` of a jsonDecode value. Deviation: JSON.parse can't tell 1.0 from 1, so a
+ * double with an integral value prints as "1" where Dart prints "1.0".
+ */
+function dartToString(v: unknown): string {
+  if (v === null) return 'null';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'boolean') return v ? 'true' : 'false';
+  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : dartDoubleToString(v);
+  if (Array.isArray(v)) return `[${v.map(dartToString).join(', ')}]`;
+  if (typeof v === 'object') {
+    return `{${Object.entries(v as Record<string, unknown>)
+      .map(([k, x]) => `${k}: ${dartToString(x)}`)
+      .join(', ')}}`;
+  }
+  return 'null'; // unreachable: JSON values are covered above
+}
+
+/**
  * `Book.fromBookFromBackupV3(oldBook, blurHash)`. The original id is dropped (Dart inserts the
  * book as new). `hasCover` is decided by the caller from `bookCoverImg`; Dart sets it when the
  * bytes are non-null, we when they are non-empty (an empty file is no cover, as for v4/v5).
@@ -87,13 +105,8 @@ export function bookFromBookFromBackupV3(
   if (old.bookTags !== null && old.bookTags !== 'null') {
     const decoded: unknown = JSON.parse(old.bookTags);
     if (!Array.isArray(decoded)) throw new Error('BookFromBackupV3: tags are not a list');
-    tags = decoded
-      .map((t) => {
-        if (typeof t === 'string') return t;
-        if (typeof t === 'number' && Number.isInteger(t)) return String(t);
-        throw new Error('BookFromBackupV3: a tag is not text');
-      })
-      .join('|||||');
+    // Dart: jsonDecode(tags).join('|||||') — join() calls toString() on every element.
+    tags = decoded.map(dartToString).join('|||||');
   }
   const readings =
     noDate(old.bookStartDate) && noDate(old.bookFinishDate)

@@ -239,3 +239,48 @@ describe('synthetic v3 fixture', () => {
     expect(again.covers.size).toBe(report.covers);
   });
 });
+
+describe('v3 review fixes (P1-2b)', () => {
+  it('an epoch date outside Dart range refuses the file, keeping library and challenges', async () => {
+    const lib = await libWithClock();
+    await restoreBackupFile(
+      lib,
+      { name: 'x.backup', bytes: makeBackup({ books: [bookEntry(1)] }) },
+      skip,
+    );
+    await lib.challenges.change(2020, 3, null);
+    await expect(
+      restoreBackupFile(
+        lib,
+        {
+          name: NAME,
+          bytes: await makeV3({
+            books: [{ item_bookTitle: 'Far', item_bookStartDate: '8640000000000001' }],
+          }),
+        },
+        skip,
+      ),
+    ).rejects.toThrow(UnreadableEntriesError);
+    expect((await new Repository(lib).getAllBooks()).map((b) => b.id)).toEqual([1]);
+    expect((await lib.challenges.list()).map((c) => c.year)).toEqual([2020]);
+  });
+
+  it('tags are stringified like Dart join()', async () => {
+    const lib = await libWithClock();
+    await restoreBackupFile(
+      lib,
+      {
+        name: NAME,
+        bytes: await makeV3({
+          books: [
+            { item_bookTitle: 'T', item_bookTags: '["a",true,null,1.5,7,["x",2],{"k":"v"}]' },
+          ],
+        }),
+      },
+      skip,
+    );
+    expect((await new Repository(lib).getAllBooks())[0]?.tags).toBe(
+      'a|||||true|||||null|||||1.5|||||7|||||[x, 2]|||||{k: v}',
+    );
+  });
+});
