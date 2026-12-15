@@ -1,5 +1,6 @@
 // Port of lib/core/helpers/backup/backup_export.dart (`prepareTemporaryBackup`,
 // `_writeTempBackupFile`). Produces the zip bytes; saving/sharing is up to the UI.
+import { coverFiles } from '../../../resources/covers';
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { Book } from '../../../model/book';
 import {
@@ -45,10 +46,12 @@ export async function createBackupUnlocked(
   const entries: string[] = [];
   const report: ExportReport = { books: books.length, covers: 0, missingCovers: [] };
 
+  const coverFileOf = await coverFiles(lib.db);
   for (const book of books) {
     let out = book;
     if (book.hasCover && book.id !== null) {
-      const cover = await lib.covers.read(generation, book.id);
+      const file = coverFileOf.get(book.id);
+      const cover = file === undefined ? null : await lib.covers.readFile(generation, file);
       if (cover) {
         files[`${book.id}.jpg`] = [cover, { level: 0 }]; // JPEGs don't compress
         report.covers++;

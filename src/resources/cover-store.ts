@@ -1,15 +1,26 @@
-// Cover images, one JPEG per book id, like `<documents>/<id>.jpg` in Openreads.
-// Covers are grouped in "generations" (directories). The database records the current one
-// (web_meta.covers_generation), so a restore can write a whole new set of covers and switch
-// to it in the same transaction that replaces the books.
+// Cover image files. Covers are grouped in "generations" (directories); the database records the
+// current one (web_meta.covers_generation), so a restore can write a whole new set of covers and
+// switch to it in the same transaction that replaces the books. Within a generation, the
+// `web_covers` table says which file is each book's cover (copy-on-write, see covers.ts): restore
+// writes `<id>.jpg` like Openreads, later edits write new uniquely named files.
 import { OPFS_ROOT } from '../database/storage-names';
 
 export interface CoverStore {
-  read(generation: string, bookId: number): Promise<Uint8Array | null>;
-  write(generation: string, bookId: number, bytes: Uint8Array): Promise<void>;
-  remove(generation: string, bookId: number): Promise<void>;
+  readFile(generation: string, name: string): Promise<Uint8Array | null>;
+  writeFile(generation: string, name: string, bytes: Uint8Array): Promise<void>;
+  removeFile(generation: string, name: string): Promise<void>;
+  listFiles(generation: string): Promise<string[]>;
   listGenerations(): Promise<string[]>;
   removeGeneration(generation: string): Promise<void>;
+}
+
+/** Openreads' cover file name (`<id>.jpg`), used in backups and by restore. */
+export const coverFileName = (bookId: number) => `${bookId}.jpg`;
+
+/** A new, never-used file name for a copy-on-write cover. */
+export function newCoverFileName(): string {
+  const r = crypto.getRandomValues(new Uint32Array(2));
+  return `c-${Date.now().toString(36)}-${r[0]!.toString(36)}${r[1]!.toString(36)}.jpg`;
 }
 
 export const DEFAULT_COVER_GENERATION = 'g0';
@@ -36,11 +47,11 @@ export class OpfsCoverStore implements CoverStore {
     }
   }
 
-  async read(generation: string, bookId: number): Promise<Uint8Array | null> {
+  async readFile(generation: string, name: string): Promise<Uint8Array | null> {
     const dir = await this.genDir(generation, false);
     if (!dir) return null;
     try {
-      const file = await (await dir.getFileHandle(`${bookId}.jpg`)).getFile();
+      const file = await (await dir.getFileHandle(name)).getFile();
       return new Uint8Array(await file.arrayBuffer());
     } catch (e) {
       if (isNotFound(e)) return null;
@@ -48,10 +59,10 @@ export class OpfsCoverStore implements CoverStore {
     }
   }
 
-  async write(generation: string, bookId: number, bytes: Uint8Array): Promise<void> {
+  async writeFile(generation: string, name: string, bytes: Uint8Array): Promise<void> {
     const dir = await this.genDir(generation, true);
     if (!dir) throw new Error('unreachable');
-    const handle = await dir.getFileHandle(`${bookId}.jpg`, { create: true });
+    const handle = await dir.getFileHandle(name, { create: true });
     const w = await handle.createWritable();
     try {
       await w.write(bytes as Uint8Array<ArrayBuffer>);
@@ -62,11 +73,20 @@ export class OpfsCoverStore implements CoverStore {
     }
   }
 
-  async remove(generation: string, bookId: number): Promise<void> {
+  async removeFile(generation: string, name: string): Promise<void> {
     const dir = await this.genDir(generation, false);
-    await dir?.removeEntry(`${bookId}.jpg`).catch((e: unknown) => {
+    await dir?.removeEntry(name).catch((e: unknown) => {
       if (!isNotFound(e)) throw e;
     });
+  }
+
+  async listFiles(generation: string): Promise<string[]> {
+    const dir = await this.genDir(generation, false);
+    const names: string[] = [];
+    if (dir)
+      for await (const [name, handle] of dir.entries())
+        if (handle.kind === 'file') names.push(name);
+    return names;
   }
 
   async listGenerations(): Promise<string[]> {
@@ -87,27 +107,30 @@ export class OpfsCoverStore implements CoverStore {
 
 /** For tests and as a reference implementation. */
 export class MemoryCoverStore implements CoverStore {
-  readonly files = new Map<string, Map<number, Uint8Array>>();
+  readonly files = new Map<string, Map<string, Uint8Array>>();
   /** Set to make the next writes fail (e.g. simulate QuotaExceededError). */
   failWritesAfter: number | null = null;
   private writes = 0;
 
-  read(g: string, id: number) {
-    return Promise.resolve(this.files.get(g)?.get(id) ?? null);
+  readFile(g: string, name: string) {
+    return Promise.resolve(this.files.get(g)?.get(name)?.slice() ?? null);
   }
-  write(g: string, id: number, bytes: Uint8Array) {
+  writeFile(g: string, name: string, bytes: Uint8Array) {
     this.writes++;
     if (this.failWritesAfter !== null && this.writes > this.failWritesAfter) {
       return Promise.reject(new DOMException('Quota exceeded', 'QuotaExceededError'));
     }
     let gen = this.files.get(g);
-    if (!gen) this.files.set(g, (gen = new Map<number, Uint8Array>()));
-    gen.set(id, bytes.slice());
+    if (!gen) this.files.set(g, (gen = new Map<string, Uint8Array>()));
+    gen.set(name, bytes.slice());
     return Promise.resolve();
   }
-  remove(g: string, id: number) {
-    this.files.get(g)?.delete(id);
+  removeFile(g: string, name: string) {
+    this.files.get(g)?.delete(name);
     return Promise.resolve();
+  }
+  listFiles(g: string) {
+    return Promise.resolve([...(this.files.get(g)?.keys() ?? [])]);
   }
   listGenerations() {
     return Promise.resolve([...this.files.keys()]);

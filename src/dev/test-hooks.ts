@@ -5,6 +5,7 @@ import { restoreBackup, type RestoreReport } from '../core/helpers/backup/backup
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
 import type { CoverStore } from '../resources/cover-store';
+import { readCoverOf } from '../resources/covers';
 import { browserLibrary } from '../resources/library';
 
 export interface BookshelfTestHooks {
@@ -48,12 +49,13 @@ export function installTestHooks(db: DbClient): void {
       return new Promise<void>((stalled) => {
         let written = 0;
         const covers: CoverStore = {
-          remove: (g, id) => library.covers.remove(g, id),
+          removeFile: (g, name) => library.covers.removeFile(g, name),
+          listFiles: (g) => library.covers.listFiles(g),
           listGenerations: () => library.covers.listGenerations(),
-          read: (g, id) => library.covers.read(g, id),
+          readFile: (g, name) => library.covers.readFile(g, name),
           removeGeneration: (g) => library.covers.removeGeneration(g),
-          async write(g, id, bytes) {
-            await library.covers.write(g, id, bytes);
+          async writeFile(g, name, bytes) {
+            await library.covers.writeFile(g, name, bytes);
             if (++written >= afterCovers) {
               stalled();
               await new Promise(() => undefined); // never resumes
@@ -69,7 +71,7 @@ export function installTestHooks(db: DbClient): void {
       const rows = await db.select('SELECT id FROM booksTable WHERE has_cover = 1');
       const missing: number[] = [];
       for (const r of rows) {
-        if (!(await library.covers.read(generation, Number(r.id)))) missing.push(Number(r.id));
+        if (!(await readCoverOf(library, Number(r.id)))) missing.push(Number(r.id));
       }
       return { generation, generations: await library.covers.listGenerations(), missing };
     },

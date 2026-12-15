@@ -84,7 +84,7 @@ describe('web migration 2: separator guard', () => {
     db.exec('DROP TRIGGER booksTable_no_separator_update');
     db.exec("UPDATE web_meta SET value = '1' WHERE key = 'web_schema_version'");
     open(db);
-    expect(getWebSchemaVersion(db)).toBe(2);
+    expect(getWebSchemaVersion(db)).toBe(WEB_SCHEMA_VERSION);
     expect(() => db.exec("INSERT INTO booksTable (title) VALUES ('a@@@@@b')")).toThrow(/@@@@@/);
   });
 });
@@ -95,7 +95,7 @@ describe('web migration 2 on a schema-1 database that already has the guard', ()
     open(db);
     db.exec("UPDATE web_meta SET value = '1' WHERE key = 'web_schema_version'");
     open(db);
-    expect(getWebSchemaVersion(db)).toBe(2);
+    expect(getWebSchemaVersion(db)).toBe(WEB_SCHEMA_VERSION);
     expect(() => db.exec("INSERT INTO booksTable (title) VALUES ('a@@@@@b')")).toThrow(/@@@@@/);
   });
 });

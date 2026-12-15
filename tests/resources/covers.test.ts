@@ -1,0 +1,249 @@
+// P1-1b: copy-on-write covers. Invariant after every operation and failure:
+// has_cover = 1  <=>  a web_covers row exists  <=>  its file exists in the current generation.
+import { strFromU8, unzipSync } from 'fflate';
+import { describe, expect, it } from 'vitest';
+import { createBackup } from '../../src/core/helpers/backup/backup-export';
+import { currentCoverGeneration } from '../../src/core/helpers/backup/backup-general';
+import {
+  cleanupCoverGenerations,
+  restoreBackup,
+} from '../../src/core/helpers/backup/backup-import';
+import { BookStatus } from '../../src/core/constants/enums/book-status';
+import { openBooksDatabase } from '../../src/database/database-provider';
+import { Book } from '../../src/model/book';
+import { DartDateTime } from '../../src/model/dart-date-time';
+import { collectCoverGarbage } from '../../src/resources/covers';
+import { Repository } from '../../src/resources/repository';
+import { asyncDb, memoryLibrary, type TestLibrary } from '../helpers/library';
+import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
+
+const d = DartDateTime.parse('2026-01-01T00:00:00.000');
+const book = (title: string, extra: Partial<ConstructorParameters<typeof Book>[0]> = {}) =>
+  new Book({
+    title,
+    author: 'A',
+    status: BookStatus.read,
+    readings: [],
+    dateAdded: d,
+    dateModified: d,
+    ...extra,
+  });
+const bytes = (n: number) => new Uint8Array([0xff, 0xd8, 0xff, n, n, n]);
+
+async function invariant(lib: TestLibrary): Promise<void> {
+  const gen = await currentCoverGeneration(lib.db);
+  const rows = lib.sql.select(
+    'SELECT b.id, b.has_cover, c.file FROM booksTable b LEFT JOIN web_covers c ON c.book_id = b.id',
+  );
+  for (const r of rows) {
+    const hasRow = r.file !== null;
+    expect({ id: r.id, has_cover: r.has_cover === 1 }).toEqual({ id: r.id, has_cover: hasRow });
+    if (hasRow) expect(await lib.covers.readFile(gen, String(r.file))).not.toBeNull();
+  }
+  // No web_covers row without a book.
+  expect(
+    lib.sql.select(
+      'SELECT COUNT(*) AS n FROM web_covers WHERE book_id NOT IN (SELECT id FROM booksTable)',
+    ),
+  ).toEqual([{ n: 0 }]);
+}
+
+async function filesIn(lib: TestLibrary): Promise<string[]> {
+  return (await lib.covers.listFiles(await currentCoverGeneration(lib.db))).sort();
+}
+
+async function setup() {
+  const lib = await memoryLibrary();
+  return { lib, repo: new Repository(lib) };
+}
+
+describe('cover actions', () => {
+  it('addBook with a cover stores it; readCover returns it', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    expect((await repo.getBook(id))?.hasCover).toBe(true);
+    expect(await repo.readCover(id)).toEqual(bytes(1));
+    await invariant(lib);
+  });
+
+  it('replacing a cover never touches the old file until the new one is committed', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const before = await filesIn(lib);
+    await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: bytes(2) });
+    expect(await repo.readCover(id)).toEqual(bytes(2));
+    const after = await filesIn(lib);
+    expect(after).toHaveLength(1); // old file collected
+    expect(after).not.toEqual(before); // new name, never overwritten in place
+    await invariant(lib);
+  });
+
+  it('remove clears has_cover and blur_hash and collects the file', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a', { blurHash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj' }), {
+      kind: 'set',
+      bytes: bytes(1),
+    });
+    await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'remove' });
+    const stored = await repo.getBook(id);
+    expect([stored?.hasCover, stored?.blurHash]).toEqual([false, null]);
+    expect(await repo.readCover(id)).toBeNull();
+    expect(await filesIn(lib)).toEqual([]);
+    await invariant(lib);
+  });
+
+  it('keep ignores the caller hasCover; plain writes cannot change has_cover', async () => {
+    const { lib, repo } = await setup();
+    const withCover = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const without = await repo.addBook(book('b'), { kind: 'keep' });
+    await repo.updateBookWithCover((await repo.getBook(withCover))!.copyWith({ hasCover: false }), {
+      kind: 'keep',
+    });
+    await repo.updateBook((await repo.getBook(without))!.copyWith({ hasCover: true }));
+    const plain = await repo.insertBook(book('c', { hasCover: true }));
+    expect((await repo.getBook(withCover))?.hasCover).toBe(true);
+    expect((await repo.getBook(without))?.hasCover).toBe(false);
+    expect((await repo.getBook(plain))?.hasCover).toBe(false);
+    await invariant(lib);
+  });
+
+  it('saveCovers sets covers for existing books only', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.insertBook(book('a'));
+    await repo.saveCovers(
+      new Map([
+        [id, bytes(3)],
+        [id + 50, bytes(4)],
+      ]),
+    );
+    expect(await repo.readCover(id)).toEqual(bytes(3));
+    expect(lib.sql.select('SELECT book_id FROM web_covers')).toEqual([{ book_id: id }]);
+    expect(await filesIn(lib)).toHaveLength(1);
+    await invariant(lib);
+  });
+
+  it('deleting books removes their mapping and files (all delete paths)', async () => {
+    const { lib, repo } = await setup();
+    const a = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const b = await repo.addBook(book('b'), { kind: 'set', bytes: bytes(2) });
+    const c = await repo.addBook(book('c'), { kind: 'set', bytes: bytes(3) });
+    await repo.addBook(book('d'), { kind: 'set', bytes: bytes(4) });
+    await repo.deleteBooksAndCovers(new Set([a]));
+    await repo.deleteBook(b); // Dart's plain delete also leaves no orphan here
+    await repo.deleteBooks(new Set([c]));
+    expect(await filesIn(lib)).toHaveLength(1);
+    await invariant(lib);
+    await repo.removeAllBooks();
+    expect(await filesIn(lib)).toEqual([]);
+    await invariant(lib);
+  });
+});
+
+describe('failures never lose the committed cover', () => {
+  it('file write fails: nothing committed, old cover intact', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    lib.covers.failWritesAfter = 0;
+    await expect(
+      repo.updateBookWithCover((await repo.getBook(id))!.copyWith({ title: 'changed' }), {
+        kind: 'set',
+        bytes: bytes(2),
+      }),
+    ).rejects.toThrow();
+    lib.covers.failWritesAfter = null;
+    expect((await repo.getBook(id))?.title).toBe('a');
+    expect(await repo.readCover(id)).toEqual(bytes(1));
+    await invariant(lib);
+  });
+
+  it('commit fails: old cover intact; the orphan new file is collected', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const failing = new Repository({ ...lib, db: asyncDb(lib.sql, { failBatch: true }) });
+    await expect(
+      failing.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: bytes(2) }),
+    ).rejects.toThrow();
+    expect(await repo.readCover(id)).toEqual(bytes(1));
+    await collectCoverGarbage(lib); // as at the next operation or startup
+    expect(await filesIn(lib)).toHaveLength(1);
+    await invariant(lib);
+  });
+
+  it('a new book whose commit fails leaves no book and, after GC, no file', async () => {
+    const lib = await memoryLibrary();
+    const failing = new Repository({ ...lib, db: asyncDb(lib.sql, { failBatch: true }) });
+    await expect(failing.addBook(book('a'), { kind: 'set', bytes: bytes(1) })).rejects.toThrow();
+    await collectCoverGarbage(lib);
+    expect(lib.sql.select('SELECT COUNT(*) AS n FROM booksTable')).toEqual([{ n: 0 }]);
+    expect(await filesIn(lib)).toEqual([]);
+  });
+
+  it('GC never removes a referenced file, only unreferenced ones', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const gen = await currentCoverGeneration(lib.db);
+    await lib.covers.writeFile(gen, 'c-orphan.jpg', bytes(9));
+    await collectCoverGarbage(lib);
+    expect(await filesIn(lib)).toHaveLength(1);
+    expect(await repo.readCover(id)).toEqual(bytes(1));
+  });
+
+  it('a GC failure does not fail the cover operation that triggered it', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const remove = lib.covers.removeFile.bind(lib.covers);
+    lib.covers.removeFile = () => Promise.reject(new Error('disk says no'));
+    await expect(
+      repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: bytes(2) }),
+    ).resolves.toBe(1);
+    lib.covers.removeFile = remove;
+    expect(await repo.readCover(id)).toEqual(bytes(2));
+    await invariant(lib);
+  });
+});
+
+describe('restore, export and startup with web_covers', () => {
+  it('restore maps every restored cover; export after a replace has the new bytes', async () => {
+    const { lib, repo } = await setup();
+    await restoreBackup(
+      lib,
+      makeBackup({ books: [bookEntry(1, { has_cover: 1 }), bookEntry(2)], covers: { 1: jpeg(1) } }),
+      { skipSafetyCopy: true },
+    );
+    await invariant(lib);
+    expect(await repo.readCover(1)).toEqual(jpeg(1));
+
+    await repo.updateBookWithCover((await repo.getBook(1))!, { kind: 'set', bytes: bytes(7) });
+    const files = unzipSync((await createBackup(lib)).bytes);
+    expect(files['1.jpg']).toEqual(bytes(7));
+    expect(strFromU8(files['books.backup']!)).toContain('"has_cover":1');
+  });
+
+  it('startup cleanup also collects unreferenced files in the current generation', async () => {
+    const { lib, repo } = await setup();
+    await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    await lib.covers.writeFile(
+      await currentCoverGeneration(lib.db),
+      'c-left-by-crash.jpg',
+      bytes(2),
+    );
+    await cleanupCoverGenerations(lib);
+    expect(await filesIn(lib)).toHaveLength(1);
+    await invariant(lib);
+  });
+
+  it('web migration 3 maps covers of an existing (web schema 2) library', async () => {
+    const lib = await memoryLibrary();
+    lib.sql.exec(
+      "INSERT INTO booksTable (title, author, status, has_cover, readings, date_added, date_modified, book_type) VALUES ('t', 'a', 0, 1, '', 'x', 'x', 'paperback')",
+    );
+    lib.sql.exec('DROP TABLE web_covers');
+    lib.sql.exec('DROP TRIGGER IF EXISTS web_covers_follow_book_delete');
+    lib.sql.exec("UPDATE web_meta SET value = '2' WHERE key = 'web_schema_version'");
+    openBooksDatabase(lib.sql, { now: '2026-12-15T00:00:00.000' });
+    expect(lib.sql.select('SELECT book_id, file FROM web_covers')).toEqual([
+      { book_id: 1, file: '1.jpg' },
+    ]);
+  });
+});

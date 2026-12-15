@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 2;
+export const WEB_SCHEMA_VERSION = 3;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -58,6 +58,20 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
           `WHEN ${containsSeparator} BEGIN SELECT RAISE(ABORT, ${SEPARATOR_ERROR}); END`,
       );
     }
+  },
+  // 3: copy-on-write covers. web_covers names each book's cover file in the current generation;
+  // has_cover = 1 <=> a row exists. Rows follow book deletion (all delete paths, incl. restore).
+  3: (db) => {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS web_covers (book_id INTEGER PRIMARY KEY, file TEXT NOT NULL)',
+    );
+    db.exec(
+      'CREATE TRIGGER IF NOT EXISTS web_covers_follow_book_delete AFTER DELETE ON booksTable ' +
+        'BEGIN DELETE FROM web_covers WHERE book_id = OLD.id; END',
+    );
+    db.exec(
+      "INSERT OR IGNORE INTO web_covers (book_id, file) SELECT id, id || '.jpg' FROM booksTable WHERE has_cover = 1",
+    );
   },
 };
 

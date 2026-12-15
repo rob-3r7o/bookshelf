@@ -1,7 +1,7 @@
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
-import { currentCoverGeneration } from '../core/helpers/backup/backup-general';
 import { OpfsCoverStore, type CoverStore } from '../resources/cover-store';
+import { readCoverOf } from '../resources/covers';
 
 export async function libraryFingerprint(
   db: DbClient,
@@ -9,11 +9,10 @@ export async function libraryFingerprint(
 ): Promise<string> {
   const books = await db.select('SELECT * FROM booksTable ORDER BY id');
   const challenges = (await new ChallengeStorage(db).load()) ?? '';
-  const generation = await currentCoverGeneration(db);
   const hashes: string[] = [];
   for (const row of books) {
     if (row.has_cover !== 1 || typeof row.id !== 'number') continue;
-    const bytes = await coverStore.read(generation, row.id);
+    const bytes = await readCoverOf({ db, covers: coverStore }, row.id);
     if (bytes) hashes.push(`${row.id}:${await sha256(bytes)}`);
   }
   return sha256(new TextEncoder().encode(JSON.stringify(books) + challenges + hashes.join('')));

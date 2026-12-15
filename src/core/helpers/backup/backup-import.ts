@@ -3,6 +3,8 @@
 // is parsed and validated first, covers are written to a new generation, and only then are the
 // books, the covers pointer and (after commit) the challenges replaced. A failure before the
 // swap leaves the previous library exactly as it was.
+import { coverFileName } from '../../../resources/cover-store';
+import { collectCoverGarbage } from '../../../resources/covers';
 import { strFromU8, unzipSync } from 'fflate';
 import { insertBookStatement } from '../../../database/database-controler';
 import { Book } from '../../../model/book';
@@ -189,11 +191,25 @@ export async function restoreBackup(
     const oldGeneration = await currentCoverGeneration(lib.db);
     const generation = newGenerationName(lib.now?.());
     try {
-      for (const [id, cover] of parsed.covers) await lib.covers.write(generation, id, cover);
+      for (const [id, cover] of parsed.covers) {
+        await lib.covers.writeFile(generation, coverFileName(id), cover);
+      }
 
       // Books, the covers pointer and the challenges change in one transaction.
-      const statements: SqlStatement[] = [{ sql: 'DELETE FROM booksTable' }];
+      const statements: SqlStatement[] = [
+        { sql: 'DELETE FROM booksTable' },
+        { sql: 'DELETE FROM web_covers' },
+      ];
       for (const book of parsed.books) statements.push(insertBookStatement(book));
+      // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
+      for (const book of parsed.books) {
+        if (book.hasCover && book.id !== null && parsed.covers.has(book.id)) {
+          statements.push({
+            sql: 'INSERT INTO web_covers (book_id, file) VALUES (?, ?)',
+            bind: [book.id, coverFileName(book.id)],
+          });
+        }
+      }
       statements.push(setCoverGenerationStatement(generation));
       statements.push(saveChallengesStatement(parsed.challenges));
       await lib.db.batch(statements);
@@ -222,12 +238,14 @@ export async function restoreBackup(
 }
 
 /**
- * Remove cover generations that aren't current: leftovers of a restore interrupted by a closed
- * tab, a crash or a full disk. Run at startup.
+ * Remove cover generations that aren't current (leftovers of a restore interrupted by a closed
+ * tab, a crash or a full disk) and unreferenced files in the current one (copy-on-write
+ * leftovers). Run at startup.
  */
 export function cleanupCoverGenerations(lib: Library): Promise<void> {
   return withLibraryLock(async () => {
     await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
+    await collectCoverGarbage(lib);
   });
 }
 

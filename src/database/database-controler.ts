@@ -23,10 +23,13 @@ export function insertBookStatement(book: Book): SqlStatement {
   };
 }
 
-/** UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`). */
+/**
+ * UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`),
+ * except `has_cover`: only cover actions change it (copy-on-write invariant, contract 3).
+ */
 export function updateBookStatement(book: Book): SqlStatement {
   if (book.id === null) throw new Error('updateBook needs a book id');
-  const entries = Object.entries(book.toJSON()).filter(([k]) => k !== 'id');
+  const entries = Object.entries(book.toJSON()).filter(([k]) => k !== 'id' && k !== 'has_cover');
   return {
     sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
     bind: [...entries.map(([, v]) => v as string | number | null), book.id],
@@ -63,8 +66,12 @@ export class DatabaseController {
     });
   }
 
+  /**
+   * Plain inserts store has_cover = 0: a cover only exists through a cover action (contract 3).
+   * Deviation: Dart writes whatever `hasCover` the caller set.
+   */
   async createBook(book: Book): Promise<number> {
-    const [ready] = await this.withInsertableUuids([book]);
+    const [ready] = await this.withInsertableUuids([book.copyWith({ hasCover: false })]);
     const result = await this.db.batch([insertBookStatement(ready!)]);
     return result.lastInsertRowids[0]!;
   }
@@ -126,7 +133,7 @@ export class DatabaseController {
   /** One transaction, like Dart's `batch.commit()`. */
   async createBooks(books: Book[]): Promise<number[]> {
     if (books.length === 0) return [];
-    const ready = await this.withInsertableUuids(books);
+    const ready = await this.withInsertableUuids(books.map((b) => b.copyWith({ hasCover: false })));
     return (await this.db.batch(ready.map(insertBookStatement))).lastInsertRowids;
   }
 
