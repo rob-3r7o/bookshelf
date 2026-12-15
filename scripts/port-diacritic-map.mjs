@@ -11,8 +11,9 @@ if (!pkg) throw new Error('usage: node scripts/port-diacritic-map.mjs <package d
 const src = readFileSync(join(pkg, 'lib/src/replacement_map.dart'), 'utf8');
 
 const dartString = (s) =>
-  s.replace(/\\u([0-9A-Fa-f]{4})|\\(.)/g, (_, hex, ch) =>
-    hex ? String.fromCharCode(parseInt(hex, 16)) : ch,
+  // Dart escapes: \uXXXX, \xHH (e.g. '\x6E\xF1' is 'ñ' after 'n'), or a backslashed character.
+  s.replace(/\\u([0-9A-Fa-f]{4})|\\x([0-9A-Fa-f]{2})|\\(.)/g, (_, u, x, ch) =>
+    u || x ? String.fromCharCode(parseInt(u ?? x, 16)) : ch,
   );
 const pairs = [
   ...src.matchAll(/_register\(\s*'((?:[^'\\]|\\.)*)'\s*,\s*'((?:[^'\\]|\\.)*)'\s*\)/g),
