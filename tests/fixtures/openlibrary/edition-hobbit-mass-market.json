@@ -1,0 +1,43 @@
+{
+  "works": [
+    {
+      "key": "/works/OL27482W"
+    }
+  ],
+  "title": "The Hobbit",
+  "publishers": ["Ballantine Books"],
+  "publish_date": "1967-08",
+  "key": "/books/OL51711263M",
+  "type": {
+    "key": "/type/edition"
+  },
+  "identifiers": {},
+  "covers": [14627509],
+  "ocaid": "bwb_P8-CED-692",
+  "classifications": {},
+  "subtitle": "or, There and back again",
+  "publish_places": ["New York"],
+  "copyright_date": "1966",
+  "edition_name": "Revised edition, ninth printing",
+  "languages": [
+    {
+      "key": "/languages/eng"
+    }
+  ],
+  "physical_format": "mass market paperback",
+  "number_of_pages": 287,
+  "pagination": "287p.",
+  "lccn": ["67000312"],
+  "oclc_numbers": ["615141"],
+  "source_records": ["ia:bwb_P8-CED-692"],
+  "latest_revision": 5,
+  "revision": 5,
+  "created": {
+    "type": "/type/datetime",
+    "value": "2024-05-17T11:29:13.552199"
+  },
+  "last_modified": {
+    "type": "/type/datetime",
+    "value": "2025-04-27T05:57:06.623168"
+  }
+}
