@@ -216,3 +216,14 @@ describe('DartDateTime constructors — exact normalization (review round 3)', (
     expect(DartDateTime.utc(1600, 2, 29).toIso8601String()).toBe('1600-02-29T00:00:00.000Z');
   });
 });
+
+describe('DartDateTime constructors — cancelling components (review round 4)', () => {
+  it('huge components that cancel exactly keep millisecond precision', () => {
+    expect(DartDateTime.utc(2026, 1, 1, 30000000000000, -1800000000000000).toIso8601String()).toBe(
+      '2026-01-01T00:00:00.000Z',
+    );
+    expect(
+      DartDateTime.local(2026, 1, 1, 0, 0, 9007199254740, -9007199254740000).toIso8601String(),
+    ).toBe('2026-01-01T00:00:00.000');
+  });
+});

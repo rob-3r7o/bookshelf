@@ -93,12 +93,20 @@ export class DartDateTime {
     // intermediate value can overflow JS Date; only the final instant is range-checked.
     const year = f.year + Math.floor((f.month - 1) / 12);
     const month = ((((f.month - 1) % 12) + 12) % 12) + 1;
-    const days = daysFromCivil(year, month, 1) + (f.day - 1);
-    const naiveMs =
-      days * 86_400_000 + f.hour * 3_600_000 + f.minute * 60_000 + f.second * 1000 + f.ms + carryMs;
-    if (!Number.isFinite(naiveMs) || Math.abs(naiveMs) > 2 * MAX_EPOCH_MS) {
+    // Sum in BigInt: components may be huge and cancel each other (e.g. +3e13 h and -1.8e15 min);
+    // Number arithmetic would lose precision before the result is back in range.
+    const big =
+      BigInt(daysFromCivil(year, month, 1)) * 86_400_000n +
+      BigInt(f.day - 1) * 86_400_000n +
+      BigInt(f.hour) * 3_600_000n +
+      BigInt(f.minute) * 60_000n +
+      BigInt(f.second) * 1000n +
+      BigInt(f.ms) +
+      BigInt(carryMs);
+    if (big > BigInt(2 * MAX_EPOCH_MS) || big < -BigInt(2 * MAX_EPOCH_MS)) {
       throw new Error('Date out of range');
     }
+    const naiveMs = Number(big);
     const fields = fieldsFromNaiveMs(naiveMs, micro);
     const epoch = isUtc ? naiveMs : localEpoch(fields);
     if (
