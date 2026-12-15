@@ -45,11 +45,12 @@ export class ChallengeStorage {
   }
 
   /** `ChangeChallengeEvent`: replace the entry for `year` (moved to the end), or add it. */
-  change(year: number, books: number | null, pages: number | null): Promise<void> {
+  async change(year: number, books: number | null, pages: number | null): Promise<void> {
     const entry = JSON.stringify(new YearlyChallenge(year, books, pages));
+    parseChallenges(entry); // same validation as save(): integers only
     // Read-modify-write under the library lock: concurrent changes and restores can't
     // overwrite each other.
-    return withLibraryLock(async () => {
+    await withLibraryLock(async () => {
       const raw = await this.load();
       if (raw === null) return this.saveUnlocked(entry);
       const kept = raw

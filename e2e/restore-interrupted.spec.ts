@@ -36,18 +36,14 @@ test('a restore interrupted by closing the page leaves a consistent library', as
   await page.reload();
   await expect(page.getByTestId('book-count')).toHaveText('1 books');
 
-  // Start a big restore and reload while it is writing covers.
-  const big = backup(150, 40_000);
-  await page.evaluate((b64) => {
-    void window.__bookshelf!.restoreBase64(b64).catch(() => undefined);
-  }, big);
-  await page.waitForTimeout(300);
+  // Start a restore that is provably still running (covers written, not committed), then kill
+  // the page by reloading.
+  await page.evaluate((b64) => window.__bookshelf!.startStalledRestore(b64, 20), backup(50, 5_000));
   await page.reload();
-  await expect(page.getByTestId('book-count')).toBeVisible();
 
-  const n = Number((await page.getByTestId('book-count').textContent())?.split(' ')[0]);
-  expect([1, 150]).toContain(n); // all or nothing
-  // Startup cleanup removes partial cover generations; covers of current books all exist.
+  // Nothing was committed: the old library is intact.
+  await expect(page.getByTestId('book-count')).toHaveText('1 books');
+  // Startup cleanup removed the partial cover generation.
   await expect
     .poll(
       async () => (await page.evaluate(() => window.__bookshelf!.checkCovers())).generations.length,

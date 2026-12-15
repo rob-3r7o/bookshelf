@@ -67,3 +67,11 @@ describe('ChallengeStorage concurrency', () => {
     expect((await lib.challenges.list()).map((c) => c.year).sort()).toEqual([2025, 2026]);
   });
 });
+
+describe('ChallengeStorage.change validation', () => {
+  it('rejects non-integer targets and stores nothing', async () => {
+    const lib = await memoryLibrary();
+    await expect(lib.challenges.change(2027, 1.5, null)).rejects.toThrow();
+    expect(await lib.challenges.list()).toEqual([]);
+  });
+});

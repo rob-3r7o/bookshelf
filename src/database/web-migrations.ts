@@ -51,9 +51,10 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   },
   // 2: contract 6, text that can't be represented in a v5 backup is rejected at save time.
   2: (db) => {
+    // IF NOT EXISTS: development databases from 0251eaa already have the triggers at version 1.
     for (const when of ['INSERT', 'UPDATE']) {
       db.exec(
-        `CREATE TRIGGER booksTable_no_separator_${when.toLowerCase()} BEFORE ${when} ON booksTable ` +
+        `CREATE TRIGGER IF NOT EXISTS booksTable_no_separator_${when.toLowerCase()} BEFORE ${when} ON booksTable ` +
           `WHEN ${containsSeparator} BEGIN SELECT RAISE(ABORT, ${SEPARATOR_ERROR}); END`,
       );
     }

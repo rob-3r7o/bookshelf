@@ -88,3 +88,14 @@ describe('web migration 2: separator guard', () => {
     expect(() => db.exec("INSERT INTO booksTable (title) VALUES ('a@@@@@b')")).toThrow(/@@@@@/);
   });
 });
+
+describe('web migration 2 on a schema-1 database that already has the guard', () => {
+  it('upgrades without error', async () => {
+    const db = await memoryDb();
+    open(db);
+    db.exec("UPDATE web_meta SET value = '1' WHERE key = 'web_schema_version'");
+    open(db);
+    expect(getWebSchemaVersion(db)).toBe(2);
+    expect(() => db.exec("INSERT INTO booksTable (title) VALUES ('a@@@@@b')")).toThrow(/@@@@@/);
+  });
+});
