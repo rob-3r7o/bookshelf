@@ -5,3 +5,11 @@ coverage/
 *.local
 .env*
 .DS_Store
+
+# Local workflow notes
+.workflow
+/TASKS.md
+studio-fattibilita.md
+/plans/
+# Personal reading data used as test fixtures
+/test_data/
