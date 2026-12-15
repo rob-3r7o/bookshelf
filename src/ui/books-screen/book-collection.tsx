@@ -194,6 +194,12 @@ export function BookCollection({
       const id = ids[target];
       if (id === undefined) return;
       setFocusedId(id);
+      const link = containerRef.current?.querySelector<HTMLElement>(`[data-book-link="${id}"]`);
+      if (link) {
+        // Already rendered: focus now, so the key press has its effect before the next one.
+        link.focus();
+        return;
+      }
       pendingFocus.current = id;
       virtualizer.scrollToIndex(Math.floor(target / columns), { align: 'auto' });
     },

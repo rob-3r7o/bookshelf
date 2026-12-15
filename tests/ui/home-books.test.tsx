@@ -144,3 +144,81 @@ describe('selection bar', () => {
     stop();
   });
 });
+
+describe('browser Back while selecting', () => {
+  const books = [
+    makeBook(1, { title: 'A', status: BookStatus.read }),
+    makeBook(2, { title: 'B', status: BookStatus.read }),
+  ];
+
+  async function setup() {
+    const h = renderRoutes(['/statistics', '/']);
+    load(h.stores, books);
+    await screen.findByText('A');
+    return h;
+  }
+
+  it('pops a marker entry when the selection starts; Back clears it and stays on home', async () => {
+    const { router, stores } = await setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    await waitFor(() => expect(router.state.location.state).toEqual({ bookshelfSelection: true }));
+    expect(router.state.location.pathname).toBe('/');
+    await act(() => router.navigate(-1));
+    await waitFor(() => expect([...stores.selected.getState().ids]).toEqual([]));
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.state).toBeNull();
+    expect(screen.queryByTestId('selection-count')).toBeNull();
+    // Back again leaves home as usual.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/statistics');
+  });
+
+  it.each([
+    ['Esc', () => fireEvent.keyDown(document.body, { key: 'Escape' })],
+    [
+      'the X button',
+      () => fireEvent.click(screen.getByRole('button', { name: 'Clear selection' })),
+    ],
+  ])('clearing with %s steps over the marker so history stays clean', async (_n, clear) => {
+    const { router, stores } = await setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    await waitFor(() => expect(router.state.location.state).not.toBeNull());
+    clear();
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect([...stores.selected.getState().ids]).toEqual([]);
+    // One Back goes straight to the previous page.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/statistics');
+  });
+
+  it('does not push again for further selections, and keeps the marker across tab changes', async () => {
+    const { router, stores } = await setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    await waitFor(() => expect(router.state.location.state).not.toBeNull());
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select B' }));
+    fireEvent.click(screen.getByRole('tab', { name: 'In progress' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?list=in-progress'));
+    expect(router.state.location.state).toEqual({ bookshelfSelection: true });
+    expect([...stores.selected.getState().ids]).toEqual([1, 2]);
+    await act(() => router.navigate(-1)); // one Back clears everything
+    await waitFor(() => expect([...stores.selected.getState().ids]).toEqual([]));
+    expect(router.state.location.pathname).toBe('/');
+  });
+
+  it('a navigation right after Esc is not undone by the pending pop of the marker', async () => {
+    const { router } = await setup();
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    await waitFor(() => expect(router.state.location.state).not.toBeNull());
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    // Straight away, like Enter on a card: must end on the book, not be popped back.
+    await act(() => router.navigate('/book/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/book/1'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.state.location.pathname).toBe('/book/1');
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.state).toBeNull();
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/statistics');
+  });
+});

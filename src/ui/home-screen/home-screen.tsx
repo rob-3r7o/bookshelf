@@ -4,7 +4,7 @@
 import AddIcon from '@mui/icons-material/Add';
 import { Box, Fab, Tab, Tabs } from '@mui/material';
 import { useEffect, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router';
+import { Link, useLocation, useSearchParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import { applySortAndFilter } from '../../logic/sort/apply-sort-and-filter';
@@ -24,6 +24,7 @@ import { BookCollection } from '../books-screen/book-collection';
 import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
 import { HomeAppBar } from './home-app-bar';
 import { SelectionAppBar } from './selection-app-bar';
+import { useSelectionHistory } from './use-selection-history';
 
 const LIST_LABELS: Record<BookStatus, StringKey> = {
   [BookStatus.read]: 'books_finished',
@@ -35,6 +36,7 @@ const LIST_LABELS: Record<BookStatus, StringKey> = {
 export function HomeScreen() {
   const layout = useLayout();
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
   const order = useBookListsOrder((s) => s.order);
   const tabIndex = useBooksTabIndex((s) => s.index);
   const { tabIndex: tabStore, selected: selectedStore, sort } = useAppStores();
@@ -61,7 +63,10 @@ export function HomeScreen() {
   const selectList = (next: BookStatus) => {
     tabStore.getState().setTabIndex(Math.max(0, order.indexOf(next)));
     // Tab changes replace the query, so Back does not step through tabs.
-    setParams({ [LIST_PARAM]: listSlug(next) }, { replace: true });
+    setParams(
+      { [LIST_PARAM]: listSlug(next) },
+      { replace: true, state: location.state as unknown },
+    );
   };
 
   const selecting = selectedIds.size > 0;
@@ -73,6 +78,7 @@ export function HomeScreen() {
   }, [books, selectedIds]);
   const clearSelection = () => selectedStore.getState().clear();
   useShortcut('Escape', clearSelection, { enabled: selecting });
+  useSelectionHistory(selecting, clearSelection);
 
   const clearFilters = () => {
     const s = sort[active].getState();

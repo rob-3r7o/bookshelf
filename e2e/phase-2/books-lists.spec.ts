@@ -190,11 +190,12 @@ for (const vp of VIEWPORTS) {
       await page.keyboard.press('Escape');
       await expect(page.getByTestId('selection-count')).toHaveCount(0);
 
+      // End and Home may scroll first (the target card can be virtualized away), so focus lands a
+      // moment later.
       await page.keyboard.press('End');
-      const last = await focusedBookId(page);
-      expect(last).not.toBe(first);
+      await expect.poll(() => focusedBookId(page)).not.toBe(first);
       await page.keyboard.press('Home');
-      expect(await focusedBookId(page)).toBe(first);
+      await expect.poll(() => focusedBookId(page)).toBe(first);
 
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(new RegExp(`/book/${first}$`));
@@ -202,6 +203,54 @@ for (const vp of VIEWPORTS) {
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);
       await expect(cards(page).first()).toBeVisible();
+    });
+
+    test('keyboard: Enter right after Esc opens the book (the marker pop must not undo it)', async ({
+      page,
+    }) => {
+      await tabTo(page, isBookLink);
+      const first = await focusedBookId(page);
+      await page.keyboard.press('Space');
+      await expect(page.getByTestId('selection-count')).toHaveText('1 selected');
+      // No waiting for the history marker in between: Esc, then Enter in the same breath.
+      await page.keyboard.press('Escape');
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(new RegExp(`/book/${first}$`));
+      await page.waitForTimeout(300); // a late history pop would move us away again
+      await expect(page).toHaveURL(new RegExp(`/book/${first}$`));
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+    });
+
+    test('opening a book in the same task as clearing the selection is not undone by the marker pop', async ({
+      page,
+    }) => {
+      await page.goto('/statistics');
+      await page.getByRole('link', { name: 'Books' }).click();
+      await links(page)
+        .nth(0)
+        .click({ modifiers: ['Control'] });
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection === true,
+      );
+      const id = await links(page).nth(0).getAttribute('data-book-link');
+      await page.evaluate(async () => {
+        document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        // Let React render the cleared selection (the marker pop starts then), but not the browser
+        // finish the pop, and open the book at once.
+        await new Promise((r) => setTimeout(r, 0));
+        document.querySelector<HTMLElement>('[data-book-link]')!.click();
+      });
+      await expect(page).toHaveURL(new RegExp(`/book/${id}$`));
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(new RegExp(`/book/${id}$`));
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/statistics$/);
     });
 
     test('keyboard: Tab leaves the list after one stop', async ({ page }) => {
@@ -238,6 +287,57 @@ for (const vp of VIEWPORTS) {
         .click({ modifiers: ['Control'] });
       await page.getByRole('tab', { name: 'In progress' }).click();
       await expect(page.getByTestId('selection-count')).toHaveText('1 selected (1 not visible)');
+    });
+
+    test('browser Back clears the selection first and stays on the page; Back again leaves', async ({
+      page,
+    }) => {
+      await page.goto('/statistics');
+      await page.getByRole('link', { name: 'Books' }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await links(page)
+        .nth(0)
+        .click({ modifiers: ['Control'] });
+      await expect(page.getByTestId('selection-count')).toHaveText('1 selected');
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection === true,
+      );
+      await page.goBack();
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      await expect(page).toHaveURL(/\/$/);
+      await expect(cards(page).first()).toBeVisible();
+      await page.goBack();
+      await expect(page).toHaveURL(/\/statistics$/);
+    });
+
+    test('clearing the selection with Esc or X leaves no extra history entry', async ({ page }) => {
+      await page.goto('/statistics');
+      await page.getByRole('link', { name: 'Books' }).click();
+      await links(page)
+        .nth(0)
+        .click({ modifiers: ['Control'] });
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      await links(page)
+        .nth(1)
+        .click({ modifiers: ['Control'] });
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection === true,
+      );
+      await page.getByRole('button', { name: 'Clear selection' }).click();
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection !== true,
+      );
+      await expect(page).toHaveURL(/\/$/);
+      await page.goBack(); // straight to the previous page
+      await expect(page).toHaveURL(/\/statistics$/);
     });
 
     test('leaving the books section clears the selection', async ({ page }) => {
