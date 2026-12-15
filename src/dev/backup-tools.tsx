@@ -11,7 +11,7 @@ import {
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createBackup, type ExportReport } from '../core/helpers/backup/backup-export';
 import {
-  restoreBackup,
+  restoreBackupFile,
   UnreadableEntriesError,
   type RestoreReport,
 } from '../core/helpers/backup/backup-import';
@@ -70,9 +70,9 @@ export default function BackupTools() {
     try {
       setError('');
       const bytes = new Uint8Array(await picked.arrayBuffer());
-      const result = await restoreBackup(
+      const result = await restoreBackupFile(
         browserLibrary(db),
-        bytes,
+        { name: picked.name, bytes },
         skip ? { skipSafetyCopy: true } : { saveSafetyCopy: guardedCopy },
       );
       setReport(result);
