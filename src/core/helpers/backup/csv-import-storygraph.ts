@@ -15,6 +15,10 @@
 //
 // Columns missing from the header are not errors: `_getField` returns '' for them.
 //
+// Integers: date parts are read with `int.tryParse`; a part outside Number.MIN_SAFE_INTEGER..
+// MAX_SAFE_INTEGER is unparseable (the date is ignored) instead of being rounded (see
+// dartIntTryParse).
+//
 // Deviation: Dart shows a snackbar per skipped row; we collect `{ row, reason }` (`row` = index
 // into the decoded rows, header = 0). Dates: Dart's `DateTime(y, m, d)` check is on month and day
 // only (`parsedDate.month != month || parsedDate.day != day`); we do exactly that on

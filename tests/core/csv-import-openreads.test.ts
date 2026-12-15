@@ -312,6 +312,17 @@ describe('parseOpenreadsCsv: field rules', () => {
     expect(one({ publication_year: 'MCMXCIX' }).book?.publicationYear).toBeNull();
   });
 
+  it('integers beyond 2^53 - 1 are unparseable (null), never rounded', () => {
+    const pages = (x: string) => one({ pages: x }).book?.pages;
+    expect(pages('9007199254740991')).toBe(9007199254740991);
+    expect(pages('9007199254740992')).toBeNull();
+    expect(pages('9007199254740993')).toBeNull();
+    expect(pages('-9007199254740991')).toBe(-9007199254740991);
+    expect(pages('-9007199254740992')).toBeNull();
+    expect(one({ publication_year: '9007199254740993' }).book?.publicationYear).toBeNull();
+    expect(one({ pages: '9007199254740993' }).skipped).toEqual([]); // tryParse: not a skip
+  });
+
   it('status and format strings: exact match, anything else falls back', () => {
     const status = (x: string) => one({ status: x }).book?.status;
     expect(status('finished')).toBe(BookStatus.read);

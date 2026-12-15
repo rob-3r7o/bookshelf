@@ -10,6 +10,8 @@ const DOUBLE = /^[+-]?(?:Infinity|NaN|(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?)$
 const INT = /^[+-]?(?:\d+|0[xX][0-9a-fA-F]+)$/;
 const INT64_MAX = (1n << 63n) - 1n;
 const UINT64_MAX = (1n << 64n) - 1n;
+const MAX_SAFE = BigInt(Number.MAX_SAFE_INTEGER);
+const MIN_SAFE = BigInt(Number.MIN_SAFE_INTEGER);
 
 /**
  * Dart `double.tryParse`: surrounding whitespace is ignored; accepts `3.14`, `.5`, `5.`, `1e3`,
@@ -23,8 +25,14 @@ export function dartDoubleTryParse(source: string): number | null {
 
 /**
  * Dart `int.tryParse` (radix 10): optional sign and decimal digits, or `0x` hex digits; no
- * surrounding whitespace allowed. Returns null outside the 64-bit range (decimal: signed; hex:
- * unsigned, wrapped to signed). Values beyond 2^53 lose precision, because we use JS numbers.
+ * surrounding whitespace allowed. Hex literals are unsigned 64-bit and wrap to signed, like Dart.
+ *
+ * Deviation (precision policy): Dart's `int` is 64-bit, ours is a JS number, which is exact only
+ * up to 2^53 - 1. A value outside Number.MIN_SAFE_INTEGER..Number.MAX_SAFE_INTEGER is treated as
+ * unparseable (null) instead of being silently rounded, so a page count of 9007199254740993 never
+ * becomes 9007199254740992. Callers therefore handle it like any other invalid number: importers
+ * that use `tryParse` semantics store null, those that port `int.parse` throw and skip the row.
+ * Values beyond int64 are null in Dart too.
  */
 export function dartIntTryParse(source: string): number | null {
   if (!INT.test(source)) return null;
@@ -39,6 +47,7 @@ export function dartIntTryParse(source: string): number | null {
   } else if (value > INT64_MAX || value < -INT64_MAX - 1n) {
     return null;
   }
+  if (value > MAX_SAFE || value < MIN_SAFE) return null;
   return Number(value);
 }
 

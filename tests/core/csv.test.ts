@@ -237,9 +237,25 @@ describe('Dart number helpers', () => {
       expect(dartIntTryParse(s)).toBeNull();
     }
     expect(dartIntTryParse('9223372036854775808')).toBeNull(); // beyond int64
-    expect(dartIntTryParse('-9223372036854775808')).not.toBeNull();
+    expect(dartIntTryParse('-9223372036854775808')).toBeNull(); // int64 minimum: beyond 2^53
     expect(dartIntTryParse('0xFFFFFFFFFFFFFFFF')).toBe(-1); // unsigned hex wraps
     expect(dartIntTryParse('0x10000000000000000')).toBeNull();
+  });
+
+  it('int.tryParse: values outside the exactly representable range are unparseable', () => {
+    expect(dartIntTryParse('9007199254740991')).toBe(Number.MAX_SAFE_INTEGER); // 2^53 - 1
+    expect(dartIntTryParse('9007199254740992')).toBeNull(); // 2^53
+    expect(dartIntTryParse('9007199254740993')).toBeNull(); // 2^53 + 1 would round to 2^53
+    expect(dartIntTryParse('+9007199254740991')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(dartIntTryParse('-9007199254740991')).toBe(Number.MIN_SAFE_INTEGER);
+    expect(dartIntTryParse('-9007199254740992')).toBeNull();
+    expect(dartIntTryParse('-9007199254740993')).toBeNull();
+    expect(dartIntTryParse('0x1FFFFFFFFFFFFF')).toBe(Number.MAX_SAFE_INTEGER);
+    expect(dartIntTryParse('0x20000000000000')).toBeNull();
+    expect(dartIntTryParse('00000000000000009007199254740991')).toBe(Number.MAX_SAFE_INTEGER);
+    // unsigned hex wrapping to a small negative number is still exact
+    expect(dartIntTryParse('0xFFFFFFFFFFFFFFFF')).toBe(-1);
+    expect(dartIntTryParse('0x8000000000000000')).toBeNull(); // int64 minimum
   });
 
   it('double.round() is half away from zero and throws for NaN/Infinity', () => {

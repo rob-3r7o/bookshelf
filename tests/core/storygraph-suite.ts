@@ -419,6 +419,17 @@ export function registerStoryGraphTests(): void {
       expect(added('25/01/05')).toBe('0005-01-25T00:00:00.000'); // first part not 4 long: day 25, year 5
     });
 
+    it('date parts beyond 2^53 - 1 are unparseable: the date is ignored (fallback to the clock)', () => {
+      const added = (v: string) =>
+        iso(
+          parseStoryGraphCsv(bytes(`${header}\n${row({ Title: 'X', 'Date Added': v })}`), {
+            clock: () => NOW,
+          }).books[0]!.dateAdded,
+        );
+      expect(added('2025/01/9007199254740993')).toBe('2026-03-04T05:06:07.089');
+      expect(added('2025/9007199254740992/01')).toBe('2026-03-04T05:06:07.089');
+    });
+
     it('readings: several ranges, open ranges, unparseable parts, extra dashes', () => {
       const readings = (v: string, last = '') =>
         parseStoryGraphCsv(

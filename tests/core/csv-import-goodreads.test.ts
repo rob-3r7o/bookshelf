@@ -301,6 +301,18 @@ describe('field rules', () => {
     }
   });
 
+  it('integers beyond 2^53 - 1 make int.parse fail: the row is skipped, nothing is rounded', () => {
+    expect(only({ 'Number of Pages': '9007199254740991' }).books[0]!.pages).toBe(9007199254740991);
+    for (const col of ['Number of Pages', 'Year Published']) {
+      for (const v of ['9007199254740992', '9007199254740993', '-9007199254740992']) {
+        const r = only({ [col]: v });
+        expect(r.books, `${col}=${v}`).toEqual([]);
+        expect(r.skipped).toHaveLength(1);
+      }
+    }
+    expect(only({ 'Date Read': '9007199254740993/01/01' }).skipped).toHaveLength(1);
+  });
+
   it('empty publisher and review are null, others kept as they are (no trimming, no HTML cleanup)', () => {
     const b = only({ Publisher: ' P ', 'My Review': '<b>x</b>\nline' }).books[0]!;
     expect(b.publisher).toBe(' P ');

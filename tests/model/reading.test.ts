@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { Reading } from '../../src/model/reading';
+import { Reading, parseDartInt } from '../../src/model/reading';
 import { ReadingTime } from '../../src/model/reading-time';
 
 describe('ReadingTime', () => {
@@ -31,5 +31,17 @@ describe('Reading', () => {
   it('throws on invalid date or number, as Dart does', () => {
     expect(() => Reading.fromString('nope||')).toThrow();
     expect(() => Reading.fromString('||12a')).toThrow();
+  });
+});
+
+describe('parseDartInt precision policy', () => {
+  it('is exact up to 2^53 - 1 and throws beyond, instead of rounding', () => {
+    expect(parseDartInt('9007199254740991')).toBe(9007199254740991);
+    expect(parseDartInt('-9007199254740991')).toBe(-9007199254740991);
+    expect(parseDartInt('+5')).toBe(5);
+    expect(() => parseDartInt('9007199254740992')).toThrow();
+    expect(() => parseDartInt('9007199254740993')).toThrow();
+    expect(() => parseDartInt('-9007199254740992')).toThrow();
+    expect(() => Reading.fromString('||9007199254740993')).toThrow();
   });
 });

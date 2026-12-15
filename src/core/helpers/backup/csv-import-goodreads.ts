@@ -30,6 +30,11 @@
 // split into 3 parts is ignored (Date Added then falls back to the clock).
 //
 // Deviation: Dart shows a snackbar per skipped row; we collect `{ row, reason }`.
+//
+// Integers: Dart's `int` is 64-bit; ours is exact only up to 2^53 - 1. A value outside
+// Number.MIN_SAFE_INTEGER..MAX_SAFE_INTEGER in Number of Pages, Year Published or a date part is
+// treated as invalid: `int.parse` throws, so the row is skipped instead of storing a rounded value
+// (see dartIntTryParse).
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
 import { Book } from '../../../model/book';
 import { DartDateTime } from '../../../model/dart-date-time';

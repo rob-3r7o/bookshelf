@@ -36,8 +36,15 @@ export class Reading {
   }
 }
 
-/** Dart `int.parse` for decimal input (optional sign, no surrounding spaces). */
+/**
+ * Dart `int.parse` for decimal input (optional sign, no surrounding spaces). Deviation: values
+ * outside the safe-integer range throw instead of being rounded (see dartIntTryParse).
+ */
 export function parseDartInt(s: string): number {
   if (!/^[+-]?\d+$/.test(s)) throw new Error(`Invalid radix-10 number: ${s}`);
-  return Number(s);
+  const n = Number(s);
+  if (!Number.isSafeInteger(n)) {
+    throw new Error(`Number out of the exactly representable range: ${s}`);
+  }
+  return n;
 }

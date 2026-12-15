@@ -12,6 +12,10 @@
 // importer: the CSV decoder drops them.
 //
 // Deviation: Dart's catch shows a snackbar per skipped row; we collect `{ row, reason }`.
+//
+// Integers: Dart's `int` is 64-bit; ours is exact only up to 2^53 - 1. A pages or publication_year
+// value outside Number.MIN_SAFE_INTEGER..MAX_SAFE_INTEGER is treated as unparseable (null), like
+// any other invalid number here, instead of being stored rounded (see dartIntTryParse).
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
 import { Book } from '../../../model/book';
 import { DartDateTime } from '../../../model/dart-date-time';
