@@ -1,5 +1,5 @@
 // Runs only in the 'chromium-camera' project: Chromium with a fake camera filming an ISBN barcode.
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { FAKE_CAMERA_ISBN } from './helpers/fake-camera';
 
 // The fake camera films a valid ISBN. To keep the scanner running without a result, the bitmap

@@ -1,6 +1,6 @@
 // Still-image decoding in the browser through both decoders: native BarcodeDetector (where the
 // browser has it) and the zxing-wasm worker (forced with { forceFallback: true }).
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Page } from './fixtures';
 import { drawEan13, STILL_STYLES } from '../tests/helpers/ean13-image';
 
 const BOOK = '9780306406157';

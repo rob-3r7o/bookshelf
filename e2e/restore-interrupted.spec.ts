@@ -1,4 +1,4 @@
-import { expect, test } from '@playwright/test';
+import { expect, test } from './fixtures';
 import { strToU8, zipSync, type Zippable } from 'fflate';
 
 function backup(n: number, coverBytes: number): string {
