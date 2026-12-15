@@ -13,6 +13,23 @@ import {
 import type { SqlStatement } from '../database/sql-db';
 import { DEFAULT_COVER_GENERATION } from './cover-store';
 
+/**
+ * Generation and every book's cover file in one query (a consistent pair, contract 3). Used by
+ * export and the safety copy.
+ */
+export async function coverSnapshot(
+  db: AsyncDb,
+): Promise<{ generation: string; files: Map<number, string> }> {
+  const rows = await db.select(
+    "SELECT (SELECT value FROM web_meta WHERE key = 'covers_generation') AS gen, " +
+      'c.book_id, c.file FROM (SELECT 1) LEFT JOIN web_covers c',
+  );
+  const gen = rows[0]?.gen;
+  const files = new Map<number, string>();
+  for (const r of rows) if (r.book_id !== null) files.set(Number(r.book_id), String(r.file));
+  return { generation: typeof gen === 'string' ? gen : DEFAULT_COVER_GENERATION, files };
+}
+
 /** Map book id → cover file name in the current generation. */
 export async function coverFiles(db: AsyncDb): Promise<Map<number, string>> {
   const rows = await db.select('SELECT book_id, file FROM web_covers');

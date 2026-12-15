@@ -1,5 +1,5 @@
 // P1-1d: cover reads hold the library lock in shared mode; mutations, GC and restore exclusive.
-import { describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withLibraryLock } from '../../src/core/helpers/backup/backup-general';
 import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
@@ -28,7 +28,25 @@ function gate() {
   return { open, opened };
 }
 
-describe('readers–writer library lock', () => {
+// Run the lock tests with Web Locks (when the runtime has them) and with the Node fallback.
+const backends = [
+  ['web locks', () => undefined],
+  [
+    'fallback queue',
+    () => {
+      vi.stubGlobal('navigator', { ...globalThis.navigator, locks: undefined });
+      return () => vi.unstubAllGlobals();
+    },
+  ],
+] as const;
+
+describe.each(backends)('readers–writer library lock (%s)', (_name, install) => {
+  let restore: (() => void) | undefined;
+  beforeEach(() => {
+    restore = install() ?? undefined;
+  });
+  afterEach(() => restore?.());
+
   it('shared holders run together; exclusive waits for them and blocks new readers (FIFO)', async () => {
     const log: string[] = [];
     const r1 = gate();
@@ -145,5 +163,61 @@ describe('readCover never overlaps a replacement or a restore', () => {
     await repo.insertBook(book('b'));
     expect(seen).toEqual([start + 1, start + 2]);
     expect(lib.events.revision).toBe(start + 2);
+  });
+});
+
+describe('reads that start first hold off replacement, GC and restore', () => {
+  async function pausedRead() {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const g = gate();
+    const reading = gate();
+    const readFile = lib.covers.readFile.bind(lib.covers);
+    lib.covers.readFile = async (gen, name) => {
+      reading.open();
+      await g.opened;
+      return readFile(gen, name);
+    };
+    const result = repo.readCover(id);
+    await reading.opened;
+    lib.covers.readFile = readFile;
+    return { lib, repo, id, release: g.open, result };
+  }
+
+  it('a replacement waits until the read finished; the read gets the old bytes', async () => {
+    const { lib, repo, id, release, result } = await pausedRead();
+    let written = 0;
+    const writeFile = lib.covers.writeFile.bind(lib.covers);
+    lib.covers.writeFile = (g, n, b) => {
+      written++;
+      return writeFile(g, n, b);
+    };
+    const replacing = repo.updateBookWithCover((await repo.getBook(id))!, {
+      kind: 'set',
+      bytes: bytes(2),
+    });
+    await tick();
+    expect(written).toBe(0);
+    release();
+    expect(await result).toEqual(bytes(1));
+    await replacing;
+    expect(await repo.readCover(id)).toEqual(bytes(2));
+  });
+
+  it('a restore waits until the read finished', async () => {
+    const { lib, release, result } = await pausedRead();
+    let started = false;
+    const restoring = restoreBackup(lib, makeBackup({ books: [bookEntry(1)] }), {
+      saveSafetyCopy: () => {
+        started = true;
+        return Promise.resolve();
+      },
+    });
+    await tick();
+    expect(started).toBe(false);
+    release();
+    expect(await result).toEqual(bytes(1));
+    await restoring;
   });
 });

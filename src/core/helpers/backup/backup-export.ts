@@ -1,6 +1,6 @@
 // Port of lib/core/helpers/backup/backup_export.dart (`prepareTemporaryBackup`,
 // `_writeTempBackupFile`). Produces the zip bytes; saving/sharing is up to the UI.
-import { coverFiles } from '../../../resources/covers';
+import { coverSnapshot } from '../../../resources/covers';
 import { strToU8, zipSync, type Zippable } from 'fflate';
 import { Book } from '../../../model/book';
 import {
@@ -10,7 +10,6 @@ import {
   BackupError,
   CHALLENGES_FILE,
   INFO_FILE,
-  currentCoverGeneration,
   withLibraryLock,
   type Library,
 } from './backup-general';
@@ -32,7 +31,7 @@ export async function createBackupUnlocked(
 ): Promise<{ bytes: Uint8Array; report: ExportReport }> {
   const rows = await lib.db.select('SELECT * FROM booksTable ORDER BY id');
   const books = rows.map((r) => Book.fromJSON(r));
-  const generation = await currentCoverGeneration(lib.db);
+  const { generation, files: coverFileOf } = await coverSnapshot(lib.db);
 
   const broken = books.filter((b) => JSON.stringify(b.toJSON()).includes(BOOK_SEPARATOR));
   if (broken.length > 0) {
@@ -46,7 +45,6 @@ export async function createBackupUnlocked(
   const entries: string[] = [];
   const report: ExportReport = { books: books.length, covers: 0, missingCovers: [] };
 
-  const coverFileOf = await coverFiles(lib.db);
   for (const book of books) {
     let out = book;
     if (book.hasCover && book.id !== null) {

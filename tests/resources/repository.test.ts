@@ -293,3 +293,46 @@ describe('uuid rules (review fixes)', () => {
     expect(ud?.toLowerCase()).not.toBe(uc);
   });
 });
+
+describe('write-before-restore ordering (review round 2)', () => {
+  it('a restore started during a write waits; its safety copy contains the write', async () => {
+    const { lib, repo } = await setup();
+    await repo.insertBook(book({ title: 'Before' }));
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const inWrite = new Promise<void>((r) => (entered = r));
+    const batch = lib.db.batch.bind(lib.db);
+    const gated = new Repository({
+      ...lib,
+      db: {
+        select: lib.db.select.bind(lib.db),
+        batch: async (statements) => {
+          entered();
+          await gate;
+          return batch(statements);
+        },
+      },
+    });
+    const writing = gated.insertBook(book({ title: 'During write' }));
+    await inWrite;
+    let copied: Uint8Array | null = null;
+    const restoring = restoreBackup(
+      lib,
+      makeBackup({ books: [bookEntry(1, { title: 'Restored' })] }),
+      {
+        saveSafetyCopy: (bytes) => {
+          copied = bytes;
+          return Promise.resolve();
+        },
+      },
+    );
+    await new Promise((r) => setTimeout(r, 20));
+    expect(copied).toBeNull(); // the restore has not entered
+    release();
+    await writing;
+    await restoring;
+    expect(parseBackup(copied!).books.map((b) => b.title)).toEqual(['Before', 'During write']);
+    expect(titles(await repo.getAllBooks())).toEqual(['Restored']);
+  });
+});

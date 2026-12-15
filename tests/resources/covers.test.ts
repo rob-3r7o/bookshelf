@@ -14,7 +14,7 @@ import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { collectCoverGarbage } from '../../src/resources/covers';
 import { Repository } from '../../src/resources/repository';
-import { asyncDb, memoryLibrary, type TestLibrary } from '../helpers/library';
+import { asyncDb, memoryLibrary, reopenableLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
 const d = DartDateTime.parse('2026-01-01T00:00:00.000');
@@ -341,5 +341,39 @@ describe('review follow-ups (P1-1b)', () => {
     await cleanupCoverGenerations(lib);
     expect(lib.sql.select('SELECT has_cover FROM booksTable')).toEqual([{ has_cover: 0 }]);
     await invariant(lib);
+  });
+});
+
+describe('reopen after a crash (persisted storage, review round 2)', () => {
+  it('crash after writing the new file, before the commit: old cover kept, file collected', async () => {
+    const { lib, reopen } = await reopenableLibrary();
+    const id = await new Repository(lib).addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const crashing = new Repository({ ...lib, db: asyncDb(lib.sql, { failBatch: true }) });
+    await expect(
+      crashing.updateBookWithCover((await new Repository(lib).getBook(id))!, {
+        kind: 'set',
+        bytes: bytes(2),
+      }),
+    ).rejects.toThrow();
+    expect(await filesIn(lib)).toHaveLength(2); // the staged file is on disk
+    const after = await reopen();
+    const repo = new Repository(after);
+    expect(await repo.readCover(id)).toEqual(bytes(1));
+    expect((await repo.getBook(id))?.hasCover).toBe(true);
+    expect(await filesIn(after)).toHaveLength(1);
+    await invariant(after);
+  });
+
+  it('crash after the commit, before GC: new cover after reopen, old file collected', async () => {
+    const { lib, reopen } = await reopenableLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    lib.covers.removeFile = () => Promise.reject(new Error('crash before GC'));
+    await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: bytes(2) });
+    expect(await filesIn(lib)).toHaveLength(2);
+    const after = await reopen();
+    expect(await new Repository(after).readCover(id)).toEqual(bytes(2));
+    expect(await filesIn(after)).toHaveLength(1);
+    await invariant(after);
   });
 });
