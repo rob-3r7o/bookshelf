@@ -22,6 +22,8 @@ export const INFO_FILE = 'info.txt';
 export interface AsyncDb {
   select(sql: string, bind?: SqlBind): Promise<SqlRow[]>;
   batch(statements: SqlStatement[]): Promise<BatchResult>;
+  /** Read-only SELECTs on a standalone SQLite file's bytes (v3 backups). */
+  readDetachedDatabase?(bytes: Uint8Array, queries: string[]): Promise<SqlRow[][]>;
 }
 
 export interface Library {

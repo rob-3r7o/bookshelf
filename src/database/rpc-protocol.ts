@@ -6,7 +6,9 @@ export type DbRequest =
   | { id: number; op: 'exec'; sql: string; bind?: SqlBind }
   /** All statements in one transaction; nothing else runs in between. */
   | { id: number; op: 'batch'; statements: SqlStatement[] }
-  | { id: number; op: 'info' };
+  | { id: number; op: 'info' }
+  /** SELECTs on a standalone SQLite file's bytes (see detached-db.ts); never the library DB. */
+  | { id: number; op: 'readDetached'; bytes: Uint8Array; queries: string[] };
 
 export interface BatchResult {
   /** Rows changed by each statement. */
@@ -26,7 +28,7 @@ export interface DbInfo {
 }
 
 export type DbResult =
-  SqlRow[] | { changes: number; lastInsertRowid: number } | BatchResult | DbInfo;
+  SqlRow[] | SqlRow[][] | { changes: number; lastInsertRowid: number } | BatchResult | DbInfo;
 
 export type DbResponse =
   { id: number; ok: true; result: DbResult } | { id: number; ok: false; error: SerializedError };

@@ -1,11 +1,13 @@
 // Writes synthetic Android legacy backups (invented data) read by backup_import.dart:
 //   tests/fixtures/Openreads-4-synthetic.backup  (v4: covers embedded in books.backup)
-// v3 is added by P1-2b. Deterministic output: same bytes every run.
+//   tests/fixtures/openreads_3_synthetic.backup (v3: SQLite books.sql + years.sql)
+// Deterministic output: same bytes every run.
 // Usage: node scripts/make-synthetic-legacy-backups.mjs
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import console from 'node:console';
 import { fileURLToPath } from 'node:url';
+import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import { strToU8, zipSync } from 'fflate';
 
 const FIXTURES = resolve(dirname(fileURLToPath(import.meta.url)), '../tests/fixtures');
@@ -99,3 +101,96 @@ const v4 = zipSync({
 });
 writeFileSync(resolve(FIXTURES, 'Openreads-4-synthetic.backup'), v4);
 console.log(`wrote Openreads-4-synthetic.backup: ${books.length} books`);
+
+// v3: Openreads 1.x SQLite files. Column names from book_from_backup_v3.dart /
+// year_from_backup_v3.dart; dates are epoch-millisecond strings, tags a JSON list, the cover a BLOB.
+const sqlite3 = await sqlite3InitModule();
+function sqliteFile(create, table, rows) {
+  const db = new sqlite3.oo1.DB(':memory:', 'c');
+  try {
+    db.exec(create);
+    for (const row of rows) {
+      const cols = Object.keys(row);
+      db.exec({
+        sql: `INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`,
+        bind: Object.values(row),
+      });
+    }
+    return sqlite3.capi.sqlite3_js_db_export(db.pointer);
+  } finally {
+    db.close();
+  }
+}
+const v3Books = [
+  {
+    id: 1,
+    item_bookTitle: 'A House of Small Lamps',
+    item_bookAuthor: 'Rhea Oldcastle',
+    item_bookStatus: 'finished',
+    item_bookRating: 4.5,
+    item_bookIsFav: 1,
+    item_bookIsDeleted: 0,
+    item_bookStartDate: String(Date.UTC(2020, 0, 3, 9)),
+    item_bookFinishDate: String(Date.UTC(2020, 0, 19, 21)),
+    item_bookNumberOfPages: 212,
+    item_bookPublisher: 'Paper Moth',
+    item_bookPublishYear: 2017,
+    item_bookISBN13: '9780000000302',
+    item_bookISBN10: null,
+    item_bookOLID: null,
+    item_bookTags: '["novel","winter"]',
+    item_bookNotes: 'Lovely.',
+    item_bookCoverImg: new Uint8Array(cover(3)),
+  },
+  {
+    id: 2,
+    item_bookTitle: 'Field Notes on Moss',
+    item_bookAuthor: 'Ken Ashdown',
+    item_bookStatus: 'in_progress',
+    item_bookRating: null,
+    item_bookIsFav: 0,
+    item_bookIsDeleted: 0,
+    item_bookStartDate: String(Date.UTC(2020, 5, 1, 8)),
+    item_bookFinishDate: 'none',
+    item_bookTags: 'null',
+    item_bookISBN10: '0000000310',
+    item_bookCoverImg: null,
+  },
+  {
+    id: 3,
+    item_bookTitle: 'The Unread Shelf',
+    item_bookAuthor: 'Mia Tolvanen',
+    item_bookStatus: 'to_read',
+    item_bookStartDate: 'null',
+    item_bookFinishDate: null,
+  },
+  {
+    id: 4,
+    item_bookTitle: 'Halfway There',
+    item_bookAuthor: 'Ozan Keller',
+    item_bookStatus: 'not_finished',
+    item_bookRating: 2.25,
+    item_bookIsDeleted: 1,
+    item_bookCoverImg: new Uint8Array(cover(4)),
+  },
+];
+const v3Years = [
+  { id: 1, item_year: '2020', item_challenge_books: 24, item_challenge_pages: 6000 },
+  { id: 2, item_year: '2021', item_challenge_books: 30, item_challenge_pages: null },
+];
+const BOOK_TABLE =
+  'CREATE TABLE Book (id INTEGER PRIMARY KEY, item_bookTitle TEXT, item_bookAuthor TEXT, ' +
+  'item_bookStatus TEXT, item_bookRating REAL, item_bookIsFav INTEGER, item_bookIsDeleted INTEGER, ' +
+  'item_bookStartDate TEXT, item_bookFinishDate TEXT, item_bookNumberOfPages INTEGER, ' +
+  'item_bookPublisher TEXT, item_bookPublishYear INTEGER, item_bookISBN13 TEXT, ' +
+  'item_bookISBN10 TEXT, item_bookOLID TEXT, item_bookTags TEXT, item_bookNotes TEXT, ' +
+  'item_bookCoverImg BLOB)';
+const YEAR_TABLE =
+  'CREATE TABLE Year (id INTEGER PRIMARY KEY, item_year TEXT, item_challenge_books INTEGER, ' +
+  'item_challenge_pages INTEGER)';
+const v3 = zipSync({
+  'books.sql': [sqliteFile(BOOK_TABLE, 'Book', v3Books), { mtime }],
+  'years.sql': [sqliteFile(YEAR_TABLE, 'Year', v3Years), { mtime }],
+});
+writeFileSync(resolve(FIXTURES, 'openreads_3_synthetic.backup'), v3);
+console.log(`wrote openreads_3_synthetic.backup: ${v3Books.length} books`);

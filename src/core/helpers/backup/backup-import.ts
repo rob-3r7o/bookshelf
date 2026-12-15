@@ -223,7 +223,7 @@ export async function restoreBackupFile(
     return applyParsedBackup(lib, legacy.parseBackupV4(file.bytes), opts);
   }
   if (file.name.includes('openreads_3_')) {
-    return applyParsedBackup(lib, await legacy.parseBackupV3(lib, file.bytes), opts);
+    return applyParsedBackup(lib, await legacy.parseBackupV3(lib, file.bytes, lib.now), opts);
   }
   return restoreBackup(lib, file.bytes, opts);
 }

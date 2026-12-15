@@ -124,6 +124,11 @@ export class DbClient {
     return this.call<BatchResult>({ op: 'batch', statements });
   }
 
+  /** SELECTs on a standalone SQLite file (e.g. a v3 backup's books.sql); see detached-db.ts. */
+  readDetachedDatabase(bytes: Uint8Array, queries: string[]): Promise<SqlRow[][]> {
+    return this.call<SqlRow[][]>({ op: 'readDetached', bytes, queries });
+  }
+
   close(): void {
     this.shutdown('closed');
   }

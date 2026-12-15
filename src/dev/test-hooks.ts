@@ -1,7 +1,11 @@
 // Handles for Playwright tests, exposed on window only in dev-tools builds.
 import { createBackup } from '../core/helpers/backup/backup-export';
 import { currentCoverGeneration, type Library } from '../core/helpers/backup/backup-general';
-import { restoreBackup, type RestoreReport } from '../core/helpers/backup/backup-import';
+import {
+  restoreBackup,
+  restoreBackupFile,
+  type RestoreReport,
+} from '../core/helpers/backup/backup-import';
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
 import type { CoverStore } from '../resources/cover-store';
@@ -14,6 +18,8 @@ export interface BookshelfTestHooks {
   library: Library;
   /** Restore from base64 without a safety copy. */
   restoreBase64(b64: string): Promise<RestoreReport>;
+  /** Restore a named file (routing by name, like the dev screen) without a safety copy. */
+  restoreFileBase64(name: string, b64: string): Promise<RestoreReport>;
   /**
    * Start a restore that stalls forever after writing `afterCovers` covers, before its commit.
    * Resolves once the stall is reached, so a test can kill the page mid-restore.
@@ -45,6 +51,8 @@ export function installTestHooks(db: DbClient): void {
     challenges: library.challenges,
     library,
     restoreBase64: (b64) => restoreBackup(library, fromB64(b64), { skipSafetyCopy: true }),
+    restoreFileBase64: (name, b64) =>
+      restoreBackupFile(library, { name, bytes: fromB64(b64) }, { skipSafetyCopy: true }),
     startStalledRestore(b64, afterCovers) {
       return new Promise<void>((stalled) => {
         let written = 0;

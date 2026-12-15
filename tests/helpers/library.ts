@@ -5,7 +5,8 @@ import type { AsyncDb, Library } from '../../src/core/helpers/backup/backup-gene
 import { MemoryCoverStore } from '../../src/resources/cover-store';
 import { ChallengeStorage } from '../../src/logic/bloc/challenge-bloc/challenge-storage';
 import { LibraryEvents } from '../../src/resources/library-events';
-import { memoryDb } from './sqlite';
+import { memoryDb, sqlite3Module } from './sqlite';
+import { readDetachedDatabase } from '../../src/database/detached-db';
 
 /**
  * `failBatch`: reject before running anything. `failAfterStatements: n`: run n statements inside
@@ -16,6 +17,8 @@ export function asyncDb(
   opts: { failBatch?: boolean; failAfterStatements?: number } = {},
 ): AsyncDb {
   return {
+    readDetachedDatabase: async (bytes, queries) =>
+      readDetachedDatabase(await sqlite3Module(), bytes, queries),
     select: (sql, bind) => Promise.resolve(db.select(sql, bind)),
     batch: (statements) => {
       if (opts.failBatch) return Promise.reject(new Error('simulated batch failure'));
