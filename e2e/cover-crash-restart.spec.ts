@@ -33,6 +33,18 @@ async function open(page: Page) {
   await expect(page.getByTestId('book-count')).toBeVisible();
 }
 
+async function hasCoverFlag(page: Page, id: number): Promise<unknown> {
+  return page.evaluate(
+    async (bookId) =>
+      (
+        await window.__bookshelf!.db.select('SELECT has_cover FROM booksTable WHERE id = ?', [
+          bookId,
+        ])
+      )[0]?.has_cover,
+    id,
+  );
+}
+
 async function reopen(page: Page) {
   await page.reload();
   await expect(page.getByTestId('book-count')).toBeVisible();
@@ -49,6 +61,7 @@ test('crash after writing a new cover file, before the commit', async ({ page })
   expect((await page.evaluate(() => window.__bookshelf!.coverState())).files).toHaveLength(2);
   await reopen(page);
   expect(await page.evaluate(() => window.__bookshelf!.readCoverBase64(1))).toBe(jpeg(1));
+  expect(await hasCoverFlag(page, 1)).toBe(1);
   const state = await page.evaluate(() => window.__bookshelf!.coverState());
   expect(state.files).toEqual(Object.values(state.mapping));
 });
@@ -60,6 +73,7 @@ test('crash after the commit, before garbage collection', async ({ page }) => {
   expect((await page.evaluate(() => window.__bookshelf!.coverState())).files).toHaveLength(2);
   await reopen(page);
   expect(await page.evaluate(() => window.__bookshelf!.readCoverBase64(1))).toBe(jpeg(2));
+  expect(await hasCoverFlag(page, 1)).toBe(1);
   const state = await page.evaluate(() => window.__bookshelf!.coverState());
   expect(state.files).toEqual(Object.values(state.mapping));
   expect((await page.evaluate(() => window.__bookshelf!.checkCovers())).missing).toEqual([]);
