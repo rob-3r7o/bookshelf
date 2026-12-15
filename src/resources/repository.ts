@@ -26,6 +26,9 @@ import {
 export type CoverAction =
   { kind: 'keep' } | { kind: 'set'; bytes: Uint8Array } | { kind: 'remove' };
 
+/** The id a write touched; a book without id touches nothing (the write itself will fail). */
+const idOf = (book: Book): number[] => (book.id === null ? [] : [book.id]);
+
 export class Repository {
   private readonly dbController: DatabaseController;
 
@@ -40,13 +43,16 @@ export class Repository {
    * Locked write; afterwards (still locked) unreferenced cover files are collected, best effort.
    * One 'books' event after it commits, none if it fails.
    */
-  private async write<T>(fn: (c: DatabaseController) => Promise<T>): Promise<T> {
+  private async write<T>(
+    fn: (c: DatabaseController) => Promise<T>,
+    ids?: (result: T) => readonly number[],
+  ): Promise<T> {
     const result = await withLibraryLock(async () => {
       const r = await fn(this.dbController);
       await collectCoverGarbageQuietly(this.lib);
       return r;
     });
-    this.lib.events.emit({ kind: 'books' });
+    this.lib.events.emit(ids ? { kind: 'books', ids: ids(result) } : { kind: 'books' });
     return result;
   }
 
@@ -80,77 +86,125 @@ export class Repository {
     this.dbController.getBooksWithSamePublisher(publisher);
 
   // Writes from repository.dart (locked).
-  insertBook = (book: Book) => this.write((c) => c.createBook(book));
-  insertBooks = (books: Book[]) => this.write((c) => c.createBooks(books));
-  updateBook = (book: Book) => this.write((c) => c.updateBook(book));
-  deleteBook = (id: number) => this.write((c) => c.deleteBook(id));
-  deleteBooks = (ids: Set<number>) => this.write((c) => c.deleteBooks(ids));
+  insertBook = (book: Book) =>
+    this.write(
+      (c) => c.createBook(book),
+      (id) => [id],
+    );
+  insertBooks = (books: Book[]) =>
+    this.write(
+      (c) => c.createBooks(books),
+      (ids) => ids,
+    );
+  updateBook = (book: Book) =>
+    this.write(
+      (c) => c.updateBook(book),
+      () => idOf(book),
+    );
+  deleteBook = (id: number) =>
+    this.write(
+      (c) => c.deleteBook(id),
+      () => [id],
+    );
+  deleteBooks = (ids: Set<number>) =>
+    this.write(
+      (c) => c.deleteBooks(ids),
+      () => [...ids],
+    );
   removeAllBooks = () => this.write((c) => c.removeAllBooks());
   bulkUpdateBookFormat = (ids: Set<number>, bookFormat: BookFormat) =>
-    this.write((c) => c.bulkUpdateBookFormat(ids, bookFormat));
+    this.write(
+      (c) => c.bulkUpdateBookFormat(ids, bookFormat),
+      () => [...ids],
+    );
   bulkUpdateBookAuthor = (ids: Set<number>, author: string) =>
-    this.write((c) => c.bulkUpdateBookAuthor(ids, author));
+    this.write(
+      (c) => c.bulkUpdateBookAuthor(ids, author),
+      () => [...ids],
+    );
   /** Phase 2 additions (one lock, one transaction, one event). */
   bulkUpdateBookPublisher = (ids: Set<number>, publisher: string) =>
-    this.write((c) => c.bulkUpdateBookPublisher(ids, publisher));
+    this.write(
+      (c) => c.bulkUpdateBookPublisher(ids, publisher),
+      () => [...ids],
+    );
   bulkSetDeleted = (ids: Set<number>, deleted: boolean) =>
-    this.write((c) => c.bulkSetDeleted(ids, deleted));
+    this.write(
+      (c) => c.bulkSetDeleted(ids, deleted),
+      () => [...ids],
+    );
 
   /**
    * `BookCubit.importAdditionalBooks`: insert every book, return the new ids. Dart inserts one by
    * one; here it is one transaction (all or nothing) under one lock.
    */
-  importAdditionalBooks = (books: Book[]) => this.write((c) => c.createBooks(books));
+  importAdditionalBooks = (books: Book[]) =>
+    this.write(
+      (c) => c.createBooks(books),
+      (ids) => ids,
+    );
 
   // Composite writes with covers (book_cubit.dart / edit_book_cubit.dart; contract 3).
 
   /** `BookCubit.addBook(book, cover:)`. Returns the new id. */
   addBook = (book: Book, cover: CoverAction): Promise<number> =>
-    this.write(async (c) => {
-      const [ready] = await c.withInsertableUuids([
-        book.copyWith({
-          id: null,
-          hasCover: false,
-          // `remove` means no cover and no blurhash, also for a new book.
-          ...(cover.kind === 'remove' ? { blurHash: null } : {}),
-        }),
-      ]);
-      const statements = [
-        insertBookStatement(ready!),
-        ...(await this.coverStatements('lastInsert', cover)),
-      ];
-      return (await this.lib.db.batch(statements)).lastInsertRowids[0]!;
-    });
+    this.write(
+      async (c) => {
+        const [ready] = await c.withInsertableUuids([
+          book.copyWith({
+            id: null,
+            hasCover: false,
+            // `remove` means no cover and no blurhash, also for a new book.
+            ...(cover.kind === 'remove' ? { blurHash: null } : {}),
+          }),
+        ]);
+        const statements = [
+          insertBookStatement(ready!),
+          ...(await this.coverStatements('lastInsert', cover)),
+        ];
+        return (await this.lib.db.batch(statements)).lastInsertRowids[0]!;
+      },
+      (id) => [id],
+    );
 
   /**
    * `BookCubit.updateBook(book, cover:)` + `EditBookCoverCubit.deleteCover`: `keep` leaves the
    * stored cover (and has_cover) alone, `set` replaces it, `remove` deletes it. Returns changed rows.
    */
   updateBookWithCover = (book: Book, cover: CoverAction): Promise<number> =>
-    this.write(async () => {
-      if (book.id === null) throw new Error('updateBookWithCover needs a book id');
-      const statements = [
-        updateBookStatement(book),
-        ...(await this.coverStatements(book.id, cover)),
-      ];
-      return (await this.lib.db.batch(statements)).changes[0]!;
-    });
+    this.write(
+      async () => {
+        if (book.id === null) throw new Error('updateBookWithCover needs a book id');
+        const statements = [
+          updateBookStatement(book),
+          ...(await this.coverStatements(book.id, cover)),
+        ];
+        return (await this.lib.db.batch(statements)).changes[0]!;
+      },
+      () => idOf(book),
+    );
 
   /** `BookCubit.saveCovers`: set covers of existing books (ids without a book are ignored). */
   saveCovers = (covers: Map<number, Uint8Array>): Promise<void> =>
-    this.write(async () => {
-      const statements: SqlStatement[] = [];
-      for (const [id, bytes] of covers) {
-        statements.push(...(await this.coverStatements(id, { kind: 'set', bytes })));
-      }
-      if (statements.length > 0) await this.lib.db.batch(statements);
-    });
+    this.write(
+      async () => {
+        const statements: SqlStatement[] = [];
+        for (const [id, bytes] of covers) {
+          statements.push(...(await this.coverStatements(id, { kind: 'set', bytes })));
+        }
+        if (statements.length > 0) await this.lib.db.batch(statements);
+      },
+      () => [...covers.keys()],
+    );
 
   /** `BookCubit.deleteBooks`: rows and their cover files (mapping follows by trigger; files by GC). */
   deleteBooksAndCovers = (ids: Set<number>): Promise<void> =>
-    this.write(async (c) => {
-      await c.deleteBooks(ids);
-    });
+    this.write(
+      async (c) => {
+        await c.deleteBooks(ids);
+      },
+      () => [...ids],
+    );
 
   /** The book's committed cover, or null (shared lock: never overlaps a replacement or GC). */
   readCover = (id: number) => withLibraryLock(() => readCoverOf(this.lib, id), { mode: 'shared' });
