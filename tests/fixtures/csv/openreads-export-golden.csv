@@ -1,0 +1,6 @@
+title,subtitle,author,description,status,favourite,deleted,rating,pages,publisher,publication_year,isbn,olid,tags,my_review,notes,book_format,readings,date_added,date_modified
+"Golden, One",,A. Writer,"He said ""stop""
+then left",in_progress,true,false,3.5,200,Acme,2020,0123456789,OL1M,x|||||y,," padded ",ebook,2025-01-02T03:04:05.006||;||3600000,2025-01-01T00:00:00.000,2025-01-03T00:00:00.000
+Plain,,B,,finished,false,false,5.0,,,,,,,,,paperback,,2025-02-01T00:00:00.000,2025-02-01T00:00:00.000
+Naïve Café,Un sous-titre,Zoë,,abandoned,false,false,0.0,0,,1850,,,,Skimmed,,audiobook,,2025-03-01T00:00:00.000,2025-03-02T00:00:00.000
+Half Star,,C,,planned,false,false,0.5,12,"Press, Inc.",,9780000000057,,,,,hardcover,2025-04-01T00:00:00.000|2025-04-02T00:00:00.000|,2025-04-01T00:00:00.000,2025-04-02T00:00:00.000

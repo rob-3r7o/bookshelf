@@ -1,0 +1,202 @@
+// Port of lib/core/helpers/backup/csv_import_openreads.dart
+//
+// `parseOpenreadsCsv` is the pure part of `_parseCSV` (bytes in, books and skipped rows out);
+// `importOpenreadsCsv` adds `bookCubit.importAdditionalBooks` (one locked transaction, one event).
+//
+// Fatal (whole file refused, nothing written): invalid UTF-8 (`utf8.decode`). That is the only
+// file-level failure in the Dart code. Everything else is per row: Dart builds each book inside
+// `try { ... } catch { return null }`, and every field lookup is `csv[i][csv[0].indexOf(name)]`,
+// so a header without a required column (`indexOf` = -1) or a row shorter than the header (index
+// out of range) throws and skips that row, not the file. Only `publisher` and `readings` may be
+// missing from the header (older exports). Rows whose fields are all empty never reach the
+// importer: the CSV decoder drops them.
+//
+// Deviation: Dart's catch shows a snackbar per skipped row; we collect `{ row, reason }`.
+import { BookFormat, BookStatus } from '../../constants/enums/enums';
+import { Book } from '../../../model/book';
+import { DartDateTime } from '../../../model/dart-date-time';
+import { Reading } from '../../../model/reading';
+import type { Repository } from '../../../resources/repository';
+import { decodeCsv } from '../csv/csv';
+import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
+import {
+  decodeCsvBytes,
+  errorMessage,
+  type CsvParseOptions,
+  type CsvParseResult,
+  type SkippedRow,
+} from './csv-import-common';
+
+const BOM = String.fromCharCode(0xfeff); // U+FEFF
+
+export type OpenreadsCsvOptions = CsvParseOptions;
+
+/** Dart `_convertCSV`: BOM stripped, `;` used when the header has `;` and no `,`. */
+export function convertOpenreadsCsv(csvString: string): string[][] {
+  // Excel's "CSV UTF-8" adds a BOM, which would hide the 'title' column.
+  if (csvString.startsWith(BOM)) csvString = csvString.substring(1);
+  const headerEnd = csvString.indexOf('\n');
+  const header = headerEnd !== -1 ? csvString.substring(0, headerEnd) : csvString;
+  const delimiter = header.includes(';') && !header.includes(',') ? ';' : ',';
+  return decodeCsv(csvString, { fieldDelimiter: delimiter });
+}
+
+/** Dart `_parseCSV` without the insert. Throws `CsvImportError` for invalid UTF-8. */
+export function parseOpenreadsCsv(
+  csvBytes: Uint8Array,
+  options: OpenreadsCsvOptions = {},
+): CsvParseResult {
+  const clock = options.clock ?? Date.now;
+  const csv = convertOpenreadsCsv(decodeCsvBytes(csvBytes));
+  const books: Book[] = [];
+  const skipped: SkippedRow[] = [];
+  for (let i = 1; i < csv.length; i++) {
+    try {
+      books.push(parseBook(i, csv, clock));
+    } catch (e) {
+      skipped.push({ row: i, reason: errorMessage(e) });
+    }
+  }
+  return { books, skipped };
+}
+
+/** Parse, then `importAdditionalBooks`. Returns the new ids and the skipped rows. */
+export async function importOpenreadsCsv(
+  repo: Pick<Repository, 'importAdditionalBooks'>,
+  csvBytes: Uint8Array,
+  options: OpenreadsCsvOptions = {},
+): Promise<{ ids: number[]; skipped: SkippedRow[] }> {
+  const { books, skipped } = parseOpenreadsCsv(csvBytes, options);
+  const ids = await repo.importAdditionalBooks(books);
+  return { ids, skipped };
+}
+
+/** `csv[i][csv[0].indexOf(field)].toString()`; throws like Dart's RangeError when it can't. */
+function cell(i: number, csv: string[][], field: string): string {
+  const index = (csv[0] as string[]).indexOf(field);
+  const row = csv[i] as string[];
+  if (index < 0 || index >= row.length) {
+    throw new RangeError(
+      index < 0 ? `Missing column "${field}"` : `Row ${i} has no value for "${field}"`,
+    );
+  }
+  return row[index] as string;
+}
+
+function parseBook(i: number, csv: string[][], clock: () => number): Book {
+  // Same order as the arguments of the Dart `Book(...)` call.
+  const title = cell(i, csv, 'title');
+  const subtitle = cell(i, csv, 'subtitle');
+  const author = cell(i, csv, 'author');
+  const description = cell(i, csv, 'description');
+  const status = getStatus(i, csv);
+  const favourite = boolField(i, csv, 'favourite');
+  const deleted = boolField(i, csv, 'deleted');
+  const rating = getRating(i, csv);
+  const pages = getIntField(i, csv, 'pages');
+  const publisher = getPublisher(i, csv);
+  const publicationYear = getIntField(i, csv, 'publication_year');
+  const isbn = nonEmptyOrNull(cell(i, csv, 'isbn'));
+  const olid = nonEmptyOrNull(cell(i, csv, 'olid'));
+  const tags = nonEmptyOrNull(cell(i, csv, 'tags'));
+  const myReview = cell(i, csv, 'my_review');
+  const notes = cell(i, csv, 'notes');
+  const bookFormat = getBookFormat(i, csv);
+  const readings = getReadingDates(i, csv);
+  const dateAdded = getDate(i, csv, 'date_added') ?? DartDateTime.now(clock);
+  const dateModified = getDate(i, csv, 'date_modified') ?? DartDateTime.now(clock);
+  return new Book({
+    title,
+    subtitle,
+    author,
+    description,
+    status,
+    favourite,
+    deleted,
+    rating,
+    pages,
+    publisher,
+    publicationYear,
+    isbn,
+    olid,
+    tags,
+    myReview,
+    notes,
+    bookFormat,
+    readings,
+    dateAdded,
+    dateModified,
+  });
+}
+
+function nonEmptyOrNull(s: string): string | null {
+  return s !== '' ? s : null;
+}
+
+function boolField(i: number, csv: string[][], field: string): boolean {
+  return cell(i, csv, field).toLowerCase() === 'true';
+}
+
+/** Exports from versions before the publisher field have no publisher column. */
+function getPublisher(i: number, csv: string[][]): string | null {
+  if ((csv[0] as string[]).indexOf('publisher') === -1) return null;
+  return nonEmptyOrNull(cell(i, csv, 'publisher'));
+}
+
+function getReadingDates(i: number, csv: string[][]): Reading[] {
+  if ((csv[0] as string[]).indexOf('readings') === -1) return [];
+  const readings: Reading[] = [];
+  for (const s of cell(i, csv, 'readings').split(';')) {
+    // `Reading.fromString` throws on invalid dates/numbers: the whole row is skipped, as in Dart.
+    const reading = Reading.fromString(s);
+    if (!reading.isEmpty()) readings.push(reading);
+  }
+  return readings;
+}
+
+/**
+ * Dart `(rating * 2).round() * 5` on `double.tryParse`: 4.5 -> 45. NaN/Infinity make `round()`
+ * throw, which skips the row.
+ */
+function getRating(i: number, csv: string[][]): number | null {
+  const rating = dartDoubleTryParse(cell(i, csv, 'rating'));
+  if (rating === null) return null;
+  return dartRound(rating * 2) * 5;
+}
+
+function getIntField(i: number, csv: string[][], field: string): number | null {
+  const value = cell(i, csv, field);
+  return value !== '' ? dartIntTryParse(value) : null;
+}
+
+function getStatus(i: number, csv: string[][]): BookStatus {
+  switch (cell(i, csv, 'status')) {
+    case 'in_progress':
+      return BookStatus.inProgress;
+    case 'planned':
+      return BookStatus.forLater;
+    case 'abandoned':
+      return BookStatus.unfinished;
+    default:
+      return BookStatus.read;
+  }
+}
+
+/** Invalid dates give null (and then the fallback "now"), they never skip the row. */
+function getDate(i: number, csv: string[][], field: string): DartDateTime | null {
+  const value = cell(i, csv, field);
+  return value !== '' ? DartDateTime.tryParse(value) : null;
+}
+
+function getBookFormat(i: number, csv: string[][]): BookFormat {
+  switch (cell(i, csv, 'book_format')) {
+    case 'hardcover':
+      return BookFormat.hardcover;
+    case 'ebook':
+      return BookFormat.ebook;
+    case 'audiobook':
+      return BookFormat.audiobook;
+    default:
+      return BookFormat.paperback;
+  }
+}
