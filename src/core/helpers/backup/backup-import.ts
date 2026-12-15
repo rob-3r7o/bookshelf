@@ -159,6 +159,8 @@ export function parseChallengesFile(files: Record<string, Uint8Array>): string |
   const bytes = files[CHALLENGES_FILE];
   if (!bytes) return null;
   const raw = strFromU8(bytes);
+  // An empty file means no challenges (contract 10: clear), not damage.
+  if (raw === '') return null;
   try {
     parseChallenges(raw);
   } catch {

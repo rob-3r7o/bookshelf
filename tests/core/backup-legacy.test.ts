@@ -111,7 +111,7 @@ describe('backup v4 (Android, covers embedded in books.backup)', () => {
     expect(() => parseBackupV4(v4([bookEntry(1, { cover: [1, 'x'] })]))).toThrow(
       UnreadableEntriesError,
     );
-    expect(() => parseBackupV4(v4([bookEntry(1, { cover: [300] })]))).toThrow(
+    expect(() => parseBackupV4(v4([bookEntry(1, { cover: [1.5] })]))).toThrow(
       UnreadableEntriesError,
     );
     expect(() => parseBackupV4(zipSync({ 'other.txt': strToU8('x') }))).toThrow(BackupError);
@@ -163,5 +163,39 @@ describe('restoreBackupFile routing (Android: file name, then info.txt)', () => 
       ),
     ).rejects.toThrow(BackupError);
     expect(await new Repository(lib).getAllBooks()).toHaveLength(1);
+  });
+});
+
+describe('v4 review fixes', () => {
+  it('cover integers are truncated to bytes like Uint8List.fromList', () => {
+    const parsed = parseBackupV4(v4([bookEntry(1, { cover: [300, -1, 255] })]));
+    expect(parsed.covers.get(1)).toEqual(new Uint8Array([44, 255, 255]));
+  });
+
+  it('an empty challenges.backup clears challenges; a damaged one refuses and keeps the library', async () => {
+    const lib = await memoryLibrary();
+    await lib.challenges.change(2020, 5, null);
+    await restoreBackupFile(
+      lib,
+      {
+        name: 'Openreads-4-e.backup',
+        bytes: v4([bookEntry(1)], { 'challenges.backup': strToU8('') }),
+      },
+      skip,
+    );
+    expect(await lib.challenges.list()).toEqual([]);
+    await lib.challenges.change(2021, 6, null);
+    await expect(
+      restoreBackupFile(
+        lib,
+        {
+          name: 'Openreads-4-d.backup',
+          bytes: v4([bookEntry(2)], { 'challenges.backup': strToU8('{bad') }),
+        },
+        skip,
+      ),
+    ).rejects.toThrow(BackupError);
+    expect((await new Repository(lib).getAllBooks()).map((b) => b.id)).toEqual([1]);
+    expect((await lib.challenges.list()).map((c) => c.year)).toEqual([2021]);
   });
 });

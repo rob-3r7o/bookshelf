@@ -26,16 +26,19 @@ function unzip(bytes: Uint8Array): Record<string, Uint8Array> {
   }
 }
 
-/** Dart `Uint8List.fromList(json['cover'].cast<int>())`: a list of byte values. */
+/**
+ * Dart `Uint8List.fromList(json['cover'].cast<int>())`: a list of integers, each truncated to its
+ * low 8 bits like Uint8List does (300 → 44, -1 → 255). A non-integer element throws, like the cast.
+ */
 function embeddedCover(value: unknown): Uint8Array | null {
   if (value === null || value === undefined) return null;
   if (!Array.isArray(value)) throw new Error('cover is not a list of bytes');
   const out = new Uint8Array(value.length);
   value.forEach((v, i) => {
-    if (typeof v !== 'number' || !Number.isInteger(v) || v < 0 || v > 255) {
-      throw new Error(`cover byte ${i} is not a byte value`);
+    if (typeof v !== 'number' || !Number.isInteger(v)) {
+      throw new Error(`cover byte ${i} is not an integer`);
     }
-    out[i] = v;
+    out[i] = v & 0xff;
   });
   return out;
 }
