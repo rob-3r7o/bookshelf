@@ -7,6 +7,8 @@ import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage
 import { OpfsCoverStore } from '../resources/cover-store';
 import { libraryFingerprint } from './library-fingerprint';
 
+const errorText = (e: unknown) => (e instanceof Error ? e.message : String(e));
+
 type Snapshot = {
   fingerprint: string;
   books: number;
@@ -27,40 +29,41 @@ export default function StorageStatus() {
     matchMedia('(display-mode: standalone)').matches ||
     ('standalone' in navigator && navigator.standalone === true);
 
-  const recompute = useCallback(async () => {
-    try {
-      setError('');
-      const [rows, challengeList, generation, fingerprint] = await Promise.all([
-        db.select(
-          'SELECT COUNT(*) AS total, SUM(CASE WHEN deleted = 0 THEN 1 ELSE 0 END) AS active, MAX(date_modified) AS lastWrite FROM booksTable',
-        ),
-        new ChallengeStorage(db).list(),
-        currentCoverGeneration(db),
-        libraryFingerprint(db),
-      ]);
-      const coverStore = new OpfsCoverStore();
-      const coverRows = await db.select(
-        'SELECT id FROM booksTable WHERE has_cover = 1 ORDER BY id',
-      );
-      let covers = 0;
-      for (const row of coverRows) {
-        if (typeof row.id === 'number' && (await coverStore.read(generation, row.id))) covers++;
-      }
-      setSnapshot({
-        fingerprint,
-        books: Number(rows[0]?.active ?? 0),
-        total: Number(rows[0]?.total ?? 0),
-        challenges: challengeList.length,
-        covers,
-        lastWrite: typeof rows[0]?.lastWrite === 'string' ? rows[0].lastWrite : null,
-      });
-    } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+  const compute = useCallback(async (): Promise<Snapshot> => {
+    const [rows, challengeList, generation, fingerprint] = await Promise.all([
+      db.select(
+        'SELECT COUNT(*) AS total, SUM(CASE WHEN deleted = 0 THEN 1 ELSE 0 END) AS active, MAX(date_modified) AS lastWrite FROM booksTable',
+      ),
+      new ChallengeStorage(db).list(),
+      currentCoverGeneration(db),
+      libraryFingerprint(db),
+    ]);
+    const coverStore = new OpfsCoverStore();
+    const coverRows = await db.select('SELECT id FROM booksTable WHERE has_cover = 1 ORDER BY id');
+    let covers = 0;
+    for (const row of coverRows) {
+      if (typeof row.id === 'number' && (await coverStore.read(generation, row.id))) covers++;
     }
+    return {
+      fingerprint,
+      books: Number(rows[0]?.active ?? 0),
+      total: Number(rows[0]?.total ?? 0),
+      challenges: challengeList.length,
+      covers,
+      lastWrite: typeof rows[0]?.lastWrite === 'string' ? rows[0].lastWrite : null,
+    };
   }, [db]);
+  const recompute = useCallback(
+    () => compute().then(setSnapshot, (e: unknown) => setError(errorText(e))),
+    [compute],
+  );
 
   useEffect(() => {
-    void recompute();
+    let live = true;
+    void compute().then(
+      (snap) => live && setSnapshot(snap),
+      (e: unknown) => live && setError(errorText(e)),
+    );
     const storage = navigator.storage;
     if (typeof storage?.persisted === 'function') {
       void storage
@@ -74,7 +77,10 @@ export default function StorageStatus() {
         .then(setEstimate)
         .catch(() => setEstimate(null));
     }
-  }, [recompute]);
+    return () => {
+      live = false;
+    };
+  }, [compute]);
 
   const copy = async () => {
     if (!snapshot) return;
@@ -122,7 +128,13 @@ export default function StorageStatus() {
           <Button onClick={() => void copy()}>{copied ? 'Copied' : 'Copy'}</Button>
         </>
       )}
-      <Button variant="contained" onClick={() => void recompute()}>
+      <Button
+        variant="contained"
+        onClick={() => {
+          setError('');
+          void recompute();
+        }}
+      >
         Recompute
       </Button>
     </Stack>

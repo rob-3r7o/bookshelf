@@ -62,8 +62,7 @@ export interface RestoreReport {
  * exported.
  */
 export type RestoreOptions =
-  | { saveSafetyCopy: (bytes: Uint8Array) => Promise<void> }
-  | { skipSafetyCopy: true };
+  { saveSafetyCopy: (bytes: Uint8Array) => Promise<void> } | { skipSafetyCopy: true };
 
 /** Thrown when entries of books.backup can't be read; nothing is restored in that case. */
 export class UnreadableEntriesError extends BackupError {

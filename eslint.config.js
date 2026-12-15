@@ -36,6 +36,11 @@ export default tseslint.config(
     },
   },
   {
+    // `expect(mock.method)` is the normal way to assert on mocks.
+    files: ['tests/**/*.{ts,tsx}', 'e2e/**/*.ts'],
+    rules: { '@typescript-eslint/unbound-method': 'off' },
+  },
+  {
     files: ['**/*.js'],
     extends: [tseslint.configs.disableTypeChecked],
   },

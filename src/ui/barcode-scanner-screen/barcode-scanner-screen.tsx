@@ -193,7 +193,7 @@ export function BarcodeScannerScreen({
 
   return (
     <Stack sx={{ bgcolor: 'black', color: 'white', minHeight: '100dvh' }} spacing={2}>
-      <Stack direction="row" alignItems="center" justifyContent="space-between" sx={{ p: 1 }}>
+      <Stack direction="row" sx={{ p: 1, alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography variant="h6">Scan ISBN</Typography>
         <Stack direction="row" spacing={1}>
           {torchAvailable && (
@@ -243,7 +243,7 @@ export function BarcodeScannerScreen({
       )}
 
       <Box component="form" onSubmit={submitManual} sx={{ p: 2, bgcolor: 'background.paper' }}>
-        <Stack direction="row" spacing={1} alignItems="flex-start">
+        <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
           <TextField
             label="Type the ISBN instead"
             size="small"

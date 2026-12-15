@@ -23,7 +23,7 @@ async function guardedDb(): Promise<SqlDb> {
 const count = (db: SqlDb) => Number(db.select('SELECT COUNT(*) AS n FROM booksTable')[0]?.n);
 let id = 0;
 type Req = DbRequest extends infer R ? (R extends unknown ? Omit<R, 'id'> : never) : never;
-const run = (db: SqlDb, req: Req) => handleDbRequest(db, info, { ...req, id: ++id } as DbRequest);
+const run = (db: SqlDb, req: Req) => handleDbRequest(db, info, { ...req, id: ++id });
 
 describe('handleDbRequest', () => {
   it('select, exec and batch return results', async () => {

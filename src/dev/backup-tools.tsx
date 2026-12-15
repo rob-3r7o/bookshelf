@@ -34,14 +34,26 @@ export default function BackupTools() {
   const [books, setBooks] = useState(0);
   const [shareFile, setShareFile] = useState<File | null>(null);
 
-  const refresh = useCallback(async () => {
+  const load = useCallback(async () => {
     const rows = await db.select('SELECT COUNT(*) AS n FROM booksTable WHERE deleted = 0');
-    setBooks(Number(rows[0]?.n ?? 0));
-    setSafety(await loadSafetyCopy().catch(() => null));
+    return { books: Number(rows[0]?.n ?? 0), safety: await loadSafetyCopy().catch(() => null) };
   }, [db]);
+  const refresh = useCallback(async () => {
+    const r = await load();
+    setBooks(r.books);
+    setSafety(r.safety);
+  }, [load]);
   useEffect(() => {
-    void refresh();
-  }, [refresh]);
+    let live = true;
+    void load().then((r) => {
+      if (!live) return;
+      setBooks(r.books);
+      setSafety(r.safety);
+    });
+    return () => {
+      live = false;
+    };
+  }, [load]);
 
   async function restore(skip: boolean) {
     if (!picked) return;

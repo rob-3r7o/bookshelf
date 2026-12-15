@@ -16,9 +16,9 @@ type State =
 export function DatabaseGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<State>({ kind: 'loading' });
 
-  const open = useCallback(() => {
-    setState({ kind: 'loading' });
-    openDatabase().then(
+  // Settles the state once the database open finishes; never sets state synchronously.
+  const start = useCallback(() => {
+    void openDatabase().then(
       (db) => setState({ kind: 'ready', db }),
       (e: unknown) => {
         if (e instanceof DbInUseError) setState({ kind: 'in-use' });
@@ -29,12 +29,16 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
     );
   }, []);
 
-  useEffect(open, [open]);
+  useEffect(start, [start]);
+  const retry = () => {
+    setState({ kind: 'loading' });
+    start();
+  };
 
   switch (state.kind) {
     case 'loading':
       return (
-        <Stack sx={{ p: 3 }} alignItems="center">
+        <Stack sx={{ p: 3, alignItems: 'center' }}>
           <CircularProgress aria-label="Opening your library" />
         </Stack>
       );
@@ -45,7 +49,7 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
         <Stack sx={{ p: 3 }} spacing={2} data-testid="db-in-use">
           <Typography variant="h5">Bookshelf is open in another tab</Typography>
           <Typography>Close it there, then try again here.</Typography>
-          <Button variant="contained" onClick={open} sx={{ alignSelf: 'start' }}>
+          <Button variant="contained" onClick={retry} sx={{ alignSelf: 'start' }}>
             Try again
           </Button>
         </Stack>

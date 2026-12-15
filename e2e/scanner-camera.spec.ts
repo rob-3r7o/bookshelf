@@ -2,10 +2,20 @@
 import { expect, test, type Page } from '@playwright/test';
 import { FAKE_CAMERA_ISBN } from './helpers/fake-camera';
 
-// The fake camera films a valid ISBN. Making every frame grab fail keeps the scanner running.
+// The fake camera films a valid ISBN. To keep the scanner running without a result, the bitmap
+// grab fails and the canvas fallback draws nothing from the video, so every frame is blank (no
+// barcode, but no capture error either).
 const blockFrames = (page: Page) =>
   page.addInitScript(() => {
     window.createImageBitmap = () => Promise.reject(new Error('blocked by test'));
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
+    CanvasRenderingContext2D.prototype.drawImage = function (
+      this: CanvasRenderingContext2D,
+      ...args: Parameters<CanvasRenderingContext2D['drawImage']>
+    ) {
+      if (args[0] instanceof HTMLVideoElement) return;
+      return (draw as (...a: unknown[]) => void).apply(this, args as unknown[]);
+    } as CanvasRenderingContext2D['drawImage'];
   });
 
 const trackCount = (page: Page) => page.evaluate(() => window.__scanner?.activeTrackCount() ?? -1);

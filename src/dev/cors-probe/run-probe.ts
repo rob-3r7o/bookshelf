@@ -101,7 +101,8 @@ export async function runFetchCase(probeCase: ProbeCase): Promise<ProbeResult> {
           fetch(probeCase.url, { mode: 'no-cors', redirect: 'follow', signal: controller.signal }),
           controller,
         );
-        if (opaque.type !== 'opaque') throw new Error('no-cors retry was not opaque');
+        if (opaque.type !== 'opaque')
+          throw new Error('no-cors retry was not opaque', { cause: error });
         return {
           caseId: probeCase.id,
           caseLabel: probeCase.label,

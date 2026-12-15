@@ -26,14 +26,10 @@ export interface DbInfo {
 }
 
 export type DbResult =
-  | SqlRow[]
-  | { changes: number; lastInsertRowid: number }
-  | BatchResult
-  | DbInfo;
+  SqlRow[] | { changes: number; lastInsertRowid: number } | BatchResult | DbInfo;
 
 export type DbResponse =
-  | { id: number; ok: true; result: DbResult }
-  | { id: number; ok: false; error: SerializedError };
+  { id: number; ok: true; result: DbResult } | { id: number; ok: false; error: SerializedError };
 
 /** First message from the worker: ready, or why it could not open the database. */
 export type DbReady = { type: 'ready'; info: DbInfo } | { type: 'failed'; error: SerializedError };
