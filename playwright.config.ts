@@ -5,9 +5,11 @@ import { writeFakeCameraVideo } from './e2e/helpers/fake-camera';
 const CAMERA_SPEC = /scanner-camera\.spec\.ts/;
 
 export default defineConfig({
+  forbidOnly: !!process.env.CI,
+  retries: process.env.CI ? 1 : 0,
   testDir: './e2e',
   grepInvert: process.env.PLAYWRIGHT_LIVE === '1' ? undefined : /@live/,
-  reporter: 'html',
+  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   use: { baseURL: 'http://localhost:4173' },
   projects: [
     { name: 'chromium', testIgnore: CAMERA_SPEC, use: { ...devices['Desktop Chrome'] } },

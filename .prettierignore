@@ -1,4 +1,10 @@
-node_modules
 dist
-coverage
+node_modules
+plans
+test_data
+TASKS.md
+.workflow
+playwright-report
+test-results
 package-lock.json
+coverage
