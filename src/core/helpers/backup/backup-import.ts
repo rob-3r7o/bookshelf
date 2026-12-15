@@ -4,6 +4,7 @@
 // books, the covers pointer and (after commit) the challenges replaced. A failure before the
 // swap leaves the previous library exactly as it was.
 import { strFromU8, unzipSync } from 'fflate';
+import { insertBookStatement } from '../../../database/database-controler';
 import { Book } from '../../../model/book';
 import {
   parseChallenges,
@@ -192,7 +193,7 @@ export async function restoreBackup(
 
       // Books, the covers pointer and the challenges change in one transaction.
       const statements: SqlStatement[] = [{ sql: 'DELETE FROM booksTable' }];
-      for (const book of parsed.books) statements.push(insertStatement(book));
+      for (const book of parsed.books) statements.push(insertBookStatement(book));
       statements.push(setCoverGenerationStatement(generation));
       statements.push(saveChallengesStatement(parsed.challenges));
       await lib.db.batch(statements);
@@ -237,15 +238,4 @@ async function removeOtherCoverGenerations(
   const all = new Set([...(await lib.covers.listGenerations()), ...alsoRemove]);
   all.delete(current);
   for (const g of all) await lib.covers.removeGeneration(g).catch(() => undefined);
-}
-
-function insertStatement(book: Book): SqlStatement {
-  const json = book.toJSON();
-  const entries = Object.entries(json).filter(([k, v]) => !(k === 'id' && v === null));
-  return {
-    sql:
-      `INSERT INTO booksTable (${entries.map(([k]) => k).join(', ')}) ` +
-      `VALUES (${entries.map(() => '?').join(', ')})`,
-    bind: entries.map(([, v]) => v as string | number | null),
-  };
 }

@@ -1,0 +1,205 @@
+// Port of lib/database/database_controler.dart (upstream file name kept for traceability).
+//
+// This is the unlocked layer: it runs SQL and nothing else. `Repository` wraps every write in
+// the library lock; code that already holds the lock (restore, imports) may call this directly.
+import type { AsyncDb } from '../core/helpers/backup/backup-general';
+import { bookFormatToBookType, type BookFormat } from '../core/constants/enums/book-format';
+import { normalizeForSearch } from '../core/helpers/helpers';
+import { Book } from '../model/book';
+import type { SqlBind, SqlRow, SqlStatement } from './sql-db';
+
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+const rowsToBooks = (rows: SqlRow[]) => rows.map((r) => Book.fromJSON(r));
+
+/** INSERT for `book.toJSON()`; a null id is left to SQLite, a null uuid to the insert trigger. */
+export function insertBookStatement(book: Book): SqlStatement {
+  const entries = Object.entries(book.toJSON()).filter(([k, v]) => !(k === 'id' && v === null));
+  return {
+    sql:
+      `INSERT INTO booksTable (${entries.map(([k]) => k).join(', ')}) ` +
+      `VALUES (${entries.map(() => '?').join(', ')})`,
+    bind: entries.map(([, v]) => v as string | number | null),
+  };
+}
+
+/** UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`). */
+export function updateBookStatement(book: Book): SqlStatement {
+  if (book.id === null) throw new Error('updateBook needs a book id');
+  const entries = Object.entries(book.toJSON()).filter(([k]) => k !== 'id');
+  return {
+    sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
+    bind: [...entries.map(([, v]) => v as string | number | null), book.id],
+  };
+}
+
+export class DatabaseController {
+  constructor(private readonly db: AsyncDb) {}
+
+  private select(sql: string, bind?: SqlBind): Promise<SqlRow[]> {
+    return this.db.select(sql, bind);
+  }
+
+  /**
+   * Bookshelf addition (no Dart equivalent): drop uuids that are malformed, already stored, or
+   * repeated within `books`, so the insert trigger generates fresh ones instead of failing on the
+   * unique index. Same rule as restore.
+   */
+  async withInsertableUuids(books: Book[]): Promise<Book[]> {
+    const wanted = books.map((b) => b.uuid).filter((u): u is string => u !== null);
+    const taken = new Set<string>();
+    if (wanted.length > 0) {
+      const rows = await this.select(
+        `SELECT uuid FROM booksTable WHERE uuid IN (${wanted.map(() => '?').join(', ')})`,
+        wanted,
+      );
+      for (const r of rows) if (typeof r.uuid === 'string') taken.add(r.uuid);
+    }
+    return books.map((b) => {
+      if (b.uuid === null) return b;
+      if (!UUID_RE.test(b.uuid) || taken.has(b.uuid)) return b.copyWith({ uuid: null });
+      taken.add(b.uuid);
+      return b;
+    });
+  }
+
+  async createBook(book: Book): Promise<number> {
+    const [ready] = await this.withInsertableUuids([book]);
+    const result = await this.db.batch([insertBookStatement(ready!)]);
+    return result.lastInsertRowids[0]!;
+  }
+
+  async getAllNotDeletedBooks(): Promise<Book[]> {
+    return rowsToBooks(await this.select('SELECT * FROM booksTable WHERE deleted = 0'));
+  }
+
+  async getAllBooks(): Promise<Book[]> {
+    return rowsToBooks(await this.select('SELECT * FROM booksTable'));
+  }
+
+  async getBooks(status: number): Promise<Book[]> {
+    return rowsToBooks(
+      await this.select('SELECT * FROM booksTable WHERE status = ? AND deleted = 0', [status]),
+    );
+  }
+
+  /** Filtered in code, as in Dart: SQLite can't ignore accents. */
+  async searchBooks(query: string): Promise<Book[]> {
+    const normalizedQuery = normalizeForSearch(query);
+    return (await this.getAllNotDeletedBooks()).filter((book) =>
+      [book.title, book.subtitle ?? '', book.author].some((value) =>
+        normalizeForSearch(value).includes(normalizedQuery),
+      ),
+    );
+  }
+
+  async countBooks(status: number): Promise<number> {
+    const rows = await this.select(
+      'SELECT COUNT(*) AS n FROM booksTable WHERE status = ? AND deleted = 0',
+      [status],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  async updateBook(book: Book): Promise<number> {
+    return (await this.db.batch([updateBookStatement(book)])).changes[0]!;
+  }
+
+  async deleteBook(id: number): Promise<number> {
+    return (await this.db.batch([{ sql: 'DELETE FROM booksTable WHERE id = ?', bind: [id] }]))
+      .changes[0]!;
+  }
+
+  async getBook(id: number): Promise<Book | null> {
+    const rows = await this.select('SELECT * FROM booksTable WHERE id = ? LIMIT 1', [id]);
+    return rows[0] ? Book.fromJSON(rows[0]) : null;
+  }
+
+  async getDeletedBooks(): Promise<Book[]> {
+    return rowsToBooks(await this.select('SELECT * FROM booksTable WHERE deleted = 1'));
+  }
+
+  async removeAllBooks(): Promise<number> {
+    return (await this.db.batch([{ sql: 'DELETE FROM booksTable' }])).changes[0]!;
+  }
+
+  /** One transaction, like Dart's `batch.commit()`. */
+  async createBooks(books: Book[]): Promise<number[]> {
+    if (books.length === 0) return [];
+    const ready = await this.withInsertableUuids(books);
+    return (await this.db.batch(ready.map(insertBookStatement))).lastInsertRowids;
+  }
+
+  async deleteBooks(ids: Set<number>): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({ sql: 'DELETE FROM booksTable WHERE id = ?', bind: [id] })),
+      )
+    ).changes;
+  }
+
+  async getDatabaseVersion(): Promise<number> {
+    const rows = await this.select('PRAGMA user_version');
+    return Number(rows[0]?.user_version ?? 0);
+  }
+
+  async bulkUpdateBookFormat(ids: Set<number>, bookFormat: BookFormat): Promise<number[]> {
+    if (ids.size === 0) return [];
+    const value = bookFormatToBookType(bookFormat); // same mapping as Dart's bulk update
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET book_type = ? WHERE id = ?',
+          bind: [value, id],
+        })),
+      )
+    ).changes;
+  }
+
+  async bulkUpdateBookAuthor(ids: Set<number>, author: string): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET author = ? WHERE id = ?',
+          bind: [author, id],
+        })),
+      )
+    ).changes;
+  }
+
+  /** A book is returned once per matching tag, as in Dart. */
+  async getBooksWithSameTag(tag: string): Promise<Book[]> {
+    const books = rowsToBooks(
+      await this.select(
+        'SELECT * FROM booksTable WHERE tags IS NOT NULL AND deleted = 0 ORDER BY publication_year ASC',
+      ),
+    );
+    const out: Book[] = [];
+    for (const book of books) {
+      if (book.tags !== null && book.tags.length > 0) {
+        for (const bookTag of book.tags.split('|||||')) if (bookTag === tag) out.push(book);
+      }
+    }
+    return out;
+  }
+
+  async getBooksWithSameAuthor(author: string): Promise<Book[]> {
+    const books = rowsToBooks(
+      await this.select('SELECT * FROM booksTable WHERE deleted = 0 ORDER BY publication_year ASC'),
+    );
+    const normalizedAuthor = normalizeForSearch(author);
+    return books.filter((book) => normalizeForSearch(book.author) === normalizedAuthor);
+  }
+
+  async getBooksWithSamePublisher(publisher: string): Promise<Book[]> {
+    const books = rowsToBooks(
+      await this.select(
+        'SELECT * FROM booksTable WHERE deleted = 0 AND publisher IS NOT NULL ORDER BY publication_year ASC',
+      ),
+    );
+    const normalizedPublisher = normalizeForSearch(publisher);
+    return books.filter((book) => normalizeForSearch(book.publisher ?? '') === normalizedPublisher);
+  }
+}
