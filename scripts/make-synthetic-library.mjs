@@ -6,15 +6,19 @@
 // (which documents them): Book.toJSON key order, statuses 0..3, rating 0..50, readings
 // "start|finish|customReadingTimeMs" joined by ";", dates as Dart toIso8601String.
 //
-// Usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1]
+// Usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1] [--real-covers[=dir]]
 //   default outPath: <os tmpdir>/bookshelf-synthetic-<count>.backup
+//   --real-covers: use the 1024 px JPEGs in dir (default tests/fixtures/perf, made by
+//   scripts/make-perf-covers.py), rotating, instead of the tiny 8x12 ones. Each book's copy gets
+//   its own JPEG comment segment so the bytes differ per book. Write the dir as
+//   `--real-covers=dir` or `--real-covers dir` (an existing directory right after the flag).
 import { Buffer } from 'node:buffer';
 import console from 'node:console';
 import process from 'node:process';
-import { mkdirSync, writeFileSync } from 'node:fs';
+import { mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { pathToFileURL } from 'node:url';
+import { dirname, join, resolve } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 
 // 8x12 baseline JPEG (same bytes as make-synthetic-backup.mjs); each cover gets a COM segment
@@ -23,15 +27,15 @@ const BASE_JPEG = Buffer.from(
   '/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAA0JCgsKCA0LCgsODg0PEyAVExISEyccHhcgLikxMC4pLSwzOko+MzZGNywtQFdBRkxOUlNSMj5aYVpQYEpRUk//2wBDAQ4ODhMREyYVFSZPNS01T09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT09PT0//wAARCAAMAAgDASIAAhEBAxEB/8QAHwAAAQUBAQEBAQEAAAAAAAAAAAECAwQFBgcICQoL/8QAtRAAAgEDAwIEAwUFBAQAAAF9AQIDAAQRBRIhMUEGE1FhByJxFDKBkaEII0KxwRVS0fAkM2JyggkKFhcYGRolJicoKSo0NTY3ODk6Q0RFRkdISUpTVFVWV1hZWmNkZWZnaGlqc3R1dnd4eXqDhIWGh4iJipKTlJWWl5iZmqKjpKWmp6ipqrKztLW2t7i5usLDxMXGx8jJytLT1NXW19jZ2uHi4+Tl5ufo6erx8vP09fb3+Pn6/8QAHwEAAwEBAQEBAQEBAQAAAAAAAAECAwQFBgcICQoL/8QAtREAAgECBAQDBAcFBAQAAQJ3AAECAxEEBSExBhJBUQdhcRMiMoEIFEKRobHBCSMzUvAVYnLRChYkNOEl8RcYGRomJygpKjU2Nzg5OkNERUZHSElKU1RVVldYWVpjZGVmZ2hpanN0dXZ3eHl6goOEhYaHiImKkpOUlZaXmJmaoqOkpaanqKmqsrO0tba3uLm6wsPExcbHyMnK0tPU1dbX2Nna4uPk5ebn6Onq8vP09fb3+Pn6/9oADAMBAAIRAxEAPwCCiiiu45T/2Q==',
   'base64',
 );
-function cover(id) {
+// Inserts a COM segment with the book id right after the SOI marker of `jpeg`.
+function withComment(jpeg, id) {
   const text = Buffer.from(`bookshelf synthetic cover ${id}`, 'latin1');
   const com = Buffer.alloc(4);
   com.writeUInt16BE(0xfffe, 0);
   com.writeUInt16BE(text.length + 2, 2);
-  return new Uint8Array(
-    Buffer.concat([BASE_JPEG.subarray(0, 2), com, text, BASE_JPEG.subarray(2)]),
-  );
+  return new Uint8Array(Buffer.concat([jpeg.subarray(0, 2), com, text, jpeg.subarray(2)]));
 }
+const cover = (id) => withComment(BASE_JPEG, id);
 const BLUR_HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
 
 // mulberry32: small seeded PRNG.
@@ -378,9 +382,13 @@ function makeReadings(r, status, addedMs) {
 
 /**
  * Builds the library. Returns the backup bytes (zip) and a few counts.
- * @param {{count?: number, seed?: number}} [opts]
+ * `realCovers`: JPEG files (bytes) used in rotation instead of the tiny default cover. They do
+ * not touch the random stream, so books are the same with or without them.
+ * @param {{count?: number, seed?: number, realCovers?: Uint8Array[] | null}} [opts]
  */
-export function generateSyntheticLibrary({ count = 3000, seed = 1 } = {}) {
+export function generateSyntheticLibrary({ count = 3000, seed = 1, realCovers = null } = {}) {
+  if (realCovers?.length === 0) throw new Error('realCovers is empty');
+  let coverIndex = 0;
   const r = prng(seed);
   const authorPool = [];
   const books = [];
@@ -443,7 +451,12 @@ export function generateSyntheticLibrary({ count = 3000, seed = 1 } = {}) {
     if (deleted) stats.deleted++;
     if (tags) stats.tagged++;
     if (hasCover) {
-      files[`${id}.jpg`] = [cover(id), { mtime }];
+      files[`${id}.jpg`] = [
+        realCovers
+          ? withComment(Buffer.from(realCovers[coverIndex++ % realCovers.length]), id)
+          : cover(id),
+        { mtime },
+      ];
       stats.covers++;
     }
   }
@@ -468,23 +481,66 @@ export function generateSyntheticLibrary({ count = 3000, seed = 1 } = {}) {
 }
 
 const isMain = process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href;
+
+const DEFAULT_COVERS_DIR = resolve(
+  dirname(fileURLToPath(import.meta.url)),
+  '../tests/fixtures/perf',
+);
+
+function fail(message) {
+  console.error(message);
+  console.error(
+    'usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1] [--real-covers[=dir]]',
+  );
+  process.exit(2);
+}
+
+function isDirectory(p) {
+  try {
+    return statSync(p).isDirectory();
+  } catch {
+    return false;
+  }
+}
+
+function readCoverDir(dir) {
+  const names = isDirectory(dir)
+    ? readdirSync(dir)
+        .filter((n) => /\.jpe?g$/i.test(n))
+        .sort()
+    : [];
+  if (names.length === 0) fail(`no .jpg files in ${dir} (run scripts/make-perf-covers.py)`);
+  return names.map((n) => new Uint8Array(readFileSync(join(dir, n))));
+}
+
 if (isMain) {
-  const count = Number.parseInt(process.argv[2] ?? '3000', 10);
-  if (!Number.isInteger(count) || count < 0) {
-    console.error('usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1]');
-    process.exit(2);
+  const args = [];
+  let coversDir = null;
+  const argv = process.argv.slice(2);
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--real-covers') {
+      const next = argv[i + 1];
+      if (next !== undefined && !next.startsWith('--') && isDirectory(next)) {
+        coversDir = resolve(next);
+        i++;
+      } else coversDir = DEFAULT_COVERS_DIR;
+    } else if (a.startsWith('--real-covers='))
+      coversDir = resolve(a.slice('--real-covers='.length));
+    else if (a.startsWith('--')) fail(`unknown option ${a}`);
+    else args.push(a);
   }
-  const out = process.argv[3] ?? join(tmpdir(), `bookshelf-synthetic-${count}.backup`);
-  const seed = Number.parseInt(process.argv[4] ?? '1', 10);
-  if (!Number.isInteger(seed)) {
-    console.error('seed must be an integer');
-    process.exit(2);
-  }
-  const { bytes, stats } = generateSyntheticLibrary({ count, seed });
+  const count = Number.parseInt(args[0] ?? '3000', 10);
+  if (!Number.isInteger(count) || count < 0) fail('count must be a non-negative integer');
+  const out = args[1] ?? join(tmpdir(), `bookshelf-synthetic-${count}.backup`);
+  const seed = Number.parseInt(args[2] ?? '1', 10);
+  if (!Number.isInteger(seed)) fail('seed must be an integer');
+  const realCovers = coversDir ? readCoverDir(coversDir) : null;
+  const { bytes, stats } = generateSyntheticLibrary({ count, seed, realCovers });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, bytes);
   console.log(
-    `wrote ${out}: ${stats.books} books (${stats.deleted} deleted, ${stats.covers} covers, ` +
-      `${stats.tagged} tagged), ${(bytes.length / 1e6).toFixed(1)} MB`,
+    `wrote ${out}: ${stats.books} books (${stats.deleted} deleted, ${stats.covers} covers` +
+      `${realCovers ? ' from real files' : ''}, ${stats.tagged} tagged), ${(bytes.length / 1e6).toFixed(1)} MB`,
   );
 }
