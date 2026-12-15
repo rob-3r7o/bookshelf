@@ -9,7 +9,15 @@ describe('removeDiacritics (Dart diacritic 0.1.6)', () => {
   it('maps accented Latin letters, including ones NFD cannot decompose', () => {
     expect(removeDiacritics('Gabriel García Márquez')).toBe('Gabriel Garcia Marquez');
     expect(removeDiacritics('Øyvind Łukasz')).toBe('Oyvind Lukasz');
-    expect(removeDiacritics('Ærø straße')).toBe('AEro strase'); // Dart's table maps ß to a single s
+    // ß is in both the 's' list and the later _register('ss', '\xDF'); Dart's replaceCodeUnits
+    // looks in the single-unit table first (replacement_map.dart:37-49), so ß becomes 's'.
+    expect(removeDiacritics('Ærø straße')).toBe('AEro strase');
+  });
+
+  it('leaves plain ASCII alone (Dart \\xHH escapes in the map must not leak letters)', () => {
+    // Regression: '\x6E\xF1' (n, ñ) once registered the letters x, 6, E, F, 1 as 'n'
+    expect(removeDiacritics('xylophone 61 EF DF')).toBe('xylophone 61 EF DF');
+    expect(removeDiacritics('piñata')).toBe('pinata');
   });
 
   it('drops combining marks and keeps other scripts and emoji untouched', () => {
