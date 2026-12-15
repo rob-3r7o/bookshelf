@@ -1,6 +1,6 @@
 import type { ProbeCase } from './probe-cases';
 
-export type ProbeFailure = 'cors-or-network' | 'http' | null;
+export type ProbeFailure = 'cors-blocked' | 'network-error' | 'http' | null;
 export type ProbeMethod = 'fetch' | 'img-canvas';
 
 export interface ProbeResult {
@@ -90,11 +90,51 @@ export async function runFetchCase(probeCase: ProbeCase): Promise<ProbeResult> {
       return {
         ...base,
         readable: false,
-        failure: error instanceof TypeError ? 'cors-or-network' : null,
+        failure: error instanceof TypeError ? 'cors-blocked' : null,
         error: errorText(error),
       };
     }
   } catch (error) {
+    if (error instanceof TypeError) {
+      try {
+        const opaque = await timed(
+          fetch(probeCase.url, { mode: 'no-cors', redirect: 'follow', signal: controller.signal }),
+          controller,
+        );
+        if (opaque.type !== 'opaque') throw new Error('no-cors retry was not opaque');
+        return {
+          caseId: probeCase.id,
+          caseLabel: probeCase.label,
+          kind: probeCase.kind,
+          method: 'fetch',
+          requestedUrl: probeCase.url,
+          status: null,
+          finalUrl: null,
+          redirected: null,
+          readable: false,
+          decoded: null,
+          size: null,
+          failure: 'cors-blocked',
+          error: errorText(error),
+        };
+      } catch (retryError) {
+        return {
+          caseId: probeCase.id,
+          caseLabel: probeCase.label,
+          kind: probeCase.kind,
+          method: 'fetch',
+          requestedUrl: probeCase.url,
+          status: null,
+          finalUrl: null,
+          redirected: null,
+          readable: false,
+          decoded: null,
+          size: null,
+          failure: 'network-error',
+          error: errorText(retryError),
+        };
+      }
+    }
     return {
       caseId: probeCase.id,
       caseLabel: probeCase.label,
@@ -107,7 +147,7 @@ export async function runFetchCase(probeCase: ProbeCase): Promise<ProbeResult> {
       readable: false,
       decoded: null,
       size: null,
-      failure: error instanceof TypeError ? 'cors-or-network' : null,
+      failure: null,
       error: errorText(error),
     };
   }
@@ -145,7 +185,7 @@ export async function runImageElementCase(probeCase: ProbeCase): Promise<ProbeRe
           ...base,
           decoded: false,
           size: null,
-          failure: 'cors-or-network',
+          failure: 'network-error',
           error: 'timeout',
         }),
       timeoutMs,
@@ -155,7 +195,7 @@ export async function runImageElementCase(probeCase: ProbeCase): Promise<ProbeRe
         ...base,
         decoded: false,
         size: null,
-        failure: 'cors-or-network',
+        failure: 'network-error',
         error: 'img load failed',
       });
     image.onload = () => {
@@ -192,7 +232,7 @@ export async function runImageElementCase(probeCase: ProbeCase): Promise<ProbeRe
           ...base,
           decoded: true,
           size: null,
-          failure: tainted ? 'cors-or-network' : null,
+          failure: tainted ? 'cors-blocked' : null,
           error: tainted ? `tainted canvas SecurityError: ${error.message}` : errorText(error),
         });
       }
@@ -216,7 +256,8 @@ export function formatResultsMarkdown(results: ProbeResult[]): string {
     'Case',
     'Method',
     'Status',
-    'Final host',
+    'Final URL',
+    'Redirected',
     'Readable',
     'Decoded',
     'Size',
@@ -227,7 +268,8 @@ export function formatResultsMarkdown(results: ProbeResult[]): string {
       r.caseLabel,
       r.method,
       r.status === null ? '—' : String(r.status),
-      r.finalUrl ? new URL(r.finalUrl).host : '—',
+      r.finalUrl ?? '—',
+      r.redirected === null ? '—' : String(r.redirected),
       String(r.readable),
       r.decoded === null ? '—' : String(r.decoded),
       r.size === null ? '—' : String(r.size),

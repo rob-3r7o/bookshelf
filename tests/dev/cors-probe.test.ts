@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   runFetchCase,
   formatResultsMarkdown,
@@ -14,11 +14,30 @@ const sampleCase: ProbeCase = {
 };
 
 describe('OpenLibrary probe result classification', () => {
-  it('classifies a fetch TypeError as CORS or network failure', async () => {
-    vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('Failed to fetch')));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('classifies an opaque no-cors retry as CORS blocked', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockResolvedValueOnce({ type: 'opaque' }),
+    );
     const result = await runFetchCase(sampleCase);
-    expect(result.failure).toBe('cors-or-network');
+    expect(result.failure).toBe('cors-blocked');
     expect(result.readable).toBe(false);
+  });
+
+  it('classifies a failed no-cors retry as a network error', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi
+        .fn()
+        .mockRejectedValueOnce(new TypeError('Failed to fetch'))
+        .mockRejectedValueOnce(new TypeError('offline')),
+    );
+    expect((await runFetchCase(sampleCase)).failure).toBe('network-error');
   });
 
   it('classifies HTTP errors and successful JSON parsing', async () => {
@@ -55,7 +74,7 @@ describe('Markdown formatter', () => {
       error: null,
     };
     expect(formatResultsMarkdown([result])).toBe(
-      '| Case | Method | Status | Final host | Readable | Decoded | Size | Error |\n| A \\| B | fetch | 200 | openlibrary.org | true | true | 2 | — |',
+      '| Case | Method | Status | Final URL | Redirected | Readable | Decoded | Size | Error |\n| A \\| B | fetch | 200 | https://openlibrary.org/x | false | true | true | 2 | — |',
     );
   });
 });

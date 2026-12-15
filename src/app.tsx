@@ -8,7 +8,7 @@ import { installTestHooks } from './dev/test-hooks';
 const CorsProbeScreen = devToolsEnabled
   ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
   : null;
-const ScannerPage = lazy(() => import('./dev/scanner-page'));
+const ScannerPage = devToolsEnabled ? lazy(() => import('./dev/scanner-page')) : null;
 const BackupTools = devToolsEnabled ? lazy(() => import('./dev/backup-tools')) : null;
 const StorageStatus = devToolsEnabled ? lazy(() => import('./dev/storage-status')) : null;
 
@@ -50,6 +50,7 @@ export function App() {
   }
 
   if (devToolsEnabled && hash === '#/dev/scanner') {
+    if (!ScannerPage) return null;
     return (
       <Suspense>
         <ScannerPage />

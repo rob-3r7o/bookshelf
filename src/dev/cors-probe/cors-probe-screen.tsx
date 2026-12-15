@@ -59,7 +59,8 @@ export default function CorsProbeScreen() {
                 'Case',
                 'Method',
                 'Status',
-                'Final host',
+                'Final URL',
+                'Redirected',
                 'Readable',
                 'Decoded',
                 'Size',
@@ -75,7 +76,8 @@ export default function CorsProbeScreen() {
                 <TableCell>{r.caseLabel}</TableCell>
                 <TableCell>{r.method}</TableCell>
                 <TableCell>{r.status ?? '—'}</TableCell>
-                <TableCell>{r.finalUrl ? new URL(r.finalUrl).host : '—'}</TableCell>
+                <TableCell>{r.finalUrl ?? '—'}</TableCell>
+                <TableCell>{r.redirected === null ? '—' : String(r.redirected)}</TableCell>
                 <TableCell>{String(r.readable)}</TableCell>
                 <TableCell>{r.decoded === null ? '—' : String(r.decoded)}</TableCell>
                 <TableCell>{r.size ?? '—'}</TableCell>
