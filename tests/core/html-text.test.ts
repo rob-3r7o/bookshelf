@@ -44,6 +44,27 @@ const CASES: [string, string][] = [
   ['<ul><li>one<li>two</ul>', 'onetwo'],
   ['<p>one<p>two', 'onetwo'],
   ['日本語 <b>テスト</b> 🙂', '日本語 テスト 🙂'],
+  // Named references: the whole table, not a sample.
+  ['&Omega; &omega; &hearts; &rarr; &euro; &alpha;', 'Ω ω ♥ → € α'],
+  ['&NotEqualTilde;', '\u2242\u0338'],
+  ['&CounterClockwiseContourIntegral; &fjlig;', '\u2233 fj'],
+  ['&notin; &NotSubset;', '\u2209 \u2282\u20d2'],
+  // Legacy references work without a semicolon in text; others do not.
+  ['&amp &lt &gt &quot &nbsp', '& < > " \u00a0'],
+  ['&ampfoo &amp;amp', '&foo &amp'],
+  ['&notit; &notin', '\u00acit; \u00acin'],
+  ['&eacute &Eacute', '\u00e9 \u00c9'],
+  ['&hearts &Omega &rarr', '&hearts &Omega &rarr'],
+  ['&amp;lt; &amp;amp;', '&lt; &amp;'],
+  ['&;  &#;  &#x;  &#xZ;  & &&', '&;  &#;  &#x;  &#xZ;  & &&'],
+  // Numeric references, with and without the semicolon.
+  ['&#128; &#x80; &#159; &#150;', '\u20ac \u20ac \u0178 \u2013'],
+  ['&#x41 &#65 &#X42;', 'A A B'],
+  ['&#1; &#x7f; &#xFDD0;', '\u0001 \u007f \ufdd0'],
+  ['&#1114111; &#x10FFFF;', '\u{10ffff} \u{10ffff}'],
+  ['&#x110000; &#xFFFFFFFF; &#99999999999999;', '\ufffd \ufffd \ufffd'],
+  ['&#xDFFF; &#55357;', '\ufffd \ufffd'],
+  ['&#00000065;', 'A'],
 ];
 
 describe('htmlFragmentText', () => {
@@ -71,12 +92,5 @@ describe('htmlFragmentText', () => {
     expect((globalThis as { __pwned?: boolean }).__pwned).toBe(false);
     expect(htmlFragmentText('first')).toBe('first');
     expect(htmlFragmentText('second')).toBe('second');
-  });
-});
-
-describe('htmlFragmentTextFallback known limits', () => {
-  it('leaves named entities outside its table undecoded', () => {
-    expect(htmlFragmentTextFallback('&Omega;')).toBe('&Omega;'); // the DOM path gives U+03A9
-    expect(htmlFragmentText('&Omega;')).toBe('Ω');
   });
 });
