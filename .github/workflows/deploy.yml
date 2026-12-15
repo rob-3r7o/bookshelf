@@ -1,0 +1,58 @@
+name: Deploy preview
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-preview
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    env:
+      # Cloudflare account identifier; this is not a secret.
+      CLOUDFLARE_ACCOUNT_ID: c3923ca50ba8ea8307e6e3909d41e04f
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      # Never publish a build whose unit tests fail.
+      - run: npm test
+      - run: npm run build
+        env:
+          VITE_DEV_TOOLS: '1'
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name=bookshelf --branch=main --commit-dirty=true
+      - name: Check deployed site
+        run: |
+          for attempt in 1 2 3 4 5; do
+            response="$(curl --silent --show-error --fail https://bookshelf-1ep.pages.dev/)" && {
+              if [[ "$response" == *'<div id="root">'* ]]; then
+                echo 'Deployment returned the app root.'
+                exit 0
+              fi
+            }
+            if [[ "$attempt" -lt 5 ]]; then
+              echo "Site is not ready yet (attempt $attempt/5); retrying in 10 seconds."
+              sleep 10
+            fi
+          done
+          echo 'Deployment health check failed.' >&2
+          exit 1
