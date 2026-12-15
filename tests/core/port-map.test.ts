@@ -1,3 +1,7 @@
+import { existsSync } from 'node:fs';
+import { mkdtemp, readFile, rm } from 'node:fs/promises';
+import os from 'node:os';
+import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 
 // scripts/port-map.mjs has no type declarations; load it through a variable URL.
@@ -11,8 +15,17 @@ interface PortMap {
   resolveRow(
     generated: [string, string],
     prior?: { status: string; notes: string },
+    alternatives?: [string, string][],
   ): { status: string; notes: string; manual: boolean };
   readExistingRows(markdown: string): Map<string, { status: string; notes: string }>;
+  addMentions(
+    portedBy: Map<string, { files: string[]; partial: boolean }>,
+    tsFile: string,
+    mentions: { dartPath: string; partial: boolean }[],
+    known: Set<string>,
+  ): void;
+  isGeneratedNote(notes: string): boolean;
+  generate(options: { dartRoot?: string; srcRoot?: string; output?: string }): Promise<void>;
 }
 const url = new URL('../../scripts/port-map.mjs', import.meta.url).href;
 const pm = (await import(/* @vite-ignore */ url)) as PortMap;
@@ -206,5 +219,144 @@ describe('port-map: manual rows', () => {
       status: 'ported',
       notes: 'split on a|b not here',
     });
+  });
+});
+
+describe('port-map: qualifiers and merging', () => {
+  it('"only", "so far", "later" and "comes with" make a port partial', () => {
+    expect(
+      mentions(
+        '// Port of lib/core/constants/enums/enums.dart (only the enums needed by the data layer so far).',
+      ),
+    ).toEqual([{ dartPath: 'core/constants/enums/enums.dart', partial: true }]);
+    expect(
+      mentions(
+        '// Port of lib/model/reading_time.dart (toString/i18n comes with the UI in a later phase).',
+      ),
+    ).toEqual([{ dartPath: 'model/reading_time.dart', partial: true }]);
+    expect(mentions('// Port of lib/model/a.dart (the models so far)')).toEqual([
+      { dartPath: 'model/a.dart', partial: true },
+    ]);
+    expect(mentions('// Only the reader is a port of lib/model/a.dart')).toEqual([
+      { dartPath: 'model/a.dart', partial: true },
+    ]);
+  });
+
+  it('plain whole-file headers stay whole', () => {
+    expect(mentions('// Port of lib/model/a.dart: the whole file, with extra tests.')).toEqual([
+      { dartPath: 'model/a.dart', partial: false },
+    ]);
+  });
+
+  it('the path must not be part of a longer path', () => {
+    expect(mentions('// Port of third_party/lib/model/a.dart')).toEqual([]);
+    expect(mentions('// Port of openreads/lib/model/a.dart')).toEqual([
+      { dartPath: 'model/a.dart', partial: false },
+    ]);
+  });
+
+  it('two TS files for one Dart file: all files listed, any partial mention wins', () => {
+    const known = new Set(['model/a.dart']);
+    const map = new Map<string, { files: string[]; partial: boolean }>();
+    pm.addMentions(map, 'src/model/a.ts', [{ dartPath: 'model/a.dart', partial: false }], known);
+    expect(map.get('model/a.dart')).toEqual({ files: ['src/model/a.ts'], partial: false });
+    pm.addMentions(
+      map,
+      'src/model/a-extra.ts',
+      [{ dartPath: 'model/a.dart', partial: true }],
+      known,
+    );
+    pm.addMentions(
+      map,
+      'src/model/a-extra.ts',
+      [{ dartPath: 'model/a.dart', partial: true }],
+      known,
+    );
+    pm.addMentions(
+      map,
+      'src/model/b.ts',
+      [{ dartPath: 'model/unknown.dart', partial: false }],
+      known,
+    );
+    expect(map.get('model/a.dart')).toEqual({
+      files: ['src/model/a.ts', 'src/model/a-extra.ts'],
+      partial: true,
+    });
+    expect(map.size).toBe(1);
+  });
+});
+
+describe('port-map: plan labels', () => {
+  it('"Phase 1" only for files plans/phase-1.md names', () => {
+    expect(pm.defaults('model/ol_work_result.dart', none)[0]).toBe('Phase 1');
+    expect(pm.defaults('model/some_unplanned_model.dart', none)[0]).toBe('Phase 2+');
+    expect(pm.defaults('logic/cubit/book_cubit.dart', none)[0]).toBe('partial');
+  });
+
+  it('developer-only files are Phase 5 (developer screen)', () => {
+    for (const p of [
+      'model/generated_cover.dart',
+      'core/constants/developer_strings.dart',
+      'core/constants/enums/developer_preset.dart',
+      'core/helpers/developer/book_generator.dart',
+    ]) {
+      expect(pm.defaults(p, none)[0], p).toBe('Phase 5 (developer screen)');
+    }
+  });
+});
+
+describe('port-map: generated notes are never manual', () => {
+  it('the fixed texts of dataPartsOnly and platform rows round-trip', () => {
+    for (const p of [
+      'logic/cubit/book_cubit.dart',
+      'logic/cubit/edit_book_cubit.dart',
+      'core/helpers/old_android_http_overrides.dart',
+    ]) {
+      const generated = pm.defaults(p, none);
+      const md = `| Dart path | TS path | Status | Notes |\n| --- | --- | --- | --- |\n| lib/${p} | x | ${generated[0]} | ${generated[1]} |\n`;
+      const prior = pm.readExistingRows(md).get(`lib/${p}`)!;
+      expect(pm.isGeneratedNote(prior.notes)).toBe(true);
+      expect(pm.resolveRow(generated, prior)).toEqual({
+        status: generated[0],
+        notes: generated[1],
+        manual: false,
+      });
+    }
+  });
+
+  it('an old row equal to another state the rules can produce is not manual after rewording', () => {
+    const reworded: [string, string] = ['ported', 'New wording.'];
+    const old = { status: 'Phase 2+', notes: 'Some earlier wording of the label.' };
+    expect(pm.resolveRow(reworded, old).manual).toBe(true);
+    expect(
+      pm.resolveRow(reworded, old, [['Phase 2+', 'Some earlier wording of the label.']]).manual,
+    ).toBe(false);
+  });
+});
+
+const dartLib = path.resolve(import.meta.dirname, '../../../openreads/lib');
+describe.skipIf(!existsSync(dartLib))('port-map: committed document', () => {
+  it('regenerating gives exactly docs/port-map.md', async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), 'port-map-'));
+    try {
+      const output = path.join(dir, 'port-map.md');
+      await pm.generate({ dartRoot: dartLib, output });
+      const committed = await readFile(
+        path.resolve(import.meta.dirname, '../../docs/port-map.md'),
+        'utf8',
+      );
+      expect(await readFile(output, 'utf8')).toBe(committed);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
+
+  it('has no manual rows and no "Phase 1" row that is ported', async () => {
+    const md = await readFile(path.resolve(import.meta.dirname, '../../docs/port-map.md'), 'utf8');
+    for (const [dartPath, row] of pm.readExistingRows(md)) {
+      expect(row.notes.endsWith('(manual)'), dartPath).toBe(false);
+      if (row.status === 'Phase 1')
+        expect(row.notes, dartPath).toMatch(/^Planned in plans\/phase-1\.md/);
+    }
   });
 });
