@@ -26,6 +26,7 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
     void openDatabase().then(
       (db) => setState({ kind: 'ready', db }),
       (e: unknown) => {
+        // openDatabase can also fail in its own setup steps after DbClient.open succeeds.
         e = mapDatabaseOpenError(e);
         if (e instanceof DbInUseError) setState({ kind: 'in-use' });
         else if (e instanceof DbUnavailableError)
