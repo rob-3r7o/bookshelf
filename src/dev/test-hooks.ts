@@ -41,7 +41,7 @@ export function installTestHooks(db: DbClient): void {
   const library = browserLibrary(db);
   window.__bookshelf = {
     db,
-    challenges: new ChallengeStorage(db),
+    challenges: library.challenges,
     library,
     restoreBase64: (b64) => restoreBackup(library, fromB64(b64), { skipSafetyCopy: true }),
     startStalledRestore(b64, afterCovers) {

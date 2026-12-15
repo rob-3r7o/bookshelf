@@ -4,6 +4,7 @@ import type { SqlDb } from '../../src/database/sql-db';
 import type { AsyncDb, Library } from '../../src/core/helpers/backup/backup-general';
 import { MemoryCoverStore } from '../../src/resources/cover-store';
 import { ChallengeStorage } from '../../src/logic/bloc/challenge-bloc/challenge-storage';
+import { LibraryEvents } from '../../src/resources/library-events';
 import { memoryDb } from './sqlite';
 
 export function asyncDb(db: SqlDb, opts: { failBatch?: boolean } = {}): AsyncDb {
@@ -43,11 +44,13 @@ export async function memoryLibrary(): Promise<TestLibrary> {
   const sql = await memoryDb();
   openBooksDatabase(sql, { now: '2026-12-15T00:00:00.000' });
   const db = asyncDb(sql);
+  const events = new LibraryEvents();
   return {
     sql,
     db,
     covers: new MemoryCoverStore(),
-    challenges: new ChallengeStorage(db),
+    challenges: new ChallengeStorage(db, events),
+    events,
     appVersion: '0.0.0-test',
   };
 }

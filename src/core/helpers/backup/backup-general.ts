@@ -9,6 +9,7 @@ import type { SqlBind, SqlRow, SqlStatement } from '../../../database/sql-db';
 import type { BatchResult } from '../../../database/rpc-protocol';
 import type { CoverStore } from '../../../resources/cover-store';
 import type { ChallengeStorage } from '../../../logic/bloc/challenge-bloc/challenge-storage';
+import type { LibraryEvents } from '../../../resources/library-events';
 
 export const BACKUP_VERSION = 5;
 export const BOOK_SEPARATOR = '@@@@@';
@@ -27,6 +28,8 @@ export interface Library {
   db: AsyncDb;
   covers: CoverStore;
   challenges: ChallengeStorage;
+  /** The one event source of this library (shared by repository, restore and challenges). */
+  events: LibraryEvents;
   appVersion: string;
   now?: () => number;
 }

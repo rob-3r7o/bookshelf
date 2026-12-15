@@ -180,7 +180,7 @@ export async function restoreBackup(
 ): Promise<RestoreReport> {
   const parsed = parseBackup(bytes);
 
-  return withLibraryLock(async () => {
+  const report = await withLibraryLock(async (): Promise<RestoreReport> => {
     if ('saveSafetyCopy' in opts) {
       const { bytes: current } = await createBackupUnlocked(lib);
       await opts.saveSafetyCopy(current);
@@ -217,6 +217,8 @@ export async function restoreBackup(
       challenges: parsed.challenges === null ? 'cleared' : 'restored',
     };
   });
+  lib.events.emit({ kind: 'all' });
+  return report;
 }
 
 /**

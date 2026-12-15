@@ -3,7 +3,7 @@
 //
 // The only data API for screens and importers. Every write holds the library lock
 // (`bookshelf:library`), so it never interleaves with a restore, export or cover cleanup.
-// Covers (P1-1b) and change notifications (P1-1c) are added on top of this.
+// Every committed write emits one event on the library's shared LibraryEvents. Covers: P1-1b.
 import { withLibraryLock, type Library } from '../core/helpers/backup/backup-general';
 import type { BookFormat } from '../core/constants/enums/book-format';
 import { DatabaseController } from '../database/database-controler';
@@ -12,12 +12,18 @@ import type { Book } from '../model/book';
 export class Repository {
   private readonly dbController: DatabaseController;
 
-  constructor(lib: Pick<Library, 'db'>) {
+  private readonly events: Library['events'];
+
+  constructor(lib: Pick<Library, 'db' | 'events'>) {
     this.dbController = new DatabaseController(lib.db);
+    this.events = lib.events;
   }
 
-  private write<T>(fn: (c: DatabaseController) => Promise<T>): Promise<T> {
-    return withLibraryLock(() => fn(this.dbController));
+  /** Locked write; one 'books' event after it commits, none if it fails. */
+  private async write<T>(fn: (c: DatabaseController) => Promise<T>): Promise<T> {
+    const result = await withLibraryLock(() => fn(this.dbController));
+    this.events.emit({ kind: 'books' });
+    return result;
   }
 
   // Reads (no lock).
