@@ -86,7 +86,10 @@ export class DartDateTime {
       ms: Number(frac.slice(0, 3)),
       micro: Number(frac.slice(3, 6)),
     };
-    if (m[8] === undefined && isValidWallClock(fields)) return new DartDateTime(fields, false);
+    if (m[8] === undefined && isValidWallClock(fields)) {
+      if (Number.isNaN(localEpoch(fields))) throw new Error(`Date out of range: ${input}`);
+      return new DartDateTime(fields, false);
+    }
 
     // Out-of-range fields (Feb 31, hour 24, month 0...) are normalized like Dart does, through
     // the corresponding instant; zone offsets are applied the same way.

@@ -304,3 +304,13 @@ describe('database guards', () => {
     expect(() => lib.sql.exec("UPDATE booksTable SET my_review = '@@@@@'")).toThrow(/@@@@@/);
   });
 });
+
+describe('post-commit cleanup', () => {
+  it('a cleanup failure after the commit does not fail the restore', async () => {
+    const lib = await seeded();
+    lib.covers.listGenerations = () => Promise.reject(new Error('enumeration failed'));
+    const report = await restoreBackup(lib, makeBackup({ books: [bookEntry(8)] }));
+    expect(report.books).toBe(1);
+    expect(lib.sql.select('SELECT id FROM booksTable').map((r) => r.id)).toEqual([8]);
+  });
+});

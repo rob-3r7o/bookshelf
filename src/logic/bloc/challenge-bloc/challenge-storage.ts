@@ -5,7 +5,7 @@
 // verbatim to `challenges.backup`. We keep that exact string, but store it in the database
 // (web_meta) so a restore replaces books, covers and challenges in one transaction.
 import type { SqlStatement } from '../../../database/sql-db';
-import type { AsyncDb } from '../../../core/helpers/backup/backup-general';
+import { withLibraryLock, type AsyncDb } from '../../../core/helpers/backup/backup-general';
 import { YearlyChallenge } from '../../../model/yearly-challenge';
 
 export const CHALLENGES_META_KEY = 'reading_challenges';
@@ -37,7 +37,7 @@ export class ChallengeStorage {
   /** `RestoreChallengesEvent` / `RemoveAllChallengesEvent` (null). */
   async save(raw: string | null): Promise<void> {
     if (raw !== null) parseChallenges(raw);
-    await this.db.batch([saveChallengesStatement(raw)]);
+    await withLibraryLock(() => this.saveUnlocked(raw));
   }
 
   async list(): Promise<YearlyChallenge[]> {
@@ -45,14 +45,22 @@ export class ChallengeStorage {
   }
 
   /** `ChangeChallengeEvent`: replace the entry for `year` (moved to the end), or add it. */
-  async change(year: number, books: number | null, pages: number | null): Promise<void> {
+  change(year: number, books: number | null, pages: number | null): Promise<void> {
     const entry = JSON.stringify(new YearlyChallenge(year, books, pages));
-    const raw = await this.load();
-    if (raw === null) return this.save(entry);
-    const kept = raw
-      .split(CHALLENGE_SEPARATOR)
-      .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
-    return this.save([...kept, entry].join(CHALLENGE_SEPARATOR));
+    // Read-modify-write under the library lock: concurrent changes and restores can't
+    // overwrite each other.
+    return withLibraryLock(async () => {
+      const raw = await this.load();
+      if (raw === null) return this.saveUnlocked(entry);
+      const kept = raw
+        .split(CHALLENGE_SEPARATOR)
+        .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
+      return this.saveUnlocked([...kept, entry].join(CHALLENGE_SEPARATOR));
+    });
+  }
+
+  private async saveUnlocked(raw: string | null): Promise<void> {
+    await this.db.batch([saveChallengesStatement(raw)]);
   }
 }
 

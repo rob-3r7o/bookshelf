@@ -75,3 +75,16 @@ describe('web migration 1: uuid', () => {
     expect(cols).not.toContain('publisher');
   });
 });
+
+describe('web migration 2: separator guard', () => {
+  it('is installed on databases already at web schema 1', async () => {
+    const db = await memoryDb();
+    open(db);
+    db.exec('DROP TRIGGER booksTable_no_separator_insert');
+    db.exec('DROP TRIGGER booksTable_no_separator_update');
+    db.exec("UPDATE web_meta SET value = '1' WHERE key = 'web_schema_version'");
+    open(db);
+    expect(getWebSchemaVersion(db)).toBe(2);
+    expect(() => db.exec("INSERT INTO booksTable (title) VALUES ('a@@@@@b')")).toThrow(/@@@@@/);
+  });
+});

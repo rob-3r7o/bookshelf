@@ -82,3 +82,9 @@ describe('DartDateTime normalization (Dart semantics)', () => {
     expect(() => DartDateTime.parse('+999999-01-01T00:00:00')).toThrow();
   });
 });
+
+describe('DartDateTime range', () => {
+  it('throws for local dates outside the representable range', () => {
+    expect(() => DartDateTime.parse('-275000-01-01T00:00:00.000')).toThrow();
+  });
+});

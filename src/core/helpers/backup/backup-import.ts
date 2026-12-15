@@ -202,8 +202,11 @@ export async function restoreBackup(
       throw e;
     }
 
-    // Committed. Leftover files are harmless and removed again at the next startup.
-    await removeOtherCoverGenerations(lib, generation, oldGeneration);
+    // Committed: from here on the restore has succeeded. Leftover files are harmless and are
+    // removed again at the next startup, so a cleanup failure is only logged.
+    await removeOtherCoverGenerations(lib, generation, oldGeneration).catch((e: unknown) =>
+      console.warn('Cover cleanup after restore failed; will retry at startup', e),
+    );
 
     return {
       books: parsed.books.length,

@@ -56,3 +56,14 @@ describe('ChallengeStorage', () => {
     await expect(store.save('{"year":"2024"}')).rejects.toThrow();
   });
 });
+
+describe('ChallengeStorage concurrency', () => {
+  it('keeps both of two concurrent changes', async () => {
+    const lib = await memoryLibrary();
+    await Promise.all([
+      lib.challenges.change(2025, 10, null),
+      lib.challenges.change(2026, 20, null),
+    ]);
+    expect((await lib.challenges.list()).map((c) => c.year).sort()).toEqual([2025, 2026]);
+  });
+});
