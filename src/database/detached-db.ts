@@ -9,9 +9,6 @@ export function readDetachedDatabase(
   bytes: Uint8Array,
   queries: string[],
 ): SqlRow[][] {
-  if (!queries.every((q) => /^\s*select\b/i.test(q))) {
-    throw new Error('Only SELECT queries can read a detached database');
-  }
   const db = new sqlite3.oo1.DB(':memory:', 'c');
   try {
     if (bytes.byteLength > 0) {
@@ -27,6 +24,16 @@ export function readDetachedDatabase(
       db.checkRc(rc);
     }
     db.exec('PRAGMA query_only = 1');
+    // Only reads from here on: every other action (PRAGMA, ATTACH, writes, DDL, transactions) is
+    // denied by this connection's own authorizer, so stacked statements can't do anything else.
+    const { capi } = sqlite3;
+    const allowed = new Set<number>([capi.SQLITE_SELECT, capi.SQLITE_READ, capi.SQLITE_FUNCTION]);
+    const rc = capi.sqlite3_set_authorizer(
+      db.pointer!,
+      (_u: number, action: number) => (allowed.has(action) ? capi.SQLITE_OK : capi.SQLITE_DENY),
+      0,
+    );
+    if (rc !== capi.SQLITE_OK) throw new Error(`sqlite3_set_authorizer failed: ${rc}`);
     return queries.map(
       (sql) => db.exec({ sql, rowMode: 'object', returnValue: 'resultRows' }) as SqlRow[],
     );
