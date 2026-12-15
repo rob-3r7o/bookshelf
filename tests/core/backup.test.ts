@@ -1,5 +1,7 @@
 import { createHash } from 'node:crypto';
 import { strFromU8, unzipSync } from 'fflate';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import { BackupError, currentCoverGeneration } from '../../src/core/helpers/backup/backup-general';
@@ -48,43 +50,76 @@ async function seeded(): Promise<TestLibrary> {
   return lib;
 }
 
-describe.runIf(hasRealBackup)('real Openreads backup', () => {
-  it('restores, exports and re-imports with identical books, covers and challenges', async () => {
-    const original = readRealBackup();
-    const files = unzipSync(original);
+const SYNTHETIC_BACKUP = resolve(import.meta.dirname, '../fixtures/openreads-synthetic.backup');
+
+// Round trip through Bookshelf for an Openreads backup: the committed synthetic one (always) and
+// the owner's real one (local only, git-ignored).
+function roundTripSuite(name: string, read: () => Uint8Array) {
+  describe(name, () => {
+    it('restores, exports and re-imports with identical books, covers and challenges', async () => {
+      const original = read();
+      const files = unzipSync(original);
+      const lib = await memoryLibrary();
+
+      const report = await restoreBackup(lib, original, { skipSafetyCopy: true });
+      expect(report.skipped).toEqual([]);
+      expect(report.coversMissing).toEqual([]);
+
+      const { bytes, report: exp } = await createBackup(lib);
+      const out = unzipSync(bytes);
+
+      // books.backup is identical to Openreads' except for the added uuid keys.
+      const exported = strFromU8(out['books.backup'] ?? new Uint8Array())
+        .split('@@@@@')
+        .map((e) =>
+          JSON.stringify(Book.fromJSON(JSON.parse(e) as Record<string, unknown>).toJSON(false)),
+        )
+        .join('@@@@@');
+      expect(exported).toBe(strFromU8(files['books.backup'] ?? new Uint8Array()));
+
+      const jpgs = (f: Record<string, Uint8Array>) =>
+        Object.entries(f)
+          .filter(([n]) => n.endsWith('.jpg'))
+          .map(([n, b]) => [n, sha(b)])
+          .sort();
+      expect(jpgs(out)).toEqual(jpgs(files));
+      expect(exp.covers).toBe(report.covers);
+      // challenges.backup is kept as Openreads' raw string.
+      expect(out['challenges.backup'] && strFromU8(out['challenges.backup'])).toEqual(
+        files['challenges.backup'] && strFromU8(files['challenges.backup']),
+      );
+      expect(strFromU8(out['info.txt'] ?? new Uint8Array())).toMatch(/\nBackup version: 5$/);
+
+      // Web -> web keeps uuids.
+      const uuids = lib.sql.select('SELECT id, uuid FROM booksTable ORDER BY id');
+      const lib2 = await memoryLibrary();
+      await restoreBackup(lib2, bytes, { skipSafetyCopy: true });
+      expect(lib2.sql.select('SELECT id, uuid FROM booksTable ORDER BY id')).toEqual(uuids);
+    });
+  });
+}
+
+roundTripSuite(
+  'synthetic Openreads backup (committed fixture)',
+  () => new Uint8Array(readFileSync(SYNTHETIC_BACKUP)),
+);
+if (hasRealBackup) roundTripSuite('real Openreads backup (local only)', readRealBackup);
+
+describe('synthetic Openreads backup contents', () => {
+  it('restores what the real export lacked: deleted, re-reads, challenges, id gaps, no cover', async () => {
     const lib = await memoryLibrary();
-
-    const report = await restoreBackup(lib, original);
-    expect(report.skipped).toEqual([]);
-    expect(report.coversMissing).toEqual([]);
-
-    const { bytes, report: exp } = await createBackup(lib);
-    const out = unzipSync(bytes);
-
-    // books.backup is identical to Openreads' except for the added uuid keys.
-    const exported = strFromU8(out['books.backup'] ?? new Uint8Array())
-      .split('@@@@@')
-      .map((e) =>
-        JSON.stringify(Book.fromJSON(JSON.parse(e) as Record<string, unknown>).toJSON(false)),
-      )
-      .join('@@@@@');
-    expect(exported).toBe(strFromU8(files['books.backup'] ?? new Uint8Array()));
-
-    const jpgs = (f: Record<string, Uint8Array>) =>
-      Object.entries(f)
-        .filter(([n]) => n.endsWith('.jpg'))
-        .map(([n, b]) => [n, sha(b)])
-        .sort();
-    expect(jpgs(out)).toEqual(jpgs(files));
-    expect(exp.covers).toBe(report.covers);
-    expect(out['challenges.backup'] === undefined).toBe(files['challenges.backup'] === undefined);
-    expect(strFromU8(out['info.txt'] ?? new Uint8Array())).toMatch(/\nBackup version: 5$/);
-
-    // Web -> web keeps uuids.
-    const uuids = lib.sql.select('SELECT id, uuid FROM booksTable ORDER BY id');
-    const lib2 = await memoryLibrary();
-    await restoreBackup(lib2, bytes);
-    expect(lib2.sql.select('SELECT id, uuid FROM booksTable ORDER BY id')).toEqual(uuids);
+    const report = await restoreBackup(lib, new Uint8Array(readFileSync(SYNTHETIC_BACKUP)), {
+      skipSafetyCopy: true,
+    });
+    expect(report.books).toBe(11);
+    expect(lib.sql.select('SELECT id FROM booksTable WHERE deleted = 1')).toEqual([{ id: 5 }]);
+    expect(lib.sql.select('SELECT MAX(id) AS m FROM booksTable')).toEqual([{ m: 1000 }]);
+    expect(
+      lib.sql.select('SELECT id FROM booksTable WHERE has_cover = 0 ORDER BY id').map((r) => r.id),
+    ).toEqual([3, 7, 8]);
+    const book6 = lib.sql.select('SELECT readings FROM booksTable WHERE id = 6')[0];
+    expect(String(book6?.readings).split(';')).toHaveLength(3);
+    expect((await lib.challenges.list()).map((c) => c.year)).toEqual([2025, 2026, 2024]);
   });
 });
 
