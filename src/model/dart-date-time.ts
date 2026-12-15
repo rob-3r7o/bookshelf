@@ -89,25 +89,18 @@ export class DartDateTime {
     }
     const micro = ((f.micro % 1000) + 1000) % 1000;
     const carryMs = (f.micro - micro) / 1000;
-    // Normalize in a UTC calendar shifted by one 400-year Gregorian cycle (identical calendar),
-    // so the intermediate value can't overflow JS Date at the edges of Dart's range; only the
-    // final instant is range-checked.
-    const cycle = f.year >= 0 ? -400 : 400;
-    const naive = new Date(0);
-    naive.setUTCFullYear(f.year + cycle, f.month - 1, f.day);
-    naive.setUTCHours(f.hour, f.minute, f.second, f.ms + carryMs);
-    if (Number.isNaN(naive.getTime())) throw new Error('Date out of range');
-    const fields: Fields = {
-      year: naive.getUTCFullYear() - cycle,
-      month: naive.getUTCMonth() + 1,
-      day: naive.getUTCDate(),
-      hour: naive.getUTCHours(),
-      minute: naive.getUTCMinutes(),
-      second: naive.getUTCSeconds(),
-      ms: naive.getUTCMilliseconds(),
-      micro,
-    };
-    const epoch = isUtc ? utcEpoch(fields) : localEpoch(fields);
+    // Normalize with exact integer calendar arithmetic (proleptic Gregorian, like Dart), so no
+    // intermediate value can overflow JS Date; only the final instant is range-checked.
+    const year = f.year + Math.floor((f.month - 1) / 12);
+    const month = ((((f.month - 1) % 12) + 12) % 12) + 1;
+    const days = daysFromCivil(year, month, 1) + (f.day - 1);
+    const naiveMs =
+      days * 86_400_000 + f.hour * 3_600_000 + f.minute * 60_000 + f.second * 1000 + f.ms + carryMs;
+    if (!Number.isFinite(naiveMs) || Math.abs(naiveMs) > 2 * MAX_EPOCH_MS) {
+      throw new Error('Date out of range');
+    }
+    const fields = fieldsFromNaiveMs(naiveMs, micro);
+    const epoch = isUtc ? naiveMs : localEpoch(fields);
     if (
       Number.isNaN(epoch) ||
       Math.abs(epoch) > MAX_EPOCH_MS ||
@@ -172,7 +165,11 @@ export class DartDateTime {
     return this.f.micro;
   }
 
+  /** Dart `fromMillisecondsSinceEpoch`: throws outside ±8.64e15 ms, like Dart's RangeError. */
   static fromEpochMs(ms: number, isUtc = false): DartDateTime {
+    if (!Number.isFinite(ms) || Math.abs(ms) > MAX_EPOCH_MS) {
+      throw new RangeError(`Date out of range: ${ms} ms since epoch`);
+    }
     const d = new Date(ms);
     return new DartDateTime(
       isUtc
@@ -297,6 +294,43 @@ export class DartDateTime {
   toString(): string {
     return this.toIso8601String();
   }
+}
+
+/** Days since 1970-01-01 for a proleptic Gregorian date (H. Hinnant's days_from_civil). */
+function daysFromCivil(y: number, m: number, d: number): number {
+  const yy = m <= 2 ? y - 1 : y;
+  const era = Math.floor(yy / 400);
+  const yoe = yy - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/** Inverse of daysFromCivil. */
+function civilFromDays(z: number): { year: number; month: number; day: number } {
+  const zz = z + 719468;
+  const era = Math.floor(zz / 146097);
+  const doe = zz - era * 146097;
+  const yoe = Math.floor(
+    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365,
+  );
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp + (mp < 10 ? 3 : -9);
+  return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day };
+}
+
+/** Calendar fields of a millisecond count since 1970 in a zone-less (UTC-like) calendar. */
+function fieldsFromNaiveMs(ms: number, micro: number): Fields {
+  const days = Math.floor(ms / 86_400_000);
+  let rem = ms - days * 86_400_000;
+  const hour = Math.floor(rem / 3_600_000);
+  rem -= hour * 3_600_000;
+  const minute = Math.floor(rem / 60_000);
+  rem -= minute * 60_000;
+  const second = Math.floor(rem / 1000);
+  return { ...civilFromDays(days), hour, minute, second, ms: rem - second * 1000, micro };
 }
 
 /** Dart's DateTime range: ±100,000,000 days from the epoch. */

@@ -194,3 +194,25 @@ describe('DartDateTime constructors — range edges (review round 2)', () => {
     expect(DartDateTime.utc(-271821, 4, 20).toIso8601String()).toBe('-271821-04-20T00:00:00.000Z');
   });
 });
+
+describe('DartDateTime constructors — exact normalization (review round 3)', () => {
+  it('components crossing year zero normalize to the range edges', () => {
+    expect(DartDateTime.utc(0, -3261848, 20).toIso8601String()).toBe('-271821-04-20T00:00:00.000Z');
+    expect(DartDateTime.utc(-1, 3309141, 13).toIso8601String()).toBe('+275760-09-13T00:00:00.000Z');
+    expect(() => DartDateTime.utc(-1, 3309141, 13, 0, 0, 0, 0, 1)).toThrow();
+    expect(() => DartDateTime.utc(0, -3261848, 19, 23, 59, 59, 999)).toThrow();
+  });
+
+  it.runIf(process.env.TZ === 'Europe/Rome')(
+    'Rome: local(275760, 9, 13, 1) is inside the range (epoch 8639999996400000)',
+    () => {
+      expect(DartDateTime.local(275760, 9, 13, 1).epochMs).toBe(8639999996400000);
+    },
+  );
+
+  it('ordinary rollover still matches Dart', () => {
+    expect(DartDateTime.utc(2024, 2, 30).toIso8601String()).toBe('2024-03-01T00:00:00.000Z');
+    expect(DartDateTime.utc(2023, 0, 0, 25).toIso8601String()).toBe('2022-12-01T01:00:00.000Z');
+    expect(DartDateTime.utc(1600, 2, 29).toIso8601String()).toBe('1600-02-29T00:00:00.000Z');
+  });
+});
