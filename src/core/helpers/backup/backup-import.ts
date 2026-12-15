@@ -5,10 +5,13 @@
 // swap leaves the previous library exactly as it was.
 import { strFromU8, unzipSync } from 'fflate';
 import { Book } from '../../../model/book';
-import { parseChallenges } from '../../../logic/bloc/challenge-bloc/challenge-storage';
+import {
+  parseChallenges,
+  saveChallengesStatement,
+} from '../../../logic/bloc/challenge-bloc/challenge-storage';
 import { newGenerationName } from '../../../resources/cover-store';
 import type { SqlStatement } from '../../../database/sql-db';
-import { createBackup } from './backup-export';
+import { createBackupUnlocked } from './backup-export';
 import {
   BACKUP_VERSION,
   BOOKS_FILE,
@@ -20,6 +23,7 @@ import {
   currentCoverGeneration,
   parseInfoVersion,
   setCoverGenerationStatement,
+  withLibraryLock,
   type Library,
 } from './backup-general';
 
@@ -52,12 +56,28 @@ export interface RestoreReport {
   challenges: 'restored' | 'cleared';
 }
 
-export interface RestoreOptions {
-  /**
-   * Called with a backup of the current library before anything is replaced. If it throws,
-   * the restore is aborted. Omit only when the current library is known to be empty or broken.
-   */
-  saveSafetyCopy?: (bytes: Uint8Array) => Promise<void>;
+/**
+ * A copy of the current library is saved before anything is replaced (contract 7). Skipping it
+ * must be explicit, e.g. when the user chose to continue although the current library can't be
+ * exported.
+ */
+export type RestoreOptions =
+  | { saveSafetyCopy: (bytes: Uint8Array) => Promise<void> }
+  | { skipSafetyCopy: true };
+
+/** Thrown when entries of books.backup can't be read; nothing is restored in that case. */
+export class UnreadableEntriesError extends BackupError {
+  constructor(readonly skipped: SkippedEntry[]) {
+    super(
+      `${skipped.length} book(s) in this backup can't be read, so nothing was restored: ` +
+        skipped
+          .slice(0, 5)
+          .map((s) => `#${s.index + 1}: ${s.reason}`)
+          .join('; ') +
+        (skipped.length > 5 ? '; …' : ''),
+    );
+    this.name = 'UnreadableEntriesError';
+  }
 }
 
 /** Parse and validate a v5 archive without touching any storage. Throws `BackupError`. */
@@ -135,9 +155,8 @@ export function parseBackup(bytes: Uint8Array): ParsedBackup {
     parsed.books.push(book);
   });
 
-  if (entries.length > 0 && parsed.books.length === 0) {
-    throw new BackupError('No book in this backup could be read.');
-  }
+  // Contract 7: validate everything first. A partly unreadable backup replaces nothing.
+  if (parsed.skipped.length > 0) throw new UnreadableEntriesError(parsed.skipped);
 
   const challengesBytes = files[CHALLENGES_FILE];
   if (challengesBytes) {
@@ -153,49 +172,62 @@ export function parseBackup(bytes: Uint8Array): ParsedBackup {
   return parsed;
 }
 
-/** Replace the whole library with the backup's content. */
+/** Replace the whole library with the backup's content. All or nothing. */
 export async function restoreBackup(
   lib: Library,
   bytes: Uint8Array,
-  opts: RestoreOptions = {},
+  opts: RestoreOptions,
 ): Promise<RestoreReport> {
   const parsed = parseBackup(bytes);
 
-  if (opts.saveSafetyCopy) {
-    const { bytes: current } = await createBackup(lib);
-    await opts.saveSafetyCopy(current);
-  }
+  return withLibraryLock(async () => {
+    if ('saveSafetyCopy' in opts) {
+      const { bytes: current } = await createBackupUnlocked(lib);
+      await opts.saveSafetyCopy(current);
+    }
 
-  const oldGeneration = await currentCoverGeneration(lib.db);
-  const generation = newGenerationName(lib.now?.());
-  try {
-    for (const [id, cover] of parsed.covers) await lib.covers.write(generation, id, cover);
+    const oldGeneration = await currentCoverGeneration(lib.db);
+    const generation = newGenerationName(lib.now?.());
+    try {
+      for (const [id, cover] of parsed.covers) await lib.covers.write(generation, id, cover);
 
-    const statements: SqlStatement[] = [{ sql: 'DELETE FROM booksTable' }];
-    for (const book of parsed.books) statements.push(insertStatement(book));
-    statements.push(setCoverGenerationStatement(generation));
-    await lib.db.batch(statements);
-  } catch (e) {
-    await lib.covers.removeGeneration(generation).catch(() => undefined);
-    throw e;
-  }
+      // Books, the covers pointer and the challenges change in one transaction.
+      const statements: SqlStatement[] = [{ sql: 'DELETE FROM booksTable' }];
+      for (const book of parsed.books) statements.push(insertStatement(book));
+      statements.push(setCoverGenerationStatement(generation));
+      statements.push(saveChallengesStatement(parsed.challenges));
+      await lib.db.batch(statements);
+    } catch (e) {
+      await lib.covers.removeGeneration(generation).catch(() => undefined);
+      throw e;
+    }
 
-  // Committed. From here on failures can't corrupt the library.
-  lib.challenges.save(parsed.challenges);
-  await cleanupCoverGenerations(lib, generation, oldGeneration);
+    // Committed. Leftover files are harmless and removed again at the next startup.
+    await removeOtherCoverGenerations(lib, generation, oldGeneration);
 
-  return {
-    books: parsed.books.length,
-    covers: parsed.covers.size,
-    skipped: parsed.skipped,
-    coversMissing: parsed.coversMissing,
-    uuidsRegenerated: parsed.uuidsRegenerated,
-    challenges: parsed.challenges === null ? 'cleared' : 'restored',
-  };
+    return {
+      books: parsed.books.length,
+      covers: parsed.covers.size,
+      skipped: parsed.skipped,
+      coversMissing: parsed.coversMissing,
+      uuidsRegenerated: parsed.uuidsRegenerated,
+      challenges: parsed.challenges === null ? 'cleared' : 'restored',
+    };
+  });
 }
 
-/** Remove every cover generation except the current one (also leftovers of aborted restores). */
-export async function cleanupCoverGenerations(
+/**
+ * Remove cover generations that aren't current: leftovers of a restore interrupted by a closed
+ * tab, a crash or a full disk. Run at startup.
+ */
+export function cleanupCoverGenerations(lib: Library): Promise<void> {
+  return withLibraryLock(async () => {
+    await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
+  });
+}
+
+/** Caller holds the library lock. */
+async function removeOtherCoverGenerations(
   lib: Library,
   current: string,
   ...alsoRemove: string[]

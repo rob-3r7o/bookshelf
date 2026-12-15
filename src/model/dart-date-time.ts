@@ -26,6 +26,11 @@ export class DartDateTime {
    * Wall-clock fields as written (local) or in UTC. Keeping the fields, not an epoch, makes
    * `parse(s).toIso8601String() === s` hold in every time zone, even for local times that fall
    * in a DST gap (e.g. midnight in Chile), which a JS Date would shift by an hour.
+   *
+   * Intentional deviation: Dart resolves such a non-existent local time to an instant and
+   * would print it shifted. Openreads only writes times that existed on the phone, so this
+   * only matters when the browser's time zone differs from the phone's; keeping the string
+   * unchanged is what makes backups round-trip byte for byte.
    */
   private constructor(
     private readonly f: Fields,
@@ -81,30 +86,20 @@ export class DartDateTime {
       ms: Number(frac.slice(0, 3)),
       micro: Number(frac.slice(3, 6)),
     };
-    const out =
-      fields.month > 12 ||
-      fields.day > 31 ||
-      fields.hour > 24 ||
-      fields.minute > 59 ||
-      fields.second > 59;
-    if (m[8] === undefined && !out) return new DartDateTime(fields, false);
+    if (m[8] === undefined && isValidWallClock(fields)) return new DartDateTime(fields, false);
 
-    // With a zone offset (or out-of-range fields, which Dart normalizes): go through UTC.
+    // Out-of-range fields (Feb 31, hour 24, month 0...) are normalized like Dart does, through
+    // the corresponding instant; zone offsets are applied the same way.
     let offsetMin = 0;
     if (m[9]) {
       const sign = m[9] === '-' ? -1 : 1;
       offsetMin = sign * (Number(m[10]) * 60 + Number(m[11] ?? '0'));
     }
-    if (m[8] === undefined) {
-      const d = new Date(0);
-      d.setFullYear(fields.year, fields.month - 1, fields.day);
-      d.setHours(fields.hour, fields.minute, fields.second, fields.ms);
-      const local = DartDateTime.fromEpochMs(d.getTime(), false);
-      return new DartDateTime({ ...local.f, micro: fields.micro }, false);
-    }
-    const utcMs = utcEpoch(fields) - offsetMin * 60_000;
-    const utc = DartDateTime.fromEpochMs(utcMs, true);
-    return new DartDateTime({ ...utc.f, micro: fields.micro }, true);
+    const isUtc = m[8] !== undefined;
+    const ms = isUtc ? utcEpoch(fields) - offsetMin * 60_000 : localEpoch(fields);
+    if (Number.isNaN(ms)) throw new Error(`Date out of range: ${input}`);
+    const normalized = DartDateTime.fromEpochMs(ms, isUtc);
+    return new DartDateTime({ ...normalized.f, micro: fields.micro }, isUtc);
   }
 
   static tryParse(input: string | null | undefined): DartDateTime | null {
@@ -118,11 +113,7 @@ export class DartDateTime {
 
   /** Milliseconds since epoch (local times resolved in the current time zone). */
   get epochMs(): number {
-    if (this.isUtc) return utcEpoch(this.f);
-    const d = new Date(0);
-    d.setFullYear(this.f.year, this.f.month - 1, this.f.day);
-    d.setHours(this.f.hour, this.f.minute, this.f.second, this.f.ms);
-    return d.getTime();
+    return this.isUtc ? utcEpoch(this.f) : localEpoch(this.f);
   }
 
   get micro(): number {
@@ -157,6 +148,26 @@ export class DartDateTime {
   toString(): string {
     return this.toIso8601String();
   }
+}
+
+function localEpoch(f: Fields): number {
+  const d = new Date(0);
+  d.setFullYear(f.year, f.month - 1, f.day);
+  d.setHours(f.hour, f.minute, f.second, f.ms);
+  return d.getTime();
+}
+
+function isValidWallClock(f: Fields): boolean {
+  const leap = f.year % 4 === 0 && (f.year % 100 !== 0 || f.year % 400 === 0);
+  const maxDay = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][f.month - 1] ?? 0;
+  return (
+    f.day >= 1 &&
+    f.day <= maxDay &&
+    f.hour <= 23 &&
+    f.minute <= 59 &&
+    f.second <= 59 &&
+    Math.abs(f.year) <= 275759
+  );
 }
 
 function utcEpoch(f: Fields): number {

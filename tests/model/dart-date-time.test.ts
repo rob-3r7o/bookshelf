@@ -64,3 +64,21 @@ describe('DartDateTime across time zones', () => {
     }
   });
 });
+
+describe('DartDateTime normalization (Dart semantics)', () => {
+  it.each([
+    ['2026-02-31T00:00:00.000', '2026-03-03T00:00:00.000'],
+    ['2024-02-29T00:00:00.000', '2024-02-29T00:00:00.000'],
+    ['2026-01-01T24:00:00.000', '2026-01-02T00:00:00.000'],
+    ['2026-00-10T00:00:00.000', '2025-12-10T00:00:00.000'],
+    ['2026-01-00T00:00:00.000', '2025-12-31T00:00:00.000'],
+    ['2026-02-31T00:00:00.000Z', '2026-03-03T00:00:00.000Z'],
+  ])('parse(%s) -> %s', (input, expected) => {
+    expect(DartDateTime.parse(input).toIso8601String()).toBe(expected);
+  });
+
+  it('throws for years outside the representable range', () => {
+    expect(() => DartDateTime.parse('+999999-01-01T00:00:00Z')).toThrow();
+    expect(() => DartDateTime.parse('+999999-01-01T00:00:00')).toThrow();
+  });
+});

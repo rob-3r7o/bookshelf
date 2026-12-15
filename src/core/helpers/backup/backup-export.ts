@@ -10,6 +10,7 @@ import {
   CHALLENGES_FILE,
   INFO_FILE,
   currentCoverGeneration,
+  withLibraryLock,
   type Library,
 } from './backup-general';
 
@@ -20,7 +21,12 @@ export interface ExportReport {
   missingCovers: number[];
 }
 
-export async function createBackup(
+export function createBackup(lib: Library): Promise<{ bytes: Uint8Array; report: ExportReport }> {
+  return withLibraryLock(() => createBackupUnlocked(lib));
+}
+
+/** For callers already holding the library lock. */
+export async function createBackupUnlocked(
   lib: Library,
 ): Promise<{ bytes: Uint8Array; report: ExportReport }> {
   const rows = await lib.db.select('SELECT * FROM booksTable ORDER BY id');
@@ -56,7 +62,7 @@ export async function createBackup(
   }
 
   files[BOOKS_FILE] = strToU8(entries.join(BOOK_SEPARATOR));
-  const challenges = lib.challenges.load();
+  const challenges = await lib.challenges.load();
   if (challenges !== null) files[CHALLENGES_FILE] = strToU8(challenges);
   files[INFO_FILE] = strToU8(`App version: ${lib.appVersion}\nBackup version: ${BACKUP_VERSION}`);
 

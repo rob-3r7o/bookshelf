@@ -145,25 +145,25 @@ export class Book {
    */
   static fromJSON(json: Record<string, unknown>, clock: () => number = Date.now): Book {
     return new Book({
-      id: intOrNull(json.id),
+      id: intOrNull(json.id, 'id'),
       title: str(json.title, 'title'),
-      subtitle: strOrNull(json.subtitle),
+      subtitle: strOrNull(json.subtitle, 'subtitle'),
       author: str(json.author, 'author'),
-      description: strOrNull(json.description),
+      description: strOrNull(json.description, 'description'),
       status: parseBookStatus(json.status),
-      rating: intOrNull(json.rating),
+      rating: intOrNull(json.rating, 'rating'),
       favourite: json.favourite === 1,
       hasCover: json.has_cover === 1,
       deleted: json.deleted === 1,
-      pages: intOrNull(json.pages),
-      publisher: strOrNull(json.publisher),
-      publicationYear: intOrNull(json.publication_year),
-      isbn: strOrNull(json.isbn),
-      olid: strOrNull(json.olid),
-      tags: strOrNull(json.tags),
-      myReview: strOrNull(json.my_review),
-      notes: strOrNull(json.notes),
-      blurHash: strOrNull(json.blur_hash),
+      pages: intOrNull(json.pages, 'pages'),
+      publisher: strOrNull(json.publisher, 'publisher'),
+      publicationYear: intOrNull(json.publication_year, 'publication_year'),
+      isbn: strOrNull(json.isbn, 'isbn'),
+      olid: strOrNull(json.olid, 'olid'),
+      tags: strOrNull(json.tags, 'tags'),
+      myReview: strOrNull(json.my_review, 'my_review'),
+      notes: strOrNull(json.notes, 'notes'),
+      blurHash: strOrNull(json.blur_hash, 'blur_hash'),
       bookFormat: bookTypeToBookFormat(json.book_type),
       readings: sortReadings(parseReadingsFromJson(json)),
       dateAdded:
@@ -174,7 +174,7 @@ export class Book {
         json.date_modified != null
           ? DartDateTime.parse(str(json.date_modified, 'date_modified'))
           : DartDateTime.now(clock),
-      uuid: strOrNull(json.uuid),
+      uuid: strOrNull(json.uuid, 'uuid'),
     });
   }
 
@@ -291,9 +291,16 @@ function str(v: unknown, field: string): string {
   if (typeof v !== 'string') throw new Error(`Book: field "${field}" must be a string`);
   return v;
 }
-function strOrNull(v: unknown): string | null {
-  return typeof v === 'string' ? v : null;
+
+// Dart assigns json values to typed fields: null is fine, a wrong type throws. Do the same.
+function strOrNull(v: unknown, field: string): string | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v !== 'string') throw new Error(`Book: field "${field}" must be a string or null`);
+  return v;
 }
-function intOrNull(v: unknown): number | null {
-  return typeof v === 'number' && Number.isInteger(v) ? v : null;
+function intOrNull(v: unknown, field: string): number | null {
+  if (v === null || v === undefined) return null;
+  if (typeof v === 'bigint') return Number(v);
+  if (!Number.isInteger(v)) throw new Error(`Book: field "${field}" must be an integer or null`);
+  return v as number;
 }

@@ -1,50 +1,58 @@
 // Storage half of lib/logic/bloc/challenge_bloc/challenge_bloc.dart.
 //
-// Openreads keeps reading challenges outside SQLite, in HydratedBloc state under
-// `reading_challenges`: YearlyChallenge JSON objects joined by `|||||`, or null when none.
-// The same string is written verbatim to `challenges.backup`. We keep that exact format.
+// Openreads keeps reading challenges in HydratedBloc state under `reading_challenges`:
+// YearlyChallenge JSON objects joined by `|||||`, or null when none; the same string is written
+// verbatim to `challenges.backup`. We keep that exact string, but store it in the database
+// (web_meta) so a restore replaces books, covers and challenges in one transaction.
+import type { SqlStatement } from '../../../database/sql-db';
+import type { AsyncDb } from '../../../core/helpers/backup/backup-general';
 import { YearlyChallenge } from '../../../model/yearly-challenge';
 
-export const CHALLENGES_STORAGE_KEY = 'bookshelf:reading_challenges';
+export const CHALLENGES_META_KEY = 'reading_challenges';
 export const CHALLENGE_SEPARATOR = '|||||';
 
-/** The subset of the Web Storage API we use (localStorage in the app, a Map in tests). */
-export interface KeyValueStorage {
-  getItem(key: string): string | null;
-  setItem(key: string, value: string): void;
-  removeItem(key: string): void;
+/** Statement that sets (or clears, with null) the stored challenges string. */
+export function saveChallengesStatement(raw: string | null): SqlStatement {
+  return raw === null
+    ? { sql: 'DELETE FROM web_meta WHERE key = ?', bind: [CHALLENGES_META_KEY] }
+    : {
+        sql:
+          'INSERT INTO web_meta (key, value) VALUES (?, ?) ' +
+          'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+        bind: [CHALLENGES_META_KEY, raw],
+      };
 }
 
 export class ChallengeStorage {
-  constructor(private readonly storage: KeyValueStorage) {}
+  constructor(private readonly db: AsyncDb) {}
 
   /** Raw `reading_challenges` string (what goes into `challenges.backup`). */
-  load(): string | null {
-    return this.storage.getItem(CHALLENGES_STORAGE_KEY);
+  async load(): Promise<string | null> {
+    const row = (
+      await this.db.select('SELECT value FROM web_meta WHERE key = ?', [CHALLENGES_META_KEY])
+    )[0];
+    return typeof row?.value === 'string' ? row.value : null;
   }
 
   /** `RestoreChallengesEvent` / `RemoveAllChallengesEvent` (null). */
-  save(raw: string | null): void {
-    if (raw === null) this.storage.removeItem(CHALLENGES_STORAGE_KEY);
-    else this.storage.setItem(CHALLENGES_STORAGE_KEY, raw);
+  async save(raw: string | null): Promise<void> {
+    if (raw !== null) parseChallenges(raw);
+    await this.db.batch([saveChallengesStatement(raw)]);
   }
 
-  list(): YearlyChallenge[] {
-    return parseChallenges(this.load());
+  async list(): Promise<YearlyChallenge[]> {
+    return parseChallenges(await this.load());
   }
 
   /** `ChangeChallengeEvent`: replace the entry for `year` (moved to the end), or add it. */
-  change(year: number, books: number | null, pages: number | null): void {
+  async change(year: number, books: number | null, pages: number | null): Promise<void> {
     const entry = JSON.stringify(new YearlyChallenge(year, books, pages));
-    const raw = this.load();
-    if (raw === null) {
-      this.save(entry);
-      return;
-    }
+    const raw = await this.load();
+    if (raw === null) return this.save(entry);
     const kept = raw
       .split(CHALLENGE_SEPARATOR)
       .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
-    this.save([...kept, entry].join(CHALLENGE_SEPARATOR));
+    return this.save([...kept, entry].join(CHALLENGE_SEPARATOR));
   }
 }
 

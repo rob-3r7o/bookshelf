@@ -67,3 +67,21 @@ export function parseInfoVersion(info: string | undefined): number | null {
   const n = Number(value.trim());
   return Number.isInteger(n) ? n : null;
 }
+
+/** Web Lock serializing everything that reads or replaces the whole library. */
+export const LIBRARY_LOCK_NAME = 'bookshelf:library';
+
+let fallbackQueue: Promise<unknown> = Promise.resolve();
+
+/**
+ * Run `fn` while holding the exclusive library lock: restores, exports and cover cleanup never
+ * overlap (two restores would otherwise delete each other's cover generations).
+ * Uses Web Locks in browsers and an in-process queue where they are missing (Node tests).
+ */
+export function withLibraryLock<T>(fn: () => Promise<T>): Promise<T> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (locks) return locks.request(LIBRARY_LOCK_NAME, { mode: 'exclusive' }, fn).then((r) => r);
+  const run = fallbackQueue.then(fn, fn);
+  fallbackQueue = run.catch(() => undefined);
+  return run;
+}

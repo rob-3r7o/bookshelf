@@ -3,11 +3,22 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import { BackupError, currentCoverGeneration } from '../../src/core/helpers/backup/backup-general';
-import { parseBackup, restoreBackup } from '../../src/core/helpers/backup/backup-import';
+import {
+  UnreadableEntriesError,
+  cleanupCoverGenerations,
+  parseBackup,
+  restoreBackup as restoreWith,
+  type RestoreOptions,
+} from '../../src/core/helpers/backup/backup-import';
+import type { Library } from '../../src/core/helpers/backup/backup-general';
 import { Book } from '../../src/model/book';
 import { asyncDb, memoryLibrary, type TestLibrary } from '../helpers/library';
 import { hasRealBackup, readRealBackup } from '../helpers/real-fixture';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
+
+const NO_COPY: RestoreOptions = { skipSafetyCopy: true };
+const restoreBackup = (lib: Library, bytes: Uint8Array, opts: RestoreOptions = NO_COPY) =>
+  restoreWith(lib, bytes, opts);
 
 const sha = (b: Uint8Array) => createHash('sha256').update(b).digest('hex');
 
@@ -20,7 +31,7 @@ async function snapshot(lib: TestLibrary) {
       ([id, b]) => [id, sha(b)],
     ),
     generations: [...lib.covers.files.keys()].sort(),
-    challenges: lib.challenges.load(),
+    challenges: await lib.challenges.load(),
   };
 }
 
@@ -88,7 +99,7 @@ describe('restoreBackup — synthetic', () => {
     expect(rows.every((r) => typeof r.uuid === 'string')).toBe(true);
     const gen = await currentCoverGeneration(lib.db);
     expect(lib.covers.files.get(gen)?.get(1)).toEqual(jpeg(1));
-    expect(lib.challenges.list().map((c) => c.year)).toEqual([2026]);
+    expect((await lib.challenges.list()).map((c) => c.year)).toEqual([2026]);
   });
 
   it('replaces the previous library and removes old covers', async () => {
@@ -108,7 +119,7 @@ describe('restoreBackup — synthetic', () => {
     const lib = await seeded();
     const report = await restoreBackup(lib, makeBackup({ books: [bookEntry(1)] }));
     expect(report.challenges).toBe('cleared');
-    expect(lib.challenges.load()).toBeNull();
+    expect(await lib.challenges.load()).toBeNull();
   });
 
   it('keeps books whose cover file is missing, with has_cover = 0', async () => {
@@ -127,12 +138,20 @@ describe('restoreBackup — synthetic', () => {
     expect((await restoreBackup(lib, makeBackup({ booksText: text }))).books).toBe(2);
   });
 
-  it('skips unreadable entries and reports them', async () => {
-    const lib = await memoryLibrary();
+  it('refuses a backup with unreadable entries, listing them', async () => {
+    const lib = await seeded();
+    const before = await snapshot(lib);
     const text = [JSON.stringify(bookEntry(1)), '{"id":2,"title":null}', 'garbage'].join('@@@@@');
-    const report = await restoreBackup(lib, makeBackup({ booksText: text }));
-    expect(report.books).toBe(1);
-    expect(report.skipped.map((s) => s.index)).toEqual([1, 2]);
+    const err = await restoreBackup(lib, makeBackup({ booksText: text })).catch((e: unknown) => e);
+    expect(err).toBeInstanceOf(UnreadableEntriesError);
+    expect((err as UnreadableEntriesError).skipped.map((s) => s.index)).toEqual([1, 2]);
+    expect(await snapshot(lib)).toEqual(before);
+  });
+
+  it('refuses wrongly typed fields like Dart (rating as text)', () => {
+    expect(() => parseBackup(makeBackup({ books: [bookEntry(1, { rating: '5' })] }))).toThrow(
+      UnreadableEntriesError,
+    );
   });
 
   it('regenerates duplicate or malformed uuids', () => {
@@ -228,12 +247,6 @@ describe('createBackup', () => {
     expect(entry?.hasCover).toBe(false);
   });
 
-  it('refuses books containing the separator', async () => {
-    const lib = await seeded();
-    lib.sql.exec("UPDATE booksTable SET notes = 'a @@@@@ b' WHERE id = 2");
-    await expect(createBackup(lib)).rejects.toThrow(/@@@@@/);
-  });
-
   it('includes uuids and the version line Openreads checks', async () => {
     const lib = await seeded();
     const files = unzipSync((await createBackup(lib)).bytes);
@@ -244,5 +257,50 @@ describe('createBackup', () => {
     expect(strFromU8(files['info.txt'] ?? new Uint8Array()).split('\n')[1]).toBe(
       'Backup version: 5',
     );
+  });
+});
+
+describe('concurrency and interruption', () => {
+  it('serializes concurrent restores: the library ends up consistent', async () => {
+    const lib = await memoryLibrary();
+    const a = makeBackup({ books: [bookEntry(1, { has_cover: 1 })], covers: { 1: jpeg(1) } });
+    const b = makeBackup({ books: [bookEntry(2, { has_cover: 1 })], covers: { 2: jpeg(2) } });
+    await Promise.all([restoreBackup(lib, a), restoreBackup(lib, b)]);
+    const gen = await currentCoverGeneration(lib.db);
+    const rows = lib.sql.select('SELECT id FROM booksTable WHERE has_cover = 1');
+    for (const r of rows) expect(lib.covers.files.get(gen)?.get(Number(r.id))).toBeDefined();
+    expect([...lib.covers.files.keys()]).toEqual([gen]);
+  });
+
+  it('startup cleanup removes covers left by an interrupted restore', async () => {
+    const lib = await seeded();
+    const gen = await currentCoverGeneration(lib.db);
+    await lib.covers.write('g-orphan', 7, jpeg(7)); // as if the tab closed mid-restore
+    await cleanupCoverGenerations(lib);
+    expect([...lib.covers.files.keys()]).toEqual([gen]);
+  });
+
+  it('challenges are replaced in the same transaction as the books', async () => {
+    const lib = await seeded();
+    const before = await snapshot(lib);
+    const failing = { ...lib, db: asyncDb(lib.sql, { failBatch: true }) };
+    await expect(
+      restoreBackup(
+        failing,
+        makeBackup({ books: [bookEntry(5)], challenges: '{"year":2020,"books":1,"pages":null}' }),
+      ),
+    ).rejects.toThrow();
+    expect(await snapshot(lib)).toEqual(before);
+  });
+});
+
+describe('database guards', () => {
+  it('rejects book text containing the backup separator at save time', async () => {
+    const lib = await memoryLibrary();
+    expect(() =>
+      lib.sql.exec("INSERT INTO booksTable (title, notes) VALUES ('x', 'a @@@@@ b')"),
+    ).toThrow(/@@@@@/);
+    lib.sql.exec("INSERT INTO booksTable (title) VALUES ('ok')");
+    expect(() => lib.sql.exec("UPDATE booksTable SET my_review = '@@@@@'")).toThrow(/@@@@@/);
   });
 });

@@ -12,9 +12,14 @@ export class YearlyChallenge {
     readonly pages: number | null,
   ) {}
 
+  /** Like Dart, `year` must be an int and `books`/`pages` an int or null; anything else throws. */
   static fromJSON(json: Record<string, unknown>): YearlyChallenge {
-    if (typeof json.year !== 'number') throw new Error('YearlyChallenge: missing year');
-    return new YearlyChallenge(json.year, numOrNull(json.books), numOrNull(json.pages));
+    if (!Number.isInteger(json.year)) throw new Error('YearlyChallenge: year must be an integer');
+    return new YearlyChallenge(
+      json.year as number,
+      intOrNull(json.books, 'books'),
+      intOrNull(json.pages, 'pages'),
+    );
   }
 
   toJSON(): YearlyChallengeJSON {
@@ -22,6 +27,8 @@ export class YearlyChallenge {
   }
 }
 
-function numOrNull(v: unknown): number | null {
-  return typeof v === 'number' ? v : null;
+function intOrNull(v: unknown, field: string): number | null {
+  if (v === null || v === undefined) return null;
+  if (!Number.isInteger(v)) throw new Error(`YearlyChallenge: ${field} must be an integer or null`);
+  return v as number;
 }

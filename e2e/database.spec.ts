@@ -81,15 +81,15 @@ test('without OPFS the app refuses to start instead of using memory', async ({ p
 
 test('reading challenges survive a reload', async ({ page }) => {
   await openApp(page);
-  await page.evaluate(() => {
+  await page.evaluate(async () => {
     const c = window.__bookshelf!.challenges;
-    c.change(2026, 24, null);
-    c.change(2025, 12, 4000);
+    await c.change(2026, 24, null);
+    await c.change(2025, 12, 4000);
   });
   await page.reload();
   await expect(page.getByTestId('book-count')).toBeVisible();
-  const list = await page.evaluate(() =>
-    window.__bookshelf!.challenges.list().map((c) => c.toJSON()),
+  const list = await page.evaluate(async () =>
+    (await window.__bookshelf!.challenges.list()).map((c) => c.toJSON()),
   );
   expect(list).toEqual([
     { year: 2026, books: 24, pages: null },

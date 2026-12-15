@@ -14,5 +14,5 @@ declare global {
 }
 
 export function installTestHooks(db: DbClient): void {
-  window.__bookshelf = { db, challenges: new ChallengeStorage(localStorage) };
+  window.__bookshelf = { db, challenges: new ChallengeStorage(db) };
 }

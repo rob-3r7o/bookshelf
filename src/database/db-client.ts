@@ -34,9 +34,17 @@ export class DbRemoteError extends Error {
 
 type Pending = { resolve: (v: unknown) => void; reject: (e: unknown) => void };
 
+export class DbClosedError extends Error {
+  constructor(reason: string) {
+    super(`The database is no longer available: ${reason}`);
+    this.name = 'DbClosedError';
+  }
+}
+
 export class DbClient {
   private nextId = 1;
   private readonly pending = new Map<number, Pending>();
+  private closedReason: string | null = null;
 
   private constructor(
     private readonly worker: Worker,
@@ -50,6 +58,9 @@ export class DbClient {
       if (ev.data.ok) p.resolve(ev.data.result);
       else p.reject(new DbRemoteError(ev.data.error));
     };
+    // A crashed worker must not leave callers waiting forever or keep the lock.
+    worker.onerror = (ev) => this.shutdown(ev.message || 'the database worker crashed');
+    worker.onmessageerror = () => this.shutdown('a message could not be delivered');
   }
 
   /**
@@ -63,15 +74,20 @@ export class DbClient {
     }
     const lock = await acquireLock();
     if (!lock) throw new DbInUseError();
-    const worker = createWorker();
+    let worker: Worker | null = null;
     try {
+      worker = createWorker();
       const info = await waitReady(worker);
       return new DbClient(worker, info, lock.release);
     } catch (e) {
-      worker.terminate();
+      worker?.terminate();
       lock.release();
       throw e;
     }
+  }
+
+  get closed(): boolean {
+    return this.closedReason !== null;
   }
 
   select(sql: string, bind?: SqlBind): Promise<SqlRow[]> {
@@ -90,13 +106,20 @@ export class DbClient {
   }
 
   close(): void {
+    this.shutdown('closed');
+  }
+
+  private shutdown(reason: string): void {
+    if (this.closedReason !== null) return;
+    this.closedReason = reason;
     this.worker.terminate();
-    for (const p of this.pending.values()) p.reject(new Error('Database closed'));
+    for (const p of this.pending.values()) p.reject(new DbClosedError(reason));
     this.pending.clear();
     this.releaseLock();
   }
 
   private call<T>(req: DistributiveOmit<DbRequest, 'id'>): Promise<T> {
+    if (this.closedReason !== null) return Promise.reject(new DbClosedError(this.closedReason));
     const id = this.nextId++;
     return new Promise<T>((resolve, reject) => {
       this.pending.set(id, { resolve: resolve as (v: unknown) => void, reject });

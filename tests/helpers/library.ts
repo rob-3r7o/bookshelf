@@ -3,24 +3,8 @@ import { openBooksDatabase } from '../../src/database/database-provider';
 import type { SqlDb } from '../../src/database/sql-db';
 import type { AsyncDb, Library } from '../../src/core/helpers/backup/backup-general';
 import { MemoryCoverStore } from '../../src/resources/cover-store';
-import {
-  ChallengeStorage,
-  type KeyValueStorage,
-} from '../../src/logic/bloc/challenge-bloc/challenge-storage';
+import { ChallengeStorage } from '../../src/logic/bloc/challenge-bloc/challenge-storage';
 import { memoryDb } from './sqlite';
-
-export class MapStorage implements KeyValueStorage {
-  readonly map = new Map<string, string>();
-  getItem(k: string) {
-    return this.map.get(k) ?? null;
-  }
-  setItem(k: string, v: string) {
-    this.map.set(k, v);
-  }
-  removeItem(k: string) {
-    this.map.delete(k);
-  }
-}
 
 export function asyncDb(db: SqlDb, opts: { failBatch?: boolean } = {}): AsyncDb {
   return {
@@ -53,19 +37,17 @@ export function asyncDb(db: SqlDb, opts: { failBatch?: boolean } = {}): AsyncDb 
 export interface TestLibrary extends Library {
   sql: SqlDb;
   covers: MemoryCoverStore;
-  storage: MapStorage;
 }
 
 export async function memoryLibrary(): Promise<TestLibrary> {
   const sql = await memoryDb();
   openBooksDatabase(sql, { now: '2026-12-15T00:00:00.000' });
-  const storage = new MapStorage();
+  const db = asyncDb(sql);
   return {
     sql,
-    db: asyncDb(sql),
+    db,
     covers: new MemoryCoverStore(),
-    challenges: new ChallengeStorage(storage),
-    storage,
+    challenges: new ChallengeStorage(db),
     appVersion: '0.0.0-test',
   };
 }
