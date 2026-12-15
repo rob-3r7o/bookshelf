@@ -32,9 +32,10 @@ export default function BackupTools() {
   const [exportReport, setExportReport] = useState<ExportReport | null>(null);
   const [safety, setSafety] = useState<Awaited<ReturnType<typeof loadSafetyCopy>>>(null);
   const [books, setBooks] = useState(0);
+  const [shareFile, setShareFile] = useState<File | null>(null);
 
   const refresh = useCallback(async () => {
-    const rows = await db.select('SELECT COUNT(*) AS n FROM booksTable');
+    const rows = await db.select('SELECT COUNT(*) AS n FROM booksTable WHERE deleted = 0');
     setBooks(Number(rows[0]?.n ?? 0));
     setSafety(await loadSafetyCopy().catch(() => null));
   }, [db]);
@@ -97,7 +98,7 @@ export default function BackupTools() {
       a.href = url;
       a.download = file.name;
       a.click();
-      URL.revokeObjectURL(url);
+      setTimeout(() => URL.revokeObjectURL(url), 10_000);
       if (typeof navigator.share === 'function' && navigator.canShare?.({ files: [file] })) {
         // Share remains an explicit user action; the transient file is retained for the button.
         setShareFile(file);
@@ -106,7 +107,6 @@ export default function BackupTools() {
       setError(message(e));
     }
   }
-  const [shareFile, setShareFile] = useState<File | null>(null);
   function downloadSafety() {
     if (!safety) return;
     const file = new File([safety.bytes as BlobPart], 'Bookshelf-before-restore.backup', {
@@ -117,7 +117,7 @@ export default function BackupTools() {
     a.href = url;
     a.download = file.name;
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
   }
 
   return (
@@ -134,6 +134,7 @@ export default function BackupTools() {
         type="file"
         onChange={(e) => {
           setPicked(e.target.files?.[0] ?? null);
+          e.currentTarget.value = '';
           setConfirm(true);
         }}
       />
@@ -172,8 +173,8 @@ export default function BackupTools() {
       <Dialog open={confirm} onClose={() => setConfirm(false)}>
         <DialogTitle>Replace library?</DialogTitle>
         <DialogContent>
-          This replaces your whole library ({books} books now). A copy of the current library is
-          kept.
+          This replaces your whole library ({books} active books now). A copy of the current library
+          is kept.
         </DialogContent>
         <DialogActions>
           <Button onClick={() => setConfirm(false)}>Cancel</Button>
