@@ -140,6 +140,6 @@ export class Repository {
       await c.deleteBooks(ids);
     });
 
-  /** The book's committed cover, or null. */
-  readCover = (id: number) => readCoverOf(this.lib, id);
+  /** The book's committed cover, or null (shared lock: never overlaps a replacement or GC). */
+  readCover = (id: number) => withLibraryLock(() => readCoverOf(this.lib, id), { mode: 'shared' });
 }

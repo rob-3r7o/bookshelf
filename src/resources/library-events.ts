@@ -1,11 +1,19 @@
 // Change notifications for one open library. Replaces the Dart cubits' list refreshes
 // (`getAllBooksByStatus()`, `getAllBooks()` after each write in book_cubit.dart): stores in later
 // phases re-query when they receive an event.
-export type LibraryEvent = { kind: 'books' | 'covers' | 'challenges' | 'all' };
+export type LibraryEventKind = 'books' | 'covers' | 'challenges' | 'all';
+/** `revision` increases by one per event: a request started at an older revision is stale. */
+export type LibraryEvent = { kind: LibraryEventKind; revision: number };
 export type LibraryListener = (event: LibraryEvent) => void;
 
 export class LibraryEvents {
   private readonly listeners = new Set<LibraryListener>();
+  private rev = 0;
+
+  /** Revision of the last event (0 before any). */
+  get revision(): number {
+    return this.rev;
+  }
 
   subscribe(listener: LibraryListener): () => void {
     this.listeners.add(listener);
@@ -13,7 +21,8 @@ export class LibraryEvents {
   }
 
   /** Called after a write has committed. Listener errors are logged, never rethrown. */
-  emit(event: LibraryEvent): void {
+  emit(change: { kind: LibraryEventKind }): void {
+    const event: LibraryEvent = { kind: change.kind, revision: ++this.rev };
     for (const listener of [...this.listeners]) {
       try {
         listener(event);

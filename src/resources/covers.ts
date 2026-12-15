@@ -11,6 +11,7 @@ import {
   type Library,
 } from '../core/helpers/backup/backup-general';
 import type { SqlStatement } from '../database/sql-db';
+import { DEFAULT_COVER_GENERATION } from './cover-store';
 
 /** Map book id → cover file name in the current generation. */
 export async function coverFiles(db: AsyncDb): Promise<Map<number, string>> {
@@ -18,14 +19,25 @@ export async function coverFiles(db: AsyncDb): Promise<Map<number, string>> {
   return new Map(rows.map((r) => [Number(r.book_id), String(r.file)]));
 }
 
-/** Cover bytes of a committed cover, or null. Unlocked: may race GC right after a replace. */
+/**
+ * Cover bytes of a committed cover, or null. Generation and file name come from one query (a
+ * consistent pair). Callers outside an exclusive operation must hold the lock in shared mode
+ * (`Repository.readCover` does), so GC or a restore can't remove the file mid-read.
+ */
 export async function readCoverOf(
   lib: Pick<Library, 'db' | 'covers'>,
   bookId: number,
 ): Promise<Uint8Array | null> {
-  const row = (await lib.db.select('SELECT file FROM web_covers WHERE book_id = ?', [bookId]))[0];
+  const row = (
+    await lib.db.select(
+      "SELECT c.file, (SELECT value FROM web_meta WHERE key = 'covers_generation') AS gen " +
+        'FROM web_covers c WHERE c.book_id = ?',
+      [bookId],
+    )
+  )[0];
   if (!row) return null;
-  return lib.covers.readFile(await currentCoverGeneration(lib.db), String(row.file));
+  const generation = typeof row.gen === 'string' ? row.gen : DEFAULT_COVER_GENERATION;
+  return lib.covers.readFile(generation, String(row.file));
 }
 
 /** Point `bookId` (or the row just inserted, with `lastInsert`) at `file`, and set has_cover. */

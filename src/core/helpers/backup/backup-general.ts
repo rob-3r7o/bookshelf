@@ -74,17 +74,62 @@ export function parseInfoVersion(info: string | undefined): number | null {
 /** Web Lock serializing everything that reads or replaces the whole library. */
 export const LIBRARY_LOCK_NAME = 'bookshelf:library';
 
-let fallbackQueue: Promise<unknown> = Promise.resolve();
+export type LibraryLockMode = 'exclusive' | 'shared';
+
+/** Readers–writer queue used where Web Locks are missing (Node tests). FIFO, like Web Locks. */
+class FallbackLock {
+  private readers = 0;
+  private writer = false;
+  private readonly waiting: { mode: LibraryLockMode; grant: () => void }[] = [];
+
+  acquire(mode: LibraryLockMode): Promise<void> {
+    return new Promise((grant) => {
+      this.waiting.push({ mode, grant });
+      this.pump();
+    });
+  }
+
+  release(mode: LibraryLockMode): void {
+    if (mode === 'shared') this.readers--;
+    else this.writer = false;
+    this.pump();
+  }
+
+  private pump(): void {
+    for (let next = this.waiting[0]; next; next = this.waiting[0]) {
+      if (next.mode === 'exclusive') {
+        if (this.writer || this.readers > 0) return;
+        this.writer = true;
+      } else {
+        if (this.writer) return;
+        this.readers++;
+      }
+      this.waiting.shift();
+      next.grant();
+    }
+  }
+}
+
+const fallbackLock = new FallbackLock();
 
 /**
- * Run `fn` while holding the exclusive library lock: restores, exports and cover cleanup never
- * overlap (two restores would otherwise delete each other's cover generations).
- * Uses Web Locks in browsers and an in-process queue where they are missing (Node tests).
+ * Run `fn` while holding the library lock. Mutations, restores, exports and cover GC hold it
+ * exclusively (they never overlap); cover reads hold it shared, so they never see a cover being
+ * replaced or collected but don't block each other. Uses Web Locks in browsers and an
+ * in-process readers–writer queue where they are missing (Node tests).
  */
-export function withLibraryLock<T>(fn: () => Promise<T>): Promise<T> {
+export function withLibraryLock<T>(
+  fn: () => Promise<T>,
+  opts: { mode?: LibraryLockMode } = {},
+): Promise<T> {
+  const mode = opts.mode ?? 'exclusive';
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (locks) return locks.request(LIBRARY_LOCK_NAME, { mode: 'exclusive' }, fn).then((r) => r);
-  const run = fallbackQueue.then(fn, fn);
-  fallbackQueue = run.catch(() => undefined);
-  return run;
+  if (locks) return locks.request(LIBRARY_LOCK_NAME, { mode }, fn).then((r) => r);
+  return fallbackLock.acquire(mode).then(async () => {
+    try {
+      return await fn();
+    } finally {
+      fallbackLock.release(mode);
+    }
+  });
 }
