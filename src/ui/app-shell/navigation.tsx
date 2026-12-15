@@ -1,0 +1,94 @@
+// Navigation chrome: bottom bar (phones), rail (tablets), permanent drawer (desktop). All three
+// are plain links inside a labelled <nav>, so Tab/Enter, middle click and "open in new tab" work.
+import {
+  BottomNavigation,
+  BottomNavigationAction,
+  Box,
+  Drawer,
+  List,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+  Paper,
+} from '@mui/material';
+import { Link } from 'react-router';
+import { t } from '../../core/i18n/en';
+import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from './nav-items';
+import type { Section } from './routes';
+
+export const BOTTOM_NAV_HEIGHT = 56;
+const RAIL_WIDTH = 88;
+const DRAWER_WIDTH = 256;
+
+export function BottomNav({ section }: { section: Section }) {
+  return (
+    <Paper
+      component="nav"
+      aria-label={t('bookshelf_main_navigation')}
+      data-testid="nav-bottom"
+      elevation={3}
+      sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 'appBar', borderRadius: 0 }}
+    >
+      <BottomNavigation showLabels value={section} sx={{ height: BOTTOM_NAV_HEIGHT }}>
+        {BOTTOM_NAV_ITEMS.map(({ section: s, path, label, Icon }) => (
+          <BottomNavigationAction
+            key={s}
+            value={s}
+            component={Link}
+            to={path}
+            label={t(label)}
+            icon={<Icon />}
+            aria-current={s === section ? 'page' : undefined}
+          />
+        ))}
+      </BottomNavigation>
+    </Paper>
+  );
+}
+
+/** Rail (icon above label) from 600 px, permanent drawer (icon beside label) from 1200 px. */
+export function SideNav({ section, wide }: { section: Section; wide: boolean }) {
+  const width = wide ? DRAWER_WIDTH : RAIL_WIDTH;
+  return (
+    <Drawer
+      variant="permanent"
+      data-testid={wide ? 'nav-drawer' : 'nav-rail'}
+      sx={{
+        width,
+        flexShrink: 0,
+        '& .MuiDrawer-paper': { width, boxSizing: 'border-box', borderRight: 0 },
+      }}
+    >
+      <Box component="nav" aria-label={t('bookshelf_main_navigation')} sx={{ pt: 2 }}>
+        <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: wide ? 2 : 1 }}>
+          {NAV_ITEMS.map(({ section: s, path, label, Icon }) => (
+            <ListItemButton
+              key={s}
+              component={Link}
+              to={path}
+              selected={s === section}
+              aria-current={s === section ? 'page' : undefined}
+              sx={{
+                borderRadius: 8,
+                flexDirection: wide ? 'row' : 'column',
+                gap: wide ? 0 : 0.25,
+                py: wide ? 1.25 : 1,
+                px: wide ? 2 : 0.5,
+                textAlign: 'center',
+              }}
+            >
+              <ListItemIcon sx={{ minWidth: wide ? 40 : 0, justifyContent: 'center' }}>
+                <Icon />
+              </ListItemIcon>
+              <ListItemText
+                primary={t(label)}
+                sx={{ m: 0, textAlign: wide ? 'left' : 'center' }}
+                slotProps={{ primary: { variant: wide ? 'body1' : 'caption', noWrap: true } }}
+              />
+            </ListItemButton>
+          ))}
+        </List>
+      </Box>
+    </Drawer>
+  );
+}

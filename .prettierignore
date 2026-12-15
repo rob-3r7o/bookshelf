@@ -1,4 +1,5 @@
 dist
+dist-prod
 node_modules
 plans
 test_data

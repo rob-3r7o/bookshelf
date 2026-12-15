@@ -15,6 +15,9 @@ export const en = {
   sort_filter: 'Sort / filter',
   display: 'Display',
   settings: 'Settings',
+  statistics: 'Statistics',
+  search: 'Search',
+  add_book: 'Add book',
   selected: 'Selected',
   add_manually: 'Add book manually',
   // Books lists
@@ -162,6 +165,18 @@ export const en = {
   bookshelf_aria_clear_field: 'Clear field',
   bookshelf_aria_remove_tag: 'Remove tag {}',
   bookshelf_aria_favourite: 'Favourite',
+  bookshelf_app_name: 'Bookshelf',
+  bookshelf_trash: 'Trash',
+  bookshelf_more_actions: 'More actions',
+  bookshelf_main_navigation: 'Main navigation',
+  bookshelf_coming_later: 'This section comes in a later phase.',
+  bookshelf_screen_pending: 'This screen has not been built yet.',
+  bookshelf_page_not_found: 'This page does not exist.',
+  bookshelf_back: 'Back',
+  bookshelf_close: 'Close',
+  bookshelf_shortcuts_title: 'Keyboard shortcuts',
+  bookshelf_book_count: '{} books',
+  bookshelf_shortcut_help: 'Show keyboard shortcuts',
 } as const;
 
 export type Dictionary = typeof en;

@@ -32,11 +32,21 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    // E2E runs against the dev-tools build: it exposes test hooks and the /dev screens.
-    env: { VITE_DEV_TOOLS: '1' },
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: 'npm run build && npm run preview -- --port 4173 --strictPort',
+      url: 'http://localhost:4173',
+      // E2E runs against the dev-tools build: it exposes test hooks and the /dev screens.
+      env: { VITE_DEV_TOOLS: '1' },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      // A production build (no dev tools), for specs that check what a real deployment serves.
+      command:
+        'npx vite build --outDir dist-prod --emptyOutDir && npx vite preview --outDir dist-prod --port 4174 --strictPort --bypass-lock',
+      url: 'http://localhost:4174',
+      env: { VITE_DEV_TOOLS: '' },
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });
