@@ -23,6 +23,10 @@ import {
 } from './covers';
 
 /** What to do with a book's cover in a composite write (contract 1). */
+/** Result of `updateBookIfUnchanged`. */
+export type GuardedSave =
+  { kind: 'saved'; rev: number } | { kind: 'conflict'; currentRev: number } | { kind: 'missing' };
+
 export type CoverAction =
   { kind: 'keep' } | { kind: 'set'; bytes: Uint8Array } | { kind: 'remove' };
 
@@ -183,6 +187,39 @@ export class Repository {
       },
       () => idOf(book),
     );
+
+  /**
+   * Guarded save of a draft (contract 3). Under the exclusive library lock — which every write
+   * holds, so nothing can change between the check and the write — the update (and its cover
+   * action) is applied only if the book's revision is still `expectedRev`. Otherwise nothing is
+   * written, not even the cover file, and the caller keeps its draft.
+   */
+  updateBookIfUnchanged = async (
+    book: Book,
+    expectedRev: number,
+    cover: CoverAction,
+  ): Promise<GuardedSave> => {
+    if (book.id === null) throw new Error('updateBookIfUnchanged needs a book id');
+    const id = book.id;
+    let result = { kind: 'missing' } as GuardedSave;
+    await withLibraryLock(async () => {
+      const current = await this.dbController.getBookRev(id);
+      if (current === null) return;
+      if (current !== expectedRev) {
+        result = { kind: 'conflict', currentRev: current };
+        return;
+      }
+      const statements = [updateBookStatement(book), ...(await this.coverStatements(id, cover))];
+      await this.lib.db.batch(statements);
+      result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))! };
+      await collectCoverGarbageQuietly(this.lib);
+    });
+    if (result.kind === 'saved') this.lib.events.emit({ kind: 'books', ids: [id] });
+    return result;
+  };
+
+  /** Book + revision from one query (contract 3); drafts start from this. */
+  getBookSnapshot = (id: number) => this.dbController.getBookSnapshot(id);
 
   /** `BookCubit.saveCovers`: set covers of existing books (ids without a book are ignored). */
   saveCovers = (covers: Map<number, Uint8Array>): Promise<void> =>

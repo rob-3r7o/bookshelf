@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 3;
+export const WEB_SCHEMA_VERSION = 4;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -71,6 +71,37 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
     );
     db.exec(
       "INSERT OR IGNORE INTO web_covers (book_id, file) SELECT id, id || '.jpg' FROM booksTable WHERE has_cover = 1",
+    );
+  },
+  // 4: per-book revisions for optimistic concurrency (plans/phase-2.md contract 3). Every insert
+  // and update of a book takes a new value from one global counter (never reused, also across
+  // restores that recreate an id); deleting a book drops its row. Existing books are backfilled
+  // with distinct revisions and the counter starts beyond them.
+  4: (db) => {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS web_book_rev (book_id INTEGER PRIMARY KEY, rev INTEGER NOT NULL)',
+    );
+    db.exec(
+      'INSERT OR REPLACE INTO web_book_rev (book_id, rev) ' +
+        'SELECT id, ROW_NUMBER() OVER (ORDER BY id) FROM booksTable',
+    );
+    db.exec(
+      "INSERT INTO web_meta (key, value) VALUES ('book_rev_seq', (SELECT COUNT(*) FROM booksTable)) " +
+        'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+    );
+    const bump =
+      "UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'book_rev_seq'; " +
+      'INSERT OR REPLACE INTO web_book_rev (book_id, rev) ' +
+      "VALUES (NEW.id, (SELECT CAST(value AS INTEGER) FROM web_meta WHERE key = 'book_rev_seq'));";
+    db.exec(
+      `CREATE TRIGGER IF NOT EXISTS web_book_rev_insert AFTER INSERT ON booksTable BEGIN ${bump} END`,
+    );
+    db.exec(
+      `CREATE TRIGGER IF NOT EXISTS web_book_rev_update AFTER UPDATE ON booksTable BEGIN ${bump} END`,
+    );
+    db.exec(
+      'CREATE TRIGGER IF NOT EXISTS web_book_rev_delete AFTER DELETE ON booksTable ' +
+        'BEGIN DELETE FROM web_book_rev WHERE book_id = OLD.id; END',
     );
   },
 };

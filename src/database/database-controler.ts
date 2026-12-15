@@ -129,6 +129,26 @@ export class DatabaseController {
     return rows[0] ? Book.fromJSON(rows[0]) : null;
   }
 
+  /**
+   * Bookshelf addition (contract 3): the book and its revision from ONE query, so they always
+   * belong together.
+   */
+  async getBookSnapshot(id: number): Promise<{ book: Book; rev: number } | null> {
+    const rows = await this.select(
+      'SELECT b.*, r.rev AS web_rev FROM booksTable b JOIN web_book_rev r ON r.book_id = b.id ' +
+        'WHERE b.id = ? LIMIT 1',
+      [id],
+    );
+    const row = rows[0];
+    return row ? { book: Book.fromJSON(row), rev: Number(row.web_rev) } : null;
+  }
+
+  /** Current revision of a book, or null when it doesn't exist. */
+  async getBookRev(id: number): Promise<number | null> {
+    const row = (await this.select('SELECT rev FROM web_book_rev WHERE book_id = ?', [id]))[0];
+    return row ? Number(row.rev) : null;
+  }
+
   async getDeletedBooks(): Promise<Book[]> {
     return rowsToBooks(await this.select('SELECT * FROM booksTable WHERE deleted = 1'));
   }
