@@ -11,14 +11,16 @@ import {
   type CameraProblem,
 } from './camera';
 import { createDecoder } from './create-decoder';
-import { type BarcodeDecoder } from './decoder';
+import { releaseFrame, type BarcodeDecoder } from './decoder';
+import { FrameGrabber, waitForFirstFrame } from './frame-capture';
 import { acceptScannedCode } from './isbn';
 import { registerStream, stopStream } from './track-registry';
 
 const FRAME_INTERVAL_MS = 125; // at most ~8 frames per second
-const MAX_FRAME_WIDTH = 1280;
+// Stop with an error instead of retrying forever when capture or decoding keeps failing.
+const MAX_CONSECUTIVE_FAILURES = 10;
 
-type Problem = CameraProblem | 'decoder-failed';
+type Problem = CameraProblem | 'decoder-failed' | 'capture-failed';
 
 const PROBLEM_TEXT: Record<Problem, string> = {
   'permission-denied':
@@ -28,6 +30,8 @@ const PROBLEM_TEXT: Record<Problem, string> = {
   failed: 'The camera could not be started. Type the ISBN below instead.',
   'decoder-failed':
     'The barcode reader could not be loaded. Check your connection and reload, or type the ISBN below.',
+  'capture-failed':
+    'The camera picture could not be read by the barcode reader on this device. Type the ISBN below instead.',
 };
 
 export interface BarcodeScannerScreenProps {
@@ -35,28 +39,6 @@ export interface BarcodeScannerScreenProps {
   onClose?: () => void;
   /** Use zxing-wasm even if the browser has BarcodeDetector. */
   forceFallback?: boolean;
-}
-
-function nextFrame(video: HTMLVideoElement): Promise<void> {
-  // Not in every browser's types or implementation yet.
-  const withCallback = video as HTMLVideoElement & {
-    requestVideoFrameCallback?: (callback: () => void) => number;
-  };
-  return new Promise((resolve) => {
-    if (withCallback.requestVideoFrameCallback) {
-      withCallback.requestVideoFrameCallback(() => resolve());
-    } else {
-      video.addEventListener('playing', () => resolve(), { once: true });
-    }
-  });
-}
-
-function grabFrame(video: HTMLVideoElement): Promise<ImageBitmap> {
-  const scale = Math.min(1, MAX_FRAME_WIDTH / video.videoWidth);
-  return createImageBitmap(video, {
-    resizeWidth: Math.round(video.videoWidth * scale),
-    resizeHeight: Math.round(video.videoHeight * scale),
-  });
 }
 
 export function BarcodeScannerScreen({
@@ -85,14 +67,16 @@ export function BarcodeScannerScreen({
     let stream: MediaStream | null = null;
     let timer: ReturnType<typeof setTimeout> | undefined;
     // Loaded in parallel with the camera: the wasm download overlaps the permission prompt.
-    const decoderPromise = createDecoder({ forceFallback });
+    const loading = new AbortController();
+    const decoderPromise = createDecoder({ forceFallback, signal: loading.signal });
     decoderPromise.catch(() => undefined);
 
     const stop = () => {
       stopped = true;
       clearTimeout(timer);
       if (stream) stopStream(stream);
-      // Terminates the worker even if it is still loading.
+      // Terminates the worker even if it is still loading (or never answers).
+      loading.abort();
       void decoderPromise.then(
         (d) => d.dispose(),
         () => undefined,
@@ -141,9 +125,14 @@ export function BarcodeScannerScreen({
       if (stopped) return;
       setDecoderKind(activeDecoder.kind);
 
+      const grabber = FrameGrabber.create({ acceptsBitmaps: activeDecoder.acceptsBitmaps });
+      if (!grabber) return fail('capture-failed');
+
       // Scan timer: from the first frame of the camera preview to the accepted result.
-      await nextFrame(video);
+      await waitForFirstFrame(video);
+      if (stopped) return;
       const startedAt = performance.now();
+      let failures = 0;
 
       const tick = async () => {
         if (stopped) return;
@@ -151,16 +140,18 @@ export function BarcodeScannerScreen({
         let isbn: string | null = null;
         try {
           if (video.videoWidth > 0) {
-            const frame = await grabFrame(video);
+            const frame = await grabber.grab(video);
             if (stopped) {
-              frame.close();
+              releaseFrame(frame);
               return;
             }
             const codes = await activeDecoder.decode(frame);
             isbn = codes.map(acceptScannedCode).find((c) => c !== null) ?? null;
+            failures = 0;
           }
         } catch {
-          // A single bad frame is not fatal; keep scanning unless we were stopped.
+          // A single bad frame is not fatal, but not being able to read frames at all is.
+          if (!stopped && ++failures >= MAX_CONSECUTIVE_FAILURES) return fail('capture-failed');
         }
         if (stopped) return;
         if (isbn !== null) {
@@ -211,7 +202,14 @@ export function BarcodeScannerScreen({
             </Button>
           )}
           {onClose && (
-            <IconButton color="inherit" onClick={onClose} aria-label="Close scanner">
+            <IconButton
+              color="inherit"
+              onClick={() => {
+                stopRef.current();
+                onClose();
+              }}
+              aria-label="Close scanner"
+            >
               ✕
             </IconButton>
           )}

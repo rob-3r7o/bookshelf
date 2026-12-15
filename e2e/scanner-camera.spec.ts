@@ -53,3 +53,15 @@ test('shows the scan time in the dev build', async ({ page }) => {
   await page.goto('/?decoder=zxing#/dev/scanner');
   await expect(page.getByTestId('scan-time')).toBeVisible({ timeout: 20_000 });
 });
+
+test('still scans without OffscreenCanvas or createImageBitmap (older iOS), via ImageData', async ({
+  page,
+}) => {
+  await page.addInitScript(() => {
+    Reflect.deleteProperty(window, 'OffscreenCanvas');
+    Reflect.deleteProperty(window, 'createImageBitmap');
+  });
+  await page.goto('/?decoder=zxing#/dev/scanner');
+  await expect(page.getByTestId('scanned-isbn')).toHaveText(FAKE_CAMERA_ISBN, { timeout: 20_000 });
+  await expect.poll(() => trackCount(page)).toBe(0);
+});

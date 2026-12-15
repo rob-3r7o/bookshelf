@@ -8,13 +8,19 @@ const ready = configureZxing({
 });
 
 function toImageData(frame: ImageBitmap | ImageData): ImageData {
-  if (frame instanceof ImageData) return frame;
-  const canvas = new OffscreenCanvas(frame.width, frame.height);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) throw new Error('2D canvas is not available in the worker');
-  ctx.drawImage(frame, 0, 0);
-  frame.close();
-  return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  if (!('close' in frame)) return frame;
+  try {
+    if (typeof OffscreenCanvas === 'undefined') {
+      throw new Error('OffscreenCanvas is not available in this worker; send ImageData instead');
+    }
+    const canvas = new OffscreenCanvas(frame.width, frame.height);
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    if (!ctx) throw new Error('2D canvas is not available in the worker');
+    ctx.drawImage(frame, 0, 0);
+    return ctx.getImageData(0, 0, canvas.width, canvas.height);
+  } finally {
+    frame.close();
+  }
 }
 
 function reply(message: WorkerResponse): void {

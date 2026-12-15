@@ -43,6 +43,7 @@ function fakeDecoder(codes: string[][] = []): FakeDecoder {
   const queue = [...codes];
   return {
     kind: 'zxing',
+    acceptsBitmaps: true,
     decode: vi.fn(() => Promise.resolve(queue.shift() ?? [])),
     dispose: vi.fn(),
   };
@@ -58,6 +59,8 @@ function mockGetUserMedia(impl: () => Promise<MediaStream>) {
 }
 
 beforeEach(() => {
+  // jsdom has no canvas; avoid its "not implemented" noise and take the bitmap path.
+  vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue(null);
   vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue(undefined);
   Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', {
     configurable: true,
@@ -206,5 +209,91 @@ describe('BarcodeScannerScreen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Use' }));
     expect(onScanned).toHaveBeenCalledWith('9780306406157');
     await waitFor(() => expect(tracks[0]?.stop).toHaveBeenCalled());
+  });
+
+  it('starts scanning when playback began before it started waiting (no later "playing" event)', async () => {
+    const { stream } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    const decoder = fakeDecoder();
+    createDecoderMock.mockResolvedValue(decoder);
+    vi.spyOn(HTMLMediaElement.prototype, 'readyState', 'get').mockReturnValue(4);
+    vi.spyOn(HTMLMediaElement.prototype, 'paused', 'get').mockReturnValue(false);
+    const listen = vi
+      .spyOn(HTMLMediaElement.prototype, 'addEventListener')
+      .mockImplementation(() => undefined);
+    render(<BarcodeScannerScreen onScanned={vi.fn()} />);
+    await waitFor(() => expect(decoder.decode).toHaveBeenCalled());
+    // React registers its own media listeners; ours is the one-shot.
+    expect(listen).not.toHaveBeenCalledWith('playing', expect.anything(), { once: true });
+  });
+
+  it('sends ImageData read through a canvas when the decoder cannot take bitmaps', async () => {
+    const { stream } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    const decoder = { ...fakeDecoder(), acceptsBitmaps: false };
+    createDecoderMock.mockResolvedValue(decoder);
+    const pixels = { width: 640, height: 480, data: new Uint8ClampedArray(4) };
+    vi.spyOn(HTMLCanvasElement.prototype, 'getContext').mockReturnValue({
+      drawImage: vi.fn(),
+      getImageData: vi.fn(() => pixels),
+    } as unknown as CanvasRenderingContext2D);
+    render(<BarcodeScannerScreen onScanned={vi.fn()} />);
+    await waitFor(() => expect(decoder.decode).toHaveBeenCalledWith(pixels));
+    expect(createImageBitmap).not.toHaveBeenCalled();
+  });
+
+  it('stops the camera and shows an error when the browser cannot capture frames at all', async () => {
+    const { stream, tracks } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    createDecoderMock.mockResolvedValue(fakeDecoder());
+    vi.stubGlobal('createImageBitmap', undefined);
+    render(<BarcodeScannerScreen onScanned={vi.fn()} />);
+    const alert = await screen.findByTestId('scanner-problem');
+    expect(alert.dataset.problem).toBe('capture-failed');
+    expect(tracks[0]?.stop).toHaveBeenCalled();
+    expect(screen.getByTestId('manual-isbn')).toBeTruthy();
+  });
+
+  it('gives up after repeated capture failures instead of retrying forever', async () => {
+    const { stream, tracks } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    const decoder = fakeDecoder();
+    createDecoderMock.mockResolvedValue(decoder);
+    vi.stubGlobal(
+      'createImageBitmap',
+      vi.fn(() => Promise.reject(new Error('capture broke'))),
+    );
+    render(<BarcodeScannerScreen onScanned={vi.fn()} />);
+    const alert = await screen.findByTestId('scanner-problem', undefined, { timeout: 4000 });
+    expect(alert.dataset.problem).toBe('capture-failed');
+    expect(tracks[0]?.stop).toHaveBeenCalled();
+    expect(decoder.dispose).toHaveBeenCalled();
+    expect(decoder.decode).not.toHaveBeenCalled();
+  });
+
+  it('aborts decoder loading on unmount even if the decoder never settles', () => {
+    const { stream } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    createDecoderMock.mockReturnValue(new Promise(() => undefined));
+    const { unmount } = render(<BarcodeScannerScreen onScanned={vi.fn()} />);
+    const options = createDecoderMock.mock.calls[0]?.[0] as { signal: AbortSignal };
+    expect(options.signal.aborted).toBe(false);
+    unmount();
+    expect(options.signal.aborted).toBe(true);
+  });
+
+  it('releases the camera before calling onClose', async () => {
+    const { stream, tracks } = fakeStream();
+    mockGetUserMedia(() => Promise.resolve(stream));
+    createDecoderMock.mockResolvedValue(fakeDecoder());
+    let stoppedAtClose: boolean | undefined;
+    const onClose = vi.fn(() => {
+      stoppedAtClose = tracks[0]?.stop.mock.calls.length === 1;
+    });
+    render(<BarcodeScannerScreen onScanned={vi.fn()} onClose={onClose} />);
+    await waitFor(() => expect(activeTrackCount()).toBe(1));
+    fireEvent.click(screen.getByRole('button', { name: 'Close scanner' }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+    expect(stoppedAtClose).toBe(true);
   });
 });

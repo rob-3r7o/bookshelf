@@ -1,4 +1,4 @@
-import type { BarcodeDecoder, Frame } from './decoder';
+import { releaseFrame, type BarcodeDecoder, type Frame } from './decoder';
 
 // Minimal typing for the Shape Detection API, which lib.dom does not include.
 interface DetectedBarcodeLike {
@@ -20,6 +20,7 @@ function nativeConstructor(): BarcodeDetectorConstructor | null {
 
 export class NativeBarcodeDecoder implements BarcodeDecoder {
   readonly kind = 'native';
+  readonly acceptsBitmaps = true;
   private readonly detector: BarcodeDetectorLike;
 
   private constructor(detector: BarcodeDetectorLike) {
@@ -40,8 +41,12 @@ export class NativeBarcodeDecoder implements BarcodeDecoder {
   }
 
   async decode(frame: Frame): Promise<string[]> {
-    const found = await this.detector.detect(frame);
-    return found.filter((b) => b.format === 'ean_13').map((b) => b.rawValue);
+    try {
+      const found = await this.detector.detect(frame);
+      return found.filter((b) => b.format === 'ean_13').map((b) => b.rawValue);
+    } finally {
+      releaseFrame(frame);
+    }
   }
 
   dispose(): void {}

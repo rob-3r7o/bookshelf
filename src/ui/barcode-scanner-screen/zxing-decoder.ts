@@ -1,4 +1,4 @@
-import { DecoderLoadError, type BarcodeDecoder, type Frame } from './decoder';
+import { DecoderLoadError, releaseFrame, type BarcodeDecoder, type Frame } from './decoder';
 import type { WorkerRequest, WorkerResponse } from './zxing-messages';
 
 interface Pending {
@@ -9,15 +9,19 @@ interface Pending {
 /** zxing-wasm running in a dedicated worker. Frames are transferred, not copied. */
 export class ZxingWorkerDecoder implements BarcodeDecoder {
   readonly kind = 'zxing';
+  /** The worker turns bitmaps into pixels with OffscreenCanvas; without it we send ImageData. */
+  readonly acceptsBitmaps = typeof OffscreenCanvas !== 'undefined';
   private readonly worker: Worker;
   private readonly pending = new Map<number, Pending>();
   private nextId = 1;
   private disposed = false;
   private readonly ready: Promise<void>;
+  private rejectReady: (error: Error) => void = () => undefined;
 
   constructor() {
     this.worker = new Worker(new URL('./zxing-worker.ts', import.meta.url), { type: 'module' });
     this.ready = new Promise<void>((resolve, reject) => {
+      this.rejectReady = reject;
       this.worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
         const msg = event.data;
         switch (msg.type) {
@@ -53,13 +57,18 @@ export class ZxingWorkerDecoder implements BarcodeDecoder {
   }
 
   async decode(frame: Frame): Promise<string[]> {
-    await this.ready;
-    if (this.disposed) throw new Error('Decoder was disposed');
+    try {
+      await this.ready;
+      if (this.disposed) throw new Error('Decoder was disposed');
+    } catch (e) {
+      releaseFrame(frame);
+      throw e;
+    }
     const id = this.nextId++;
     return new Promise<string[]>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
-      // ImageData transfers its pixel buffer; ImageBitmap transfers itself.
-      const transfer: Transferable[] = frame instanceof ImageData ? [frame.data.buffer] : [frame];
+      // ImageBitmap transfers itself; ImageData transfers its pixel buffer.
+      const transfer: Transferable[] = 'close' in frame ? [frame] : [frame.data.buffer];
       this.post({ type: 'decode', id, frame }, transfer);
     });
   }
@@ -69,6 +78,8 @@ export class ZxingWorkerDecoder implements BarcodeDecoder {
     this.disposed = true;
     this.worker.terminate();
     const error = new Error('Decoder was disposed');
+    // A worker that never answered 'init' must not leave load() pending forever.
+    this.rejectReady(error);
     for (const p of this.pending.values()) p.reject(error);
     this.pending.clear();
   }

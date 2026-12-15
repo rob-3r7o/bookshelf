@@ -52,7 +52,10 @@ test.describe('native BarcodeDetector', () => {
       ).BarcodeDetector;
       return Detector ? (await Detector.getSupportedFormats()).includes('ean_13') : false;
     });
-    test.skip(!supported, 'BarcodeDetector with ean_13 is not available in this browser');
+    test.skip(
+      !supported,
+      'SKIPPED, NOT PASSED: this browser has no BarcodeDetector with ean_13, so the native decoder is not exercised here (unit-tested with a mock in tests/ui/native-decoder.test.ts; real behaviour is covered by the P0-12 device test)',
+    );
   });
 
   for (const still of Object.keys(EXPECTED) as Still[]) {
