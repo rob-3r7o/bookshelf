@@ -57,10 +57,22 @@ describe.each(TIED)('mixed-null years, equal %s', (_name, type, tie) => {
     expect(run(rotated, type, false)).toEqual(['a', 'c', 'd', 'b']);
     expect(run(reversed, type, false)).toEqual(['a', 'c', 'd', 'b']);
   });
+});
 
-  it('the primary key still beats the year', () => {
-    // a different primary value can never be reordered by the year of the tied books
-    expect(run(books, type, true)).toHaveLength(4);
+describe('the primary key still beats the year (Sol review nit)', () => {
+  it('byAuthor: a different author decides, whatever the years', () => {
+    const list = [
+      mk('y', { author: 'Bea', publicationYear: 1900 }),
+      mk('x', { author: 'Abe' }), // no year, but the earlier author
+    ];
+    expect(run(list, SortType.byAuthor, true)).toEqual(['x', 'y']);
+    expect(run(list, SortType.byAuthor, false)).toEqual(['y', 'x']);
+  });
+
+  it('byPages: a different page count decides, whatever the years', () => {
+    const list = [mk('y', { pages: 300, publicationYear: 1900 }), mk('x', { pages: 100 })];
+    expect(run(list, SortType.byPages, true)).toEqual(['x', 'y']);
+    expect(run(list, SortType.byPages, false)).toEqual(['y', 'x']);
   });
 });
 
