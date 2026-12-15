@@ -156,6 +156,8 @@ export const en = {
   bookshelf_unsaved_keep: 'Keep editing',
   bookshelf_cover_from_device: 'Choose cover from your device',
   bookshelf_remove_cover: 'Remove cover',
+  bookshelf_not_found: 'This book does not exist (it may have been deleted).',
+  bookshelf_go_home: 'Back to your books',
   bookshelf_aria_sort_direction: 'Sort direction',
   bookshelf_aria_clear_field: 'Clear field',
   bookshelf_aria_remove_tag: 'Remove tag {}',

@@ -7,12 +7,13 @@
 // "start|finish|customReadingTimeMs" joined by ";", dates as Dart toIso8601String.
 //
 // Usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1]
-//   default outPath: /tmp/claude-1000/bookshelf-work/synthetic-3000.backup (for count 3000)
+//   default outPath: <os tmpdir>/bookshelf-synthetic-<count>.backup
 import { Buffer } from 'node:buffer';
 import console from 'node:console';
 import process from 'node:process';
 import { mkdirSync, writeFileSync } from 'node:fs';
-import { dirname } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { strToU8, zipSync } from 'fflate';
 
@@ -384,7 +385,14 @@ export function generateSyntheticLibrary({ count = 3000, seed = 1 } = {}) {
   const authorPool = [];
   const books = [];
   const files = {};
-  const mtime = new Date('2026-12-15T10:00:00Z');
+  const mtime = new Date(
+    2026,
+    11,
+    15,
+    10,
+    0,
+    0,
+  ); /* local: zip stores local DOS time, so this is TZ-independent */
   const stats = { books: 0, deleted: 0, covers: 0, tagged: 0, statuses: [0, 0, 0, 0] };
 
   let id = 0;
@@ -466,8 +474,12 @@ if (isMain) {
     console.error('usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1]');
     process.exit(2);
   }
-  const out = process.argv[3] ?? `/tmp/claude-1000/bookshelf-work/synthetic-${count}.backup`;
+  const out = process.argv[3] ?? join(tmpdir(), `bookshelf-synthetic-${count}.backup`);
   const seed = Number.parseInt(process.argv[4] ?? '1', 10);
+  if (!Number.isInteger(seed)) {
+    console.error('seed must be an integer');
+    process.exit(2);
+  }
   const { bytes, stats } = generateSyntheticLibrary({ count, seed });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, bytes);

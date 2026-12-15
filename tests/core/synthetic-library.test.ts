@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -74,5 +75,26 @@ describe('synthetic large library (P2-12)', () => {
     expect(parsed.books.some((b) => b.readings.length === 0)).toBe(true);
     expect(Math.max(...parsed.books.map((b) => b.readings.length))).toBeGreaterThanOrEqual(2);
     expect(titles.some((t) => /[^ -~]/.test(t))).toBe(true);
+  });
+});
+
+describe('time-zone independence (review)', () => {
+  it('generates the same bytes whatever the time zone (zip mtime is local DOS time)', async () => {
+    const { generateSyntheticLibrary } = await load();
+    const original = process.env.TZ;
+    const hashes = new Set<string>();
+    try {
+      for (const tz of ['UTC', 'Asia/Tokyo', 'America/Los_Angeles']) {
+        process.env.TZ = tz;
+        hashes.add(
+          createHash('sha256')
+            .update(generateSyntheticLibrary({ count: 30, seed: 7 }).bytes)
+            .digest('hex'),
+        );
+      }
+    } finally {
+      process.env.TZ = original;
+    }
+    expect(hashes.size).toBe(1);
   });
 });
