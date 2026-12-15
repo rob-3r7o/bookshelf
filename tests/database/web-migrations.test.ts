@@ -1,0 +1,77 @@
+import { describe, expect, it } from 'vitest';
+import {
+  NewerDatabaseError,
+  getUserVersion,
+  openBooksDatabase,
+} from '../../src/database/database-provider';
+import { WEB_SCHEMA_VERSION, getWebSchemaVersion } from '../../src/database/web-migrations';
+import type { SqlDb } from '../../src/database/sql-db';
+import { memoryDb } from '../helpers/sqlite';
+import { HISTORIC_SCHEMAS } from './historic-schemas';
+
+const open = (db: SqlDb) => openBooksDatabase(db, { now: '2026-12-15T00:00:00.000' });
+const UUID_V4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+
+async function freshDb() {
+  const db = await memoryDb();
+  open(db);
+  return db;
+}
+
+describe('web migration 1: uuid', () => {
+  it('records web_schema_version together with user_version', async () => {
+    const db = await freshDb();
+    expect(getWebSchemaVersion(db)).toBe(WEB_SCHEMA_VERSION);
+    expect(getUserVersion(db)).toBe(9);
+  });
+
+  it('backfills unique v4 uuids for existing rows', async () => {
+    const db = await memoryDb();
+    db.exec(HISTORIC_SCHEMAS[8] ?? '');
+    db.exec('PRAGMA user_version = 8');
+    for (let i = 0; i < 50; i++) db.exec("INSERT INTO booksTable (title) VALUES ('x')");
+    open(db);
+    const uuids = db.select('SELECT uuid FROM booksTable').map((r) => String(r.uuid));
+    expect(uuids).toHaveLength(50);
+    expect(new Set(uuids).size).toBe(50);
+    for (const u of uuids) expect(u).toMatch(UUID_V4);
+  });
+
+  it('generates a uuid on insert when none is given, keeps a given one', async () => {
+    const db = await freshDb();
+    db.exec("INSERT INTO booksTable (title) VALUES ('no uuid')");
+    db.exec(
+      "INSERT INTO booksTable (title, uuid) VALUES ('given', 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa')",
+    );
+    const rows = db.select('SELECT title, uuid FROM booksTable ORDER BY id');
+    expect(String(rows[0]?.uuid)).toMatch(UUID_V4);
+    expect(rows[1]?.uuid).toBe('aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa');
+  });
+
+  it('rejects duplicate and NULL uuids', async () => {
+    const db = await freshDb();
+    db.exec("INSERT INTO booksTable (title, uuid) VALUES ('a', 'u-1')");
+    expect(() => db.exec("INSERT INTO booksTable (title, uuid) VALUES ('b', 'u-1')")).toThrow();
+    expect(() => db.exec('UPDATE booksTable SET uuid = NULL')).toThrow(/cannot be NULL/);
+  });
+
+  it('refuses a newer web schema without changing anything', async () => {
+    const db = await freshDb();
+    db.exec("UPDATE web_meta SET value = '99' WHERE key = 'web_schema_version'");
+    expect(() => open(db)).toThrow(NewerDatabaseError);
+    expect(getWebSchemaVersion(db)).toBe(99);
+  });
+
+  it('rolls back upstream changes if the web migration fails', async () => {
+    const db = await memoryDb();
+    // v8 table that already has a uuid column: web migration 1's ALTER fails.
+    db.exec(
+      (HISTORIC_SCHEMAS[8] ?? '').replace('date_modified TEXT', 'date_modified TEXT, uuid TEXT'),
+    );
+    db.exec('PRAGMA user_version = 8');
+    expect(() => open(db)).toThrow();
+    expect(getUserVersion(db)).toBe(8);
+    const cols = db.select('PRAGMA table_info(booksTable)').map((r) => String(r.name));
+    expect(cols).not.toContain('publisher');
+  });
+});
