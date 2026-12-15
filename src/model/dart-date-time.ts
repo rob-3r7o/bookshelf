@@ -42,6 +42,88 @@ export class DartDateTime {
     return DartDateTime.fromEpochMs(clock(), false);
   }
 
+  /** Dart `DateTime(year, [month, day, hour, minute, second, millisecond, microsecond])`. */
+  static local(
+    year: number,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    millisecond = 0,
+    microsecond = 0,
+  ): DartDateTime {
+    return DartDateTime.fromComponents(
+      { year, month, day, hour, minute, second, ms: millisecond, micro: microsecond },
+      false,
+    );
+  }
+
+  /** Dart `DateTime.utc(...)`. */
+  static utc(
+    year: number,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    millisecond = 0,
+    microsecond = 0,
+  ): DartDateTime {
+    return DartDateTime.fromComponents(
+      { year, month, day, hour, minute, second, ms: millisecond, micro: microsecond },
+      true,
+    );
+  }
+
+  /**
+   * Valid wall-clock fields are kept as they are (see the DST note on the constructor); anything
+   * out of range rolls over like Dart (month 13 → January next year, day 0 → last day of the
+   * previous month, microseconds ≥ 1000 → milliseconds...).
+   */
+  private static fromComponents(f: Fields, isUtc: boolean): DartDateTime {
+    for (const v of Object.values(f)) {
+      if (!Number.isInteger(v)) throw new Error(`DateTime components must be integers: ${v}`);
+    }
+    if (f.ms >= 0 && f.ms <= 999 && f.micro >= 0 && f.micro <= 999 && isValidWallClock(f)) {
+      if (Number.isNaN(isUtc ? utcEpoch(f) : localEpoch(f))) throw new Error('Date out of range');
+      return new DartDateTime(f, isUtc);
+    }
+    const micro = ((f.micro % 1000) + 1000) % 1000;
+    const carryMs = (f.micro - micro) / 1000;
+    const shifted = { ...f, ms: 0 };
+    const base = isUtc ? utcEpoch(shifted) : localEpoch(shifted);
+    if (Number.isNaN(base)) throw new Error('Date out of range');
+    const normalized = DartDateTime.fromEpochMs(base + f.ms + carryMs, isUtc);
+    return new DartDateTime({ ...normalized.f, micro }, isUtc);
+  }
+
+  get year(): number {
+    return this.f.year;
+  }
+  get month(): number {
+    return this.f.month;
+  }
+  get day(): number {
+    return this.f.day;
+  }
+  get hour(): number {
+    return this.f.hour;
+  }
+  get minute(): number {
+    return this.f.minute;
+  }
+  get second(): number {
+    return this.f.second;
+  }
+  get millisecond(): number {
+    return this.f.ms;
+  }
+  /** Dart `microsecond` (0–999, on top of `millisecond`). */
+  get microsecond(): number {
+    return this.f.micro;
+  }
+
   static fromEpochMs(ms: number, isUtc = false): DartDateTime {
     const d = new Date(ms);
     return new DartDateTime(

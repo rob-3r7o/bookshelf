@@ -88,3 +88,53 @@ describe('DartDateTime range', () => {
     expect(() => DartDateTime.parse('-275000-01-01T00:00:00.000')).toThrow();
   });
 });
+
+describe('DartDateTime.local / .utc (Dart DateTime(y, m, d, ...) constructors)', () => {
+  it('keeps valid fields and exposes them through getters', () => {
+    const d = DartDateTime.local(2026, 12, 15, 10, 55, 22, 537, 254);
+    expect([
+      d.year,
+      d.month,
+      d.day,
+      d.hour,
+      d.minute,
+      d.second,
+      d.millisecond,
+      d.microsecond,
+    ]).toEqual([2026, 12, 15, 10, 55, 22, 537, 254]);
+    expect(d.isUtc).toBe(false);
+    expect(d.toIso8601String()).toBe('2026-12-15T10:55:22.537254');
+    expect(DartDateTime.local(2026).toIso8601String()).toBe('2026-01-01T00:00:00.000');
+  });
+
+  it('rolls invalid components over like Dart', () => {
+    expect(DartDateTime.local(2023, 8, 27).toIso8601String()).toBe('2023-08-27T00:00:00.000');
+    // US date 08/27/2023 read as day/month/year: month 27 → March 2025.
+    expect(DartDateTime.local(2023, 27, 8).toIso8601String()).toBe('2025-03-08T00:00:00.000');
+    expect(DartDateTime.local(2026, 2, 31).toIso8601String()).toBe('2026-03-03T00:00:00.000');
+    expect(DartDateTime.local(2026, 1, 0).toIso8601String()).toBe('2025-12-31T00:00:00.000');
+    expect(DartDateTime.local(2026, 12, 31, 24).toIso8601String()).toBe('2027-01-01T00:00:00.000');
+    expect(DartDateTime.local(2026, 1, 1, 0, 0, 0, 999, 1500).toIso8601String()).toBe(
+      '2026-01-01T00:00:01.000500',
+    );
+    expect(DartDateTime.local(2026, 1, 1, 0, 0, 0, 0, -1).toIso8601String()).toBe(
+      '2025-12-31T23:59:59.999999',
+    );
+  });
+
+  it('StoryGraph-style strict check: rolled-over dates differ in month/day', () => {
+    const d = DartDateTime.local(2023, 27, 8);
+    expect(d.month === 27 && d.day === 8).toBe(false);
+  });
+
+  it('utc keeps the Z suffix and rolls over in UTC', () => {
+    const d = DartDateTime.utc(2026, 12, 32, 1);
+    expect(d.isUtc).toBe(true);
+    expect(d.toIso8601String()).toBe('2027-01-01T01:00:00.000Z');
+  });
+
+  it('getters on parsed values', () => {
+    const d = DartDateTime.parse('2020-02-29T23:59:59.999999');
+    expect([d.year, d.month, d.day, d.millisecond, d.microsecond]).toEqual([2020, 2, 29, 999, 999]);
+  });
+});
