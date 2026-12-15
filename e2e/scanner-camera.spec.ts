@@ -1,0 +1,55 @@
+// Runs only in the 'chromium-camera' project: Chromium with a fake camera filming an ISBN barcode.
+import { expect, test, type Page } from '@playwright/test';
+import { FAKE_CAMERA_ISBN } from './helpers/fake-camera';
+
+// The fake camera films a valid ISBN. Making every frame grab fail keeps the scanner running.
+const blockFrames = (page: Page) =>
+  page.addInitScript(() => {
+    window.createImageBitmap = () => Promise.reject(new Error('blocked by test'));
+  });
+
+const trackCount = (page: Page) => page.evaluate(() => window.__scanner?.activeTrackCount() ?? -1);
+
+test('opening the scanner starts the camera and closing it stops every track', async ({ page }) => {
+  await blockFrames(page);
+  await page.goto('/#/dev/scanner');
+  await expect(page.getByTestId('scanner-video')).toBeVisible();
+  await expect.poll(() => trackCount(page)).toBe(1);
+
+  await page.getByRole('button', { name: 'Close scanner' }).click();
+  await expect(page.getByTestId('scanner-closed')).toBeVisible();
+  await expect.poll(() => trackCount(page)).toBe(0);
+});
+
+test('navigating away from the scanner stops every track', async ({ page }) => {
+  await blockFrames(page);
+  await page.goto('/#/dev/scanner');
+  await expect.poll(() => trackCount(page)).toBe(1);
+  await page.evaluate(() => {
+    location.hash = '#/';
+  });
+  await expect(page.getByTestId('scanner-video')).toHaveCount(0);
+  await expect.poll(() => trackCount(page)).toBe(0);
+});
+
+for (const [label, url] of [
+  ['default decoder', '/#/dev/scanner'],
+  ['forced zxing-wasm fallback', '/?decoder=zxing#/dev/scanner'],
+] as const) {
+  test(`scans the barcode from the fake camera and releases it (${label})`, async ({ page }) => {
+    await page.goto(url);
+    await expect(page.getByTestId('scanned-isbn')).toHaveText(FAKE_CAMERA_ISBN, {
+      timeout: 20_000,
+    });
+    // The screen releases the camera itself as soon as it has a result, while still mounted.
+    await expect.poll(() => trackCount(page)).toBe(0);
+    if (label.startsWith('forced')) {
+      await expect(page.getByTestId('decoder-kind')).toHaveText('Decoder: zxing');
+    }
+  });
+}
+
+test('shows the scan time in the dev build', async ({ page }) => {
+  await page.goto('/?decoder=zxing#/dev/scanner');
+  await expect(page.getByTestId('scan-time')).toBeVisible({ timeout: 20_000 });
+});

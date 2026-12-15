@@ -1,9 +1,14 @@
 import { Stack, Typography } from '@mui/material';
-import { useEffect, useState } from 'react';
+import { Suspense, lazy, useEffect, useState } from 'react';
 import { devToolsEnabled } from './core/helpers/dev-tools';
 import { useDatabase } from './database/database-context';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { installTestHooks } from './dev/test-hooks';
+
+const CorsProbeScreen = devToolsEnabled
+  ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
+  : null;
+const ScannerPage = lazy(() => import('./dev/scanner-page'));
 
 function Home() {
   const db = useDatabase();
@@ -26,6 +31,30 @@ function Home() {
 }
 
 export function App() {
+  const [hash, setHash] = useState(() => location.hash);
+  useEffect(() => {
+    const updateHash = () => setHash(location.hash);
+    window.addEventListener('hashchange', updateHash);
+    return () => window.removeEventListener('hashchange', updateHash);
+  }, []);
+
+  if (devToolsEnabled && hash === '#/dev/cors-probe') {
+    if (!CorsProbeScreen) return null;
+    return (
+      <Suspense fallback={<Typography sx={{ p: 3 }}>Loading probe…</Typography>}>
+        <CorsProbeScreen />
+      </Suspense>
+    );
+  }
+
+  if (devToolsEnabled && hash === '#/dev/scanner') {
+    return (
+      <Suspense>
+        <ScannerPage />
+      </Suspense>
+    );
+  }
+
   return (
     <DatabaseGate>
       <Home />
