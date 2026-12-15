@@ -9,7 +9,8 @@
 // - "nulls last" in both directions: books without a value are appended after the sorted
 //   ones in input order and are never reversed;
 // - the direction applies at EVERY level of a comparator chain, tie-breakers included;
-// - the publication-year step runs only when BOTH books have a year;
+// - the publication-year step comes right after the primary key in every chain that has one
+//   (not byTitle, byPublisher, byPublicationYear);
 // - dates compare by milliseconds since the epoch; "latest" start/finish date per book is
 //   chosen by `isAfter` (microsecond precision) first.
 //
@@ -20,10 +21,13 @@
 // - ties that the chain does not resolve keep INPUT order (JS sort is stable; Dart's List.sort
 //   is not, so equal keys came out in an unspecified order there). Descending does not reverse
 //   tied books: they stay in input order;
-// - the "pubYear step only if both non-null" chain is not a strict weak order when some books
-//   lack a year (A(1990) ~ B(null) by title, B ~ C(1980) by title, but A vs C by year). Dart's
-//   result then depends on its sort algorithm; ours is deterministic for a given input order
-//   but is not claimed to match Dart in that corner case.
+// - the publication-year step. Dart compares years only when BOTH books have one, otherwise it
+//   falls through to the title, which is not transitive (equal primary keys: A 2000, B null,
+//   C 1990 gives A<B by title, B<C by title, C<A by year), so Dart's result depends on its sort
+//   algorithm in those mixed-null cases. Here a missing year sorts AFTER a present one in both
+//   directions, then the title key, then input order: a total order. Identical to Dart whenever
+//   all tied books have a year or none has one; where years are mixed, Dart's result is
+//   unspecified and this is one valid answer.
 import { SortType } from '../../core/constants/enums/sort-type';
 import {
   getLatestFinishDate,
@@ -108,45 +112,77 @@ function cmp(a: Key, b: Key): number {
 /** `removeDiacritics(x.toLowerCase())`: the key of byAuthor and byPublisher (not trimmed). */
 const lowerKey = (s: string): string => removeDiacritics(s.toLowerCase());
 
-function sortBooks(
-  list: Book[],
-  sortType: SortType,
-  isAsc: boolean,
-  ignoreArticles: boolean,
-): Book[] {
-  const chain: Chain =
-    sortType === SortType.byTitle
-      ? 'none'
-      : sortType === SortType.byPublisher || sortType === SortType.byPublicationYear
-        ? 'title'
-        : 'pubYearThenTitle';
-  const dir = isAsc ? 1 : -1;
+function chainFor(sortType: SortType): Chain {
+  return sortType === SortType.byTitle
+    ? 'none'
+    : sortType === SortType.byPublisher || sortType === SortType.byPublicationYear
+      ? 'title'
+      : 'pubYearThenTitle';
+}
 
-  const withValue: Entry[] = [];
-  const withoutValue: Book[] = [];
-  for (const book of list) {
-    const title = getTitleSortKey(book.title, ignoreArticles);
-    const primary = primaryKey(book, sortType, title);
-    if (primary === null) withoutValue.push(book);
-    else withValue.push({ book, title, primary });
-  }
+/** Keys of one book, computed once. */
+function makeEntry(book: Book, sortType: SortType, ignoreArticles: boolean): Entry {
+  const title = getTitleSortKey(book.title, ignoreArticles);
+  return { book, title, primary: primaryKey(book, sortType, title) };
+}
 
-  withValue.sort((a, b) => {
+/**
+ * The comparator of one sort chain over entries that HAVE a primary key. Every level is a total
+ * preorder and they are combined lexicographically, so the whole is a total preorder (see the
+ * header: deviation from Dart's non-transitive pubYear step). Direction applies to each level,
+ * except that a missing publication year is always after a present one.
+ */
+function compareEntries(chain: Chain, dir: 1 | -1): (a: Entry, b: Entry) => number {
+  return (a, b) => {
     // Level 1: the primary key (byTitle: the title key itself, no further level).
     const first = dir * cmp(a.primary as Key, b.primary as Key);
     if (first !== 0 || chain === 'none') return first;
-    // Level 2: publication year, only when both books have one.
+    // Level 2: publication year, nulls last in both directions.
     if (chain === 'pubYearThenTitle') {
       const ay = a.book.publicationYear;
       const by = b.book.publicationYear;
       if (ay !== null && by !== null) {
         const second = dir * cmp(ay, by);
         if (second !== 0) return second;
+      } else if (ay !== by) {
+        return ay === null ? 1 : -1;
       }
     }
     // Last level: title key. Equal titles return 0 and the stable sort keeps input order.
     return dir * cmp(a.title, b.title);
-  });
+  };
+}
+
+/**
+ * The comparator `applySortAndFilter` sorts with, for books that have a value for `sortType`
+ * (books without one are appended after the sorted part and never compared). Exported for the
+ * comparator-law tests; it computes the keys on every call, so do not sort with it.
+ */
+export function sortComparator(
+  sortType: SortType,
+  isAsc: boolean,
+  ignoreArticles: boolean,
+): (a: Book, b: Book) => number {
+  const compare = compareEntries(chainFor(sortType), isAsc ? 1 : -1);
+  return (a, b) =>
+    compare(makeEntry(a, sortType, ignoreArticles), makeEntry(b, sortType, ignoreArticles));
+}
+
+function sortBooks(
+  list: Book[],
+  sortType: SortType,
+  isAsc: boolean,
+  ignoreArticles: boolean,
+): Book[] {
+  const withValue: Entry[] = [];
+  const withoutValue: Book[] = [];
+  for (const book of list) {
+    const entry = makeEntry(book, sortType, ignoreArticles);
+    if (entry.primary === null) withoutValue.push(book);
+    else withValue.push(entry);
+  }
+
+  withValue.sort(compareEntries(chainFor(sortType), isAsc ? 1 : -1));
 
   return [...withValue.map((e) => e.book), ...withoutValue];
 }

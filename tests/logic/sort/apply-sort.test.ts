@@ -126,7 +126,7 @@ describe('byTitle (books_screen.dart:342)', () => {
   });
 });
 
-describe('byAuthor (books_screen.dart:357): author, then year if both, then title', () => {
+describe('byAuthor (books_screen.dart:357): author, then year (missing last), then title', () => {
   it('folds case and accents but does not trim the author', () => {
     // keys: 'zola', 'ames', ' lee' (leading space 0x20 sorts before letters), 'eco'
     const books = [
@@ -159,10 +159,12 @@ describe('byAuthor (books_screen.dart:357): author, then year if both, then titl
     expect(sorted(books, SortType.byAuthor, true)).toEqual(['b', 'a']); // 1980 first although a < b
   });
 
-  it('skips the year level when one of the two years is missing', () => {
-    // Only two books so the comparator is a strict weak order: title b > a decides.
+  it('a missing year sorts after a present one in both directions (adjusted: was mixed-null)', () => {
+    // Dart (title only when one year is missing) would give a, b here in asc and b, a in desc.
+    // That is Dart's unspecified territory (non-transitive), so this port ranks the missing year
+    // last: b (1980) before a (no year), ascending and descending.
     const books = [mk('b', { author: 'Ann', publicationYear: 1980 }), mk('a', { author: 'Ann' })];
-    expect(sorted(books, SortType.byAuthor, true)).toEqual(['a', 'b']);
+    expect(sorted(books, SortType.byAuthor, true)).toEqual(['b', 'a']);
     expect(sorted(books, SortType.byAuthor, false)).toEqual(['b', 'a']);
   });
 
