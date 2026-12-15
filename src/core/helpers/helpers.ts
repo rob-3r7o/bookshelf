@@ -1,5 +1,7 @@
-// Port of the text helpers in lib/core/helpers/helpers.dart (the UI helpers in that file are
-// ported with their screens).
+// Port of the text and date helpers in lib/core/helpers/helpers.dart (the UI helpers in that
+// file are ported with their screens).
+import type { Book } from '../../model/book';
+import type { DartDateTime } from '../../model/dart-date-time';
 import { DIACRITIC_REGISTRATIONS } from './diacritic-map';
 
 const single = new Map<number, number>();
@@ -66,4 +68,20 @@ export function getTitleSortKey(title: string, ignoreArticles: boolean): string 
     return key.substring(firstSpace + 1).trimStart();
   }
   return key;
+}
+
+/** `reduce((v, e) => v.isAfter(e) ? v : e)`: on equal dates the later element wins, like Dart. */
+function latest(dates: DartDateTime[]): DartDateTime | null {
+  if (dates.length === 0) return null;
+  return dates.reduce((value, element) => (value.isAfter(element) ? value : element));
+}
+
+/** `getLatestFinishDate`. */
+export function getLatestFinishDate(book: Book): DartDateTime | null {
+  return latest(book.readings.flatMap((r) => (r.finishDate ? [r.finishDate] : [])));
+}
+
+/** `getLatestStartDate`. */
+export function getLatestStartDate(book: Book): DartDateTime | null {
+  return latest(book.readings.flatMap((r) => (r.startDate ? [r.startDate] : [])));
 }

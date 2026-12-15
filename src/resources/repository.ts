@@ -90,6 +90,11 @@ export class Repository {
     this.write((c) => c.bulkUpdateBookFormat(ids, bookFormat));
   bulkUpdateBookAuthor = (ids: Set<number>, author: string) =>
     this.write((c) => c.bulkUpdateBookAuthor(ids, author));
+  /** Phase 2 additions (one lock, one transaction, one event). */
+  bulkUpdateBookPublisher = (ids: Set<number>, publisher: string) =>
+    this.write((c) => c.bulkUpdateBookPublisher(ids, publisher));
+  bulkSetDeleted = (ids: Set<number>, deleted: boolean) =>
+    this.write((c) => c.bulkSetDeleted(ids, deleted));
 
   /**
    * `BookCubit.importAdditionalBooks`: insert every book, return the new ids. Dart inserts one by

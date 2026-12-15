@@ -183,6 +183,35 @@ export class DatabaseController {
     ).changes;
   }
 
+  /**
+   * Bookshelf addition (Dart's multi_select_fab.dart updates books one by one): set the publisher
+   * of every id in one transaction. date_modified is untouched, like Dart.
+   */
+  async bulkUpdateBookPublisher(ids: Set<number>, publisher: string): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET publisher = ? WHERE id = ?',
+          bind: [publisher, id],
+        })),
+      )
+    ).changes;
+  }
+
+  /** Bookshelf addition: soft delete / restore (Dart: `copyWith(deleted:)` + update per book). */
+  async bulkSetDeleted(ids: Set<number>, deleted: boolean): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET deleted = ? WHERE id = ?',
+          bind: [deleted ? 1 : 0, id],
+        })),
+      )
+    ).changes;
+  }
+
   /** A book is returned once per matching tag, as in Dart. */
   async getBooksWithSameTag(tag: string): Promise<Book[]> {
     const books = rowsToBooks(
