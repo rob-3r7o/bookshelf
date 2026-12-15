@@ -9,6 +9,8 @@ const CorsProbeScreen = devToolsEnabled
   ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
   : null;
 const ScannerPage = lazy(() => import('./dev/scanner-page'));
+const BackupTools = devToolsEnabled ? lazy(() => import('./dev/backup-tools')) : null;
+const StorageStatus = devToolsEnabled ? lazy(() => import('./dev/storage-status')) : null;
 
 function Home() {
   const db = useDatabase();
@@ -52,6 +54,32 @@ export function App() {
       <Suspense>
         <ScannerPage />
       </Suspense>
+    );
+  }
+
+  if (devToolsEnabled && (hash === '#/dev/backup' || hash === '#/dev/storage')) {
+    const Screen = hash === '#/dev/backup' ? BackupTools : StorageStatus;
+    if (!Screen) return null;
+    return (
+      <DatabaseGate>
+        <Suspense fallback={<Typography sx={{ p: 3 }}>Loading dev screen…</Typography>}>
+          <Screen />
+        </Suspense>
+      </DatabaseGate>
+    );
+  }
+
+  if (devToolsEnabled && hash.startsWith('#/dev')) {
+    return (
+      <DatabaseGate>
+        <Stack component="main" spacing={1} sx={{ p: 3 }}>
+          <Typography variant="h4">Dev tools</Typography>
+          <a href="#/dev/backup">Backup</a>
+          <a href="#/dev/storage">Storage status</a>
+          <a href="#/dev/cors-probe">CORS probe</a>
+          <a href="#/dev/scanner">Scanner</a>
+        </Stack>
+      </DatabaseGate>
     );
   }
 
