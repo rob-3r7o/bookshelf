@@ -44,7 +44,7 @@ const CASES: [string, string][] = [
   ['<ul><li>one<li>two</ul>', 'onetwo'],
   ['<p>one<p>two', 'onetwo'],
   ['日本語 <b>テスト</b> 🙂', '日本語 テスト 🙂'],
-  // Named references: the whole table, not a sample.
+  // Named references: a representative sample of the WHATWG table (decodeHTML covers all of it).
   ['&Omega; &omega; &hearts; &rarr; &euro; &alpha;', 'Ω ω ♥ → € α'],
   ['&NotEqualTilde;', '\u2242\u0338'],
   ['&CounterClockwiseContourIntegral; &fjlig;', '\u2233 fj'],
