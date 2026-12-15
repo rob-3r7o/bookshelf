@@ -85,3 +85,38 @@ describe('repository, challenges and restore emit through the library', () => {
     error.mockRestore();
   });
 });
+
+describe('review follow-ups (P1-1c)', () => {
+  it('an async listener rejection is logged, not left unhandled', async () => {
+    const events = new LibraryEvents();
+    const error = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    events.subscribe(() => Promise.reject(new Error('async listener bug')));
+    events.emit({ kind: 'books' });
+    await new Promise((r) => setTimeout(r, 0));
+    expect(error).toHaveBeenCalledWith('Library listener failed', expect.any(Error));
+    error.mockRestore();
+  });
+
+  it('cover composites, saveCovers, challenge save and a refused restore', async () => {
+    const { lib, seen, repo } = await recorded();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: new Uint8Array([1]) });
+    await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'remove' });
+    await repo.saveCovers(new Map([[id, new Uint8Array([2])]]));
+    await repo.deleteBooksAndCovers(new Set([id]));
+    await lib.challenges.save('{"year":2026,"books":1,"pages":null}');
+    await expect(lib.challenges.save('not json')).rejects.toThrow();
+    await expect(
+      restoreBackup(lib, makeBackup({ books: [bookEntry(1)] }), {
+        saveSafetyCopy: () => Promise.reject(new Error('disk full')),
+      }),
+    ).rejects.toThrow();
+    expect(seen.map((e) => e.kind)).toEqual(['books', 'books', 'books', 'books', 'challenges']);
+  });
+
+  it('browserLibrary returns one library (one event source) per database client', async () => {
+    const { browserLibrary } = await import('../../src/resources/library');
+    const fake = {} as Parameters<typeof browserLibrary>[0];
+    expect(browserLibrary(fake)).toBe(browserLibrary(fake));
+    expect(browserLibrary(fake).events).toBe(browserLibrary(fake).challenges['events']);
+  });
+});

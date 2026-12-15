@@ -1,5 +1,5 @@
 import type { DbClient } from '../database/db-client';
-import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
+import { browserLibrary } from '../resources/library';
 import { OpfsCoverStore, type CoverStore } from '../resources/cover-store';
 import { readCoverOf } from '../resources/covers';
 
@@ -8,7 +8,7 @@ export async function libraryFingerprint(
   coverStore: CoverStore = new OpfsCoverStore(),
 ): Promise<string> {
   const books = await db.select('SELECT * FROM booksTable ORDER BY id');
-  const challenges = (await new ChallengeStorage(db).load()) ?? '';
+  const challenges = (await browserLibrary(db).challenges.load()) ?? '';
   const hashes: string[] = [];
   for (const row of books) {
     if (row.has_cover !== 1 || typeof row.id !== 'number') continue;

@@ -1,8 +1,8 @@
 import { Alert, Button, Stack, Typography } from '@mui/material';
+import { browserLibrary } from '../resources/library';
 import { useCallback, useEffect, useState } from 'react';
 import { useDatabase } from '../database/database-context';
 import { PERSIST_RESULT_KEY } from '../database/storage-persistence';
-import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
 import { OpfsCoverStore } from '../resources/cover-store';
 import { readCoverOf } from '../resources/covers';
 import { libraryFingerprint } from './library-fingerprint';
@@ -34,7 +34,7 @@ export default function StorageStatus() {
       db.select(
         'SELECT COUNT(*) AS total, SUM(CASE WHEN deleted = 0 THEN 1 ELSE 0 END) AS active, MAX(date_modified) AS lastWrite FROM booksTable',
       ),
-      new ChallengeStorage(db).list(),
+      browserLibrary(db).challenges.list(),
       libraryFingerprint(db),
     ]);
     const coverStore = new OpfsCoverStore();

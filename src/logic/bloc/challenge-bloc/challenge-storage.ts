@@ -27,7 +27,7 @@ export function saveChallengesStatement(raw: string | null): SqlStatement {
 export class ChallengeStorage {
   constructor(
     private readonly db: AsyncDb,
-    private readonly events?: LibraryEvents,
+    private readonly events: LibraryEvents,
   ) {}
 
   /** Raw `reading_challenges` string (what goes into `challenges.backup`). */
@@ -42,7 +42,7 @@ export class ChallengeStorage {
   async save(raw: string | null): Promise<void> {
     if (raw !== null) parseChallenges(raw);
     await withLibraryLock(() => this.saveUnlocked(raw));
-    this.events?.emit({ kind: 'challenges' });
+    this.events.emit({ kind: 'challenges' });
   }
 
   async list(): Promise<YearlyChallenge[]> {
@@ -63,7 +63,7 @@ export class ChallengeStorage {
         .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
       return this.saveUnlocked([...kept, entry].join(CHALLENGE_SEPARATOR));
     });
-    this.events?.emit({ kind: 'challenges' });
+    this.events.emit({ kind: 'challenges' });
   }
 
   private async saveUnlocked(raw: string | null): Promise<void> {

@@ -4,7 +4,8 @@
 export type LibraryEventKind = 'books' | 'covers' | 'challenges' | 'all';
 /** `revision` increases by one per event: a request started at an older revision is stale. */
 export type LibraryEvent = { kind: LibraryEventKind; revision: number };
-export type LibraryListener = (event: LibraryEvent) => void;
+/** May be async; a returned promise's rejection is logged. */
+export type LibraryListener = (event: LibraryEvent) => unknown;
 
 export class LibraryEvents {
   private readonly listeners = new Set<LibraryListener>();
@@ -25,7 +26,11 @@ export class LibraryEvents {
     const event: LibraryEvent = { kind: change.kind, revision: ++this.rev };
     for (const listener of [...this.listeners]) {
       try {
-        listener(event);
+        const result: unknown = listener(event);
+        // An async listener's rejection is logged too, without awaiting it.
+        if (result instanceof Promise) {
+          result.catch((e: unknown) => console.error('Library listener failed', e));
+        }
       } catch (e) {
         console.error('Library listener failed', e);
       }
