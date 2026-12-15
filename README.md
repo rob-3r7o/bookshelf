@@ -21,6 +21,10 @@ Bookshelf is a web port of [Openreads](https://github.com/mateusz-bak/openreads)
 - `npm run e2e:live` — run tests tagged `@live`
 - `npm run format` — format source files with Prettier
 
+## Deploy
+
+Preview: [https://bookshelf-1ep.pages.dev](https://bookshelf-1ep.pages.dev). GitHub Actions deploys from `main` with dev tools enabled.
+
 ## License
 
 GNU General Public License v2. See `LICENSE`.
