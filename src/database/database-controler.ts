@@ -8,7 +8,8 @@ import { normalizeForSearch } from '../core/helpers/helpers';
 import { Book } from '../model/book';
 import type { SqlBind, SqlRow, SqlStatement } from './sql-db';
 
-const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// Same validation as restore: case-insensitive, compared lowercase.
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const rowsToBooks = (rows: SqlRow[]) => rows.map((r) => Book.fromJSON(r));
 
@@ -25,11 +26,14 @@ export function insertBookStatement(book: Book): SqlStatement {
 
 /**
  * UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`),
- * except `has_cover`: only cover actions change it (copy-on-write invariant, contract 3).
+ * except `has_cover` (only cover actions change it, contract 3) and `uuid` (a book's identity
+ * never changes once stored, contract 1).
  */
 export function updateBookStatement(book: Book): SqlStatement {
   if (book.id === null) throw new Error('updateBook needs a book id');
-  const entries = Object.entries(book.toJSON()).filter(([k]) => k !== 'id' && k !== 'has_cover');
+  const entries = Object.entries(book.toJSON()).filter(
+    ([k]) => k !== 'id' && k !== 'has_cover' && k !== 'uuid',
+  );
   return {
     sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
     bind: [...entries.map(([, v]) => v as string | number | null), book.id],
@@ -49,19 +53,22 @@ export class DatabaseController {
    * unique index. Same rule as restore.
    */
   async withInsertableUuids(books: Book[]): Promise<Book[]> {
-    const wanted = books.map((b) => b.uuid).filter((u): u is string => u !== null);
+    const wanted = books
+      .map((b) => b.uuid?.toLowerCase())
+      .filter((u): u is string => u !== undefined);
     const taken = new Set<string>();
     if (wanted.length > 0) {
       const rows = await this.select(
-        `SELECT uuid FROM booksTable WHERE uuid IN (${wanted.map(() => '?').join(', ')})`,
+        `SELECT lower(uuid) AS u FROM booksTable WHERE lower(uuid) IN (${wanted.map(() => '?').join(', ')})`,
         wanted,
       );
-      for (const r of rows) if (typeof r.uuid === 'string') taken.add(r.uuid);
+      for (const r of rows) if (typeof r.u === 'string') taken.add(r.u);
     }
     return books.map((b) => {
       if (b.uuid === null) return b;
-      if (!UUID_RE.test(b.uuid) || taken.has(b.uuid)) return b.copyWith({ uuid: null });
-      taken.add(b.uuid);
+      const key = b.uuid.toLowerCase();
+      if (!UUID_RE.test(b.uuid) || taken.has(key)) return b.copyWith({ uuid: null });
+      taken.add(key);
       return b;
     });
   }

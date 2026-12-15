@@ -1,7 +1,7 @@
 // P1-1a: DatabaseController + Repository, ported from database_controler.dart / repository.dart.
 import { describe, expect, it } from 'vitest';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
-import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
+import { parseBackup, restoreBackup } from '../../src/core/helpers/backup/backup-import';
 import { BookFormat } from '../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { Book } from '../../src/model/book';
@@ -216,18 +216,44 @@ describe('writes hold the library lock (no interleaving with restore or export)'
     await writing;
 
     // The insert waited for the restore: it exists after it, and the safety copy (taken before)
-    // does not contain it.
+    // has exactly the library as it was before the restore.
     expect(titles(await repo.getAllBooks())).toEqual(['Restored', 'During']);
-    expect(copied).not.toBeNull();
+    expect(parseBackup(copied!).books.map((b) => b.title)).toEqual(['Before']);
   });
 
-  it('an export started while a write is pending includes it entirely or not at all', async () => {
+  it('an export waits for a write in progress and contains all of it', async () => {
     const { lib, repo } = await setup();
-    const writes = repo.insertBooks([book({ title: 'A' }), book({ title: 'B' })]);
-    const exported = createBackup(lib);
-    await writes;
-    const { report } = await exported;
-    expect([0, 2]).toContain(report.books);
+    // Hold the write inside its critical section by gating the database batch.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const inWrite = new Promise<void>((r) => (entered = r));
+    const batch = lib.db.batch.bind(lib.db);
+    const gated = new Repository({
+      ...lib,
+      db: {
+        select: lib.db.select.bind(lib.db),
+        batch: async (statements) => {
+          entered();
+          await gate;
+          return batch(statements);
+        },
+      },
+    });
+    const writing = gated.insertBooks([book({ title: 'A' }), book({ title: 'B' })]);
+    await inWrite;
+    let exportDone = false;
+    const exporting = createBackup(lib).then((r) => {
+      exportDone = true;
+      return r;
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    expect(exportDone).toBe(false); // blocked by the write's lock
+    release();
+    await writing;
+    const { report } = await exporting;
+    expect(report.books).toBe(2);
+    void repo;
   });
 
   it('a failed write releases the lock', async () => {
@@ -236,5 +262,34 @@ describe('writes hold the library lock (no interleaving with restore or export)'
     await expect(failing.insertBook(book({ title: 'x' }))).rejects.toThrow();
     const repo = new Repository(lib);
     await expect(repo.insertBook(book({ title: 'y' }))).resolves.toBeGreaterThan(0);
+  });
+});
+
+describe('uuid rules (review fixes)', () => {
+  it('updates never change the stored uuid', async () => {
+    const { repo } = await setup();
+    const id = await repo.insertBook(book({ title: 'A' }));
+    const stored = (await repo.getBook(id))!;
+    for (const uuid of ['11111111-2222-4333-8444-555555555555', 'not-a-uuid', null]) {
+      await repo.updateBook(stored.copyWith({ uuid }));
+      expect((await repo.getBook(id))?.uuid).toBe(stored.uuid);
+    }
+  });
+
+  it('uppercase uuids are kept; case variants of a stored or batch uuid are regenerated', async () => {
+    const { repo } = await setup();
+    const upper = 'AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE';
+    const a = await repo.insertBook(book({ title: 'A', uuid: upper }));
+    expect((await repo.getBook(a))?.uuid).toBe(upper);
+    const b = await repo.insertBook(book({ title: 'B', uuid: upper.toLowerCase() }));
+    expect((await repo.getBook(b))?.uuid?.toLowerCase()).not.toBe(upper.toLowerCase());
+    const [c, d] = await repo.insertBooks([
+      book({ title: 'C', uuid: '12345678-1234-4234-8234-123456789abc' }),
+      book({ title: 'D', uuid: '12345678-1234-4234-8234-123456789ABC' }),
+    ]);
+    const uc = (await repo.getBook(c!))?.uuid;
+    const ud = (await repo.getBook(d!))?.uuid;
+    expect(uc).toBe('12345678-1234-4234-8234-123456789abc');
+    expect(ud?.toLowerCase()).not.toBe(uc);
   });
 });
