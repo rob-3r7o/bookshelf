@@ -247,3 +247,99 @@ describe('restore, export and startup with web_covers', () => {
     ]);
   });
 });
+
+describe('review follow-ups (P1-1b)', () => {
+  it('addBook with remove clears the blurhash too', async () => {
+    const { repo } = await setup();
+    const id = await repo.addBook(book('a', { blurHash: 'LEHV6nWB2yk8pyo0adR*.7kCMdnj' }), {
+      kind: 'remove',
+    });
+    expect((await repo.getBook(id))?.blurHash).toBeNull();
+  });
+
+  it('a failure after the mapping changed inside the transaction rolls everything back', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    // update book (1st), upsert mapping (2nd), then fail before the has_cover update.
+    const failing = new Repository({ ...lib, db: asyncDb(lib.sql, { failAfterStatements: 2 }) });
+    await expect(
+      failing.updateBookWithCover((await repo.getBook(id))!.copyWith({ title: 'x' }), {
+        kind: 'set',
+        bytes: bytes(2),
+      }),
+    ).rejects.toThrow(/mid-transaction/);
+    expect((await repo.getBook(id))?.title).toBe('a');
+    expect(await repo.readCover(id)).toEqual(bytes(1));
+    await collectCoverGarbage(lib);
+    expect(await filesIn(lib)).toHaveLength(1);
+    await invariant(lib);
+  });
+
+  it('saveCovers with the second file write failing commits nothing', async () => {
+    const { lib, repo } = await setup();
+    const a = await repo.insertBook(book('a'));
+    const b = await repo.insertBook(book('b'));
+    lib.covers.failWritesAfter = 1;
+    await expect(
+      repo.saveCovers(
+        new Map([
+          [a, bytes(1)],
+          [b, bytes(2)],
+        ]),
+      ),
+    ).rejects.toThrow();
+    lib.covers.failWritesAfter = null;
+    expect(lib.sql.select('SELECT COUNT(*) AS n FROM web_covers')).toEqual([{ n: 0 }]);
+    await collectCoverGarbage(lib);
+    expect(await filesIn(lib)).toEqual([]);
+    await invariant(lib);
+  });
+
+  /** A "restart": fresh library objects over the same database and files. */
+  async function restart(lib: TestLibrary): Promise<TestLibrary> {
+    const fresh = await memoryLibrary();
+    const restarted = { ...fresh, sql: lib.sql, db: lib.db, covers: lib.covers };
+    await cleanupCoverGenerations(restarted);
+    return restarted;
+  }
+
+  it('restart after a crash before the commit: the staged file is collected, old cover kept', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    // Crash right after writing the new file, before the transaction.
+    await lib.covers.writeFile(await currentCoverGeneration(lib.db), 'c-staged.jpg', bytes(2));
+    const after = await restart(lib);
+    expect(await new Repository(after).readCover(id)).toEqual(bytes(1));
+    expect(await filesIn(after)).toHaveLength(1);
+    await invariant(after);
+  });
+
+  it('restart after a crash after the commit but before GC: the new cover wins, old file goes', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const remove = lib.covers.removeFile.bind(lib.covers);
+    lib.covers.removeFile = () => Promise.reject(new Error('crash before GC'));
+    await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: bytes(2) });
+    lib.covers.removeFile = remove;
+    expect(await filesIn(lib)).toHaveLength(2); // old file still there
+    const after = await restart(lib);
+    expect(await new Repository(after).readCover(id)).toEqual(bytes(2));
+    expect(await filesIn(after)).toHaveLength(1);
+    await invariant(after);
+  });
+
+  it('startup reconciles mappings whose file is missing (pre-migration-3 databases)', async () => {
+    const lib = await memoryLibrary();
+    lib.sql.exec(
+      "INSERT INTO booksTable (title, author, status, has_cover, readings, date_added, date_modified, book_type) VALUES ('t', 'a', 0, 1, '', 'x', 'x', 'paperback')",
+    );
+    lib.sql.exec('DROP TABLE web_covers');
+    lib.sql.exec('DROP TRIGGER IF EXISTS web_covers_follow_book_delete');
+    lib.sql.exec("UPDATE web_meta SET value = '2' WHERE key = 'web_schema_version'");
+    openBooksDatabase(lib.sql, { now: '2026-12-15T00:00:00.000' });
+    await cleanupCoverGenerations(lib);
+    expect(lib.sql.select('SELECT has_cover FROM booksTable')).toEqual([{ has_cover: 0 }]);
+    await invariant(lib);
+  });
+});

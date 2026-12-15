@@ -102,7 +102,14 @@ export class Repository {
   /** `BookCubit.addBook(book, cover:)`. Returns the new id. */
   addBook = (book: Book, cover: CoverAction): Promise<number> =>
     this.write(async (c) => {
-      const [ready] = await c.withInsertableUuids([book.copyWith({ id: null, hasCover: false })]);
+      const [ready] = await c.withInsertableUuids([
+        book.copyWith({
+          id: null,
+          hasCover: false,
+          // `remove` means no cover and no blurhash, also for a new book.
+          ...(cover.kind === 'remove' ? { blurHash: null } : {}),
+        }),
+      ]);
       const statements = [
         insertBookStatement(ready!),
         ...(await this.coverStatements('lastInsert', cover)),

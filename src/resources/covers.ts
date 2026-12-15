@@ -84,6 +84,22 @@ export async function collectCoverGarbage(lib: Pick<Library, 'db' | 'covers'>): 
   return removed;
 }
 
+/**
+ * Startup repair (caller holds the lock): a mapping whose file is missing — possible in databases
+ * from before web migration 3, where has_cover could be 1 without a file — becomes "no cover", so
+ * has_cover = 1 <=> mapping <=> file holds afterwards. Returns the repaired book ids.
+ */
+export async function reconcileCoverMappings(
+  lib: Pick<Library, 'db' | 'covers'>,
+): Promise<number[]> {
+  const generation = await currentCoverGeneration(lib.db);
+  const present = new Set(await lib.covers.listFiles(generation));
+  const broken = [...(await coverFiles(lib.db))].filter(([, file]) => !present.has(file));
+  if (broken.length === 0) return [];
+  await lib.db.batch(broken.flatMap(([id]) => removeCoverStatements(id)));
+  return broken.map(([id]) => id);
+}
+
 /** Best-effort GC after a committed operation: failures are logged, never rethrown. */
 export async function collectCoverGarbageQuietly(
   lib: Pick<Library, 'db' | 'covers'>,

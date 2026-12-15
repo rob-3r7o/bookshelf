@@ -7,7 +7,14 @@ import { ChallengeStorage } from '../../src/logic/bloc/challenge-bloc/challenge-
 import { LibraryEvents } from '../../src/resources/library-events';
 import { memoryDb } from './sqlite';
 
-export function asyncDb(db: SqlDb, opts: { failBatch?: boolean } = {}): AsyncDb {
+/**
+ * `failBatch`: reject before running anything. `failAfterStatements: n`: run n statements inside
+ * the transaction, then throw (the transaction rolls back), like a failure mid-commit.
+ */
+export function asyncDb(
+  db: SqlDb,
+  opts: { failBatch?: boolean; failAfterStatements?: number } = {},
+): AsyncDb {
   return {
     select: (sql, bind) => Promise.resolve(db.select(sql, bind)),
     batch: (statements) => {
@@ -20,7 +27,9 @@ export function asyncDb(db: SqlDb, opts: { failBatch?: boolean } = {}): AsyncDb 
               lastInsertRowids: [] as number[],
               rows: [] as ReturnType<SqlDb['select']>[],
             };
-            for (const s of statements) {
+            for (const [i, s] of statements.entries()) {
+              if (opts.failAfterStatements === i)
+                throw new Error('simulated failure mid-transaction');
               out.rows.push(db.select(s.sql, s.bind));
               out.changes.push(db.changes());
               out.lastInsertRowids.push(db.lastInsertRowid());

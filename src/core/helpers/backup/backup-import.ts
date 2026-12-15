@@ -4,7 +4,7 @@
 // books, the covers pointer and (after commit) the challenges replaced. A failure before the
 // swap leaves the previous library exactly as it was.
 import { coverFileName } from '../../../resources/cover-store';
-import { collectCoverGarbage } from '../../../resources/covers';
+import { collectCoverGarbage, reconcileCoverMappings } from '../../../resources/covers';
 import { strFromU8, unzipSync } from 'fflate';
 import { insertBookStatement } from '../../../database/database-controler';
 import { Book } from '../../../model/book';
@@ -322,6 +322,7 @@ export async function applyParsedBackup(
 export function cleanupCoverGenerations(lib: Library): Promise<void> {
   return withLibraryLock(async () => {
     await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
+    await reconcileCoverMappings(lib);
     await collectCoverGarbage(lib);
   });
 }
