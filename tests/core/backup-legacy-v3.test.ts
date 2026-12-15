@@ -14,7 +14,7 @@ import { DartDateTime } from '../../src/model/dart-date-time';
 import { Repository } from '../../src/resources/repository';
 import { makeV3, type V3Row } from '../helpers/legacy-v3';
 import { memoryLibrary } from '../helpers/library';
-import { bookEntry, makeBackup } from '../helpers/synthetic-backup';
+import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
 const skip = { skipSafetyCopy: true } as const;
 const NAME = 'openreads_3_backup.zip';
@@ -245,7 +245,10 @@ describe('v3 review fixes (P1-2b)', () => {
     const lib = await libWithClock();
     await restoreBackupFile(
       lib,
-      { name: 'x.backup', bytes: makeBackup({ books: [bookEntry(1)] }) },
+      {
+        name: 'x.backup',
+        bytes: makeBackup({ books: [bookEntry(1, { has_cover: 1 })], covers: { 1: jpeg(1) } }),
+      },
       skip,
     );
     await lib.challenges.change(2020, 3, null);
@@ -263,6 +266,7 @@ describe('v3 review fixes (P1-2b)', () => {
     ).rejects.toThrow(UnreadableEntriesError);
     expect((await new Repository(lib).getAllBooks()).map((b) => b.id)).toEqual([1]);
     expect((await lib.challenges.list()).map((c) => c.year)).toEqual([2020]);
+    expect(await new Repository(lib).readCover(1)).toEqual(jpeg(1));
   });
 
   it('tags are stringified like Dart join()', async () => {
