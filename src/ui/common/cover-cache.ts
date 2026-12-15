@@ -1,0 +1,145 @@
+// Cover object-URL cache for the UI (plans/phase-2.md contract 8). Replaces Dart's synchronous
+// per-card `File.exists` + `Image.file`: covers are read lazily through the repository (shared
+// library lock), turned into object URLs, kept in a bounded LRU, and invalidated from library
+// events — per book id when the event lists ids, everything otherwise. A read that was running
+// while its book was invalidated is discarded and retried, so an old cover can't come back after
+// a replacement or a restore.
+import type { Library } from '../../core/helpers/backup/backup-general';
+import { Repository } from '../../resources/repository';
+
+type Listener = (url: string | null) => void;
+
+export interface CoverCache {
+  /** The cover URL (null = no cover), loading it if needed. */
+  request(id: number): Promise<string | null>;
+  /** Cached value without loading: a URL, null (no cover) or undefined (not cached). */
+  peek(id: number): string | null | undefined;
+  /** Called with the new value whenever the entry is (re)loaded. */
+  subscribe(id: number, listener: Listener): () => void;
+  /** Follow library events; returns the unsubscribe function. */
+  start(): () => void;
+  /** Revoke every URL and stop following events. */
+  dispose(): void;
+}
+
+export interface CoverCacheOptions {
+  max?: number;
+  createUrl?: (blob: Blob) => string;
+  revokeUrl?: (url: string) => void;
+}
+
+export function createCoverCache(
+  lib: Pick<Library, 'db' | 'covers' | 'events'>,
+  opts: CoverCacheOptions = {},
+): CoverCache {
+  const repo = new Repository(lib);
+  const max = opts.max ?? 300;
+  const createUrl = opts.createUrl ?? ((b: Blob) => URL.createObjectURL(b));
+  const revokeUrl = opts.revokeUrl ?? ((u: string) => URL.revokeObjectURL(u));
+  const entries = new Map<number, string | null>(); // insertion order = LRU order
+  const pending = new Map<number, Promise<string | null>>();
+  const versions = new Map<number, number>();
+  const subscribers = new Map<number, Set<Listener>>();
+  let globalVersion = 0;
+  let unsubscribeEvents: (() => void) | null = null;
+  let disposed = false;
+
+  const version = (id: number) => `${globalVersion}:${versions.get(id) ?? 0}`;
+  const revoke = (url: string | null | undefined) => {
+    if (url) revokeUrl(url);
+  };
+  const notify = (id: number, url: string | null) => {
+    for (const l of subscribers.get(id) ?? []) l(url);
+  };
+  const evict = () => {
+    for (const [id, url] of entries) {
+      if (entries.size <= max) break;
+      if (subscribers.get(id)?.size) continue; // on screen: keep
+      entries.delete(id);
+      revoke(url);
+    }
+  };
+
+  function request(id: number): Promise<string | null> {
+    if (entries.has(id)) {
+      const url = entries.get(id)!;
+      entries.delete(id); // touch
+      entries.set(id, url);
+      return Promise.resolve(url);
+    }
+    const running = pending.get(id);
+    if (running) return running;
+    const started = version(id);
+    const p = repo
+      .readCover(id)
+      .then((bytes): string | null | Promise<string | null> => {
+        if (disposed) return null;
+        if (version(id) !== started) {
+          pending.delete(id);
+          return request(id); // invalidated while reading: retry with fresh data
+        }
+        const url = bytes
+          ? createUrl(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
+          : null;
+        entries.set(id, url);
+        evict();
+        notify(id, url);
+        return url;
+      })
+      .finally(() => {
+        if (pending.get(id) === p) pending.delete(id);
+      });
+    pending.set(id, p);
+    return p;
+  }
+
+  function invalidate(id: number) {
+    versions.set(id, (versions.get(id) ?? 0) + 1);
+    if (entries.has(id)) {
+      revoke(entries.get(id));
+      entries.delete(id);
+    }
+    if (subscribers.get(id)?.size) void request(id);
+  }
+
+  function invalidateAll() {
+    globalVersion++;
+    for (const url of entries.values()) revoke(url);
+    entries.clear();
+    for (const [id, subs] of subscribers) if (subs.size) void request(id);
+  }
+
+  return {
+    request,
+    peek: (id) => entries.get(id),
+    subscribe(id, listener) {
+      const set = subscribers.get(id) ?? new Set<Listener>();
+      set.add(listener);
+      subscribers.set(id, set);
+      return () => {
+        set.delete(listener);
+        if (set.size === 0) subscribers.delete(id);
+      };
+    },
+    start() {
+      unsubscribeEvents?.();
+      unsubscribeEvents = lib.events.subscribe((event) => {
+        if (event.kind === 'challenges') return;
+        if (event.ids) event.ids.forEach(invalidate);
+        else invalidateAll();
+      });
+      return () => {
+        unsubscribeEvents?.();
+        unsubscribeEvents = null;
+      };
+    },
+    dispose() {
+      disposed = true;
+      unsubscribeEvents?.();
+      unsubscribeEvents = null;
+      for (const url of entries.values()) revoke(url);
+      entries.clear();
+      subscribers.clear();
+    },
+  };
+}
