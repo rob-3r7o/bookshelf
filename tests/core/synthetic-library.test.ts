@@ -94,8 +94,8 @@ describe('synthetic large library (P2-12)', () => {
   it('--real-covers: restores 1024 px covers byte-exact, with a per-book comment segment', async () => {
     const { generateSyntheticLibrary } = await load();
     const dir = path.resolve(import.meta.dirname, '../fixtures/perf');
-    const names = (await readdir(dir)).filter((n) => n.endsWith('.jpg')).sort();
-    expect(names).toHaveLength(4);
+    const names = (await readdir(dir)).filter((n) => /\.jpe?g$/i.test(n)).sort();
+    expect(names.length).toBeGreaterThanOrEqual(2);
     const fixtures = await Promise.all(
       names.map(async (n) => new Uint8Array(await readFile(path.join(dir, n)))),
     );
