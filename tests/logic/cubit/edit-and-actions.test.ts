@@ -504,3 +504,35 @@ describe('current book store races (P2-2c review)', () => {
     stop();
   });
 });
+
+describe('P2-2c review round 2', () => {
+  it('a write queued during the overwrite is detected by the next guarded save', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.insertBook(base('x'));
+    const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
+    await repo.updateBook((await repo.getBook(id))!.copyWith({ notes: 'tab 2' }));
+    edit.getState().setNotes('mine');
+    expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');
+    // Hold the overwrite's batch, queue another write behind it, then release.
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let entered!: () => void;
+    const inBatch = new Promise<void>((r) => (entered = r));
+    const batch = lib.db.batch.bind(lib.db);
+    lib.db.batch = async (st) => {
+      entered();
+      await gate;
+      lib.db.batch = batch;
+      return batch(st);
+    };
+    const overwriting = edit.getState().overwrite(repo, clock);
+    await inBatch;
+    const queued = repo.updateBook(base('queued', { id, notes: 'queued write' }));
+    release();
+    expect((await overwriting).kind).toBe('saved');
+    await queued;
+    edit.getState().setNotes('mine again');
+    expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');
+    expect((await repo.getBook(id))?.notes).toBe('queued write');
+  });
+});
