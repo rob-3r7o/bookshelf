@@ -40,8 +40,14 @@ function useBytesUrl(bytes: Uint8Array | null): string | null {
 export function CoverViewEdit({
   store,
   bookId,
+  onPrepare,
 }: {
   store: StoreApi<EditBookState>;
+  /**
+   * Called with a promise (never rejects) that settles when a chosen file has been turned into
+   * the draft's cover, or has failed. The form saves and leaves only after it (review of P2-10).
+   */
+  onPrepare: (done: Promise<void>) => void;
   /** The id of the stored book (edit mode); null for new and duplicated books. */
   bookId: number | null;
 }) {
@@ -69,15 +75,20 @@ export function CoverViewEdit({
   async function pick(file: File | undefined) {
     if (!file) return; // the picker was cancelled
     setPreparing(true);
-    try {
-      const bytes = await resizeCoverToJpeg(file);
-      if (alive.current) store.getState().setCover(bytes);
-    } catch (error) {
-      console.error('Cover could not be prepared', error);
-      if (alive.current) notifier.notify(ab('bookshelf_cover_unreadable'));
-    } finally {
-      if (alive.current) setPreparing(false);
-    }
+    const work = (async () => {
+      try {
+        const bytes = await resizeCoverToJpeg(file);
+        // The draft takes the cover even if this view is gone; the draft belongs to the form.
+        store.getState().setCover(bytes);
+      } catch (error) {
+        console.error('Cover could not be prepared', error);
+        if (alive.current) notifier.notify(ab('bookshelf_cover_unreadable'));
+      } finally {
+        if (alive.current) setPreparing(false);
+      }
+    })();
+    onPrepare(work);
+    await work;
   }
   const choose = () => {
     if (!busy) input.current?.click();

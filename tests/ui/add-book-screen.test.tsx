@@ -655,11 +655,13 @@ describe('duplicate', () => {
   });
 });
 
+const chooseFileIn = () => {
+  const file = new File([COVER_A], 'cover.png', { type: 'image/png' });
+  fireEvent.change(screen.getByTestId('cover-file-input'), { target: { files: [file] } });
+};
+
 describe('covers', () => {
-  const chooseFile = () => {
-    const file = new File([COVER_A], 'cover.png', { type: 'image/png' });
-    fireEvent.change(screen.getByTestId('cover-file-input'), { target: { files: [file] } });
-  };
+  const chooseFile = chooseFileIn;
 
   it('chooses a cover for a new book, previews it and stores the resized bytes', async () => {
     const { repo } = await setup([]);
@@ -728,6 +730,45 @@ describe('covers', () => {
     expect(await repo.readCover(1)).toBeNull();
   });
 
+  it('Save waits for a cover that is still being prepared, then stores it', async () => {
+    let finishResize: (bytes: Uint8Array) => void = () => undefined;
+    resize.resizeCoverToJpeg.mockImplementation(
+      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
+    );
+    const { repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    chooseFile();
+    save();
+    // Busy, not saved yet, no second save can start.
+    await waitFor(() =>
+      expect(screen.getByTestId('save-button').getAttribute('aria-disabled')).toBe('true'),
+    );
+    fireEvent.keyDown(field('Enter the author'), { key: 'Enter', ctrlKey: true });
+    await act(() => new Promise((r) => setTimeout(r, 30)));
+    expect(await repo.getAllBooks()).toHaveLength(0);
+    expect(screen.queryByTestId('book-page')).toBeNull();
+    finishResize(COVER_B);
+    await screen.findByTestId('book-page');
+    expect(await repo.getAllBooks()).toHaveLength(1);
+    expect((await stored(repo)).hasCover).toBe(true);
+    expect(await repo.readCover(1)).toEqual(COVER_B);
+  });
+
+  it('Save still works when the chosen file turns out to be unusable', async () => {
+    resize.resizeCoverToJpeg.mockRejectedValueOnce(new Error('not an image'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    chooseFile();
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).hasCover).toBe(false);
+  });
+
   it('an unreadable file shows a message and changes nothing', async () => {
     resize.resizeCoverToJpeg.mockRejectedValueOnce(new Error('not an image'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
@@ -756,6 +797,35 @@ describe('leaving', () => {
       }),
     );
     await screen.findByTestId('book-page');
+  });
+
+  it('tag text that was typed but not added counts as an unsaved change', async () => {
+    await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    fireEvent.change(field('Tags'), { target: { value: 'pending' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field('Tags').value).toBe('pending');
+    // Emptied again: nothing is lost by leaving.
+    fireEvent.change(field('Tags'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await screen.findByTestId('book-page');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('a cover that is still being prepared counts as an unsaved change', async () => {
+    let finishResize: (bytes: Uint8Array) => void = () => undefined;
+    resize.resizeCoverToJpeg.mockImplementation(
+      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
+    );
+    await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    chooseFileIn();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeTruthy();
+    finishResize(COVER_B);
   });
 
   it('a form with no edits leaves without asking; a saved form does not ask', async () => {

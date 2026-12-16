@@ -134,14 +134,32 @@ export function BookForm({
   const dirty = useStore(store, (s) => s.dirty);
   const actions = store.getState();
 
-  const guard = useUnsavedChangesGuard(dirty);
+  const [tagText, setTagText] = useState('');
+  // A chosen cover file is decoded and resized asynchronously: until it is in the draft, saving
+  // waits for it, and leaving counts as discarding it.
+  const [coverPreparing, setCoverPreparing] = useState(false);
+  const pendingCover = useRef<Promise<void> | null>(null);
+  const [waiting, setWaiting] = useState(false);
+  const running = useRef(false);
+  const prepareCover = (done: Promise<void>) => {
+    pendingCover.current = done;
+    setCoverPreparing(true);
+    void done.then(() => {
+      if (pendingCover.current === done) {
+        pendingCover.current = null;
+        setCoverPreparing(false);
+      }
+    });
+  };
+
+  // Text typed in the tag field and not added yet is an unsaved change too.
+  const guard = useUnsavedChangesGuard(dirty || tagText.trim() !== '' || coverPreparing);
 
   // Typed but not parsed yet: "-" is a year being typed, "007" pages shown as typed.
   const [pagesText, setPagesText] = useState(draft.pages === null ? '' : String(draft.pages));
   const [yearText, setYearText] = useState(
     draft.publicationYear === null ? '' : String(draft.publicationYear),
   );
-  const [tagText, setTagText] = useState('');
   const [invalid, setInvalid] = useState<'title' | 'author' | null>(null);
   const [conflict, setConflict] = useState<ConflictKind | null>(null);
   const [overwriting, setOverwriting] = useState(false);
@@ -156,7 +174,25 @@ export function BookForm({
   }
 
   async function run(kind: 'save' | 'overwrite') {
-    if (store.getState().saving) return;
+    if (store.getState().saving || running.current) return;
+    running.current = true;
+    try {
+      await runGuarded(kind);
+    } finally {
+      running.current = false;
+    }
+  }
+
+  async function runGuarded(kind: 'save' | 'overwrite') {
+    // A cover that is still being prepared would be missed by the save: wait for it.
+    if (pendingCover.current) {
+      setWaiting(true);
+      try {
+        await pendingCover.current;
+      } finally {
+        setWaiting(false);
+      }
+    }
     // A tag that was typed but not added (Enter) would be lost: add it now.
     if (tagText.trim() !== '') {
       store.getState().addTag(tagText);
@@ -210,7 +246,7 @@ export function BookForm({
         backFallback={backFallback}
         actions={
           <SaveButton
-            saving={saving}
+            saving={saving || waiting}
             onClick={() => void run('save')}
             variant="text"
             buttonRef={saveRef}
@@ -239,7 +275,7 @@ export function BookForm({
         }}
       >
         <Box sx={{ position: { md: 'sticky' }, top: { md: 80 }, minWidth: 0 }}>
-          <CoverViewEdit store={store} bookId={bookId} />
+          <CoverViewEdit store={store} bookId={bookId} onPrepare={prepareCover} />
         </Box>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
@@ -476,7 +512,7 @@ export function BookForm({
               {t('cancel')}
             </Button>
             <SaveButton
-              saving={saving}
+              saving={saving || waiting}
               onClick={() => void run('save')}
               variant="contained"
               testId="save-button-bottom"

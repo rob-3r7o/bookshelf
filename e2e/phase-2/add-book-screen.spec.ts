@@ -336,8 +336,9 @@ for (const vp of VIEWPORTS) {
       await expect(text(page, 'Enter the title')).toBeFocused();
       await text(page, 'Enter the title').fill('Needs an author');
       await save(page).click();
-      // The messages queue: the title message may still be on screen (up to 5 s).
-      await expect(page.getByText('Author cannot be empty')).toBeVisible({ timeout: 10_000 });
+      // The second message replaces the first at once.
+      await expect(page.getByText('Author cannot be empty')).toBeVisible();
+      await expect(page.getByText('Title cannot be empty')).toHaveCount(0);
       await expect(combo(page, 'Enter the author')).toBeFocused();
       await combo(page, 'Enter the author').fill('Someone');
       await page.getByRole('button', { name: 'Capture reading' }).click();
@@ -434,6 +435,40 @@ for (const vp of VIEWPORTS) {
       await prompt.getByRole('button', { name: 'Discard' }).click();
       await expect(page).toHaveURL(/\/book\/1$/);
       expect((await byId(page, 1))!.title).toBe('Planned Book');
+    });
+
+    test('typed tag text that was not added asks before it is discarded', async ({ page }) => {
+      await open(page, '/book/1/edit');
+      await combo(page, 'Tags').fill('pending tag');
+      await page.getByRole('button', { name: 'Back' }).click();
+      const prompt = page.getByRole('dialog', { name: 'Discard changes?' });
+      await expect(prompt).toBeVisible();
+      await prompt.getByRole('button', { name: 'Keep editing' }).click();
+      await expect(combo(page, 'Tags')).toHaveValue('pending tag');
+    });
+
+    test('long title, author, publisher and tags do not scroll the page sideways', async ({
+      page,
+    }) => {
+      const run255 = 'W'.repeat(255);
+      await open(page, '/book/new');
+      await text(page, 'Enter the title').fill(run255);
+      await text(page, 'Enter the subtitle').fill(run255);
+      await combo(page, 'Enter the author').fill(run255);
+      await combo(page, 'Enter the publisher').fill(run255);
+      for (const tag of ['x'.repeat(100), 'y'.repeat(100), 'a tag with some spaces '.repeat(4)]) {
+        await combo(page, 'Tags').fill(tag);
+        await combo(page, 'Tags').press('Enter');
+      }
+      await text(page, 'Notes').fill('N'.repeat(400));
+      await expect(page.getByTestId('tag-chip')).toHaveCount(3);
+      await expectNoHorizontalScroll(page);
+      await save(page).click();
+      await expect(page).toHaveURL(/\/book\/\d+$/);
+      await page.getByTestId('book-menu-button').click();
+      await page.getByRole('menuitem', { name: 'Edit book' }).click();
+      await expect(text(page, 'Enter the title')).toHaveValue(run255);
+      await expectNoHorizontalScroll(page);
     });
 
     test('an untouched form leaves without a prompt', async ({ page }) => {
