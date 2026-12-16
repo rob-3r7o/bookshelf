@@ -193,22 +193,80 @@ describe('bulk edit', () => {
     expect(within(dialog).queryByTestId('bulk-hidden-note')).toBeNull();
   });
 
-  it('reports a failed write and keeps the selection', async () => {
-    const { lib, stores } = await setup();
+  it('reports a failed write, keeps the selection and the dialog with what was typed, and retries', async () => {
+    const { lib, repo, stores } = await setup();
     select('Alpha');
     fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
     const dialog = await screen.findByRole('dialog', { name: 'Change books author' });
     fireEvent.change(within(dialog).getByRole('textbox', { name: 'Enter the author' }), {
       target: { value: 'X' },
     });
-    const failing = new Error('disk full');
-    lib.db.batch = () => Promise.reject(failing);
+    const realBatch = lib.db.batch.bind(lib.db);
+    lib.db.batch = () => Promise.reject(new Error('disk full'));
     await act(async () => {
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
       await Promise.resolve();
     });
     expect(await screen.findByText('Could not update books details')).toBeTruthy();
     expect([...stores.selected.getState().ids]).toHaveLength(1);
+    // The dialog is still there with the typed value; Save is usable again.
+    const field = within(
+      screen.getByRole('dialog', { name: 'Change books author' }),
+    ).getByRole<HTMLInputElement>('textbox', { name: 'Enter the author' });
+    expect(field.value).toBe('X');
+    await waitFor(() =>
+      expect(
+        within(screen.getByRole('dialog')).getByRole<HTMLButtonElement>('button', { name: 'Save' })
+          .disabled,
+      ).toBe(false),
+    );
+    lib.db.batch = realBatch;
+    // The snackbar queue shows one message at a time: dismiss the failure first.
+    const failure = screen.getByText('Could not update books details').closest('.MuiSnackbar-root');
+    fireEvent.click(
+      within(failure as HTMLElement).getByRole('button', { name: 'Close', hidden: true }),
+    );
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Save' }));
+    await screen.findByText('Updated successfully!');
+    expect((await stored(repo, 'Alpha'))?.author).toBe('X');
+    expect([...stores.selected.getState().ids]).toEqual([]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('cannot be dismissed while the write runs, and only the written ids leave the selection', async () => {
+    const { lib, repo, stores, ids } = await setup();
+    select('Alpha');
+    fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Change books author' });
+    fireEvent.change(within(dialog).getByRole('textbox', { name: 'Enter the author' }), {
+      target: { value: 'Locked' },
+    });
+    const realBatch = lib.db.batch.bind(lib.db);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    lib.db.batch = async (...args: Parameters<typeof realBatch>) => {
+      await gate;
+      return realBatch(...args);
+    };
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() =>
+      expect(
+        within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled,
+      ).toBe(true),
+    );
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    expect(screen.getByRole('dialog', { name: 'Change books author' })).toBeTruthy();
+    // Meanwhile the selection changes (another id gets selected).
+    act(() => stores.selected.getState().select(ids[1]!));
+    await act(async () => {
+      release();
+      await gate;
+    });
+    await screen.findByText('Updated successfully!');
+    expect((await stored(repo, 'Alpha'))?.author).toBe('Locked');
+    expect([...stores.selected.getState().ids]).toEqual([ids[1]]);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   });
 
   it('uses a speed dial instead of toolbar buttons on phones', async () => {

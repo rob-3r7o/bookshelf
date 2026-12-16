@@ -26,6 +26,8 @@ function Form() {
         save
       </button>
       <Link to="/other">other</Link>
+      <Link to="/form?tab=2">query</Link>
+      <Link to="#section">hash</Link>
       <UnsavedChangesDialog blocker={blocker} />
     </div>
   );
@@ -108,6 +110,32 @@ describe('router blocker', () => {
     fireEvent.click(screen.getByText('other'));
     expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeTruthy();
     expect(router.state.location.pathname).toBe('/form');
+  });
+});
+
+describe('query and hash changes', () => {
+  it('asks before a link that only changes the query string', async () => {
+    const router = setup();
+    fireEvent.click(screen.getByText('edit'));
+    fireEvent.click(screen.getByText('query'));
+    expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeTruthy();
+    expect(router.state.location.search).toBe('');
+    fireEvent.click(screen.getByText('Discard'));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=2'));
+  });
+
+  it('asks before a link that only changes the hash', async () => {
+    const router = setup();
+    fireEvent.click(screen.getByText('edit'));
+    fireEvent.click(screen.getByText('hash'));
+    expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeTruthy();
+    expect(router.state.location.hash).toBe('');
+  });
+
+  it('lets a clean form change the query string', async () => {
+    const router = setup();
+    fireEvent.click(screen.getByText('query'));
+    await waitFor(() => expect(router.state.location.search).toBe('?tab=2'));
   });
 });
 

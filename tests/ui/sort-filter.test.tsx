@@ -299,8 +299,12 @@ describe('display screen', () => {
       'Show tags',
     ]);
     expect(screen.queryByRole('slider')).toBeNull();
-    act(() => stores.display.getState().setDisplayType(DisplayType.grid));
+    // Compact list: the cards ignore sort attributes and tags, so only the format stays.
+    act(() => stores.display.getState().setDisplayType(DisplayType.compactList));
     expect(switches()).toEqual(['Show number of books on top of the list', 'Show book format']);
+    // Grids: none of the list options.
+    act(() => stores.display.getState().setDisplayType(DisplayType.grid));
+    expect(switches()).toEqual(['Show number of books on top of the list']);
     expect(screen.getByRole('slider')).toBeTruthy();
     expect(screen.queryByRole('switch', { name: 'Show title over cover' })).toBeNull();
     act(() => stores.display.getState().setDisplayType(DisplayType.detailedGrid));

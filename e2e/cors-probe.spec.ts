@@ -19,7 +19,8 @@ test('OpenLibrary CORS probe @live', async ({ page }, testInfo) => {
       )
       .join('\n');
   });
-  const outputDir = path.resolve('test-results');
+  // The run's own output folder (test-results-<port> under E2E_PORT), so parallel runs do not share it.
+  const outputDir = path.resolve(testInfo.project.outputDir);
   const file = path.join(outputDir, `cors-probe-${testInfo.project.name}.md`);
   await mkdir(outputDir, { recursive: true });
   await writeFile(file, `${table}\n`, 'utf8');

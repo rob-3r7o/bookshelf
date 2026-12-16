@@ -339,6 +339,8 @@ describe('selected books', () => {
     expect([...sel.getState().ids].sort()).toEqual([2, 6, 7, 8]);
     sel.getState().reconcile(new Set([2, 7]));
     expect([...sel.getState().ids].sort()).toEqual([2, 7]);
+    sel.getState().deselectMany([7, 99]);
+    expect([...sel.getState().ids]).toEqual([2]);
     sel.getState().clear();
     expect(sel.getState().ids.size).toBe(0);
   });

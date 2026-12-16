@@ -351,6 +351,100 @@ for (const vp of VIEWPORTS) {
       await page.goto('/');
       await expect(page.getByTestId('selection-count')).toHaveCount(0);
     });
+
+    const markerOnEntry = (page: Page) =>
+      page.evaluate(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection === true,
+      );
+
+    /** Opens Books from Statistics (so Back has somewhere to go) and selects the first book. */
+    async function selectFromStatistics(page: Page) {
+      await page.goto('/statistics');
+      await page.getByRole('link', { name: 'Books' }).click();
+      await expect(page).toHaveURL(/\/$/);
+      await links(page)
+        .nth(0)
+        .click({ modifiers: ['Control'] });
+      await expect(page.getByTestId('selection-count')).toHaveText('1 selected');
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection === true,
+      );
+    }
+
+    test('a tab change while selecting: Back clears the selection and stays on the new list', async ({
+      page,
+    }) => {
+      await selectFromStatistics(page);
+      await page.getByRole('tab', { name: 'In progress' }).click();
+      await expect(page.getByRole('tab', { name: 'In progress' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      const url = page.url();
+      expect(url).toContain('list=');
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection === true,
+      );
+      await page.goBack();
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      expect(page.url()).toBe(url);
+      await expect(page.getByRole('tab', { name: 'In progress' })).toHaveAttribute(
+        'aria-selected',
+        'true',
+      );
+      await page.goBack(); // straight to the page before Books
+      await expect(page).toHaveURL(/\/statistics$/);
+    });
+
+    test('a tab change while selecting: Esc leaves no extra history entry either', async ({
+      page,
+    }) => {
+      await selectFromStatistics(page);
+      await page.getByRole('tab', { name: 'In progress' }).click();
+      await page.keyboard.press('Escape');
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection !== true,
+      );
+      await page.goBack();
+      await expect(page).toHaveURL(/\/statistics$/);
+    });
+
+    test('leaving Books by an in-app link while selecting leaves no marker behind', async ({
+      page,
+    }) => {
+      await selectFromStatistics(page);
+      await page.getByRole('link', { name: 'Statistics' }).click();
+      await expect(page).toHaveURL(/\/statistics$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      expect(await markerOnEntry(page)).toBe(false);
+      await page.goBack(); // one press reaches the page before Books
+      await expect(page).toHaveURL(/\/statistics$/);
+    });
+
+    test('reloading while selecting drops the marker entry', async ({ page }) => {
+      await selectFromStatistics(page);
+      await page.reload();
+      await expect(cards(page).first()).toBeVisible();
+      await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      await page.waitForFunction(
+        () =>
+          (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr
+            ?.bookshelfSelection !== true,
+      );
+      await page.goBack(); // one press, not two
+      await expect(page).toHaveURL(/\/statistics$/);
+    });
   });
 }
 

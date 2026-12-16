@@ -1,7 +1,9 @@
 // Port of the actions of lib/ui/home_screen/widgets/multi_select_fab.dart: the four bulk edits of
 // the global selection through the Repository (one lock, one transaction, one event each).
-// Every action applies to ALL selected books, visible or not; after it the selection is cleared
-// and a snackbar reports the result. The Delete key opens the delete confirmation.
+// Every action applies to ALL selected books, visible or not; after it those books are taken out
+// of the selection and a snackbar reports the result. The Delete key opens the delete
+// confirmation. While a write runs the dialog cannot be dismissed (so the selection stays what
+// the user confirmed); when it fails the dialog stays open with what was typed, ready to retry.
 import { useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { BookFormat } from '../../../core/constants/enums/book-format';
@@ -47,18 +49,20 @@ export function useBulkEdit({ selecting, hidden }: { selecting: boolean; hidden:
     setBusy(true);
     try {
       await write(ids);
-      selected.getState().clear();
+      // Only what was written: anything selected since stays selected.
+      selected.getState().deselectMany(ids);
       notify(t('update_successful_message'));
+      close();
     } catch (error) {
       console.error('Bulk edit failed', error);
       notify(t('bulk_update_unsuccessful_message'));
     } finally {
       setBusy(false);
-      close();
     }
   };
 
-  const common = { hidden, busy, onClose: close };
+  // Cancel, the close button, Esc and a click on the backdrop do nothing while the write runs.
+  const common = { hidden, busy, onClose: busy ? () => undefined : close };
   const dialogs = dialog ? (
     <>
       {dialog.action === 'format' ? (

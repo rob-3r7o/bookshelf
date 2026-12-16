@@ -1,5 +1,5 @@
 // Unsaved-changes guard for forms (plans/phase-2.md, decision 7 and contract 6). Covers
-//  - in-app navigation and browser Back/Forward, through the router blocker, and
+//  - in-app navigation (a changed path, query or hash) and browser Back/Forward, through the router blocker, and
 //  - closing or reloading the tab, through `beforeunload`.
 // The form calls `useUnsavedChangesGuard(dirty)`, renders <UnsavedChangesDialog blocker={...} />,
 // and calls `allowLeaving()` right before it navigates away on purpose (after a save).
@@ -26,9 +26,14 @@ export function useUnsavedChangesGuard(dirty: boolean): UnsavedChangesGuard {
         currentLocation,
         nextLocation,
       }: {
-        currentLocation: { pathname: string };
-        nextLocation: { pathname: string };
-      }) => dirty && !allowed.current && currentLocation.pathname !== nextLocation.pathname,
+        currentLocation: { pathname: string; search: string; hash: string };
+        nextLocation: { pathname: string; search: string; hash: string };
+      }) =>
+        dirty &&
+        !allowed.current &&
+        (currentLocation.pathname !== nextLocation.pathname ||
+          currentLocation.search !== nextLocation.search ||
+          currentLocation.hash !== nextLocation.hash),
       [dirty],
     ),
   );

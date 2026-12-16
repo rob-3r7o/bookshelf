@@ -149,6 +149,8 @@ function SidePanel({
       anchor="right"
       open={open}
       data-testid={testId}
+      // Read by `isModalOpen`: an open side panel suppresses the page shortcuts like a dialog.
+      data-side-panel-open={open ? 'true' : undefined}
       slotProps={{
         paper: {
           ref: panel,

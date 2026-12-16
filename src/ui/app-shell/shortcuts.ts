@@ -89,9 +89,15 @@ export function isEditableTarget(target: EventTarget | null): boolean {
 /**
  * True while a modal dialog, drawer, menu or popover is open: MUI marks modals `aria-modal` and
  * gives every open Modal the `MuiModal-root` class (closed, kept-mounted ones get `MuiModal-hidden`).
+ * The non-modal desktop side panel is a dialog too (contract 10), so it marks itself with
+ * `data-side-panel-open` while open.
  */
 export function isModalOpen(doc: Document = document): boolean {
-  return doc.querySelector('[aria-modal="true"], .MuiModal-root:not(.MuiModal-hidden)') !== null;
+  return (
+    doc.querySelector(
+      '[aria-modal="true"], .MuiModal-root:not(.MuiModal-hidden), [data-side-panel-open]',
+    ) !== null
+  );
 }
 
 /**

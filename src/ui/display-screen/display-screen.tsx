@@ -1,8 +1,9 @@
 // Port of lib/ui/display_screen/display_screen.dart and lib/ui/display_screen/widgets/display_type_chip.dart
 // (the chips are a radio group here): how the lists look. Every change applies at
 // once and is stored (DisplayCubit). The options that only matter for some displays are shown
-// only for them, as in Dart: sort attributes and tags for lists, title over cover for the
-// detailed grid, grid size for both grids.
+// only for them, as in Dart: book format for both list displays, sort attributes and tags for
+// the full list only (the compact cards ignore them), title over cover for the detailed grid,
+// grid size for both grids.
 import {
   Box,
   FormControlLabel,
@@ -45,7 +46,8 @@ function Toggle({
 export function DisplayScreen() {
   const { display } = useAppStores();
   const s = useDisplay((state) => state);
-  const isList = s.type === DisplayType.list || s.type === DisplayType.compactList;
+  const isFullList = s.type === DisplayType.list;
+  const isAnyList = isFullList || s.type === DisplayType.compactList;
   const isGrid = s.type === DisplayType.grid || s.type === DisplayType.detailedGrid;
 
   return (
@@ -75,12 +77,14 @@ export function DisplayScreen() {
             checked={s.showNumberOfBooks}
             onChange={(v) => s.setShowNumberOfBooks(v)}
           />
-          <Toggle
-            label={t('show_book_format')}
-            checked={s.bookFormatOnList}
-            onChange={(v) => s.setShowBookFormatOnList(v)}
-          />
-          {isList ? (
+          {isAnyList ? (
+            <Toggle
+              label={t('show_book_format')}
+              checked={s.bookFormatOnList}
+              onChange={(v) => s.setShowBookFormatOnList(v)}
+            />
+          ) : null}
+          {isFullList ? (
             <>
               <Toggle
                 label={t('show_sort_attributes')}

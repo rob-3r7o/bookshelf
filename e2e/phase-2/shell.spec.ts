@@ -126,6 +126,23 @@ for (const vp of VIEWPORTS) {
       await homeLoaded(page);
     });
 
+    test('Statistics reaches Settings through its overflow menu on phones only', async ({
+      page,
+    }) => {
+      await page.goto('/statistics');
+      await expect(page.getByTestId('route-statistics')).toBeVisible();
+      const more = page.getByRole('button', { name: 'More actions' });
+      if (vp.nav === 'bottom') {
+        await tabTo(page, more);
+        await page.keyboard.press('Enter');
+        await expect(page.getByRole('menuitem', { name: 'Settings' })).toBeFocused();
+        await page.keyboard.press('Enter');
+        await expect(page).toHaveURL(/\/settings$/);
+      } else {
+        await expect(more).toHaveCount(0); // the navigation rail already offers Settings
+      }
+    });
+
     test('keyboard shortcuts: / opens search, n a new book, ? the help', async ({ page }) => {
       await page.goto('/');
       await homeLoaded(page);

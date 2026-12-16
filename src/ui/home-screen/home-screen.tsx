@@ -68,11 +68,15 @@ export function HomeScreen() {
 
   const selectList = (next: BookStatus) => {
     tabStore.getState().setTabIndex(Math.max(0, order.indexOf(next)));
-    // Tab changes replace the query, so Back does not step through tabs.
-    setParams(
-      { [LIST_PARAM]: listSlug(next) },
-      { replace: true, state: location.state as unknown },
-    );
+    // Tab changes replace the query, so Back does not step through tabs. While selecting, the
+    // history hook also moves the entry below its marker to the new list.
+    const search = `?${LIST_PARAM}=${listSlug(next)}`;
+    if (selecting) selectionHistory.changeSearch(search);
+    else
+      setParams(
+        { [LIST_PARAM]: listSlug(next) },
+        { replace: true, state: location.state as unknown },
+      );
   };
 
   const [sheetOpen, setSheetOpen] = useState(false);
@@ -91,7 +95,7 @@ export function HomeScreen() {
   const clearSelection = () => selectedStore.getState().clear();
   const { openAction, dialogs } = useBulkEdit({ selecting, hidden });
   useShortcut('Escape', clearSelection, { enabled: selecting });
-  useSelectionHistory(selecting, clearSelection);
+  const selectionHistory = useSelectionHistory(selecting, clearSelection);
 
   const clearFilters = () => {
     const s = sort[active].getState();

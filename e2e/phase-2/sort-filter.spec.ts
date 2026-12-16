@@ -189,7 +189,38 @@ for (const vp of VIEWPORTS) {
       await expect(count(page)).toHaveText('4');
     });
 
-    test('keyboard only: f opens the sheet, Tab reaches the controls, Esc closes and returns focus', async ({
+    test('keyboard only: Tab to the trigger, open it, Tab through the sheet, Esc restores focus', async ({
+      page,
+    }) => {
+      // Phones open the sheet from the overflow menu, wider screens from the toolbar button.
+      const trigger = page.getByRole('button', {
+        name: isPhone(page) ? 'More actions' : 'Sort / filter',
+      });
+      await tabTo(page, trigger);
+      await page.keyboard.press('Enter');
+      if (isPhone(page)) {
+        const item = page.getByRole('menuitem', { name: 'Sort / filter' });
+        await expect(item).toBeFocused();
+        await page.keyboard.press('Enter');
+      }
+      const sheet = page.getByRole('dialog', { name: 'Sort / filter' });
+      await expect(sheet).toBeVisible();
+      // Tab moves through the sheet's controls in order and never leaves it.
+      const controls = [
+        sheet.getByRole('combobox', { name: 'Sort by' }),
+        sheet.getByRole('button', { name: /Sort direction/ }),
+        sheet.getByRole('switch', { name: 'Only favourite' }),
+      ];
+      for (const control of controls) {
+        await tabTo(page, control);
+        expect(await sheet.evaluate((el) => el.contains(document.activeElement))).toBe(true);
+      }
+      await page.keyboard.press('Escape');
+      await expect(sheet).toHaveCount(0);
+      await expect(trigger).toBeFocused();
+    });
+
+    test('keyboard only: f opens the sheet, Tab reaches the controls, Esc closes', async ({
       page,
     }) => {
       await page.keyboard.press('f');
@@ -201,12 +232,12 @@ for (const vp of VIEWPORTS) {
       await expect(count(page)).toHaveText('2(4)');
       const direction = sheet.getByRole('button', { name: /Sort direction/ });
       const before = await direction.getAttribute('aria-label');
-      await direction.focus();
+      await tabTo(page, direction);
       await page.keyboard.press('Enter');
       await expect(direction).not.toHaveAttribute('aria-label', before!);
       // A chip is a button: Space/Enter toggles it.
       const chip = sheet.getByTestId('tag-chips').getByRole('button', { name: 'sf' });
-      await chip.focus();
+      await tabTo(page, chip);
       await page.keyboard.press('Enter');
       await expect(chip).toHaveAttribute('aria-pressed', 'true');
       await page.keyboard.press('Escape');
@@ -230,8 +261,16 @@ for (const vp of VIEWPORTS) {
       await expectNoHorizontalScroll(page);
       await expect(page.getByRole('slider')).toHaveCount(0); // list: no grid size
       await expect(page.getByRole('switch', { name: 'Show tags' })).toBeVisible();
+      await expect(page.getByRole('switch', { name: 'Show sort attributes' })).toBeVisible();
+      await expect(page.getByRole('switch', { name: 'Show book format' })).toBeVisible();
+      // Compact list: only the book format applies (the compact cards ignore the other two).
+      await page.getByRole('radio', { name: 'Compact list' }).check();
+      await expect(page.getByRole('switch', { name: 'Show book format' })).toBeVisible();
+      await expect(page.getByRole('switch', { name: 'Show tags' })).toHaveCount(0);
+      await expect(page.getByRole('switch', { name: 'Show sort attributes' })).toHaveCount(0);
 
       await page.getByRole('radio', { name: 'Grid', exact: true }).check();
+      await expect(page.getByRole('switch', { name: 'Show book format' })).toHaveCount(0);
       await expect(page.getByRole('switch', { name: 'Show tags' })).toHaveCount(0);
       await expect(page.getByRole('switch', { name: 'Show title over cover' })).toHaveCount(0);
       const slider = page.getByRole('slider', { name: /Grid size/ });
@@ -290,6 +329,21 @@ for (const vp of VIEWPORTS) {
 
 test.describe('desktop side panel', () => {
   test.use({ viewport: { width: 1440, height: 900 } });
+
+  test('page shortcuts do not fire while the panel is open', async ({ page }) => {
+    await restoreLibrary(page, BOOKS);
+    await expect(page.getByTestId('book-card').first()).toBeVisible();
+    const sheet = await openSheet(page);
+    await expect(sheet).toBeFocused();
+    await page.keyboard.press('n'); // would open the new-book form
+    await page.keyboard.press('/'); // would open the search
+    await expect(page).toHaveURL(/\/$/);
+    await expect(sheet).toBeVisible();
+    await page.keyboard.press('Escape');
+    await expect(sheet).toHaveCount(0);
+    await page.keyboard.press('/');
+    await expect(page).toHaveURL(/\/search$/);
+  });
 
   test('stays open next to the list, which remains usable, without horizontal scroll', async ({
     page,

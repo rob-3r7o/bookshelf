@@ -8,6 +8,8 @@ export interface SelectedBooksState {
   toggle(id: number): void;
   select(id: number): void;
   deselect(id: number): void;
+  /** Deselects these ids only (one update), keeping the rest of the selection. */
+  deselectMany(ids: Iterable<number>): void;
   /** Shift-click: every id between `fromId` and `toId` in view order, inclusive. */
   selectRange(viewOrder: readonly number[], fromId: number, toId: number): void;
   selectAll(ids: Iterable<number>): void;
@@ -29,6 +31,7 @@ export const createSelectedBooksStore = (): StoreApi<SelectedBooksState> =>
       toggle: (id) => update((s) => (s.has(id) ? s.delete(id) : s.add(id))),
       select: (id) => update((s) => s.add(id)),
       deselect: (id) => update((s) => s.delete(id)),
+      deselectMany: (ids) => update((s) => [...ids].forEach((id) => s.delete(id))),
       selectRange: (order, fromId, toId) =>
         update((s) => {
           const a = order.indexOf(fromId);

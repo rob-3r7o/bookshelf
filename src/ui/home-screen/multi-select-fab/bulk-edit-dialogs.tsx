@@ -40,7 +40,7 @@ interface DialogProps {
   open: boolean;
   onClose: () => void;
   hidden: number;
-  /** True while the write is running: the buttons wait. */
+  /** True while the write is running: the buttons wait and the dialog cannot be dismissed. */
   busy: boolean;
 }
 
@@ -64,7 +64,9 @@ export function BulkFormatDialog({
       data-testid="bulk-format-dialog"
       actions={
         <>
-          <Button onClick={onClose}>{t('cancel')}</Button>
+          <Button onClick={onClose} disabled={busy}>
+            {t('cancel')}
+          </Button>
           <Button variant="contained" type="submit" form="bulk-format-form" disabled={busy}>
             {t('save')}
           </Button>
@@ -124,7 +126,9 @@ export function BulkTextDialog({
       data-testid={`bulk-${kind}-dialog`}
       actions={
         <>
-          <Button onClick={onClose}>{t('cancel')}</Button>
+          <Button onClick={onClose} disabled={busy}>
+            {t('cancel')}
+          </Button>
           <Button variant="contained" type="submit" form={`bulk-${kind}-form`} disabled={busy}>
             {t('save')}
           </Button>
@@ -172,7 +176,7 @@ export function BulkDeleteDialog({
         </DialogContent>
       ) : null}
       <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>
-        <Button autoFocus variant="outlined" onClick={onClose}>
+        <Button autoFocus variant="outlined" onClick={onClose} disabled={busy}>
           {t('no')}
         </Button>
         <Button color="error" variant="contained" disabled={busy} onClick={onConfirm}>
