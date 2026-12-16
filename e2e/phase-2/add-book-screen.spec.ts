@@ -534,7 +534,7 @@ for (const vp of VIEWPORTS) {
       await page.getByRole('button', { name: 'Capture reading' }).focus();
       await page.keyboard.press('Enter');
       const start = dateField(page, 'Start date');
-      await start.click();
+      await start.focus(); // the first segment (a click lands on whichever segment is under it)
       await page.keyboard.type('03052026');
       await expect(start).toHaveValue('2026-03-05');
       await page.getByRole('button', { name: 'Set custom reading time' }).focus();

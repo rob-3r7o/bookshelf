@@ -22,6 +22,8 @@ export interface BookshelfTestHooks {
   restoreBase64(b64: string): Promise<RestoreReport>;
   /** Restore a named file (routing by name, like the dev screen) without a safety copy. */
   restoreFileBase64(name: string, b64: string): Promise<RestoreReport>;
+  /** Same from raw bytes (large backups: no base64 copy of the whole file). */
+  restoreFileBytes(name: string, bytes: Uint8Array): Promise<RestoreReport>;
   /**
    * Start a restore that stalls forever after writing `afterCovers` covers, before its commit.
    * Resolves once the stall is reached, so a test can kill the page mid-restore.
@@ -63,6 +65,8 @@ export function installTestHooks(db: DbClient): void {
     restoreBase64: (b64) => restoreBackup(library, fromB64(b64), { skipSafetyCopy: true }),
     restoreFileBase64: (name, b64) =>
       restoreBackupFile(library, { name, bytes: fromB64(b64) }, { skipSafetyCopy: true }),
+    restoreFileBytes: (name, bytes) =>
+      restoreBackupFile(library, { name, bytes }, { skipSafetyCopy: true }),
     startStalledRestore(b64, afterCovers) {
       return new Promise<void>((stalled) => {
         let written = 0;

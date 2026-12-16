@@ -19,7 +19,16 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   testDir: './e2e',
   outputDir: customPort ? `test-results-${PORT}` : 'test-results',
-  grepInvert: process.env.PLAYWRIGHT_LIVE === '1' ? undefined : /@live/,
+  // @live: tests against real services; @perf: the 3,000-book performance procedure (e2e/perf).
+  // Both are opt-in: PLAYWRIGHT_LIVE=1, PLAYWRIGHT_PERF=1.
+  grepInvert: new RegExp(
+    [
+      process.env.PLAYWRIGHT_LIVE === '1' ? null : '@live',
+      process.env.PLAYWRIGHT_PERF === '1' ? null : '@perf',
+    ]
+      .filter(Boolean)
+      .join('|') || '^$a',
+  ),
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
   use: { baseURL: `http://localhost:${PORT}` },
   projects: [

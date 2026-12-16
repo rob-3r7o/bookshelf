@@ -1,7 +1,14 @@
 // Synthetic libraries for e2e specs: a backup zip built in Node and restored through the
 // dev-build test hook.
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import type { Page } from '@playwright/test';
+
+/** The committed 1024 px sample covers (generated art); index 1..4. */
+export const sampleCover = (n: 1 | 2 | 3 | 4 = 1): Buffer =>
+  readFileSync(join('tests', 'fixtures', 'perf', `cover-${n}.jpg`));
+export const SAMPLE_BLUR_HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
 
 export interface BookSpec {
   id: number;
@@ -15,6 +22,15 @@ export interface BookSpec {
   /** Finish year of the one reading (read books). */
   finishYear?: number;
   pages?: number;
+  /** Default `Author <id>`. */
+  author?: string;
+  subtitle?: string;
+  publisher?: string;
+  description?: string;
+  /** Soft-deleted (in the trash). */
+  deleted?: boolean;
+  /** Gives the book a cover (the sample JPEG with that number, default 1) and a blurhash. */
+  cover?: 1 | 2 | 3 | 4;
 }
 
 function bookJson(b: BookSpec) {
@@ -23,23 +39,23 @@ function bookJson(b: BookSpec) {
   return {
     id: b.id,
     title: b.title,
-    subtitle: null,
-    author: `Author ${b.id}`,
-    description: null,
+    subtitle: b.subtitle ?? null,
+    author: b.author ?? `Author ${b.id}`,
+    description: b.description ?? null,
     status: b.status,
     rating: b.status === 0 ? 40 : null,
     favourite: b.favourite ? 1 : 0,
-    deleted: 0,
+    deleted: b.deleted ? 1 : 0,
     pages: b.pages ?? 100,
-    publisher: null,
+    publisher: b.publisher ?? null,
     publication_year: null,
     isbn: null,
     olid: null,
     tags: b.tags && b.tags.length > 0 ? b.tags.join('|||||') : null,
     my_review: null,
     notes: null,
-    blur_hash: null,
-    has_cover: 0,
+    blur_hash: b.cover ? SAMPLE_BLUR_HASH : null,
+    has_cover: b.cover ? 1 : 0,
     book_type: b.format ?? 'paperback',
     readings: start ? `${start}|${finish}|` : '',
     date_added: '2026-01-01T00:00:00',
@@ -48,13 +64,13 @@ function bookJson(b: BookSpec) {
 }
 
 export function backupOf(books: BookSpec[]): Buffer {
-  return Buffer.from(
-    zipSync({
-      'books.backup': strToU8(books.map((b) => JSON.stringify(bookJson(b))).join('@@@@@')),
-      'challenges.backup': strToU8(JSON.stringify({ year: 2026, books: 3, pages: null })),
-      'info.txt': strToU8('App version: test\nBackup version: 5'),
-    }),
-  );
+  const files: Record<string, Uint8Array> = {
+    'books.backup': strToU8(books.map((b) => JSON.stringify(bookJson(b))).join('@@@@@')),
+    'challenges.backup': strToU8(JSON.stringify({ year: 2026, books: 3, pages: null })),
+    'info.txt': strToU8('App version: test\nBackup version: 5'),
+  };
+  for (const b of books) if (b.cover) files[`${b.id}.jpg`] = sampleCover(b.cover);
+  return Buffer.from(zipSync(files));
 }
 
 /** Opens the app and replaces the library with `books` (dev build only). */
