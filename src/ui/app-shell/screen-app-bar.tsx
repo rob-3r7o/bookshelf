@@ -12,7 +12,8 @@ export function ScreenAppBar({
   backFallback,
   actions,
 }: {
-  title: string;
+  /** Text, or content with its own markup (similar books: label + value). */
+  title: ReactNode;
   /** `phone`: only on phones (wide screens reach the section from the navigation rail). */
   back?: 'always' | 'phone';
   /** Where Back goes when the page was opened directly (default: home). */

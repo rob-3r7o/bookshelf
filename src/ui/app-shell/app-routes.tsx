@@ -7,7 +7,10 @@ import { HomeScreen } from '../home-screen/home-screen';
 import { AppShell } from './app-shell';
 import { PlaceholderScreen } from './placeholder-screen';
 import { BookScreen } from '../book-screen/book-screen';
-import { BookPlaceholder, NotFoundScreen, SimilarPlaceholder } from './route-placeholders';
+import { SearchPage } from '../search-page/search-page';
+import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-screen';
+import { TrashScreen } from '../trash-screen/trash-screen';
+import { BookPlaceholder, NotFoundScreen } from './route-placeholders';
 
 export const appRoutes: RouteObject[] = [
   {
@@ -18,21 +21,11 @@ export const appRoutes: RouteObject[] = [
       { path: 'book/:id', element: <BookScreen /> },
       { path: 'book/:id/edit', element: <BookPlaceholder titleKey="edit_book" /> },
       { path: 'book/:id/duplicate', element: <BookPlaceholder titleKey="duplicate_book" /> },
-      {
-        path: 'search',
-        element: (
-          <PlaceholderScreen title={t('search_in_books')} back="always" testId="route-search" />
-        ),
-      },
-      {
-        path: 'trash',
-        element: (
-          <PlaceholderScreen title={t('bookshelf_trash')} back="phone" testId="route-trash" />
-        ),
-      },
-      { path: 'similar/tag/:value', element: <SimilarPlaceholder kind="tag" /> },
-      { path: 'similar/author/:value', element: <SimilarPlaceholder kind="author" /> },
-      { path: 'similar/publisher/:value', element: <SimilarPlaceholder kind="publisher" /> },
+      { path: 'search', element: <SearchPage /> },
+      { path: 'trash', element: <TrashScreen /> },
+      { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
+      { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
+      { path: 'similar/publisher/:value', element: <SimilarBooksScreen kind="publisher" /> },
       { path: 'display', element: <DisplayScreen /> },
       {
         path: 'statistics',

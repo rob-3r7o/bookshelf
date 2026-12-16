@@ -131,9 +131,11 @@ for (const vp of VIEWPORTS) {
       await homeLoaded(page);
       await page.keyboard.press('/');
       await expect(page).toHaveURL(/\/search$/);
+      // The search field takes focus, so "n" is typed there; shortcuts work from home.
+      await page.goBack();
+      await homeLoaded(page);
       await page.keyboard.press('n');
       await expect(page).toHaveURL(/\/book\/new$/);
-      await page.goBack();
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);
 

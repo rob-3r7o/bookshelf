@@ -1,0 +1,349 @@
+// P2-11: Search, Trash and Similar books over a real in-memory library. Every list is checked
+// again after an edit, a delete and a restore, not only on first render.
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { DisplayType } from '../../src/core/constants/enums/display-type';
+import type { BookInit } from '../../src/model/book';
+import { Repository } from '../../src/resources/repository';
+import {
+  AppLibraryContext,
+  AppStoresContext,
+  createAppStores,
+} from '../../src/ui/app-shell/app-stores';
+import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
+import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
+import { appRoutes } from '../../src/ui/app-shell/app-routes';
+import { searchBooks } from '../../src/ui/search-page/search-books';
+import { memoryLibrary } from '../helpers/library';
+import { makeBook } from './helpers/books';
+import { setViewportWidth } from './helpers/viewport';
+
+beforeEach(() => {
+  setViewportWidth(1440);
+  window.scrollTo = () => undefined;
+});
+afterEach(cleanup);
+
+async function setup(books: Partial<BookInit>[], path: string) {
+  const lib = await memoryLibrary();
+  const repo = new Repository(lib);
+  for (const extra of books) await repo.insertBook(makeBook(0, { ...extra, id: null }));
+  const stores = createAppStores(lib, { storage: null, warn: () => undefined });
+  const stopLibrary = stores.library.getState().start();
+  const stopCovers = stores.covers.start();
+  // The real route table (inside the shell), so routes, titles and links are the shipped ones.
+  const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
+  const utils = render(
+    <SnackbarProvider>
+      <ShortcutsProvider isMac={false}>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            <RouterProvider router={router} />
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
+      </ShortcutsProvider>
+    </SnackbarProvider>,
+  );
+  return {
+    lib,
+    repo,
+    stores,
+    router,
+    unmount: () => {
+      stopLibrary();
+      stopCovers();
+      utils.unmount();
+    },
+  };
+}
+
+const titles = () =>
+  screen.queryAllByTestId('book-card').map((c) => c.getAttribute('data-book-id'));
+const cardTitles = () =>
+  screen
+    .queryAllByRole('link')
+    .filter((l) => l.hasAttribute('data-book-link'))
+    .map((l) => l.getAttribute('aria-label'));
+/** Ctrl+click on a link; jsdom cannot navigate, so the default action is cancelled. */
+function ctrlClick(el: Element) {
+  const cancel = (e: Event) => e.preventDefault();
+  document.addEventListener('click', cancel);
+  fireEvent.click(el, { ctrlKey: true });
+  document.removeEventListener('click', cancel);
+}
+const type = (text: string) =>
+  fireEvent.change(screen.getByTestId('search-input'), { target: { value: text } });
+
+describe('searchBooks (pure)', () => {
+  const books = [
+    makeBook(1, { title: 'Dune', author: 'Frank Herbert', subtitle: 'Épopée' }),
+    makeBook(2, { title: 'Emma', author: 'Jane Austen', tags: 'dune', publisher: 'Dune Press' }),
+    makeBook(3, { title: 'Other', author: 'Zed', description: 'dune dune', isbn: '9780000000002' }),
+  ];
+  it('matches title, subtitle and author, ignoring case and accents', () => {
+    expect(searchBooks(books, 'DUNE').map((b) => b.id)).toEqual([1]);
+    expect(searchBooks(books, 'epopee').map((b) => b.id)).toEqual([1]);
+    expect(searchBooks(books, 'herbert').map((b) => b.id)).toEqual([1]);
+    expect(searchBooks(books, 'aust').map((b) => b.id)).toEqual([2]);
+  });
+  it('does not search tags, publisher, description or ISBN', () => {
+    expect(searchBooks(books, 'dune press')).toEqual([]);
+    expect(searchBooks(books, '9780000000002')).toEqual([]);
+  });
+  it('finds nothing for an empty query or one that normalizes to empty', () => {
+    expect(searchBooks(books, '')).toEqual([]);
+    expect(searchBooks(books, '   ')).toEqual([]);
+    expect(searchBooks(books, '!!!')).toEqual([]);
+  });
+});
+
+describe('search page', () => {
+  it('starts empty, finds books while typing and says when nothing matches', async () => {
+    const { stores } = await setup([{ title: 'Dune' }, { title: 'Emma' }], '/search');
+    await waitFor(() => expect(stores.library.getState().status).toBe('ready'));
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    expect(input.value).toBe('');
+    expect(document.activeElement).toBe(input);
+    expect(input.maxLength).toBe(99);
+    expect(titles()).toEqual([]);
+    type('dun');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    expect(screen.getByTestId('search-status').textContent).toBe('1 books');
+    type('zzz');
+    await waitFor(() =>
+      expect(screen.getByTestId('search-status').textContent).toBe('No books found.'),
+    );
+    expect(titles()).toEqual([]);
+    type('!!!');
+    await waitFor(() => expect(screen.getByTestId('search-status').textContent).toBe(''));
+    expect(titles()).toEqual([]);
+  });
+
+  it('shows list cards whatever the display type, and they cannot be selected', async () => {
+    const { stores } = await setup([{ title: 'Dune' }], '/search');
+    stores.display.getState().setDisplayType(DisplayType.detailedGrid);
+    type('dune');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    ctrlClick(screen.getAllByRole('link', { name: 'Dune' })[0]!);
+    expect(stores.selected.getState().ids.size).toBe(0);
+  });
+
+  it('follows edits, deletes and restores of the library', async () => {
+    const { repo } = await setup([{ title: 'Dune' }, { title: 'Dune Messiah' }], '/search');
+    type('dune');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune', 'Dune Messiah']));
+    // edit: rename one so it no longer matches
+    await repo.updateBook((await repo.getBook(2))!.copyWith({ title: 'Children' }));
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    // edit: a new title that matches
+    await repo.updateBook((await repo.getBook(2))!.copyWith({ title: 'Children of Dune' }));
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune', 'Children of Dune']));
+    // delete
+    await repo.bulkSetDeleted(new Set([1]), true);
+    await waitFor(() => expect(cardTitles()).toEqual(['Children of Dune']));
+    // restore
+    await repo.bulkSetDeleted(new Set([1]), false);
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune', 'Children of Dune']));
+  });
+
+  it('keeps the query in the URL (Back from a book returns to it) but opens empty', async () => {
+    const { router } = await setup([{ title: 'Dune' }], '/search');
+    type('dune');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=dune'));
+    cleanup();
+    // A fresh visit to /search is empty.
+    await setup([{ title: 'Dune' }], '/search');
+    expect(screen.getByTestId<HTMLInputElement>('search-input').value).toBe('');
+    cleanup();
+    await setup([{ title: 'Dune' }], '/search?q=dun');
+    expect(screen.getByTestId<HTMLInputElement>('search-input').value).toBe('dun');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+  });
+
+  it('clears with the button and with Esc, keeping the focus in the field', async () => {
+    await setup([{ title: 'Dune' }], '/search');
+    type('dune');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    fireEvent.click(screen.getByRole('button', { name: 'Clear field' }));
+    expect(screen.getByTestId<HTMLInputElement>('search-input').value).toBe('');
+    expect(document.activeElement).toBe(screen.getByTestId('search-input'));
+    await waitFor(() => expect(titles()).toEqual([]));
+    type('dune');
+    fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Escape' });
+    expect(screen.getByTestId<HTMLInputElement>('search-input').value).toBe('');
+  });
+});
+
+describe('trash screen', () => {
+  it('lists deleted books of any status, and an empty state', async () => {
+    const { repo } = await setup([{ title: 'Gone', deleted: true }, { title: 'Here' }], '/trash');
+    await waitFor(() => expect(cardTitles()).toEqual(['Gone']));
+    await repo.bulkSetDeleted(new Set([1]), false);
+    await screen.findByTestId('trash-empty');
+    expect(screen.getByText("You don't have any deleted books")).toBeTruthy();
+  });
+
+  it.each([DisplayType.list, DisplayType.compactList, DisplayType.grid, DisplayType.detailedGrid])(
+    'renders in display type %s (Dart showed nothing in grid and compact modes)',
+    async (displayType) => {
+      const { stores } = await setup([{ title: 'Gone', deleted: true }], '/trash');
+      stores.display.getState().setDisplayType(displayType);
+      await waitFor(() => expect(cardTitles()).toEqual(['Gone']));
+    },
+  );
+
+  it('follows delete, restore and permanent delete; cards are not selectable', async () => {
+    const { repo, stores } = await setup([{ title: 'A' }, { title: 'B', deleted: true }], '/trash');
+    await waitFor(() => expect(cardTitles()).toEqual(['B']));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    ctrlClick(screen.getAllByRole('link', { name: 'B' })[0]!);
+    expect(stores.selected.getState().ids.size).toBe(0);
+    await repo.bulkSetDeleted(new Set([1]), true); // delete
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['A', 'B']));
+    await repo.bulkSetDeleted(new Set([2]), false); // restore
+    await waitFor(() => expect(cardTitles()).toEqual(['A']));
+    await repo.deleteBooksAndCovers(new Set([1])); // permanent delete
+    await screen.findByTestId('trash-empty');
+  });
+
+  it('a card opens the book', async () => {
+    const { router } = await setup([{ title: 'Gone', deleted: true }], '/trash');
+    await waitFor(() => expect(cardTitles()).toEqual(['Gone']));
+    fireEvent.click(screen.getAllByRole('link', { name: 'Gone' })[0]!);
+    await waitFor(() => expect(router.state.location.pathname).toBe('/book/1'));
+  });
+});
+
+describe('similar books', () => {
+  const heading = () => screen.getByRole('heading', { level: 1 });
+
+  it('tags compare exactly: case and accents matter', async () => {
+    await setup(
+      [
+        { title: 'Exact', tags: 'Café' },
+        { title: 'Lower', tags: 'café' },
+        { title: 'Plain', tags: 'cafe' },
+        { title: 'Combining', tags: 'Café' }, // decomposed é is a different string
+        { title: 'Other', tags: 'tea|||||Café' },
+        { title: 'None' },
+      ],
+      `/similar/tag/${encodeURIComponent('Café')}`,
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['Exact', 'Other']));
+    expect(screen.getByTestId('route-param').textContent).toBe('Café');
+    expect(heading().textContent).toBe('Café');
+  });
+
+  it('a book listing the same tag twice is shown once', async () => {
+    const { repo } = await setup(
+      [
+        { title: 'Twice', tags: 'x|||||x' },
+        { title: 'Once', tags: 'x' },
+      ],
+      '/similar/tag/x',
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['Once', 'Twice']));
+    // The repository itself returns the doubled book twice (parity with Dart).
+    expect((await repo.getBooksWithSameTag('x')).map((b) => b.title).sort()).toEqual([
+      'Once',
+      'Twice',
+      'Twice',
+    ]);
+  });
+
+  it('authors and publishers compare after normalizing case, accents and punctuation', async () => {
+    await setup(
+      [
+        { title: 'A1', author: 'José Saramago' },
+        { title: 'A2', author: 'jose  SARAMAGO!' },
+        { title: 'A3', author: 'Jose Saramago Jr' },
+      ],
+      `/similar/author/${encodeURIComponent('Jose Saramago')}`,
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['A1', 'A2']));
+    expect(heading().textContent).toBe('Author: Jose Saramago');
+    cleanup();
+    await setup(
+      [
+        { title: 'P1', publisher: 'Éditions du Seuil' },
+        { title: 'P2', publisher: 'editions DU seuil' },
+        { title: 'P3', publisher: 'Seuil' },
+        { title: 'P4' },
+      ],
+      `/similar/publisher/${encodeURIComponent('Editions du Seuil')}`,
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['P1', 'P2']));
+    expect(heading().textContent).toBe('Publisher: Editions du Seuil');
+  });
+
+  it('orders by publication year ascending, ignoring the home sort', async () => {
+    const { stores } = await setup(
+      [
+        { title: 'Y2000', tags: 't', publicationYear: 2000 },
+        { title: 'Y1990', tags: 't', publicationYear: 1990 },
+        { title: 'Y2010', tags: 't', publicationYear: 2010 },
+      ],
+      '/similar/tag/t',
+    );
+    stores.sort[0].getState().changeOnlyFavourite(true); // a home filter must not apply
+    await waitFor(() => expect(cardTitles()).toEqual(['Y1990', 'Y2000', 'Y2010']));
+  });
+
+  it('shows books of every status and none that are deleted', async () => {
+    await setup(
+      [
+        { title: 'Read', tags: 't', status: 0 },
+        { title: 'Later', tags: 't', status: 2 },
+        { title: 'Trashed', tags: 't', deleted: true },
+      ],
+      '/similar/tag/t',
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['Later', 'Read']));
+  });
+
+  it('follows edits, deletes and restores', async () => {
+    const { repo } = await setup(
+      [
+        { title: 'One', tags: 't' },
+        { title: 'Two', tags: 't' },
+      ],
+      '/similar/tag/t',
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['One', 'Two']));
+    await repo.updateBook((await repo.getBook(2))!.copyWith({ tags: 'other' })); // edit away
+    await waitFor(() => expect(cardTitles()).toEqual(['One']));
+    await repo.updateBook((await repo.getBook(2))!.copyWith({ tags: 't|||||other' })); // edit back
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['One', 'Two']));
+    await repo.bulkSetDeleted(new Set([1]), true);
+    await waitFor(() => expect(cardTitles()).toEqual(['Two']));
+    await repo.bulkSetDeleted(new Set([1]), false);
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['One', 'Two']));
+    await repo.deleteBooksAndCovers(new Set([1, 2]));
+    await screen.findByTestId('similar-empty');
+  });
+
+  it('is not selectable and marks the current tag on the cards', async () => {
+    const { stores } = await setup([{ title: 'One', tags: 't|||||u' }], '/similar/tag/t');
+    stores.display.getState().setShowTagsOnList(true);
+    await waitFor(() => expect(cardTitles()).toEqual(['One']));
+    expect(screen.queryByRole('checkbox')).toBeNull();
+    ctrlClick(screen.getAllByRole('link', { name: 'One' })[0]!);
+    expect(stores.selected.getState().ids.size).toBe(0);
+    const card = screen.getByTestId('book-card');
+    // The current tag is a plain filled chip; the other tag links to its own similar-books page.
+    expect(within(card).queryByRole('link', { name: 't' })).toBeNull();
+    expect(within(card).getByText('t')).toBeTruthy();
+    expect(within(card).getByRole('link', { name: 'u' }).getAttribute('href')).toBe(
+      '/similar/tag/u',
+    );
+  });
+
+  it('keeps unusual values intact (/ % ? # + and spaces)', async () => {
+    const value = '/ % ? # + and spaces';
+    await setup([{ title: 'Odd', tags: value }], `/similar/tag/${encodeURIComponent(value)}`);
+    await waitFor(() => expect(cardTitles()).toEqual(['Odd']));
+    expect(screen.getByTestId('route-param').textContent).toBe(value);
+  });
+});

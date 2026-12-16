@@ -50,6 +50,8 @@ export interface BookCollectionProps {
   focusKey?: string;
   /** Similar-books screen: this tag's chip is shown as the current one. */
   selectedTag?: string;
+  /** Show this display type instead of the user's choice (search always shows list cards). */
+  displayType?: DisplayType;
 }
 
 const LIST_ESTIMATE = 150;
@@ -82,6 +84,7 @@ export function BookCollection({
   empty,
   focusKey,
   selectedTag,
+  displayType,
 }: BookCollectionProps) {
   const { selected: selectedStore } = useAppStores();
   const layout = useLayout();
@@ -98,6 +101,7 @@ export function BookCollection({
     })),
   );
   const ratingType = useRatingType((s) => s.ratingType);
+  const type = displayType ?? display.type;
   const sortTypes = {
     [BookStatus.read]: useSort(BookStatus.read, (s) => s.state.sortType),
     [BookStatus.inProgress]: useSort(BookStatus.inProgress, (s) => s.state.sortType),
@@ -110,7 +114,7 @@ export function BookCollection({
 
   const containerRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(containerRef);
-  const isGrid = display.type === DisplayType.grid || display.type === DisplayType.detailedGrid;
+  const isGrid = type === DisplayType.grid || type === DisplayType.detailedGrid;
   const columns = isGrid ? gridColumns(width, layout, display.gridSize) : 1;
   const rowCount = Math.ceil(books.length / columns);
 
@@ -124,7 +128,7 @@ export function BookCollection({
       (containerRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY,
     );
     setScrollMargin((m) => (m === top ? m : top));
-  }, [width, books.length, display.type]);
+  }, [width, books.length, type]);
 
   const rowHeight = isGrid ? gridRowHeight(width, columns, display) : 0;
   const virtualizer = useWindowVirtualizer({
@@ -132,11 +136,7 @@ export function BookCollection({
     scrollMargin,
     overscan: 4,
     estimateSize: () =>
-      isGrid
-        ? rowHeight
-        : display.type === DisplayType.compactList
-          ? COMPACT_ESTIMATE
-          : LIST_ESTIMATE,
+      isGrid ? rowHeight : type === DisplayType.compactList ? COMPACT_ESTIMATE : LIST_ESTIMATE,
     getItemKey: (row) => books[row * columns]?.id ?? `row-${row}`,
     // jsdom and hidden tabs measure 0: keep the estimate then.
     measureElement: isGrid
@@ -343,7 +343,7 @@ export function BookCollection({
                   >
                     <BookCard
                       book={book}
-                      variant={display.type}
+                      variant={type}
                       display={display}
                       ratingType={ratingType}
                       sortType={sortTypes[book.status]}

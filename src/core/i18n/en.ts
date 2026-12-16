@@ -192,6 +192,12 @@ export const en = {
   bookshelf_loading_book: 'Loading book',
   bookshelf_action_failed: 'Could not save the change. Please try again.',
   bookshelf_load_failed: 'Could not load this book.',
+  bookshelf_no_books_found: 'No books found.',
+  bookshelf_search_results: 'Search results',
+  bookshelf_loading_deleted_books: 'Loading deleted books',
+  bookshelf_deleted_books_load_failed: 'Could not load the deleted books.',
+  bookshelf_loading_books: 'Loading books',
+  bookshelf_books_load_failed: 'Could not load these books.',
 } as const;
 
 export type Dictionary = typeof en;
