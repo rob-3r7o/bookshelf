@@ -36,7 +36,7 @@ export function prefPersistence<T>(
   codec: { fromJson(json: unknown): T | null; toJson(value: T): unknown },
   opts: PrefOptions = {},
 ): { load(): T | null; save(value: T): void } {
-  const storage = opts.storage === undefined ? defaultStorage() : opts.storage;
+  let storage = opts.storage === undefined ? defaultStorage() : opts.storage;
   const warn = opts.warn ?? ((m: string, e?: unknown) => console.warn(m, e));
   const key = prefKey(dartStoreName);
   let warned = false;
@@ -45,6 +45,9 @@ export function prefPersistence<T>(
     warned = true;
     warn(`${dartStoreName}: ${message}`, e);
   };
+  if (!storage) {
+    warnOnce('preferences cannot be stored in this browser; they last until the page is closed');
+  }
   return {
     load() {
       if (!storage) return null;
@@ -70,6 +73,8 @@ export function prefPersistence<T>(
       try {
         storage.setItem(key, JSON.stringify(codec.toJson(value)));
       } catch (e) {
+        // Memory only for the rest of the session (contract 5): no half-persisted state.
+        storage = null;
         warnOnce('could not save preferences; they last until the page is closed', e);
       }
     },

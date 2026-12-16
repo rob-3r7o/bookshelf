@@ -194,3 +194,82 @@ describe('sort blocs (one per list, Dart store names)', () => {
     expect([again.sortType, again.isAsc]).toEqual([SortType.byTitle, true]);
   });
 });
+
+describe('P2-2b review fixes', () => {
+  const withJson = (key: string, json: unknown) => {
+    const storage = new MemoryStorage();
+    storage.data.set(prefKey(key), JSON.stringify(json));
+    return storage;
+  };
+
+  it('unknown enum values are rejected with one warning (sort, rating type, default format)', () => {
+    const w1 = vi.fn();
+    const sort = createSortBloc(BookStatus.read, {
+      storage: withJson('SortFinishedBooksBloc', {
+        sort_type: 99,
+        sort_order: true,
+        only_favourite: true,
+        years: null,
+        tags: null,
+        filter_tags_as_and: false,
+        filter_book_type: null,
+        filter_out_tags: false,
+      }),
+      warn: w1,
+    }).getState().state;
+    expect([sort.sortType, sort.onlyFavourite]).toEqual([SortType.byFinishDate, false]); // whole defaults
+    expect(w1).toHaveBeenCalledTimes(1);
+    const w2 = vi.fn();
+    expect(
+      createRatingTypeBloc({
+        storage: withJson('RatingTypeBloc', { rating_type: 42 }),
+        warn: w2,
+      }).getState().ratingType,
+    ).toBe(RatingType.bar);
+    expect(w2).toHaveBeenCalledTimes(1);
+    const w3 = vi.fn();
+    expect(
+      createDefaultBooksFormatCubit({
+        storage: withJson('DefaultBooksFormatCubit', { default_books_format: 99 }),
+        warn: w3,
+      }).getState().bookFormat,
+    ).toBe(BookFormat.paperback);
+    expect(w3).toHaveBeenCalledTimes(1);
+  });
+
+  it('a mistyped sort boolean is rejected with a warning', () => {
+    const warn = vi.fn();
+    createSortBloc(BookStatus.read, {
+      storage: withJson('SortFinishedBooksBloc', { sort_type: 0, sort_order: 'yes' }),
+      warn,
+    });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('unavailable storage warns once; after a failed write the store stays memory-only', () => {
+    const warn = vi.fn();
+    createDefaultBookTagsCubit({ storage: null, warn });
+    expect(warn).toHaveBeenCalledTimes(1);
+    const storage = new MemoryStorage();
+    const w2 = vi.fn();
+    const store = createRatingTypeBloc({ storage, warn: w2 });
+    storage.failWrites = true;
+    store.getState().change(RatingType.number);
+    storage.failWrites = false; // storage "recovers"
+    store.getState().change(RatingType.bar);
+    expect(storage.data.has(prefKey('RatingTypeBloc'))).toBe(false); // no half-persisted state
+    expect(store.getState().ratingType).toBe(RatingType.bar);
+  });
+
+  it('default tags: Dart toString for nested values; toggle removes only the first duplicate', () => {
+    const store = createDefaultBookTagsCubit({
+      storage: withJson('DefaultBookTagsCubit', {
+        default_book_tags: ['a', 'a', ['x', 'y'], { k: 'v' }],
+      }),
+      warn: quiet(),
+    });
+    expect(store.getState().tags).toEqual(['a', 'a', '[x, y]', '{k: v}']);
+    store.getState().updateTag('a');
+    expect(store.getState().tags).toEqual(['a', '[x, y]', '{k: v}']);
+  });
+});

@@ -96,14 +96,14 @@ export function sortStateToJson(state: SortState): SortStateJSON {
  * Dart dropdown would assert on it; `years`/`tags` stored as '' load as null (Dart's UI never
  * writes ''; the invariant is "empty selection = null").
  */
-export function sortStateFromJson(json: unknown, listKind: ListKind): SortState {
+function parseSortState(json: unknown, listKind: ListKind, strict: boolean): SortState | null {
   const fallback = defaultSortState(listKind);
-  if (typeof json !== 'object' || json === null || Array.isArray(json)) return fallback;
+  if (typeof json !== 'object' || json === null || Array.isArray(json)) return null;
   const j = json as Record<string, unknown>;
 
   const sortTypeRaw = j.sort_type;
   if (typeof sortTypeRaw !== 'number' || !Number.isInteger(sortTypeRaw) || sortTypeRaw < 0) {
-    return fallback;
+    return null;
   }
   const bool = (key: string): boolean | undefined =>
     typeof j[key] === 'boolean' ? j[key] : undefined;
@@ -117,7 +117,7 @@ export function sortStateFromJson(json: unknown, listKind: ListKind): SortState 
     filterTagsAsAnd === undefined ||
     filterOutTags === undefined
   ) {
-    return fallback;
+    return null;
   }
 
   const strOrNull = (key: string): string | null | undefined =>
@@ -129,21 +129,26 @@ export function sortStateFromJson(json: unknown, listKind: ListKind): SortState 
   const years = strOrNull('years');
   const tags = strOrNull('tags');
   const formatName = strOrNull('filter_book_type');
-  if (years === undefined || tags === undefined || formatName === undefined) return fallback;
+  if (years === undefined || tags === undefined || formatName === undefined) return null;
 
   let bookType: BookFormat | null = null;
   if (formatName !== null) {
     const hit = Object.entries(FORMAT_NAMES).find(([, name]) => name === formatName);
-    if (!hit) return fallback; // Dart: BookFormat.values.byName throws
+    if (!hit) return null; // Dart: BookFormat.values.byName throws
     bookType = Number(hit[0]) as BookFormat;
   }
 
   let ignoreArticles = false;
   if (j.ignore_articles !== undefined && j.ignore_articles !== null) {
-    if (typeof j.ignore_articles !== 'boolean') return fallback;
+    if (typeof j.ignore_articles !== 'boolean') return null;
     ignoreArticles = j.ignore_articles;
   }
 
+  // Lenient (Dart): an index >= 10 loads as byTitle; a type the list doesn't offer gets the list
+  // default. Strict (Bookshelf persistence, contract 5): both are rejected.
+  if (strict && (sortTypeRaw > 9 || !sortOptionsFor(listKind).includes(sortTypeRaw as SortType))) {
+    return null;
+  }
   let sortType: SortType = sortTypeRaw < 10 ? (sortTypeRaw as SortType) : SortType.byTitle;
   if (!sortOptionsFor(listKind).includes(sortType)) sortType = fallback.sortType;
 
@@ -158,6 +163,15 @@ export function sortStateFromJson(json: unknown, listKind: ListKind): SortState 
     filterOutTags,
     ignoreArticles,
   };
+}
+
+export function sortStateFromJson(json: unknown, listKind: ListKind): SortState {
+  return parseSortState(json, listKind, false) ?? defaultSortState(listKind);
+}
+
+/** Like `sortStateFromJson`, but null for anything not valid (unknown enum values included). */
+export function sortStateFromJsonStrict(json: unknown, listKind: ListKind): SortState | null {
+  return parseSortState(json, listKind, true);
 }
 
 // --- Transitions: one function per SortEvent (sort_event.dart, sort_*_books_bloc.dart:14-60).

@@ -15,7 +15,7 @@ import {
   changeTags,
   changeYears,
   defaultSortState,
-  sortStateFromJson,
+  sortStateFromJsonStrict,
   sortStateToJson,
   toggleOrder,
   type ListKind,
@@ -47,8 +47,8 @@ export function createSortBloc(listKind: ListKind, opts?: PrefOptions): StoreApi
   const persist = prefPersistence(
     SORT_BLOC_NAMES[listKind],
     {
-      // sortStateFromJson already returns the list defaults for anything invalid.
-      fromJson: (json: unknown) => sortStateFromJson(json, listKind),
+      // Strict: anything invalid (incl. unknown enum values) is rejected → defaults + warning.
+      fromJson: (json: unknown) => sortStateFromJsonStrict(json, listKind),
       toJson: sortStateToJson,
     },
     opts,

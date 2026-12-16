@@ -2,7 +2,8 @@
 // Rows of the `Book` table inside an Openreads 1.x (v3) backup's books.sql.
 import { BookFormat } from '../core/constants/enums/book-format';
 import { BookStatus } from '../core/constants/enums/book-status';
-import { dartDoubleToString, dartIntTryParse } from '../core/helpers/csv/dart-number';
+import { dartIntTryParse } from '../core/helpers/csv/dart-number';
+import { dartToString } from '../core/helpers/dart-string';
 import { Book } from './book';
 import { DartDateTime } from './dart-date-time';
 import { Reading } from './reading';
@@ -72,24 +73,6 @@ function intParse(s: string, field: string): number {
 }
 
 const noDate = (s: string | null) => s === null || s === 'null' || s === 'none';
-
-/**
- * Dart `toString()` of a jsonDecode value. Deviation: JSON.parse can't tell 1.0 from 1, so a
- * double with an integral value prints as "1" where Dart prints "1.0".
- */
-function dartToString(v: unknown): string {
-  if (v === null) return 'null';
-  if (typeof v === 'string') return v;
-  if (typeof v === 'boolean') return v ? 'true' : 'false';
-  if (typeof v === 'number') return Number.isInteger(v) ? String(v) : dartDoubleToString(v);
-  if (Array.isArray(v)) return `[${v.map(dartToString).join(', ')}]`;
-  if (typeof v === 'object') {
-    return `{${Object.entries(v as Record<string, unknown>)
-      .map(([k, x]) => `${k}: ${dartToString(x)}`)
-      .join(', ')}}`;
-  }
-  return 'null'; // unreachable: JSON values are covered above
-}
 
 /**
  * `Book.fromBookFromBackupV3(oldBook, blurHash)`. The original id is dropped (Dart inserts the

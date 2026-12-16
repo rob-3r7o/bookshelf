@@ -1,6 +1,10 @@
 // Port of lib/logic/bloc/rating_type_bloc (persisted as 'RatingTypeBloc').
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { RatingType, ratingTypeName } from '../../../core/constants/enums/rating-type';
+import {
+  parseRatingType,
+  RatingType,
+  ratingTypeName,
+} from '../../../core/constants/enums/rating-type';
 import { isRecord, prefPersistence, type PrefOptions } from '../../persist';
 
 export interface RatingTypeState {
@@ -13,9 +17,9 @@ export function createRatingTypeBloc(opts?: PrefOptions): StoreApi<RatingTypeSta
   const persist = prefPersistence(
     'RatingTypeBloc',
     {
-      // Dart: 'number' → number, anything else → bar.
-      fromJson: (json: unknown) =>
-        isRecord(json) && json.rating_type === 'number' ? RatingType.number : RatingType.bar,
+      // Dart maps anything but 'number' to bar; Bookshelf rejects unknown values (contract 5) so
+      // the fallback to bar is logged.
+      fromJson: (json: unknown) => (isRecord(json) ? parseRatingType(json.rating_type) : null),
       toJson: (t: RatingType) => ({ rating_type: ratingTypeName(t) }),
     },
     opts,

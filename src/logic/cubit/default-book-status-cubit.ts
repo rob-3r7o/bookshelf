@@ -15,8 +15,14 @@ export function createDefaultBooksFormatCubit(
   const persist = prefPersistence(
     'DefaultBooksFormatCubit',
     {
-      fromJson: (json: unknown) =>
-        isRecord(json) ? parseBookFormat(json.default_books_format) : null,
+      // Only the four enum values are accepted (contract 5); Dart's parser defaults silently.
+      fromJson: (json: unknown) => {
+        if (!isRecord(json)) return null;
+        const v = json.default_books_format;
+        return typeof v === 'number' && Number.isInteger(v) && v >= 0 && v <= 3
+          ? parseBookFormat(v)
+          : null;
+      },
       toJson: (f: BookFormat) => ({ default_books_format: f }),
     },
     opts,
