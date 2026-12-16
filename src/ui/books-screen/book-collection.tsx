@@ -7,7 +7,7 @@
 // rows being unmounted by the virtualizer. Pointer: Ctrl/Cmd+click toggles, Shift+click selects a
 // range in view order, and while anything is selected a plain click toggles (like Dart's tap).
 import { Box } from '@mui/material';
-import { useWindowVirtualizer } from '@tanstack/react-virtual';
+import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   useCallback,
   useEffect,
@@ -131,10 +131,20 @@ export function BookCollection({
   }, [width, books.length, type]);
 
   const rowHeight = isGrid ? gridRowHeight(width, columns, display) : 0;
+  // The row of the focused card, kept up to date after each render (see `focusedId` below). The
+  // virtualizer always renders that row, so scrolling it out of view does not unmount the focused
+  // card and drop keyboard focus to the document.
+  const focusedRow = useRef<number | null>(null);
   const virtualizer = useWindowVirtualizer({
     count: rowCount,
     scrollMargin,
     overscan: 4,
+    rangeExtractor: (range) => {
+      const rows = defaultRangeExtractor(range);
+      const keep = focusedRow.current;
+      if (keep === null || keep >= rowCount || rows.includes(keep)) return rows;
+      return [...rows, keep].sort((a, b) => a - b);
+    },
     estimateSize: () =>
       isGrid ? rowHeight : type === DisplayType.compactList ? COMPACT_ESTIMATE : LIST_ESTIMATE,
     getItemKey: (row) => books[row * columns]?.id ?? `row-${row}`,
@@ -163,6 +173,10 @@ export function BookCollection({
       : null;
   });
   const pendingFocus = useRef<number | null>(focusedId);
+  useEffect(() => {
+    const index = focusedId === null ? undefined : indexOfId.get(focusedId);
+    focusedRow.current = index === undefined ? null : Math.floor(index / columns);
+  }, [focusedId, indexOfId, columns]);
   const tabStopId =
     focusedId !== null && renderedIds.has(focusedId)
       ? focusedId

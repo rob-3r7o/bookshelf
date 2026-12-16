@@ -534,4 +534,34 @@ test.describe('3,000-book library', () => {
     await page.keyboard.press('Control+a');
     await expect(page.getByTestId('selection-count')).toHaveText(`${total} selected`);
   });
+  test('wheel-scrolling past the focused card keeps keyboard focus on it', async ({ page }) => {
+    const dir = mkdtempSync(join(tmpdir(), 'bookshelf-e2e-'));
+    const file = join(dir, 'synthetic-3000.backup');
+    execFileSync(process.execPath, ['scripts/make-synthetic-library.mjs', '3000', file], {
+      stdio: 'ignore',
+    });
+    await restore(page, 'synthetic-3000.backup', readFileSync(file));
+    await expect(cards(page).first()).toBeVisible({ timeout: 60_000 });
+    await tabTo(page, isBookLink);
+    await page.keyboard.press('ArrowDown');
+    await page.keyboard.press('ArrowDown');
+    const before = await focusedBookId(page);
+    expect(before).not.toBeNull();
+    const focused = page.locator(`[data-book-link="${before}"]`);
+    await expect(focused).toBeFocused();
+    // Far past it, with the mouse wheel: the card is out of view (and would be unmounted).
+    await page.mouse.move(200, 400);
+    for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 3000);
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(20_000);
+    await expect(focused).toBeFocused();
+    expect(await focusedBookId(page)).toBe(before);
+    // Arrow keys still work from there: focus moves to a different card and the view follows.
+    await page.keyboard.press('ArrowDown');
+    await expect.poll(() => focusedBookId(page)).not.toBe(before);
+    await expect.poll(() => focusedBookId(page)).not.toBeNull();
+    await expect(page.locator('[data-book-link]:focus')).toBeInViewport();
+    await page.keyboard.press('Home');
+    await expect(page.locator('[data-book-link]:focus')).toBeInViewport();
+    await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(500);
+  });
 });

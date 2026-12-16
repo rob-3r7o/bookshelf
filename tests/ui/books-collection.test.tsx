@@ -471,6 +471,37 @@ describe('virtualization', () => {
   });
 });
 
+describe('virtualization keeps keyboard focus', () => {
+  const scrollTo = (y: number) =>
+    act(() => {
+      Object.defineProperty(window, 'scrollY', { value: y, configurable: true });
+      window.dispatchEvent(new Event('scroll'));
+    });
+  afterEach(() => {
+    Object.defineProperty(window, 'scrollY', { value: 0, configurable: true });
+  });
+
+  it('keeps the focused card mounted and focused when it is scrolled out of the window', () => {
+    renderCollection({ books: makeBooks(3000), selectable: true });
+    act(() => link('Title 1').focus());
+    expect(document.activeElement).toBe(link('Title 1'));
+    scrollTo(100_000);
+    // The window moved far away: the first card would have been unmounted without the fix.
+    expect(screen.queryByText('Title 2')).toBeNull();
+    expect(document.activeElement).toBe(link('Title 1'));
+    expect(link('Title 1').getAttribute('tabindex')).toBe('0');
+  });
+
+  it('keeps only the card that has focus now', () => {
+    renderCollection({ books: makeBooks(3000), selectable: true });
+    act(() => link('Title 1').focus());
+    act(() => link('Title 2').focus());
+    scrollTo(100_000);
+    expect(screen.queryByText('Title 1')).toBeNull();
+    expect(document.activeElement).toBe(link('Title 2'));
+  });
+});
+
 describe('Ctrl+A in selection with filtered lists', () => {
   it('selects exactly the books of the (filtered) collection it was given', () => {
     const { stores } = renderCollection({ books: [makeBook(10), makeBook(12)], selectable: true });
