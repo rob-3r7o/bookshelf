@@ -238,7 +238,10 @@ test.describe('direct links and reload', () => {
 
 test.describe('production build (no dev tools)', () => {
   // Served by the second web server in playwright.config.ts (build without VITE_DEV_TOOLS).
-  test.use({ baseURL: 'http://localhost:4174', viewport: { width: 390, height: 844 } });
+  test.use({
+    baseURL: process.env.E2E_PROD_URL ?? 'http://localhost:4174',
+    viewport: { width: 390, height: 844 },
+  });
 
   for (const hash of [
     '#/dev',

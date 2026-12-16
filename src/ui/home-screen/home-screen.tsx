@@ -25,6 +25,8 @@ import { BookCollection } from '../books-screen/book-collection';
 import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
 import { HomeAppBar } from './home-app-bar';
 import { SortFilterSheet } from './sort-bottom-sheet/sort-bottom-sheet';
+import { BulkSpeedDial, BulkToolbarButtons } from './multi-select-fab/bulk-actions';
+import { useBulkEdit } from './multi-select-fab/use-bulk-edit';
 import { SelectionAppBar } from './selection-app-bar';
 import { useSelectionHistory } from './use-selection-history';
 
@@ -87,6 +89,7 @@ export function HomeScreen() {
     return n;
   }, [books, selectedIds]);
   const clearSelection = () => selectedStore.getState().clear();
+  const { openAction, dialogs } = useBulkEdit({ selecting, hidden });
   useShortcut('Escape', clearSelection, { enabled: selecting });
   useSelectionHistory(selecting, clearSelection);
 
@@ -101,7 +104,12 @@ export function HomeScreen() {
   return (
     <Box sx={{ pr: `${panelWidth}px`, transition: 'padding-right 150ms' }}>
       {selecting ? (
-        <SelectionAppBar count={selectedIds.size} hidden={hidden} onClear={clearSelection} />
+        <SelectionAppBar
+          count={selectedIds.size}
+          hidden={hidden}
+          onClear={clearSelection}
+          actions={layout !== 'phone' ? <BulkToolbarButtons onAction={openAction} /> : undefined}
+        />
       ) : (
         <HomeAppBar onOpenSortFilter={() => setSheetOpen(true)} filtersActive={filterCount > 0} />
       )}
@@ -170,19 +178,24 @@ export function HomeScreen() {
           />
         ) : null}
       </Box>
-      <Fab
-        color="primary"
-        component={Link}
-        to={paths.bookNew}
-        aria-label={t('add_book')}
-        sx={{
-          position: 'fixed',
-          right: 16 + panelWidth,
-          bottom: layout === 'phone' ? BOTTOM_NAV_HEIGHT + 16 : 24,
-        }}
-      >
-        <AddIcon />
-      </Fab>
+      {selecting && layout === 'phone' ? (
+        <BulkSpeedDial onAction={openAction} />
+      ) : (
+        <Fab
+          color="primary"
+          component={Link}
+          to={paths.bookNew}
+          aria-label={t('add_book')}
+          sx={{
+            position: 'fixed',
+            right: 16 + panelWidth,
+            bottom: layout === 'phone' ? BOTTOM_NAV_HEIGHT + 16 : 24,
+          }}
+        >
+          <AddIcon />
+        </Fab>
+      )}
+      {dialogs}
       <SortFilterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} listKind={active} />
     </Box>
   );

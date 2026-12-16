@@ -10,7 +10,7 @@ export interface SnackbarOptions {
 
 export interface Notifier {
   /** Shows the message now, or after the ones queued before it. */
-  notify(message: string, options?: SnackbarOptions): void;
+  notify: (message: string, options?: SnackbarOptions) => void;
 }
 
 export const SnackbarContext = createContext<Notifier | null>(null);

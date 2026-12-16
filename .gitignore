@@ -1,6 +1,8 @@
 node_modules/
 dist/
 dist-prod/
+dist-e2e-*/
+test-results-*/
 .vite/
 coverage/
 *.local

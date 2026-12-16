@@ -184,6 +184,9 @@ export const en = {
   bookshelf_sort_ascending: 'Ascending',
   bookshelf_sort_descending: 'Descending',
   bookshelf_filters_active: 'Filters are active',
+  bookshelf_bulk_hidden_note:
+    'This also applies to {} selected books that are not visible with the current list and filters.',
+  bookshelf_publisher_cannot_be_empty: 'Publisher cannot be empty',
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
   bookshelf_show_full_text: 'Show full text',
   bookshelf_loading_book: 'Loading book',
