@@ -189,21 +189,49 @@ describe('P2-2d review fixes', () => {
 
   it('a requested URL is never returned already revoked, even when the bound is full of pinned entries', async () => {
     const { lib, repo } = await setup();
-    const urls = fakeUrls();
-    const cache = createCoverCache(lib, { max: 1, createUrl: urls.create, revokeUrl: urls.revoke });
+    const revoked = new Set<string>();
+    let n = 0;
+    const cache = createCoverCache(lib, {
+      max: 1,
+      createUrl: () => `blob:${++n}`,
+      revokeUrl: (u) => void revoked.add(u),
+    });
     const a = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
     const b = await repo.addBook(book('b'), { kind: 'set', bytes: bytes(2) });
     cache.subscribe(a, () => undefined);
     await cache.request(a);
-    const revoked = new Set<string>();
-    const revoke = urls.revoke;
-    urls.revoke = (u: string) => {
-      revoked.add(u);
-      revoke(u);
-    };
     const ub = await cache.request(b);
-    // Live when the caller receives it; unsubscribed callers that keep it must subscribe.
     expect(revoked.has(ub!)).toBe(false);
+  });
+
+  it('unsubscribing in a delivery continuation does not revoke another pending delivery', async () => {
+    const { lib, repo } = await setup();
+    const revoked = new Set<string>();
+    let n = 0;
+    const cache = createCoverCache(lib, {
+      max: 1,
+      createUrl: () => `blob:${++n}`,
+      revokeUrl: (u) => void revoked.add(u),
+    });
+    const a = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const b = await repo.addBook(book('b'), { kind: 'set', bytes: bytes(2) });
+    const c = await repo.addBook(book('c'), { kind: 'set', bytes: bytes(3) });
+    const offC = cache.subscribe(c, () => undefined);
+    await cache.request(c);
+    const atDelivery: string[] = [];
+    await Promise.all([
+      cache.request(a).then((u) => {
+        cache.subscribe(a, () => undefined);
+        offC();
+        if (u && revoked.has(u)) atDelivery.push(u);
+      }),
+      cache.request(b).then((u) => {
+        if (u && revoked.has(u)) atDelivery.push(u);
+      }),
+    ]);
+    expect(atDelivery).toEqual([]);
+    await new Promise((r) => setTimeout(r, 5));
+    expect(cache.peek(a)).toBeDefined(); // pinned survives the deferred eviction
   });
 
   it('unsubscribing restores the bound', async () => {
@@ -218,6 +246,7 @@ describe('P2-2d review fixes', () => {
     await cache.request(b);
     offA();
     offB();
+    await new Promise((r) => setTimeout(r, 5)); // eviction is deferred
     expect([cache.peek(a), cache.peek(b)].filter((u) => u !== undefined)).toHaveLength(1);
   });
 

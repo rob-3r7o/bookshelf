@@ -54,6 +54,20 @@ export function createCoverCache(
   const notify = (id: number, url: string | null) => {
     for (const l of subscribers.get(id) ?? []) l(url);
   };
+  /**
+   * Every eviction is deferred to a macrotask, so the continuations of requests that already
+   * resolved (and run as microtasks) receive live URLs whatever runs in between.
+   */
+  let evictScheduled = false;
+  const scheduleEvict = () => {
+    if (evictScheduled) return;
+    evictScheduled = true;
+    setTimeout(() => {
+      evictScheduled = false;
+      if (!disposed) evict();
+    }, 0);
+  };
+
   /** Evict the oldest unpinned entries beyond `max`; `keep` (the entry being returned) stays. */
   const evict = (keep?: number) => {
     for (const [id, url] of entries) {
@@ -88,7 +102,7 @@ export function createCoverCache(
         // Evict after the callers of this and any concurrent request got their URLs (their
         // continuations run first), so no request resolves with an already-revoked URL. Callers
         // that keep a URL longer must subscribe (subscribed entries are pinned).
-        setTimeout(() => evict(), 0);
+        scheduleEvict();
         notify(id, url);
         return url;
       })
@@ -134,7 +148,7 @@ export function createCoverCache(
         set.delete(listener);
         if (set.size === 0) {
           subscribers.delete(id);
-          evict(); // no longer pinned: restore the bound
+          scheduleEvict(); // no longer pinned: restore the bound (after pending deliveries)
         }
       };
     },
