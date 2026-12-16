@@ -41,8 +41,11 @@ export function CoverViewEdit({
   store,
   bookId,
   onPrepare,
+  locked = false,
 }: {
   store: StoreApi<EditBookState>;
+  /** The form is locked (saving, waiting for a cover, reloading): no cover changes. */
+  locked?: boolean;
   /**
    * Called with a promise (never rejects) that settles when a chosen file has been turned into
    * the draft's cover, or has failed. The form saves and leaves only after it (review of P2-10).
@@ -70,7 +73,7 @@ export function CoverViewEdit({
   const chosenUrl = useBytesUrl(coverBytes);
   const storedUrl = useCoverUrl(bookId ?? 0, bookId !== null && hasCover && coverBytes === null);
   const url = chosenUrl ?? storedUrl;
-  const busy = preparing || saving;
+  const busy = preparing || saving || locked;
 
   async function pick(file: File | undefined) {
     if (!file) return; // the picker was cancelled

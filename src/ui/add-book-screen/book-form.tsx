@@ -140,7 +140,13 @@ export function BookForm({
   const [coverPreparing, setCoverPreparing] = useState(false);
   const pendingCover = useRef<Promise<void> | null>(null);
   const [waiting, setWaiting] = useState(false);
-  const [reloading, setReloading] = useState(false);
+  const [reloading, setReloadingState] = useState(false);
+  // Read synchronously by run() (Save, Ctrl/Cmd+Enter) to refuse a save during a reload.
+  const reloadingRef = useRef(false);
+  const setReloading = (value: boolean) => {
+    reloadingRef.current = value;
+    setReloadingState(value);
+  };
   // Saving (waiting for a cover included) or reloading after a conflict: the form is read-only,
   // so nothing typed meanwhile can be left out of the save or replaced by the reload.
   const locked = saving || waiting || reloading;
@@ -166,7 +172,9 @@ export function BookForm({
   };
 
   // Text typed in the tag field and not added yet is an unsaved change too.
-  const guard = useUnsavedChangesGuard(dirty || tagText.trim() !== '' || coverPreparing);
+  // A running save or reload counts too: even a clean form (e.g. a duplicate saved unchanged)
+  // must not be left while its write is under way.
+  const guard = useUnsavedChangesGuard(dirty || tagText.trim() !== '' || coverPreparing || locked);
   // Once Save (or a reload) has started there is no "Discard": the save cannot be taken back
   // once it writes, so leaving is simply refused until it ends (a successful save then leaves
   // by itself; a failed one keeps the form).
@@ -195,7 +203,7 @@ export function BookForm({
   }
 
   async function run(kind: 'save' | 'overwrite') {
-    if (store.getState().saving || running.current) return;
+    if (store.getState().saving || running.current || reloadingRef.current) return;
     running.current = true;
     try {
       await runGuarded(kind);
@@ -268,7 +276,7 @@ export function BookForm({
         backFallback={backFallback}
         actions={
           <SaveButton
-            saving={saving || waiting}
+            saving={locked}
             onClick={() => void run('save')}
             variant="text"
             buttonRef={saveRef}
@@ -297,7 +305,7 @@ export function BookForm({
         }}
       >
         <Box sx={{ position: { md: 'sticky' }, top: { md: 80 }, minWidth: 0 }}>
-          <CoverViewEdit store={store} bookId={bookId} onPrepare={prepareCover} />
+          <CoverViewEdit store={store} bookId={bookId} onPrepare={prepareCover} locked={locked} />
         </Box>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
@@ -534,7 +542,7 @@ export function BookForm({
               {t('cancel')}
             </Button>
             <SaveButton
-              saving={saving || waiting}
+              saving={locked}
               onClick={() => void run('save')}
               variant="contained"
               testId="save-button-bottom"

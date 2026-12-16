@@ -849,6 +849,29 @@ describe('leaving', () => {
     expect(await stored(repo)).toMatchObject({ title: 'Changed', hasCover: true });
   });
 
+  it('a clean form cannot be left while its save is writing (duplicate saved unchanged)', async () => {
+    const { lib, repo, router } = await setup([{ title: 'Dune' }], { path: '/book/1/duplicate' });
+    await form();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const batch = lib.db.batch.bind(lib.db);
+    lib.db.batch = async (st) => {
+      await gate;
+      return batch(st);
+    };
+    const title = field('Enter the title').value;
+    save();
+    await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.state.location.pathname).toBe('/book/1/duplicate');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release();
+    lib.db.batch = batch;
+    await waitFor(() => expect(screen.getByTestId('book-page').textContent).toBe('2'));
+    expect(await stored(repo, 2)).toMatchObject({ title });
+  });
+
   it('Add reading does nothing while the form is locked', async () => {
     resize.resizeCoverToJpeg.mockImplementation(() => new Promise<Uint8Array>(() => undefined));
     await setup([{ title: 'T' }], { path: '/book/1/edit' });
@@ -926,6 +949,34 @@ describe('conflicts (contract 3)', () => {
     lib.db.select = select;
     await waitFor(() => expect(field('Enter the title').value).toBe('Theirs'));
     expect(field('Enter the title').readOnly).toBe(false);
+  });
+
+  it('during a delayed Reload, cover changes and Save are refused', async () => {
+    const { lib, repo, dialog } = await conflicted();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const select = lib.db.select.bind(lib.db);
+    lib.db.select = async (sql, bind) => {
+      if (sql.includes('web_book_rev')) await gate;
+      return select(sql, bind);
+    };
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reload book' }));
+    await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const coverButtons = within(screen.getByTestId('cover-edit')).getAllByRole('button', {
+      hidden: true, // the closing conflict dialog still hides the page from the a11y tree
+    });
+    expect(coverButtons.length).toBeGreaterThan(0);
+    for (const b of coverButtons) expect(b.getAttribute('aria-disabled')).toBe('true');
+    const writes = vi.spyOn(repo, 'updateBookIfUnchanged');
+    save();
+    fireEvent.keyDown(field('Enter the title'), { key: 'Enter', ctrlKey: true });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    release();
+    lib.db.select = select;
+    await waitFor(() => expect(field('Enter the title').value).toBe('Theirs'));
+    expect(writes).not.toHaveBeenCalled();
   });
 
   it('keeps the draft and writes nothing; Keep editing closes the dialog', async () => {
