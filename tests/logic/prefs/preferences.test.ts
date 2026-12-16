@@ -273,3 +273,24 @@ describe('P2-2b review fixes', () => {
     expect(store.getState().tags).toEqual(['a', '[x, y]', '{k: v}']);
   });
 });
+
+describe('P2-2b review round 2', () => {
+  it('a failing read switches to memory only: a recovered storage is not overwritten', () => {
+    const storage = new MemoryStorage();
+    storage.data.set(prefKey('RatingTypeBloc'), JSON.stringify({ rating_type: 'number' }));
+    let failReads = true;
+    const flaky: PrefStorage = {
+      getItem: (k) => {
+        if (failReads) throw new DOMException('denied', 'SecurityError');
+        return storage.getItem(k);
+      },
+      setItem: (k, v) => storage.setItem(k, v),
+    };
+    const store = createRatingTypeBloc({ storage: flaky, warn: quiet() });
+    failReads = false;
+    store.getState().change(RatingType.bar);
+    expect(JSON.parse(storage.data.get(prefKey('RatingTypeBloc'))!)).toEqual({
+      rating_type: 'number',
+    });
+  });
+});

@@ -55,6 +55,9 @@ export function prefPersistence<T>(
       try {
         raw = storage.getItem(key);
       } catch (e) {
+        // Unreadable storage: memory only for the session, so a later recovery can't overwrite
+        // preferences we never read.
+        storage = null;
         warnOnce('preferences unavailable, using defaults', e);
         return null;
       }
