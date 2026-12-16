@@ -343,3 +343,164 @@ describe('selected books', () => {
     expect(sel.getState().ids.size).toBe(0);
   });
 });
+
+describe('P2-2c review fixes', () => {
+  it('overwrite → concurrent update → next save conflicts (revision belongs to the overwrite)', async () => {
+    const { repo } = await setup();
+    const id = await repo.insertBook(base('x'));
+    const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
+    edit.getState().setNotes('mine');
+    await repo.updateBook((await repo.getBook(id))!.copyWith({ notes: 'tab 2' }));
+    expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');
+    expect((await edit.getState().overwrite(repo, clock)).kind).toBe('saved');
+    await repo.updateBook((await repo.getBook(id))!.copyWith({ notes: 'tab 3' }));
+    edit.getState().setNotes('mine again');
+    expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');
+    expect((await repo.getBook(id))?.notes).toBe('tab 3');
+  });
+
+  it('edits made while a save is pending are ignored (draft read-only), not silently lost', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.insertBook(base('x'));
+    const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
+    edit.getState().setTitle('saved title');
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const batch = lib.db.batch.bind(lib.db);
+    lib.db.batch = async (st) => {
+      await gate;
+      return batch(st);
+    };
+    const saving = edit.getState().save(repo, clock);
+    await tick();
+    edit.getState().setTitle('typed during save');
+    edit.getState().setCover(new Uint8Array([1]));
+    expect(edit.getState().draft.title).toBe('saved title');
+    release();
+    lib.db.batch = batch;
+    expect((await saving).kind).toBe('saved');
+    expect(edit.getState().dirty).toBe(false);
+    expect(edit.getState().coverAction).toEqual({ kind: 'keep' });
+  });
+
+  it('a failed save keeps the draft and allows a retry', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.insertBook(base('x'));
+    const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
+    edit.getState().setNotes('keep me');
+    const batch = lib.db.batch.bind(lib.db);
+    lib.db.batch = () => Promise.reject(new Error('disk full'));
+    const res = await edit.getState().save(repo, clock);
+    expect(res.kind).toBe('failed');
+    expect([edit.getState().draft.notes, edit.getState().dirty, edit.getState().saving]).toEqual([
+      'keep me',
+      true,
+      false,
+    ]);
+    lib.db.batch = batch;
+    expect((await edit.getState().save(repo, clock)).kind).toBe('saved');
+  });
+
+  it('setters clear populated fields to null like Dart; rating and reading fields can be cleared', () => {
+    const src = base('x', {
+      subtitle: 's',
+      description: 'd',
+      publisher: 'p',
+      isbn: 'i',
+      olid: 'o',
+      myReview: 'r',
+      notes: 'n',
+      pages: 10,
+      publicationYear: 2000,
+      rating: 40,
+      readings: [
+        new Reading(
+          d('2026-01-01T00:00:00.000'),
+          d('2026-01-02T00:00:00.000'),
+          ReadingTime.toMilliSeconds(0, 1, 0),
+        ),
+      ],
+    });
+    const edit = createEditBookDraft({ kind: 'edit', snapshot: { book: src, rev: 1 } });
+    const s = edit.getState();
+    s.setSubtitle('');
+    s.setDescription('');
+    s.setPublisher('');
+    s.setISBN('');
+    s.setOLID('');
+    s.setMyReview('');
+    s.setNotes('');
+    s.setPages('');
+    s.setPublicationYear('');
+    s.clearRating();
+    s.setReadingStartDate(0, null);
+    s.setReadingFinishDate(0, null);
+    s.setCustomReadingTime(0, null);
+    const b = edit.getState().draft;
+    expect([
+      b.subtitle,
+      b.description,
+      b.publisher,
+      b.isbn,
+      b.olid,
+      b.myReview,
+      b.notes,
+      b.pages,
+      b.publicationYear,
+      b.rating,
+    ]).toEqual([null, null, null, null, null, null, null, null, null, null]);
+    expect(b.readings[0]?.isEmpty()).toBe(true);
+  });
+});
+
+describe('current book store races (P2-2c review)', () => {
+  it('two loads racing: only the latest applies', async () => {
+    const { lib, repo } = await setup();
+    const a = await repo.insertBook(base('a'));
+    const store = createCurrentBookStore(lib, a);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const select = lib.db.select.bind(lib.db);
+    let n = 0;
+    lib.db.select = async (sql, bind) => {
+      const rows = await select(sql, bind);
+      if (sql.includes('web_book_rev') && ++n === 1) await gate;
+      return rows;
+    };
+    const first = store.getState().load();
+    await tick();
+    await repo.updateBook((await repo.getBook(a))!.copyWith({ title: 'second' }));
+    await store.getState().load();
+    release();
+    await first;
+    expect(store.getState().snapshot?.book.title).toBe('second');
+  });
+
+  it('an unrelated event during a pending load does not cause a retry; the result applies', async () => {
+    const { lib, repo } = await setup();
+    const a = await repo.insertBook(base('a'));
+    const b = await repo.insertBook(base('b'));
+    const store = createCurrentBookStore(lib, a);
+    const stop = store.getState().start();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const select = lib.db.select.bind(lib.db);
+    let reads = 0;
+    lib.db.select = async (sql, bind) => {
+      const rows = await select(sql, bind);
+      if (sql.includes('web_book_rev')) {
+        reads++;
+        if (reads === 1) await gate;
+      }
+      return rows;
+    };
+    const loading = store.getState().load();
+    await tick();
+    await repo.updateBook((await repo.getBook(b))!.copyWith({ title: 'b2' }));
+    release();
+    await loading;
+    expect(store.getState().snapshot?.book.title).toBe('a');
+    expect(reads).toBe(1);
+    stop();
+  });
+});

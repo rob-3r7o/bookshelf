@@ -112,7 +112,13 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
         };
 
   return createStore<EditBookState>((set, get) => {
-    const edit = (change: (b: Book) => Book) => set({ draft: change(get().draft), dirty: true });
+    // While a save runs the draft is read-only: the screen disables its inputs, and any change
+    // that still arrives is ignored, so nothing typed during a save can be silently dropped by the
+    // save's result.
+    const edit = (change: (b: Book) => Book) => {
+      if (get().saving) return;
+      set({ draft: change(get().draft), dirty: true });
+    };
     const readings = (f: (rs: Reading[]) => Reading[]) =>
       edit((b) => b.copyWith({ readings: f([...b.readings]) }));
     const atIndex = (i: number, f: (r: Reading) => Reading) =>
@@ -177,6 +183,7 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
       setCustomReadingTime: (i, customReadingTime) =>
         atIndex(i, (r) => r.copyWith({ customReadingTime })),
       setCover: (bytes) =>
+        !get().saving &&
         set({
           coverAction: { kind: 'set', bytes },
           coverBytes: bytes,
@@ -184,6 +191,7 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
           dirty: true,
         }),
       removeCover: () =>
+        !get().saving &&
         set({
           coverAction: { kind: 'remove' },
           coverBytes: null,
@@ -215,15 +223,10 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
           const error = validateDraft(draft);
           if (error) return { kind: 'invalid', error };
           const book = draft.copyWith({ dateModified: DartDateTime.now(clock) });
-          const changed = await repo.updateBookWithCover(book, coverAction);
-          if (changed === 0) return { kind: 'missing' };
-          const snap = await repo.getBookSnapshot(book.id!);
-          set({
-            draft: book,
-            baseRev: snap?.rev ?? null,
-            coverAction: { kind: 'keep' },
-            dirty: false,
-          });
+          // The revision comes from the same locked write, so it always matches this content.
+          const res = await repo.overwriteBook(book, coverAction);
+          if (res.kind === 'missing') return { kind: 'missing' };
+          set({ draft: book, baseRev: res.rev, coverAction: { kind: 'keep' }, dirty: false });
           return { kind: 'saved', id: book.id! };
         }),
     };
