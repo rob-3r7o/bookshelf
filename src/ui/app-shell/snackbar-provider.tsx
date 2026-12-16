@@ -1,4 +1,5 @@
-// Snackbar queue: one message at a time, the next appears after the previous one has left.
+// Snackbar queue: one message at a time, the next appears after the previous one has left,
+// unless a message asks to `replace` the one on screen.
 import CloseIcon from '@mui/icons-material/Close';
 import { Button, IconButton, Snackbar } from '@mui/material';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
@@ -29,8 +30,17 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const notify = useCallback<Notifier['notify']>(
-    (message, options = {}) => {
-      queue.current.push({ id: nextId.current++, message, ...options });
+    (message, { replace = false, ...options } = {}) => {
+      const entry: Entry = { id: nextId.current++, message, ...options };
+      if (replace) {
+        // A new key remounts the snackbar, so the old message goes away without waiting for its
+        // exit transition; what was queued before still follows.
+        showing.current = true;
+        setCurrent(entry);
+        setOpen(true);
+        return;
+      }
+      queue.current.push(entry);
       if (!showing.current) showNext();
     },
     [showNext],

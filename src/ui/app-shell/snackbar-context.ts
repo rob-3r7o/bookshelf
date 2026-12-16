@@ -8,9 +8,18 @@ export interface SnackbarOptions {
   durationMs?: number;
 }
 
+export interface NotifyOptions extends SnackbarOptions {
+  /**
+   * Dismiss the message on screen and show this one at once (Dart `removeCurrentSnackBar` before
+   * `showSnackBar`), e.g. a validation message that must not wait behind the previous one. Messages
+   * already queued still follow it. Default false: the message queues behind the current one.
+   */
+  replace?: boolean;
+}
+
 export interface Notifier {
-  /** Shows the message now, or after the ones queued before it. */
-  notify: (message: string, options?: SnackbarOptions) => void;
+  /** Shows the message now, or after the ones queued before it (or at once with `replace`). */
+  notify: (message: string, options?: NotifyOptions) => void;
 }
 
 export const SnackbarContext = createContext<Notifier | null>(null);

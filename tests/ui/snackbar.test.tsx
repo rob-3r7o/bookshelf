@@ -50,6 +50,61 @@ describe('snackbar queue', () => {
     expect(onAction).toHaveBeenCalledTimes(1);
   });
 
+  it('replace dismisses the message on screen at once; queued messages still follow', async () => {
+    function Replacer() {
+      const { notify } = useSnackbar();
+      return (
+        <>
+          <button
+            onClick={() => {
+              notify('first');
+              notify('queued');
+            }}
+          >
+            start
+          </button>
+          <button onClick={() => notify('urgent', { replace: true })}>go urgent</button>
+        </>
+      );
+    }
+    render(
+      <SnackbarProvider>
+        <Replacer />
+      </SnackbarProvider>,
+    );
+    fireEvent.click(screen.getByText('start'));
+    expect(await screen.findByText('first')).toBeTruthy();
+    fireEvent.click(screen.getByText('go urgent'));
+    // No waiting for an exit transition or the 5 s timer: the new message is there now.
+    expect(screen.getByText('urgent')).toBeTruthy();
+    expect(screen.queryByText('first')).toBeNull();
+    expect(screen.queryByText('queued')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.getByText('queued')).toBeTruthy());
+  });
+
+  it('replace on an empty screen just shows the message; a second replace swaps again', async () => {
+    function Replacer() {
+      const { notify } = useSnackbar();
+      return (
+        <>
+          <button onClick={() => notify('one', { replace: true })}>show one</button>
+          <button onClick={() => notify('two', { replace: true })}>show two</button>
+        </>
+      );
+    }
+    render(
+      <SnackbarProvider>
+        <Replacer />
+      </SnackbarProvider>,
+    );
+    fireEvent.click(screen.getByText('show one'));
+    expect(await screen.findByText('one')).toBeTruthy();
+    fireEvent.click(screen.getByText('show two'));
+    expect(screen.getByText('two')).toBeTruthy();
+    expect(screen.queryByText('one')).toBeNull();
+  });
+
   it('throws outside the provider', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<Trigger />)).toThrow(/SnackbarProvider/);

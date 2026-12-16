@@ -182,6 +182,19 @@ describe('new book', () => {
     expect(await repo.getAllBooks()).toHaveLength(0);
   });
 
+  it('shows a second validation message at once, replacing the first', async () => {
+    await setup([]);
+    await form();
+    save();
+    expect(await screen.findByText('Title cannot be empty')).toBeTruthy();
+    type('Enter the title', 'T');
+    save();
+    // No waiting for the first message to leave (Dart removes the current snackbar first): the
+    // default 1 s of findBy is far below the 5 s the first message would stay.
+    expect(await screen.findByText('Author cannot be empty')).toBeTruthy();
+    expect(screen.queryByText('Title cannot be empty')).toBeNull();
+  });
+
   it('refuses an empty author and focuses it', async () => {
     const { repo } = await setup([]);
     await form();

@@ -174,7 +174,7 @@ export function BookForm({
         return;
       case 'invalid':
         setConflict(null);
-        notifier.notify(t(result.error));
+        notifier.notify(t(result.error), { replace: true });
         if (result.error === 'title_cannot_be_empty') {
           setInvalid('title');
           titleRef.current?.focus();
@@ -192,7 +192,7 @@ export function BookForm({
       case 'failed':
         console.error('Saving the book failed', result.error);
         setConflict(null);
-        notifier.notify(ab('bookshelf_save_failed'));
+        notifier.notify(ab('bookshelf_save_failed'), { replace: true });
         saveRef.current?.focus();
         return;
       case 'busy':
