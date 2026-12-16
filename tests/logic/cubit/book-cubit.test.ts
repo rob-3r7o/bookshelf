@@ -227,3 +227,25 @@ describe('P2-2a review fixes', () => {
     stopT();
   });
 });
+
+describe('P2-2a review round 2', () => {
+  it('changing book.id while the write waits for the lock changes neither the write nor the event', async () => {
+    const { lib, repo } = await setup();
+    const [a, b] = await repo.insertBooks([book('a'), book('b')]);
+    const seen: (readonly number[] | undefined)[] = [];
+    lib.events.subscribe((e) => seen.push(e.ids));
+    const { withLibraryLock } = await import('../../../src/core/helpers/backup/backup-general');
+    let release!: () => void;
+    const holding = withLibraryLock(() => new Promise<void>((r) => (release = r)));
+    const target = (await repo.getBook(a!))!.copyWith({ title: 'A2' });
+    const writing = repo.updateBookWithCover(target, { kind: 'set', bytes: new Uint8Array([7]) });
+    target.id = b!; // caller mutates its object while the write waits
+    release();
+    await holding;
+    await writing;
+    expect((await repo.getBook(a!))?.title).toBe('A2');
+    expect((await repo.getBook(b!))?.title).toBe('b');
+    expect(await repo.readCover(a!)).toEqual(new Uint8Array([7]));
+    expect(seen).toEqual([[a]]);
+  });
+});

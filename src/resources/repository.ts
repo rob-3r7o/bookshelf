@@ -100,8 +100,9 @@ export class Repository {
       (c) => c.createBooks(books),
       (ids) => ids,
     );
-  updateBook = (book: Book) => {
-    const touched = idOf(book); // captured before the write: Book.id is mutable
+  updateBook = (input: Book) => {
+    const book = input.copyWith({}); // snapshot: Book fields are mutable
+    const touched = idOf(book);
     return this.write(
       (c) => c.updateBook(book),
       () => touched,
@@ -189,7 +190,8 @@ export class Repository {
    * `BookCubit.updateBook(book, cover:)` + `EditBookCoverCubit.deleteCover`: `keep` leaves the
    * stored cover (and has_cover) alone, `set` replaces it, `remove` deletes it. Returns changed rows.
    */
-  updateBookWithCover = (book: Book, cover: CoverAction): Promise<number> => {
+  updateBookWithCover = (input: Book, cover: CoverAction): Promise<number> => {
+    const book = input.copyWith({}); // snapshot: id, SQL, cover and event all use this copy
     const touched = idOf(book);
     const id = book.id;
     return this.write(
@@ -209,10 +211,11 @@ export class Repository {
    * written, not even the cover file, and the caller keeps its draft.
    */
   updateBookIfUnchanged = async (
-    book: Book,
+    input: Book,
     expectedRev: number,
     cover: CoverAction,
   ): Promise<GuardedSave> => {
+    const book = input.copyWith({});
     if (book.id === null) throw new Error('updateBookIfUnchanged needs a book id');
     const id = book.id;
     let result = { kind: 'missing' } as GuardedSave;
@@ -268,9 +271,10 @@ export class Repository {
    * revision this write produced — read under the same lock, so it can't belong to a later write.
    */
   overwriteBook = async (
-    book: Book,
+    input: Book,
     cover: CoverAction,
   ): Promise<{ kind: 'saved'; rev: number } | { kind: 'missing' }> => {
+    const book = input.copyWith({});
     if (book.id === null) throw new Error('overwriteBook needs a book id');
     const id = book.id;
     let result = { kind: 'missing' } as { kind: 'saved'; rev: number } | { kind: 'missing' };
