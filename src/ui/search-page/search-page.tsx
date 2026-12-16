@@ -29,6 +29,13 @@ import { ss } from './strings';
 export const SEARCH_MAX_LENGTH = 99;
 export const SEARCH_DEBOUNCE_MS = 150;
 const QUERY_PARAM = 'q';
+const WRITE_ID = 'bookshelfSearchWrite';
+
+function writeIdOf(state: unknown): number | null {
+  if (typeof state !== 'object' || state === null) return null;
+  const id = (state as Record<string, unknown>)[WRITE_ID];
+  return typeof id === 'number' ? id : null;
+}
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
@@ -45,13 +52,15 @@ export function SearchPage() {
   // Synchronization between the field and `?q=`. Every navigation has its own location key, so
   // Back/Forward between two entries with the same query is still a navigation.
   // - `lastKey`: the location this page has processed.
-  // - `ownWrite`: the query this page is writing; the next location carrying it is that write.
+  // - `ownWrite`: the id of the replace this page made, carried in the location state: only the
+  //   location with that id is ours (another one with the same query is an outside navigation).
   // - `synced`: the query the field and the URL last agreed on.
   // - `externalThisCommit`: an outside navigation was applied in this commit, so a query that
   //   settled in the same commit (a debounce firing together with the navigation) is stale and
   //   must not be written over the new URL.
   const lastKey = useRef(location.key);
-  const ownWrite = useRef<string | null>(null);
+  const ownWrite = useRef<number | null>(null);
+  const writeSeq = useRef(0);
   const synced = useRef(urlQuery);
   const externalThisCommit = useRef(false);
   const setParamsRef = useRef(setParams);
@@ -71,7 +80,7 @@ export function SearchPage() {
     lastKey.current = location.key;
     // Our own replace only if the URL carries exactly what we wrote: an outside navigation that
     // superseded it before React rendered it is an outside navigation.
-    const own = ownWrite.current !== null && urlQuery === ownWrite.current;
+    const own = ownWrite.current !== null && writeIdOf(location.state) === ownWrite.current;
     ownWrite.current = null;
     if (own) {
       writeQuery.current(); // a query that settled while our write was in flight
@@ -81,7 +90,7 @@ export function SearchPage() {
     synced.current = urlQuery;
     setText(urlQuery);
     setQuery(urlQuery);
-  }, [location.key, urlQuery]);
+  }, [location.key, location.state, urlQuery]);
 
   // Field -> route: the settled query goes into the URL, without adding history entries.
   const queryRef = useRef(query);
@@ -91,8 +100,12 @@ export function SearchPage() {
     // A navigation the page has not rendered yet wins: it will replace the field when it lands.
     if (routerRef.current && routerRef.current.state.location.key !== lastKey.current) return;
     synced.current = q;
-    ownWrite.current = q;
-    setParamsRef.current(q === '' ? {} : { [QUERY_PARAM]: q }, { replace: true });
+    const id = ++writeSeq.current;
+    ownWrite.current = id;
+    setParamsRef.current(q === '' ? {} : { [QUERY_PARAM]: q }, {
+      replace: true,
+      state: { [WRITE_ID]: id },
+    });
   });
   const routerRef = useRef(router);
   useLayoutEffect(() => {

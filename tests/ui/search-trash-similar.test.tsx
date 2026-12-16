@@ -240,6 +240,31 @@ describe('search page', () => {
     unsubscribe();
   });
 
+  it("an outside navigation to the same query as the page's own replace is still applied", async () => {
+    const { router } = await setup([{ title: 'Pending' }, { title: 'Newer' }], '/search');
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    // When the page's ?q=pending replace is published, the user has typed on, and an outside
+    // navigation to the same ?q=pending lands before React renders the replace.
+    let fired = false;
+    const unsubscribe = router.subscribe((state) => {
+      if (!fired && state.location.search === '?q=pending') {
+        fired = true;
+        // After the current React work, before the transition carrying the replace renders.
+        queueMicrotask(() => {
+          type('newer');
+          void router.navigate('/search?q=pending');
+        });
+      }
+    });
+    type('pending');
+    await waitFor(() => expect(fired).toBe(true));
+    await new Promise((r) => setTimeout(r, 400));
+    // The outside navigation wins: field and URL agree on it, the unsettled typing is replaced.
+    expect(router.state.location.search).toBe('?q=pending');
+    expect(input.value).toBe('pending');
+    unsubscribe();
+  });
+
   it('Back to another entry with the same query replaces unsettled typing', async () => {
     const { router } = await setup([{ title: 'Dune' }], '/search?q=dune');
     const input = screen.getByTestId<HTMLInputElement>('search-input');
