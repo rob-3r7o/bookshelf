@@ -44,6 +44,15 @@ export function mapDatabaseOpenError(e: unknown): unknown {
   return e;
 }
 
+/** The file is still open in the worker of a page that has just gone away (transient). */
+export function isFileStillHeld(e: unknown): boolean {
+  return (
+    e instanceof Error &&
+    (e.name === 'NoModificationAllowedError' ||
+      e.message.includes('Access Handles cannot be created'))
+  );
+}
+
 export class DbRemoteError extends Error {
   constructor(e: SerializedError) {
     super(e.message);
@@ -86,22 +95,33 @@ export class DbClient {
    * Take the database lock and start the worker. Throws `DbInUseError` if another tab owns the
    * database, `DbUnavailableError` if OPFS/locks are missing. Never falls back to memory.
    */
-  static async open(createWorker: () => Worker = defaultWorker): Promise<DbClient> {
+  static async open(
+    createWorker: () => Worker = defaultWorker,
+    retry: { attempts: number; delayMs: number } = { attempts: 12, delayMs: 250 },
+  ): Promise<DbClient> {
     if (!('locks' in navigator)) throw new DbUnavailableError('Web Locks API missing');
     if (!('storage' in navigator) || typeof navigator.storage.getDirectory !== 'function') {
       throw new DbUnavailableError('Origin Private File System missing');
     }
     const lock = await acquireLock();
     if (!lock) throw new DbInUseError();
-    let worker: Worker | null = null;
-    try {
-      worker = createWorker();
-      const info = await waitReady(worker);
-      return new DbClient(worker, info, lock.release);
-    } catch (e) {
-      worker?.terminate();
-      lock.release();
-      throw mapDatabaseOpenError(e);
+    // The previous page (a reload, or a tab closed a moment ago) has released the lock, but its
+    // worker can still hold the database file for a few ticks: wait for it instead of failing.
+    for (let attempt = 1; ; attempt++) {
+      let worker: Worker | null = null;
+      try {
+        worker = createWorker();
+        const info = await waitReady(worker);
+        return new DbClient(worker, info, lock.release);
+      } catch (e) {
+        worker?.terminate();
+        if (attempt < retry.attempts && isFileStillHeld(e)) {
+          await new Promise((resolve) => setTimeout(resolve, retry.delayMs));
+          continue;
+        }
+        lock.release();
+        throw mapDatabaseOpenError(e);
+      }
     }
   }
 
