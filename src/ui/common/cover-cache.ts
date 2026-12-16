@@ -23,7 +23,10 @@ export interface CoverCache {
 }
 
 export interface CoverCacheOptions {
+  /** Bound for entries nobody is subscribed to (subscribed entries are pinned and may exceed it). */
   max?: number;
+  /** Cover reader; defaults to Repository.readCover (shared lock). Injectable for tests. */
+  readCover?: (id: number) => Promise<Uint8Array | null>;
   createUrl?: (blob: Blob) => string;
   revokeUrl?: (url: string) => void;
 }
@@ -32,7 +35,7 @@ export function createCoverCache(
   lib: Pick<Library, 'db' | 'covers' | 'events'>,
   opts: CoverCacheOptions = {},
 ): CoverCache {
-  const repo = new Repository(lib);
+  const readCover = opts.readCover ?? ((id: number) => new Repository(lib).readCover(id));
   const max = opts.max ?? 300;
   const createUrl = opts.createUrl ?? ((b: Blob) => URL.createObjectURL(b));
   const revokeUrl = opts.revokeUrl ?? ((u: string) => URL.revokeObjectURL(u));
@@ -51,10 +54,11 @@ export function createCoverCache(
   const notify = (id: number, url: string | null) => {
     for (const l of subscribers.get(id) ?? []) l(url);
   };
-  const evict = () => {
+  /** Evict the oldest unpinned entries beyond `max`; `keep` (the entry being returned) stays. */
+  const evict = (keep?: number) => {
     for (const [id, url] of entries) {
       if (entries.size <= max) break;
-      if (subscribers.get(id)?.size) continue; // on screen: keep
+      if (id === keep || subscribers.get(id)?.size) continue; // being returned / on screen
       entries.delete(id);
       revoke(url);
     }
@@ -70,8 +74,7 @@ export function createCoverCache(
     const running = pending.get(id);
     if (running) return running;
     const started = version(id);
-    const p = repo
-      .readCover(id)
+    const p = readCover(id)
       .then((bytes): string | null | Promise<string | null> => {
         if (disposed) return null;
         if (version(id) !== started) {
@@ -82,7 +85,7 @@ export function createCoverCache(
           ? createUrl(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
           : null;
         entries.set(id, url);
-        evict();
+        evict(id);
         notify(id, url);
         return url;
       })
@@ -93,20 +96,28 @@ export function createCoverCache(
     return p;
   }
 
+  /** Background reload for subscribers: a failure is reported to them, never left unhandled. */
+  function refresh(id: number) {
+    request(id).catch((e: unknown) => {
+      console.warn('Cover could not be loaded', e);
+      if (!disposed) notify(id, null);
+    });
+  }
+
   function invalidate(id: number) {
     versions.set(id, (versions.get(id) ?? 0) + 1);
     if (entries.has(id)) {
       revoke(entries.get(id));
       entries.delete(id);
     }
-    if (subscribers.get(id)?.size) void request(id);
+    if (subscribers.get(id)?.size) refresh(id);
   }
 
   function invalidateAll() {
     globalVersion++;
     for (const url of entries.values()) revoke(url);
     entries.clear();
-    for (const [id, subs] of subscribers) if (subs.size) void request(id);
+    for (const [id, subs] of subscribers) if (subs.size) refresh(id);
   }
 
   return {
@@ -118,19 +129,24 @@ export function createCoverCache(
       subscribers.set(id, set);
       return () => {
         set.delete(listener);
-        if (set.size === 0) subscribers.delete(id);
+        if (set.size === 0) {
+          subscribers.delete(id);
+          evict(); // no longer pinned: restore the bound
+        }
       };
     },
     start() {
       unsubscribeEvents?.();
-      unsubscribeEvents = lib.events.subscribe((event) => {
+      const stop = lib.events.subscribe((event) => {
         if (event.kind === 'challenges') return;
         if (event.ids) event.ids.forEach(invalidate);
         else invalidateAll();
       });
+      unsubscribeEvents = stop;
+      // Each cleanup stops only its own subscription (an older cleanup can't stop a newer one).
       return () => {
-        unsubscribeEvents?.();
-        unsubscribeEvents = null;
+        stop();
+        if (unsubscribeEvents === stop) unsubscribeEvents = null;
       };
     },
     dispose() {
