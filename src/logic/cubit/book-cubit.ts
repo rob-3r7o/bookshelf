@@ -117,9 +117,12 @@ export function createLibraryStore(lib: LibraryLike): StoreApi<LibraryState> {
       }
     },
     start() {
-      return lib.events.subscribe((event) => {
+      // Subscribe first, then load: nothing that happens in between can be missed (contract 1).
+      const stop = lib.events.subscribe((event) => {
         if (event.kind !== 'challenges') void get().load();
       });
+      void get().load();
+      return stop;
     },
   }));
 }
@@ -153,9 +156,12 @@ export function createTrashStore(lib: LibraryLike): StoreApi<TrashState> {
       }
     },
     start() {
-      return lib.events.subscribe((event) => {
+      // Subscribe first, then load: nothing that happens in between can be missed (contract 1).
+      const stop = lib.events.subscribe((event) => {
         if (event.kind !== 'challenges') void get().load();
       });
+      void get().load();
+      return stop;
     },
   }));
 }

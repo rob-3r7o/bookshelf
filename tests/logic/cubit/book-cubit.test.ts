@@ -180,3 +180,50 @@ describe('trash store', () => {
     expect(trash.getState().books.map((b) => b.title)).toEqual(['t1', 't2']);
   });
 });
+
+describe('P2-2a review fixes', () => {
+  it('event ids are captured before the write, so callers changing their set cannot erase them', async () => {
+    const { lib, repo } = await setup();
+    const ids = await repo.insertBooks([book('a'), book('b')]);
+    const set = new Set(ids);
+    const seen: (readonly number[] | undefined)[] = [];
+    lib.events.subscribe((e) => seen.push(e.ids));
+    const pending = repo.bulkSetDeleted(set, true);
+    set.clear(); // caller mutates its own set while the write is pending
+    await pending;
+    expect(seen).toEqual([ids]);
+    expect((await repo.getDeletedBooks()).map((b) => b.id)).toEqual(ids);
+  });
+
+  it('imports emit a global event; remaining write paths list their ids', async () => {
+    const { lib, repo } = await setup();
+    const ids = await repo.insertBooks([book('a'), book('b')]);
+    const seen: (readonly number[] | undefined)[] = [];
+    lib.events.subscribe((e) => seen.push(e.ids));
+    await repo.importAdditionalBooks([book('c')]);
+    await repo.bulkUpdateBookFormat(new Set(ids), 1);
+    await repo.bulkUpdateBookPublisher(new Set([ids[0]!]), 'P');
+    await repo.deleteBooks(new Set([ids[1]!]));
+    expect(seen).toEqual([undefined, ids, [ids[0]], [ids[1]]]);
+  });
+
+  it('start() loads, and a restart picks up changes made while stopped', async () => {
+    const { lib, repo } = await setup();
+    await repo.insertBook(book('a'));
+    const store = createLibraryStore(lib);
+    const stop = store.getState().start();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(store.getState().lists[BookStatus.read].map((b) => b.title)).toEqual(['a']);
+    stop();
+    await repo.insertBook(book('b'));
+    const stop2 = store.getState().start();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(store.getState().lists[BookStatus.read].map((b) => b.title)).toEqual(['a', 'b']);
+    stop2();
+    const trash = createTrashStore(lib);
+    const stopT = trash.getState().start();
+    await new Promise((r) => setTimeout(r, 10));
+    expect(trash.getState().status).toBe('ready');
+    stopT();
+  });
+});
