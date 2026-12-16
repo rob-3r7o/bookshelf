@@ -277,6 +277,88 @@ describe('menu', () => {
   });
 });
 
+describe('stale confirmations', () => {
+  it('closes the permanent-delete question when a library event restores the book', async () => {
+    const { repo } = await setup([{ deleted: true }]);
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete book permanently' }));
+    await screen.findByRole('dialog', { name: 'Delete this book permanently?' });
+    await repo.bulkSetDeleted(new Set([1]), false); // e.g. another tab restores it
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await book(repo)).deleted).toBe(false);
+    expect(screen.queryByTestId('home')).toBeNull();
+  });
+
+  it('"Yes" never deletes a book that is no longer in the trash (revalidated at write time)', async () => {
+    const { lib, repo } = await setup([{ deleted: true }]);
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete book permanently' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this book permanently?' });
+    // The row is restored without any event reaching the screen: it still shows the trash state.
+    lib.sql.select('UPDATE booksTable SET deleted = 0 WHERE id = 1');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await repo.getBook(1)).not.toBeNull();
+    expect(screen.queryByTestId('home')).toBeNull();
+    expect(screen.queryByTestId('book-not-found')).toBeNull();
+    // The screen is usable again (not stuck in the leaving state).
+    expect(screen.getByTestId('book-menu-button')).toBeTruthy();
+  });
+
+  it('the guarded delete reports restored / missing / deleted', async () => {
+    const { repo } = await setup([{ deleted: true }, {}]);
+    const { deleteBookPermanentlyIfStillDeleted } =
+      await import('../../src/logic/actions/book-actions');
+    expect(await deleteBookPermanentlyIfStillDeleted(repo, 2)).toBe('restored');
+    expect(await repo.getBook(2)).not.toBeNull();
+    expect(await deleteBookPermanentlyIfStillDeleted(repo, 1)).toBe('deleted');
+    expect(await repo.getBook(1)).toBeNull();
+    expect(await deleteBookPermanentlyIfStillDeleted(repo, 1)).toBe('missing');
+  });
+
+  it('closes the rating dialog when an event moves the book out of in progress', async () => {
+    const { repo } = await setup([{ status: BookStatus.inProgress }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    await screen.findByRole('dialog', { name: 'Rate this book' });
+    await repo.updateBook((await book(repo)).copyWith({ status: BookStatus.unfinished }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await book(repo)).status).toBe(BookStatus.unfinished);
+    expect(await screen.findByRole('button', { name: 'Start' })).toBeTruthy();
+  });
+
+  it('Save in the rating dialog cannot overwrite a newer status (revalidated at write time)', async () => {
+    const { lib, repo } = await setup([
+      {
+        status: BookStatus.inProgress,
+        rating: 20,
+        readings: [new Reading(d('2026-01-01T00:00:00.000'))],
+      },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
+    fireEvent.click(within(dialog).getByLabelText('4.5 Stars'));
+    // Changed behind the screen's back (no event yet): the dialog is still open.
+    lib.sql.select('UPDATE booksTable SET status = 3, rating = 10 WHERE id = 1');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    await new Promise((r) => setTimeout(r, 50));
+    const stored = await book(repo);
+    expect([stored.status, stored.rating]).toEqual([BookStatus.unfinished, 10]);
+    expect(stored.readings[0]!.finishDate).toBeNull();
+  });
+
+  it('Start and Finish do nothing for a book in another status', async () => {
+    const { startReading, finishReading } = await import('../../src/logic/actions/book-actions');
+    const { repo } = await setup([{ status: BookStatus.read }, { status: BookStatus.inProgress }]);
+    expect(await finishReading(repo, 1, 30, Date.now)).toBe(false);
+    expect(await startReading(repo, 1, Date.now)).toBe(false);
+    expect((await book(repo, 1)).status).toBe(BookStatus.read);
+    expect(await startReading(repo, 2, Date.now)).toBe(false);
+    expect((await book(repo, 2)).status).toBe(BookStatus.inProgress);
+  });
+});
+
 describe('not found', () => {
   it.each(['/book/abc', '/book/0', '/book/1.5', '/book/-1', '/book/99999999999999999999'])(
     'shows the not-found state for %s',

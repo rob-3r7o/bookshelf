@@ -15,7 +15,7 @@ import { t } from '../../core/i18n/en';
 import {
   finishReading,
   restoreBook,
-  deleteBookPermanently,
+  deleteBookPermanentlyIfStillDeleted,
   softDeleteBook,
   startReading,
   toggleFavourite,
@@ -122,6 +122,9 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
   const ratingType = useRatingType((s) => s.ratingType);
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState(false);
+  // The rating dialog belongs to a book in progress: if an event moves the book on, close it
+  // (the write is guarded too, so a late Save cannot overwrite the newer status).
+  if (rating && book.status !== BookStatus.inProgress) setRating(false);
 
   // Start / Finish remove their own button; the status box takes the focus instead, and screen
   // readers hear the new status (it is a live region).
@@ -170,8 +173,15 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
     onLeaving(book);
     void run(
       async () => {
-        await (action === 'delete' ? softDeleteBook(repo, id) : deleteBookPermanently(repo, id));
-        goBack();
+        if (action === 'delete') {
+          await softDeleteBook(repo, id);
+          goBack();
+          return;
+        }
+        // Revalidated under the library lock: a book restored meanwhile is not deleted.
+        const result = await deleteBookPermanentlyIfStillDeleted(repo, id);
+        if (result === 'deleted') goBack();
+        else onLeaving(null);
       },
       () => onLeaving(null),
     );

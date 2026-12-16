@@ -34,6 +34,10 @@ const CONFIRM_QUESTION: Record<Confirm, StringKey> = {
   'delete-permanently': 'delete_perm_question',
 };
 
+/** Delete asks about a book in the library; Restore and Delete permanently about one in the trash. */
+const confirmApplies = (action: Confirm, deleted: boolean): boolean =>
+  action === 'delete' ? !deleted : deleted;
+
 export function BookScreenAppBar({
   id,
   deleted,
@@ -53,6 +57,9 @@ export function BookScreenAppBar({
   // The question opens after the menu has closed, so the dialog remembers the menu button (not
   // the vanished menu item) as the place to give focus back to.
   const pending = useRef<Confirm | null>(null);
+  // A question is only valid for the state it was asked in: when a library event moves the book
+  // out of it (restored, deleted elsewhere), the dialog closes instead of acting on the new state.
+  if (confirmOpen && !confirmApplies(confirm, deleted)) setConfirmOpen(false);
   const menuId = useId();
   const questionId = useId();
   const close = () => setAnchor(null);

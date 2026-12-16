@@ -267,6 +267,29 @@ export class Repository {
   };
 
   /**
+   * Permanent delete that revalidates under the library lock (book screen, after a confirmation):
+   * the rows and covers go only if the book is still in the trash. `restored` = it is a normal
+   * book again (a restore or another write got there first), `missing` = already gone; both
+   * write nothing.
+   */
+  deleteBookIfStillDeleted = async (id: number): Promise<'deleted' | 'restored' | 'missing'> => {
+    let result = 'missing' as 'deleted' | 'restored' | 'missing';
+    await withLibraryLock(async () => {
+      const current = await this.dbController.getBook(id);
+      if (current === null) return;
+      if (!current.deleted) {
+        result = 'restored';
+        return;
+      }
+      await this.dbController.deleteBooks(new Set([id]));
+      await collectCoverGarbageQuietly(this.lib);
+      result = 'deleted';
+    });
+    if (result === 'deleted') this.lib.events.emit({ kind: 'books', ids: [id] });
+    return result;
+  };
+
+  /**
    * The conflict dialog's explicit "Overwrite": save without the revision check, returning the
    * revision this write produced — read under the same lock, so it can't belong to a later write.
    */

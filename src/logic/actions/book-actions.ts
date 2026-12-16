@@ -60,16 +60,22 @@ function today(clock: Clock): DartDateTime {
   return DartDateTime.local(now.year, now.month, now.day);
 }
 
-/** Re-read → change → guarded save, retried on conflict. Returns false if the book is gone. */
+/**
+ * Re-read → change → guarded save, retried on conflict. Returns false if the book is gone or
+ * `change` returned null (the stored row no longer fits the action: nothing is written). The
+ * revision check at write time makes that decision hold when the write happens.
+ */
 async function applyToCurrent(
   repo: Repository,
   id: number,
-  change: (b: Book) => Book,
+  change: (b: Book) => Book | null,
 ): Promise<boolean> {
   for (let attempt = 0; attempt < 5; attempt++) {
     const snap = await repo.getBookSnapshot(id);
     if (!snap) return false;
-    const res = await repo.updateBookIfUnchanged(change(snap.book), snap.rev, { kind: 'keep' });
+    const next = change(snap.book);
+    if (next === null) return false;
+    const res = await repo.updateBookIfUnchanged(next, snap.rev, { kind: 'keep' });
     if (res.kind === 'saved') return true;
     if (res.kind === 'missing') return false;
   }
@@ -86,26 +92,34 @@ function withFirstReading(
   return [first.copyWith(patch), ...rest];
 }
 
-/** "Start reading" from for later / unfinished. */
+/**
+ * "Start reading" from for later / unfinished. Does nothing (false) when the stored book has
+ * another status meanwhile, so a stale screen never overwrites a newer status.
+ */
 export const startReading = (repo: Repository, id: number, clock: Clock) =>
   applyToCurrent(repo, id, (b) =>
-    b.copyWith({
-      status: BookStatus.inProgress,
-      readings: withFirstReading(b, { startDate: today(clock) }),
-    }),
+    b.status !== BookStatus.forLater && b.status !== BookStatus.unfinished
+      ? null
+      : b.copyWith({
+          status: BookStatus.inProgress,
+          readings: withFirstReading(b, { startDate: today(clock) }),
+        }),
   );
 
 /**
  * "Finish reading" from in progress. `rating` from the quick-rating dialog: null = Skip, which
- * keeps the previous rating (Dart `copyWith(rating: null)` keeps it; decision 5).
+ * keeps the previous rating (Dart `copyWith(rating: null)` keeps it; decision 5). Does nothing
+ * (false) when the stored book is not in progress any more.
  */
 export const finishReading = (repo: Repository, id: number, rating: number | null, clock: Clock) =>
   applyToCurrent(repo, id, (b) =>
-    b.copyWith({
-      status: BookStatus.read,
-      ...(rating === null ? {} : { rating }),
-      readings: withFirstReading(b, { finishDate: today(clock) }),
-    }),
+    b.status !== BookStatus.inProgress
+      ? null
+      : b.copyWith({
+          status: BookStatus.read,
+          ...(rating === null ? {} : { rating }),
+          readings: withFirstReading(b, { finishDate: today(clock) }),
+        }),
   );
 
 export const toggleFavourite = (repo: Repository, id: number) =>
@@ -117,3 +131,10 @@ export const restoreBook = (repo: Repository, id: number) =>
   repo.bulkSetDeleted(new Set([id]), false);
 export const deleteBookPermanently = (repo: Repository, id: number) =>
   repo.deleteBooksAndCovers(new Set([id]));
+
+/**
+ * Permanent delete after a confirmation: re-reads the book under the library lock and deletes
+ * it only if it is still in the trash (it may have been restored while the question was open).
+ */
+export const deleteBookPermanentlyIfStillDeleted = (repo: Repository, id: number) =>
+  repo.deleteBookIfStillDeleted(id);
