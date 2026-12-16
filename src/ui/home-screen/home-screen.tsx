@@ -2,11 +2,12 @@
 // (list tabs, which replace lib/ui/books_screen/widgets/book_tag_chip.dart; the active list with sort and filters applied, selection mode). Bulk-edit actions,
 // the sort/filter panel and the display screen come with their own tasks.
 import AddIcon from '@mui/icons-material/Add';
-import { Box, Fab, Tab, Tabs } from '@mui/material';
-import { useEffect, useMemo } from 'react';
+import { Box, Button, Fab, Tab, Tabs, Typography } from '@mui/material';
+import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useSearchParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
+import { activeFilterCount } from '../../logic/sort/active-filters';
 import { applySortAndFilter } from '../../logic/sort/apply-sort-and-filter';
 import {
   useAppStores,
@@ -23,8 +24,11 @@ import { useLayout } from '../app-shell/use-layout';
 import { BookCollection } from '../books-screen/book-collection';
 import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
 import { HomeAppBar } from './home-app-bar';
+import { SortFilterSheet } from './sort-bottom-sheet/sort-bottom-sheet';
 import { SelectionAppBar } from './selection-app-bar';
 import { useSelectionHistory } from './use-selection-history';
+
+const SIDE_PANEL_WIDTH = 380;
 
 const LIST_LABELS: Record<BookStatus, StringKey> = {
   [BookStatus.read]: 'books_finished',
@@ -69,6 +73,12 @@ export function HomeScreen() {
     );
   };
 
+  const [sheetOpen, setSheetOpen] = useState(false);
+  const filterCount = activeFilterCount(sortState, active);
+  useShortcut('f', () => setSheetOpen(true), { description: 'sort_filter' });
+  // The side panel (>= 1200 px) does not cover the list: the page makes room for it.
+  const panelWidth = sheetOpen && layout === 'desktop' ? SIDE_PANEL_WIDTH : 0;
+
   const selecting = selectedIds.size > 0;
   const hidden = useMemo(() => {
     const visible = new Set(books.map((b) => b.id!));
@@ -89,11 +99,11 @@ export function HomeScreen() {
   };
 
   return (
-    <>
+    <Box sx={{ pr: `${panelWidth}px`, transition: 'padding-right 150ms' }}>
       {selecting ? (
         <SelectionAppBar count={selectedIds.size} hidden={hidden} onClear={clearSelection} />
       ) : (
-        <HomeAppBar />
+        <HomeAppBar onOpenSortFilter={() => setSheetOpen(true)} filtersActive={filterCount > 0} />
       )}
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs
@@ -108,6 +118,20 @@ export function HomeScreen() {
           ))}
         </Tabs>
       </Box>
+      {filterCount > 0 ? (
+        <Box
+          data-testid="filters-active"
+          role="status"
+          sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1 }}
+        >
+          <Typography sx={{ fontSize: 13 }} color="text.secondary">
+            {t('bookshelf_filters_active')}
+          </Typography>
+          <Button size="small" onClick={clearFilters}>
+            {t('bookshelf_clear_filters')}
+          </Button>
+        </Box>
+      ) : null}
       {/* Total for assistive technology (and the e2e specs): the visible counts are per list. */}
       {status === 'ready' ? (
         <Box
@@ -153,12 +177,13 @@ export function HomeScreen() {
         aria-label={t('add_book')}
         sx={{
           position: 'fixed',
-          right: 16,
+          right: 16 + panelWidth,
           bottom: layout === 'phone' ? BOTTOM_NAV_HEIGHT + 16 : 24,
         }}
       >
         <AddIcon />
       </Fab>
-    </>
+      <SortFilterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} listKind={active} />
+    </Box>
   );
 }

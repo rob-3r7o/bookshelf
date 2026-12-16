@@ -92,17 +92,20 @@ async function restore(page: Page, name: string, bytes: Buffer) {
 }
 
 type DisplayName = 'list' | 'list_compact' | 'grid' | 'grid_detailed';
-/** Writes the persisted display settings (the Display screen comes in a later task). */
-async function setDisplay(page: Page, type: DisplayName, extra: Record<string, unknown> = {}) {
-  await page.evaluate(
-    ([t, e]) =>
-      localStorage.setItem(
-        'bookshelf:pref:v1:DisplayCubit',
-        JSON.stringify({ display_state: t, tags_on_list: true, grid_size: 3, ...(e as object) }),
-      ),
-    [type, extra] as const,
-  );
-  await page.reload();
+const DISPLAY_LABELS: Record<DisplayName, string> = {
+  list: 'List',
+  list_compact: 'Compact list',
+  grid: 'Grid',
+  grid_detailed: 'Detailed grid',
+};
+/** Chooses the display on the Display screen (tags on lists switched on), then returns home. */
+async function setDisplay(page: Page, type: DisplayName) {
+  await page.goto('/display');
+  await page.getByRole('radio', { name: DISPLAY_LABELS[type], exact: true }).check();
+  const tags = page.getByRole('switch', { name: 'Show tags' });
+  if ((await tags.count()) > 0) await tags.check();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page).toHaveURL(/\/$/);
 }
 
 async function expectNoHorizontalScroll(page: Page) {

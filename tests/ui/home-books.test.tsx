@@ -1,5 +1,5 @@
 // P2-6: the home screen around the collection: active list, count, empty states, selection bar.
-import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { SortType } from '../../src/core/constants/enums/sort-type';
@@ -76,7 +76,11 @@ describe('home lists', () => {
     load(stores, books);
     expect(await screen.findByTestId('list-filtered-empty')).toBeTruthy();
     expect(screen.getByTestId('number-of-books').textContent).toBe('0(2)');
-    fireEvent.click(screen.getByRole('button', { name: 'Clear filters' }));
+    fireEvent.click(
+      within(screen.getByTestId('list-filtered-empty')).getByRole('button', {
+        name: 'Clear filters',
+      }),
+    );
     expect(await screen.findByText('Finished A')).toBeTruthy();
     expect(screen.queryByTestId('list-filtered-empty')).toBeNull();
   });

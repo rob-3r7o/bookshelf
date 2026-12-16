@@ -181,6 +181,9 @@ export const en = {
   bookshelf_clear_selection: 'Clear selection',
   bookshelf_select_book: 'Select {}',
   bookshelf_aria_book_list: 'Books in this list',
+  bookshelf_sort_ascending: 'Ascending',
+  bookshelf_sort_descending: 'Descending',
+  bookshelf_filters_active: 'Filters are active',
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
 } as const;
 

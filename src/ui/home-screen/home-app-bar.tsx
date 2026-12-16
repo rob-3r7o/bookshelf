@@ -1,21 +1,31 @@
 // Port of the app bar part of lib/ui/home_screen/home_screen.dart: title, search button, overflow
-// menu (Display always; Trash and Settings only where the navigation rail does not show them).
-// Sort/filter and the selection mode of the app bar come with the books-list tasks.
+// menu (Sort/filter and Display always; Trash and Settings only where the navigation rail does
+// not show them). From 600 px Sort/filter is also a toolbar button. A dot marks active filters.
+import FilterListIcon from '@mui/icons-material/FilterList';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
 import SearchIcon from '@mui/icons-material/Search';
-import { IconButton, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
-import { useId, useState } from 'react';
+import { Badge, IconButton, ListItemText, Menu, MenuItem, Tooltip } from '@mui/material';
+import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { paths } from '../app-shell/routes';
 import { useLayout } from '../app-shell/use-layout';
 
-export function HomeAppBar() {
+export function HomeAppBar({
+  onOpenSortFilter,
+  filtersActive,
+}: {
+  onOpenSortFilter: () => void;
+  filtersActive: boolean;
+}) {
   const layout = useLayout();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const menuId = useId();
   const close = () => setAnchor(null);
+  // The sheet opens after the menu has closed, so it remembers the menu button (not the vanished
+  // menu item) as the place to give focus back to.
+  const openSheetAfterClose = useRef(false);
   const items = [
     ...(layout === 'phone' ? [{ to: paths.trash, label: t('bookshelf_trash') }] : []),
     { to: paths.display, label: t('display') },
@@ -31,6 +41,15 @@ export function HomeAppBar() {
               <SearchIcon />
             </IconButton>
           </Tooltip>
+          {layout !== 'phone' ? (
+            <Tooltip title={`${t('sort_filter')} (F)`}>
+              <IconButton aria-label={t('sort_filter')} onClick={onOpenSortFilter}>
+                <Badge color="primary" variant="dot" invisible={!filtersActive}>
+                  <FilterListIcon />
+                </Badge>
+              </IconButton>
+            </Tooltip>
+          ) : null}
           <IconButton
             edge="end"
             aria-label={t('bookshelf_more_actions')}
@@ -39,9 +58,34 @@ export function HomeAppBar() {
             aria-expanded={anchor ? true : undefined}
             onClick={(event) => setAnchor(event.currentTarget)}
           >
-            <MoreVertIcon />
+            <Badge color="primary" variant="dot" invisible={!filtersActive || layout !== 'phone'}>
+              <MoreVertIcon />
+            </Badge>
           </IconButton>
-          <Menu id={menuId} anchorEl={anchor} open={anchor !== null} onClose={close}>
+          <Menu
+            id={menuId}
+            anchorEl={anchor}
+            open={anchor !== null}
+            onClose={close}
+            slotProps={{
+              transition: {
+                onExited: () => {
+                  if (openSheetAfterClose.current) {
+                    openSheetAfterClose.current = false;
+                    onOpenSortFilter();
+                  }
+                },
+              },
+            }}
+          >
+            <MenuItem
+              onClick={() => {
+                openSheetAfterClose.current = true;
+                close();
+              }}
+            >
+              <ListItemText>{t('sort_filter')}</ListItemText>
+            </MenuItem>
             {items.map((item) => (
               <MenuItem key={item.to} component={Link} to={item.to} onClick={close}>
                 <ListItemText>{item.label}</ListItemText>

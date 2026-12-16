@@ -2,6 +2,8 @@
 // placeholders; their routes and URL shapes are final.
 import { createBrowserRouter, type RouteObject } from 'react-router';
 import { t } from '../../core/i18n/en';
+import { DisplayScreen } from '../display-screen/display-screen';
+import { BookScreen } from '../book-screen/book-screen'; // TEMP-P2-9
 import { HomeScreen } from '../home-screen/home-screen';
 import { AppShell } from './app-shell';
 import { PlaceholderScreen } from './placeholder-screen';
@@ -13,7 +15,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       { index: true, element: <HomeScreen /> },
       { path: 'book/new', element: <BookPlaceholder titleKey="add_new_book" /> },
-      { path: 'book/:id', element: <BookPlaceholder /> },
+      { path: 'book/:id', element: <BookScreen /> }, // TEMP-P2-9
       { path: 'book/:id/edit', element: <BookPlaceholder titleKey="edit_book" /> },
       { path: 'book/:id/duplicate', element: <BookPlaceholder titleKey="duplicate_book" /> },
       {
@@ -31,10 +33,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'similar/tag/:value', element: <SimilarPlaceholder kind="tag" /> },
       { path: 'similar/author/:value', element: <SimilarPlaceholder kind="author" /> },
       { path: 'similar/publisher/:value', element: <SimilarPlaceholder kind="publisher" /> },
-      {
-        path: 'display',
-        element: <PlaceholderScreen title={t('display')} back="always" testId="route-display" />,
-      },
+      { path: 'display', element: <DisplayScreen /> },
       {
         path: 'statistics',
         element: (
