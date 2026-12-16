@@ -828,23 +828,37 @@ describe('leaving', () => {
     finishResize(COVER_B);
   });
 
-  it('Discard while Save waits for the cover cancels that save (nothing is written)', async () => {
+  it('Back during a save (waiting for the cover) is refused; the save then completes', async () => {
     let finishResize: (bytes: Uint8Array) => void = () => undefined;
     resize.resizeCoverToJpeg.mockImplementation(
       () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
     );
-    const { repo } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    const { repo, router } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
     await form();
     type('Enter the title', 'Changed');
     chooseFileIn();
     save(); // waits for the cover
+    await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /discard/i }));
-    await screen.findByTestId('book-page');
-    finishResize(COVER_B);
     await new Promise((r) => setTimeout(r, 50));
-    expect(await stored(repo)).toMatchObject({ title: 'T', hasCover: false });
+    // No Discard to race the write: no dialog, still on the form.
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(router.state.location.pathname).toBe('/book/1/edit');
+    finishResize(COVER_B);
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'Changed', hasCover: true });
+  });
+
+  it('Add reading does nothing while the form is locked', async () => {
+    resize.resizeCoverToJpeg.mockImplementation(() => new Promise<Uint8Array>(() => undefined));
+    await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    chooseFileIn();
+    save();
+    await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
+    const before = screen.queryAllByText(/^Reading \d+$/).length;
+    fireEvent.click(screen.getByTestId('add-reading'));
+    expect(screen.queryAllByText(/^Reading \d+$/).length).toBe(before);
   });
 
   it('the form is read-only while Save waits for the cover; the tag typed before is saved', async () => {
@@ -896,6 +910,23 @@ describe('conflicts (contract 3)', () => {
     const dialog = await screen.findByRole('dialog', { name: 'This book was changed meanwhile' });
     return { ...ctx, dialog };
   }
+
+  it('the form stays read-only until a delayed Reload has replaced it', async () => {
+    const { lib, dialog } = await conflicted();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    const select = lib.db.select.bind(lib.db);
+    lib.db.select = async (sql, bind) => {
+      if (sql.includes('web_book_rev')) await gate;
+      return select(sql, bind);
+    };
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reload book' }));
+    await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
+    release();
+    lib.db.select = select;
+    await waitFor(() => expect(field('Enter the title').value).toBe('Theirs'));
+    expect(field('Enter the title').readOnly).toBe(false);
+  });
 
   it('keeps the draft and writes nothing; Keep editing closes the dialog', async () => {
     const { repo, dialog } = await conflicted();

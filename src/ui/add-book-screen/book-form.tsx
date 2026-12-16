@@ -140,17 +140,18 @@ export function BookForm({
   const [coverPreparing, setCoverPreparing] = useState(false);
   const pendingCover = useRef<Promise<void> | null>(null);
   const [waiting, setWaiting] = useState(false);
-  // Saving, or waiting for a cover before saving: the form is read-only either way, so nothing
-  // typed meanwhile can be left out of the save.
-  const locked = saving || waiting;
+  const [reloading, setReloading] = useState(false);
+  // Saving (waiting for a cover included) or reloading after a conflict: the form is read-only,
+  // so nothing typed meanwhile can be left out of the save or replaced by the reload.
+  const locked = saving || waiting || reloading;
   const running = useRef(false);
-  // Set when the user confirms leaving (or the form unmounts): a save still waiting for its
-  // cover must not write after the edits were discarded.
-  const discarded = useRef(false);
+  // The form unmounted: a save still waiting for its cover does not write, and a save that
+  // completes does not navigate any more.
+  const unmounted = useRef(false);
   useEffect(() => {
-    discarded.current = false;
+    unmounted.current = false;
     return () => {
-      discarded.current = true;
+      unmounted.current = true;
     };
   }, []);
   const prepareCover = (done: Promise<void>) => {
@@ -166,6 +167,13 @@ export function BookForm({
 
   // Text typed in the tag field and not added yet is an unsaved change too.
   const guard = useUnsavedChangesGuard(dirty || tagText.trim() !== '' || coverPreparing);
+  // Once Save (or a reload) has started there is no "Discard": the save cannot be taken back
+  // once it writes, so leaving is simply refused until it ends (a successful save then leaves
+  // by itself; a failed one keeps the form).
+  const blockerState = guard.blocker.state;
+  useEffect(() => {
+    if (locked && blockerState === 'blocked') guard.blocker.reset?.();
+  }, [locked, blockerState, guard.blocker]);
 
   // Typed but not parsed yet: "-" is a year being typed, "007" pages shown as typed.
   const [pagesText, setPagesText] = useState(draft.pages === null ? '' : String(draft.pages));
@@ -180,6 +188,7 @@ export function BookForm({
   const saveRef = useRef<HTMLButtonElement>(null);
 
   function finish(result: Extract<SaveResult, { kind: 'saved' }>) {
+    if (unmounted.current) return;
     guard.allowLeaving();
     if (mode === 'edit') goBack();
     else void navigate(paths.book(result.id), { replace: true });
@@ -202,9 +211,9 @@ export function BookForm({
       try {
         await pendingCover.current;
       } finally {
-        if (!discarded.current) setWaiting(false);
+        if (!unmounted.current) setWaiting(false);
       }
-      if (discarded.current) return;
+      if (unmounted.current) return;
     }
     // A tag that was typed but not added (Enter) would be lost: add it now.
     if (tagText.trim() !== '') {
@@ -373,7 +382,7 @@ export function BookForm({
             <Button
               variant="outlined"
               startIcon={<AddIcon />}
-              onClick={() => actions.addReading()}
+              onClick={() => !locked && actions.addReading()}
               aria-disabled={locked || undefined}
               sx={{ borderRadius: 3, minHeight: 48 }}
               data-testid="add-reading"
@@ -535,23 +544,24 @@ export function BookForm({
         </Stack>
       </Box>
 
-      <UnsavedChangesDialog
-        blocker={guard.blocker}
-        onDiscard={() => {
-          discarded.current = true;
-        }}
-      />
+      {!locked && <UnsavedChangesDialog blocker={guard.blocker} />}
       <ConflictDialog
         kind={conflict}
         busy={overwriting}
         onKeepEditing={() => setConflict(null)}
         onReload={() => {
           setConflict(null);
-          // Discarding the edits on purpose: the form is replaced, so no leave prompt.
-          onReload?.().catch((error: unknown) => {
-            console.error('Reloading the book failed', error);
-            notifier.notify(t('bookshelf_load_failed'));
-          });
+          // Discarding the edits on purpose: the form is replaced, so no leave prompt. Locked
+          // until the reload ends, so nothing typed meanwhile is silently replaced.
+          setReloading(true);
+          (onReload?.() ?? Promise.resolve())
+            .catch((error: unknown) => {
+              console.error('Reloading the book failed', error);
+              notifier.notify(t('bookshelf_load_failed'));
+            })
+            .finally(() => {
+              if (!unmounted.current) setReloading(false);
+            });
         }}
         onOverwrite={() => {
           setOverwriting(true);
