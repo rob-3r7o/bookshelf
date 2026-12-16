@@ -1,0 +1,920 @@
+// P2-10: the add / edit / duplicate screens over a real in-memory library and the real stores:
+// create, edit, duplicate, validation, empty -> null, dates, custom reading time, tags, covers,
+// the unsaved-changes prompt, the conflict dialog, a failed save, Ctrl+Enter.
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider, useParams } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BookFormat } from '../../src/core/constants/enums/book-format';
+import type { Book, BookInit } from '../../src/model/book';
+import { ReadingTime } from '../../src/model/reading-time';
+import { Repository } from '../../src/resources/repository';
+import {
+  AppLibraryContext,
+  AppStoresContext,
+  createAppStores,
+  type AppStores,
+} from '../../src/ui/app-shell/app-stores';
+import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
+import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
+import {
+  DuplicateBookScreen,
+  EditBookScreen,
+  NewBookScreen,
+} from '../../src/ui/add-book-screen/add-book-screen';
+import { memoryLibrary } from '../helpers/library';
+import { BookStatus, DartDateTime, Reading, makeBook } from './helpers/books';
+import { setViewportWidth } from './helpers/viewport';
+
+const resize = vi.hoisted(() => ({ resizeCoverToJpeg: vi.fn() }));
+vi.mock('../../src/ui/add-book-screen/resize-cover', () => resize);
+
+const COVER_A = new Uint8Array([1, 2, 3, 4]);
+const COVER_B = new Uint8Array([9, 8, 7]);
+
+beforeEach(() => {
+  setViewportWidth(1440);
+  window.scrollTo = () => undefined;
+  let n = 0;
+  URL.createObjectURL = () => `blob:test-${n++}`;
+  URL.revokeObjectURL = () => undefined;
+  resize.resizeCoverToJpeg.mockReset();
+  resize.resizeCoverToJpeg.mockResolvedValue(COVER_B);
+});
+afterEach(cleanup);
+
+const d = (iso: string) => DartDateTime.parse(iso);
+
+function BookPage() {
+  return <p data-testid="book-page">{useParams().id}</p>;
+}
+
+async function setup(
+  books: Partial<BookInit>[],
+  {
+    path = '/book/new',
+    start = true,
+    covers = {},
+    configure,
+  }: {
+    path?: string;
+    start?: boolean;
+    covers?: Record<number, Uint8Array>;
+    /** Preferences to set before the screen opens. */
+    configure?: (stores: AppStores) => void;
+  } = {},
+) {
+  const lib = await memoryLibrary();
+  const repo = new Repository(lib);
+  for (const extra of books) await repo.insertBook(makeBook(0, { ...extra, id: null }));
+  for (const [id, bytes] of Object.entries(covers)) {
+    await repo.saveCovers(new Map([[Number(id), bytes]]));
+  }
+  const stores = createAppStores(lib, { storage: null, warn: () => undefined });
+  configure?.(stores);
+  if (start) {
+    stores.library.getState().start();
+    await stores.library.getState().load();
+  }
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <p data-testid="home">home</p> },
+      { path: '/book/new', element: <NewBookScreen /> },
+      { path: '/book/:id', element: <BookPage /> },
+      { path: '/book/:id/edit', element: <EditBookScreen /> },
+      { path: '/book/:id/duplicate', element: <DuplicateBookScreen /> },
+    ],
+    { initialEntries: ['/', path], initialIndex: 1 },
+  );
+  render(
+    <SnackbarProvider>
+      <ShortcutsProvider isMac={false}>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            <RouterProvider router={router} />
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
+      </ShortcutsProvider>
+    </SnackbarProvider>,
+  );
+  return { lib, repo, router, stores };
+}
+
+const stored = (repo: Repository, id = 1): Promise<Book> => repo.getBook(id).then((b) => b!);
+// An autocomplete's popup is labelled by the same label as its input: pick the input.
+const field = (label: string) =>
+  screen.getAllByLabelText(label).find((e) => e.matches('input, textarea')) as HTMLInputElement;
+const type = (label: string, value: string) =>
+  fireEvent.change(field(label), { target: { value } });
+const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
+const save = () => fireEvent.click(screen.getByTestId('save-button'));
+const form = () => screen.findByTestId('book-form');
+
+describe('new book', () => {
+  it('starts empty on the list the user came from, with the default format and tags', async () => {
+    await setup([], {
+      configure: (stores) => {
+        // Book.empty(status of the current tab, default format); default tags: new books only.
+        stores.defaultFormat.getState().setBookFormat(BookFormat.ebook);
+        stores.defaultTags.getState().updateTag('Fantasy');
+        stores.tabIndex.getState().setTabIndex(1);
+      },
+    });
+    await form();
+    expect(screen.getByRole('heading', { level: 1, name: 'Add new book' })).toBeTruthy();
+    // Tab 1 of the default list order is "in progress".
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'In progress' }).checked).toBe(true);
+    expect(screen.getByRole('combobox', { name: 'Book format' }).textContent).toBe('E-book');
+    expect(screen.getByRole('button', { name: 'Remove tag Fantasy' })).toBeTruthy();
+    // The title field has the focus (Dart autofocus for a new book).
+    expect(document.activeElement).toBe(field('Enter the title'));
+  });
+
+  it('saves, stores empty strings as null, and opens the new book', async () => {
+    const { repo, router } = await setup([]);
+    await form();
+    type('Enter the title', 'Dune');
+    type('Enter the author', 'Frank Herbert');
+    type('Enter the subtitle', 'x');
+    type('Enter the subtitle', ''); // typed and cleared again: null, not ''
+    fireEvent.click(screen.getByRole('radio', { name: 'Finished' }));
+    fireEvent.click(screen.getByLabelText('4.5 Stars'));
+    save();
+    await screen.findByTestId('book-page');
+    expect(router.state.location.pathname).toBe('/book/1');
+    const book = await stored(repo);
+    expect(book).toMatchObject({
+      title: 'Dune',
+      author: 'Frank Herbert',
+      subtitle: null,
+      description: null,
+      isbn: null,
+      olid: null,
+      publisher: null,
+      myReview: null,
+      notes: null,
+      pages: null,
+      publicationYear: null,
+      tags: null,
+      rating: 45,
+      status: BookStatus.read,
+      deleted: false,
+      hasCover: false,
+    });
+  });
+
+  it('replaces the form route with the book, so Back does not return to the form', async () => {
+    const { router } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    save();
+    await screen.findByTestId('book-page');
+    expect(router.state.historyAction).toBe('REPLACE');
+  });
+
+  it('validates the title and the author like Dart, and focuses the field', async () => {
+    const { repo } = await setup([]);
+    await form();
+    save();
+    expect(await screen.findByText('Title cannot be empty')).toBeTruthy();
+    expect(document.activeElement).toBe(field('Enter the title'));
+    expect(field('Enter the title').getAttribute('aria-invalid')).toBe('true');
+    expect(await repo.getAllBooks()).toHaveLength(0);
+  });
+
+  it('refuses an empty author and focuses it', async () => {
+    const { repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    save();
+    expect(await screen.findByText('Author cannot be empty')).toBeTruthy();
+    expect(document.activeElement).toBe(field('Enter the author'));
+    expect(await repo.getAllBooks()).toHaveLength(0);
+  });
+
+  it('Ctrl+Enter saves, also from inside a text field', async () => {
+    const { repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    fireEvent.keyDown(field('Enter the author'), { key: 'Enter', ctrlKey: true });
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'T' });
+  });
+
+  it('plain Enter in a text field does nothing (no line break, no save)', async () => {
+    const { repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    const title = field('Enter the title');
+    expect(fireEvent.keyDown(title, { key: 'Enter' })).toBe(false); // default prevented
+    expect(screen.queryByTestId('book-page')).toBeNull();
+    expect(await repo.getAllBooks()).toHaveLength(0);
+    // Pasted line breaks become spaces.
+    type('Enter the title', 'a\nb');
+    expect(field('Enter the title').value).toBe('a b');
+  });
+});
+
+describe('fields', () => {
+  it('limits the lengths like Dart', async () => {
+    await setup([]);
+    await form();
+    const limit = (label: string) => field(label).getAttribute('maxlength');
+    expect(limit('Enter the title')).toBe('255');
+    expect(limit('Enter the subtitle')).toBe('255');
+    expect(limit('Enter the author')).toBe('255');
+    expect(limit('Enter the publisher')).toBe('255');
+    expect(limit('Number of pages')).toBe('10');
+    expect(limit('Publication year')).toBe('5');
+    expect(limit('ISBN')).toBe('20');
+    expect(limit('Open Library ID')).toBe('20');
+    expect(limit('Enter the description')).toBe('50000');
+    expect(limit('My review')).toBe('50000');
+    expect(limit('Notes')).toBe('50000');
+    expect(limit('Tags')).toBe('100');
+    // The long fields show a counter.
+    type('Notes', 'abc');
+    expect(screen.getByText('3 / 50000')).toBeTruthy();
+  });
+
+  it('pages take digits only; the year takes an optional minus and four digits', async () => {
+    const { repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    type('Number of pages', '12a3');
+    expect(field('Number of pages').value).toBe('123');
+    type('Publication year', '-');
+    expect(field('Publication year').value).toBe('-');
+    type('Publication year', '-500');
+    type('Publication year', '-500x');
+    expect(field('Publication year').value).toBe('-500');
+    save();
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ pages: 123, publicationYear: -500 });
+  });
+
+  it('a lone minus stores no year; clearing a field stores null', async () => {
+    const { repo } = await setup([{ pages: 10, publicationYear: 1999, subtitle: 'S' }], {
+      path: '/book/1/edit',
+    });
+    await form();
+    type('Publication year', '-');
+    type('Number of pages', '');
+    type('Enter the subtitle', '');
+    save();
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({
+      pages: null,
+      publicationYear: null,
+      subtitle: null,
+    });
+  });
+
+  it('the format dropdown changes the book format', async () => {
+    const { repo } = await setup([{}], { path: '/book/1/edit' });
+    await form();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Book format' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'Hardcover' }));
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).bookFormat).toBe(BookFormat.hardcover);
+  });
+
+  it('suggests known authors and publishers while typing', async () => {
+    await setup([
+      { author: 'Ursula K. Le Guin', publisher: 'Éditions Gallimard' },
+      { author: 'Frank Herbert' },
+    ]);
+    await form();
+    fireEvent.change(field('Enter the author'), { target: { value: 'ursu' } });
+    fireEvent.focus(field('Enter the author'));
+    fireEvent.click(await screen.findByRole('option', { name: 'Ursula K. Le Guin' }));
+    expect(field('Enter the author').value).toBe('Ursula K. Le Guin');
+    // Search ignores case and accents (normalizeForSearch).
+    fireEvent.change(field('Enter the publisher'), { target: { value: 'edition' } });
+    expect(await screen.findByRole('option', { name: 'Éditions Gallimard' })).toBeTruthy();
+  });
+});
+
+describe('status and rating', () => {
+  it('shows the rating bar for finished books only, and the rating can be cleared', async () => {
+    const { repo } = await setup([{ status: BookStatus.read, rating: 35 }], {
+      path: '/book/1/edit',
+    });
+    await form();
+    expect(screen.getByTestId('rating-bar')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear rating' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'For later' }));
+    expect(screen.queryByTestId('rating-bar')).toBeNull();
+    save();
+    await screen.findByTestId('book-page');
+    const book = await stored(repo);
+    expect(book.rating).toBeNull();
+    expect(book.status).toBe(BookStatus.forLater);
+  });
+
+  it('keeps the rating when the status changes away from finished (Dart)', async () => {
+    const { repo } = await setup([{ status: BookStatus.read, rating: 35 }], {
+      path: '/book/1/edit',
+    });
+    await form();
+    fireEvent.click(screen.getByRole('radio', { name: 'Unfinished' }));
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).rating).toBe(35);
+  });
+});
+
+describe('readings and dates', () => {
+  it('adds a reading and stores local midnight dates', async () => {
+    const { repo } = await setup([{ status: BookStatus.read }], { path: '/book/1/edit' });
+    await form();
+    click('Capture reading');
+    fireEvent.change(field('Start date'), { target: { value: '2026-03-05' } });
+    fireEvent.change(field('Finish date'), { target: { value: '2026-03-09' } });
+    save();
+    await screen.findByTestId('book-page');
+    const reading = (await stored(repo)).readings[0]!;
+    expect(reading.startDate!.toIso8601String()).toBe('2026-03-05T00:00:00.000');
+    expect(reading.finishDate!.toIso8601String()).toBe('2026-03-09T00:00:00.000');
+  });
+
+  it('keeps an imported timestamp exactly when its day is not changed', async () => {
+    const { repo } = await setup(
+      [
+        {
+          status: BookStatus.read,
+          readings: [new Reading(d('1950-01-02T13:45:10.123'), d('2026-01-09T08:00:00.000'))],
+        },
+      ],
+      { path: '/book/1/edit' },
+    );
+    await form();
+    // 1950 is before Dart's picker range (1970): still shown and editable.
+    expect(field('Start date').value).toBe('1950-01-02');
+    type('Enter the title', 'Renamed');
+    save();
+    await screen.findByTestId('book-page');
+    const reading = (await stored(repo)).readings[0]!;
+    expect(reading.startDate!.toIso8601String()).toBe('1950-01-02T13:45:10.123');
+    expect(reading.finishDate!.toIso8601String()).toBe('2026-01-09T08:00:00.000');
+  });
+
+  it('changes one date without touching the other, and clears a date', async () => {
+    const { repo } = await setup(
+      [
+        {
+          status: BookStatus.read,
+          readings: [new Reading(d('2026-01-01T09:30:00.000'), d('2026-01-09T08:00:00.000'))],
+        },
+      ],
+      { path: '/book/1/edit' },
+    );
+    await form();
+    fireEvent.change(field('Finish date'), { target: { value: '2026-02-01' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Clear Start date' }));
+    save();
+    await screen.findByTestId('book-page');
+    const reading = (await stored(repo)).readings[0]!;
+    expect(reading.startDate).toBeNull();
+    expect(reading.finishDate!.toIso8601String()).toBe('2026-02-01T00:00:00.000');
+  });
+
+  it('does not save a finish date before the start date', async () => {
+    const { repo } = await setup([{ status: BookStatus.read }], { path: '/book/1/edit' });
+    await form();
+    click('Capture reading');
+    fireEvent.change(field('Start date'), { target: { value: '2026-03-09' } });
+    fireEvent.change(field('Finish date'), { target: { value: '2026-03-05' } });
+    // Flagged while editing, and refused on save with Dart's message.
+    expect(screen.getAllByText('Finish date cannot be before start date').length).toBeGreaterThan(
+      0,
+    );
+    save();
+    expect(await screen.findAllByText('Finish date cannot be before start date')).toBeTruthy();
+    expect((await stored(repo)).readings).toHaveLength(0);
+    expect(screen.queryByTestId('book-page')).toBeNull();
+  });
+
+  it('removes a reading', async () => {
+    const { repo } = await setup(
+      [
+        {
+          readings: [
+            new Reading(d('2026-01-01T00:00:00.000')),
+            new Reading(null, d('2025-01-01T00:00:00.000')),
+          ],
+        },
+      ],
+      { path: '/book/1/edit' },
+    );
+    await form();
+    expect(screen.getAllByTestId('reading-row')).toHaveLength(2);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove reading 1' }));
+    expect(screen.getAllByTestId('reading-row')).toHaveLength(1);
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).readings).toHaveLength(1);
+  });
+
+  it('custom reading time: the dialog stores days/hours/minutes, zero stores nothing, X clears', async () => {
+    const { repo } = await setup([{ status: BookStatus.read }], { path: '/book/1/edit' });
+    await form();
+    click('Capture reading');
+    // All zero: nothing is stored.
+    fireEvent.click(screen.getByRole('button', { name: 'Set custom reading time' }));
+    let dialog = await screen.findByRole('dialog', { name: 'Set custom reading time' });
+    fireEvent.change(within(dialog).getByLabelText('Days'), { target: { value: '0' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('button', { name: 'Set custom reading time' })).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Set custom reading time' }));
+    dialog = await screen.findByRole('dialog', { name: 'Set custom reading time' });
+    fireEvent.change(within(dialog).getByLabelText('Days'), { target: { value: '1' } });
+    fireEvent.change(within(dialog).getByLabelText('Hours'), { target: { value: '2a' } });
+    fireEvent.change(within(dialog).getByLabelText('Minutes'), { target: { value: '30' } });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'OK' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByTestId('reading-time-button').textContent).toBe('1 day 2 hours 30 minutes');
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).readings[0]!.customReadingTime).toEqual(
+      ReadingTime.fromMilliSeconds(((24 + 2) * 60 + 30) * 60 * 1000),
+    );
+  });
+
+  it('the X clears a stored custom reading time', async () => {
+    const { repo } = await setup(
+      [{ readings: [new Reading(null, null, ReadingTime.toMilliSeconds(0, 3, 0))] }],
+      { path: '/book/1/edit' },
+    );
+    await form();
+    expect(screen.getByTestId('reading-time-button').textContent).toBe('3 hours');
+    fireEvent.click(screen.getByRole('button', { name: 'Clear custom reading time' }));
+    expect(screen.getByTestId('reading-time-button').textContent).toBe('Set custom reading time');
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).readings.every((r) => r.customReadingTime === null)).toBe(true);
+  });
+});
+
+describe('tags', () => {
+  it('Enter adds the typed tag, a chip removes it, the tag is normalised', async () => {
+    const { repo } = await setup([{ tags: 'Old' }], { path: '/book/1/edit' });
+    await form();
+    const input = field('Tags');
+    fireEvent.change(input, { target: { value: ' a|b ' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(await screen.findByRole('button', { name: 'Remove tag ab' })).toBeTruthy();
+    expect(input.value).toBe('');
+    fireEvent.click(screen.getByRole('button', { name: 'Remove tag Old' }));
+    // A duplicate is ignored.
+    fireEvent.change(input, { target: { value: 'ab' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    expect(screen.getAllByTestId('tag-chip')).toHaveLength(1);
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).tags).toBe('ab');
+  });
+
+  it('adds a tag that was typed but not entered when saving, and the Add button adds one', async () => {
+    const { repo } = await setup([{}], { path: '/book/1/edit' });
+    await form();
+    fireEvent.change(field('Tags'), { target: { value: 'first' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add tag' }));
+    fireEvent.change(field('Tags'), { target: { value: 'second' } });
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).tags).toBe('first|||||second');
+  });
+
+  it('suggests tags in use that are not selected yet', async () => {
+    await setup([{ tags: 'Fantasy|||||Space' }, { tags: 'Spies' }, {}], { path: '/book/3/edit' });
+    await form();
+    fireEvent.change(field('Tags'), { target: { value: 'sp' } });
+    expect(await screen.findByRole('option', { name: 'Space' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('option', { name: 'Space' }));
+    expect(screen.getByRole('button', { name: 'Remove tag Space' })).toBeTruthy();
+    fireEvent.change(field('Tags'), { target: { value: 'sp' } });
+    expect(screen.queryByRole('option', { name: 'Space' })).toBeNull();
+    expect(screen.getByRole('option', { name: 'Spies' })).toBeTruthy();
+  });
+});
+
+describe('edit', () => {
+  it('shows the stored book, saves changes, sets date_modified and goes back to the book', async () => {
+    const { repo } = await setup(
+      [
+        {
+          title: 'Old title',
+          author: 'Old author',
+          subtitle: 'Sub',
+          publisher: 'Pub',
+          pages: 321,
+          publicationYear: 1999,
+          isbn: '978',
+          olid: 'OL1',
+          description: 'Desc',
+          myReview: 'Rev',
+          notes: 'Note',
+          favourite: true,
+          status: BookStatus.inProgress,
+        },
+      ],
+      { path: '/book/1/edit' },
+    );
+    await form();
+    expect(screen.getByRole('heading', { level: 1, name: 'Edit book' })).toBeTruthy();
+    expect(field('Enter the title').value).toBe('Old title');
+    expect(field('Number of pages').value).toBe('321');
+    expect(field('Publication year').value).toBe('1999');
+    expect(screen.getByRole<HTMLInputElement>('radio', { name: 'In progress' }).checked).toBe(true);
+    // Not autofocused when editing.
+    expect(document.activeElement).not.toBe(field('Enter the title'));
+    type('Enter the title', 'New title');
+    save();
+    await screen.findByTestId('book-page');
+    const book = await stored(repo);
+    expect(book).toMatchObject({
+      title: 'New title',
+      author: 'Old author',
+      favourite: true,
+      pages: 321,
+      description: 'Desc',
+    });
+    expect(book.dateModified.toIso8601String()).not.toBe('2026-01-01T10:05:00.000');
+    expect(book.dateAdded.toIso8601String()).toBe('2026-01-01T10:05:00.000');
+  });
+
+  it('shows "not found" for a missing or malformed id', async () => {
+    await setup([], { path: '/book/9/edit' });
+    expect(await screen.findByTestId('book-not-found')).toBeTruthy();
+    cleanup();
+    await setup([{}], { path: '/book/abc/edit' });
+    expect(await screen.findByTestId('book-not-found')).toBeTruthy();
+  });
+
+  it('is not changed by later writes to the book while it is open', async () => {
+    const { repo } = await setup([{ title: 'Mine' }], { path: '/book/1/edit' });
+    await form();
+    await repo.updateBook((await stored(repo)).copyWith({ title: 'Elsewhere' }));
+    await act(() => new Promise((r) => setTimeout(r, 20)));
+    expect(field('Enter the title').value).toBe('Mine');
+  });
+});
+
+describe('duplicate', () => {
+  it('copies the book with "copy" in the title, no readings, no rating, a fresh book', async () => {
+    const { repo } = await setup(
+      [
+        {
+          title: 'Dune',
+          status: BookStatus.read,
+          rating: 45,
+          favourite: true,
+          deleted: true,
+          tags: 'A|||||B',
+          pages: 500,
+          readings: [new Reading(d('2026-01-01T00:00:00.000'), d('2026-01-09T00:00:00.000'))],
+        },
+      ],
+      { path: '/book/1/duplicate' },
+    );
+    await form();
+    expect(screen.getByRole('heading', { level: 1, name: 'Duplicate book' })).toBeTruthy();
+    expect(field('Enter the title').value).toBe('Dune copy');
+    expect(screen.queryAllByTestId('reading-row')).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Remove tag A' })).toBeTruthy();
+    expect(document.activeElement).toBe(field('Enter the title'));
+    save();
+    await waitFor(() => expect(screen.getByTestId('book-page').textContent).toBe('2'));
+    const copy = await stored(repo, 2);
+    expect(copy).toMatchObject({
+      title: 'Dune copy',
+      rating: null,
+      deleted: false, // duplicating from the trash gives a normal book
+      favourite: true,
+      status: BookStatus.read,
+      tags: 'A|||||B',
+      pages: 500,
+    });
+    expect(copy.readings).toHaveLength(0);
+    expect(copy.uuid).not.toBe((await stored(repo, 1)).uuid);
+    // The original is untouched.
+    expect(await stored(repo, 1)).toMatchObject({ title: 'Dune', rating: 45, deleted: true });
+  });
+
+  it('copies the cover bytes and its blurhash; the original keeps its own', async () => {
+    const hash = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
+    const { repo } = await setup([{ title: 'Covered', blurHash: hash }], {
+      path: '/book/1/duplicate',
+      covers: { 1: COVER_A },
+    });
+    await form();
+    expect(await screen.findByTestId('cover-image')).toBeTruthy();
+    save();
+    await waitFor(() => expect(screen.getByTestId('book-page').textContent).toBe('2'));
+    const copy = await stored(repo, 2);
+    expect(copy).toMatchObject({ hasCover: true, blurHash: hash });
+    expect(await repo.readCover(2)).toEqual(COVER_A);
+    expect(await repo.readCover(1)).toEqual(COVER_A);
+  });
+
+  it('a duplicate whose cover is removed has none', async () => {
+    const { repo } = await setup([{ title: 'Covered' }], {
+      path: '/book/1/duplicate',
+      covers: { 1: COVER_A },
+    });
+    await form();
+    fireEvent.click(await screen.findByTestId('cover-remove'));
+    save();
+    await waitFor(() => expect(screen.getByTestId('book-page').textContent).toBe('2'));
+    expect((await stored(repo, 2)).hasCover).toBe(false);
+    expect(await repo.readCover(1)).toEqual(COVER_A);
+  });
+
+  it('shows "not found" when the book to copy does not exist', async () => {
+    await setup([], { path: '/book/5/duplicate' });
+    expect(await screen.findByTestId('book-not-found')).toBeTruthy();
+  });
+});
+
+describe('covers', () => {
+  const chooseFile = () => {
+    const file = new File([COVER_A], 'cover.png', { type: 'image/png' });
+    fireEvent.change(screen.getByTestId('cover-file-input'), { target: { files: [file] } });
+  };
+
+  it('chooses a cover for a new book, previews it and stores the resized bytes', async () => {
+    const { repo } = await setup([]);
+    await form();
+    expect(screen.getByTestId('cover-add')).toBeTruthy();
+    chooseFile();
+    expect(await screen.findByTestId('cover-image')).toBeTruthy();
+    expect(resize.resizeCoverToJpeg).toHaveBeenCalledTimes(1);
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    save();
+    await screen.findByTestId('book-page');
+    const book = await stored(repo);
+    expect(book.hasCover).toBe(true);
+    expect(book.blurHash).toBeNull();
+    expect(await repo.readCover(1)).toEqual(COVER_B);
+  });
+
+  const HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
+
+  it('keeping the cover keeps its blurhash; replacing it clears the hash', async () => {
+    const first = await setup([{ title: 'Covered', blurHash: HASH }], {
+      path: '/book/1/edit',
+      covers: { 1: COVER_A },
+    });
+    await form();
+    expect(await screen.findByTestId('cover-image')).toBeTruthy();
+    type('Enter the title', 'Renamed');
+    save();
+    await screen.findByTestId('book-page');
+    expect(await stored(first.repo)).toMatchObject({
+      title: 'Renamed',
+      blurHash: HASH,
+      hasCover: true,
+    });
+    expect(await first.repo.readCover(1)).toEqual(COVER_A);
+    cleanup();
+
+    const second = await setup([{ title: 'Covered', blurHash: HASH }], {
+      path: '/book/1/edit',
+      covers: { 1: COVER_A },
+    });
+    await form();
+    fireEvent.click(await screen.findByTestId('cover-change'));
+    chooseFile();
+    await waitFor(() => expect(resize.resizeCoverToJpeg).toHaveBeenCalled());
+    await waitFor(() => expect(screen.queryByTestId('blur-hash-background')).toBeNull());
+    save();
+    await screen.findByTestId('book-page');
+    expect(await stored(second.repo)).toMatchObject({ hasCover: true, blurHash: null });
+    expect(await second.repo.readCover(1)).toEqual(COVER_B);
+  });
+
+  it('removes the cover of a stored book', async () => {
+    const { repo } = await setup([{ title: 'Covered' }], {
+      path: '/book/1/edit',
+      covers: { 1: COVER_A },
+    });
+    await form();
+    expect(await screen.findByTestId('cover-preview')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('cover-remove'));
+    expect(screen.getByTestId('cover-add')).toBeTruthy();
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).hasCover).toBe(false);
+    expect(await repo.readCover(1)).toBeNull();
+  });
+
+  it('an unreadable file shows a message and changes nothing', async () => {
+    resize.resizeCoverToJpeg.mockRejectedValueOnce(new Error('not an image'));
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    await setup([]);
+    await form();
+    chooseFile();
+    expect(await screen.findByText(/could not be used as a cover/)).toBeTruthy();
+    expect(screen.getByTestId('cover-add')).toBeTruthy();
+  });
+});
+
+describe('leaving', () => {
+  it('asks before discarding edits: Keep editing stays, Discard leaves', async () => {
+    await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field('Enter the title').value).toBe('changed');
+    fireEvent.click(screen.getByTestId('cancel-button'));
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'Discard changes?' })).getByRole('button', {
+        name: 'Discard',
+      }),
+    );
+    await screen.findByTestId('book-page');
+  });
+
+  it('a form with no edits leaves without asking; a saved form does not ask', async () => {
+    await setup([]);
+    await form();
+    fireEvent.click(screen.getByTestId('cancel-button'));
+    await screen.findByTestId('home');
+    expect(screen.queryByRole('dialog')).toBeNull();
+  });
+
+  it('warns about closing the tab only while there are edits', async () => {
+    await setup([{}], { path: '/book/1/edit' });
+    await form();
+    const clean = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(clean);
+    expect(clean.defaultPrevented).toBe(false);
+    type('Enter the title', 'x');
+    const dirty = new Event('beforeunload', { cancelable: true });
+    window.dispatchEvent(dirty);
+    expect(dirty.defaultPrevented).toBe(true);
+  });
+});
+
+describe('conflicts (contract 3)', () => {
+  async function conflicted() {
+    const ctx = await setup([{ title: 'Original' }], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'Mine');
+    // Another write lands after the form was opened.
+    await ctx.repo.updateBook((await stored(ctx.repo)).copyWith({ title: 'Theirs', pages: 7 }));
+    save();
+    const dialog = await screen.findByRole('dialog', { name: 'This book was changed meanwhile' });
+    return { ...ctx, dialog };
+  }
+
+  it('keeps the draft and writes nothing; Keep editing closes the dialog', async () => {
+    const { repo, dialog } = await conflicted();
+    expect(await stored(repo)).toMatchObject({ title: 'Theirs' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field('Enter the title').value).toBe('Mine');
+    expect(screen.queryByTestId('book-page')).toBeNull();
+  });
+
+  it('Overwrite saves the draft as it is', async () => {
+    const { repo, dialog } = await conflicted();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Overwrite' }));
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'Mine', pages: null });
+  });
+
+  it('Reload discards the draft and shows the stored book', async () => {
+    const { repo, dialog } = await conflicted();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Reload book' }));
+    await waitFor(() => expect(field('Enter the title').value).toBe('Theirs'));
+    expect(field('Number of pages').value).toBe('7');
+    expect(screen.queryByRole('dialog')).toBeNull();
+    // The reloaded form is clean and tracks the new revision: saving works without a conflict.
+    type('Enter the title', 'Theirs 2');
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).title).toBe('Theirs 2');
+  });
+
+  it('after Keep editing, Save asks again (the revision is still stale)', async () => {
+    const { dialog } = await conflicted();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    save();
+    expect(
+      await screen.findByRole('dialog', { name: 'This book was changed meanwhile' }),
+    ).toBeTruthy();
+  });
+
+  it('a soft delete while editing is a conflict too', async () => {
+    const { repo } = await setup([{}], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'Mine');
+    await repo.bulkSetDeleted(new Set([1]), true);
+    save();
+    expect(
+      await screen.findByRole('dialog', { name: 'This book was changed meanwhile' }),
+    ).toBeTruthy();
+  });
+
+  it('a book deleted for good while editing: the edits stay, the way out is the book list', async () => {
+    const { repo } = await setup([{}], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'Mine');
+    await repo.deleteBooksAndCovers(new Set([1]));
+    save();
+    const dialog = await screen.findByRole('dialog', { name: 'This book no longer exists' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(field('Enter the title').value).toBe('Mine');
+    save();
+    fireEvent.click(
+      within(await screen.findByRole('dialog', { name: 'This book no longer exists' })).getByRole(
+        'button',
+        { name: 'Back to your books' },
+      ),
+    );
+    await screen.findByTestId('home');
+  });
+});
+
+describe('saving', () => {
+  it('a failed save keeps the draft, tells the user and can be retried', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { lib, repo } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'Changed');
+    type('Enter the subtitle', 'Sub');
+    const batch = lib.db.batch;
+    lib.db.batch = () => Promise.reject(new Error('disk full'));
+    save();
+    expect(await screen.findByText(/Could not save the book/)).toBeTruthy();
+    expect(field('Enter the title').value).toBe('Changed');
+    expect(field('Enter the subtitle').value).toBe('Sub');
+    expect(screen.queryByTestId('book-page')).toBeNull();
+    expect((await stored(repo)).title).toBe('T');
+    // Leaving still asks: the edits were not saved.
+    lib.db.batch = batch;
+    save();
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'Changed', subtitle: 'Sub' });
+  });
+
+  it('a failed save of a new book keeps the draft too', async () => {
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    const { lib, repo } = await setup([]);
+    await form();
+    type('Enter the title', 'T');
+    type('Enter the author', 'A');
+    const batch = lib.db.batch;
+    lib.db.batch = () => Promise.reject(new Error('disk full'));
+    save();
+    expect(await screen.findByText(/Could not save the book/)).toBeTruthy();
+    expect(field('Enter the title').value).toBe('T');
+    lib.db.batch = batch;
+    expect(await repo.getAllBooks()).toHaveLength(0);
+    save();
+    await screen.findByTestId('book-page');
+    expect(await repo.getAllBooks()).toHaveLength(1);
+  });
+
+  it('the form is read-only and the buttons busy while the save runs; the save runs once', async () => {
+    const { lib, repo } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'Changed');
+    const batch = lib.db.batch.bind(lib.db);
+    let release: () => void = () => undefined;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    let calls = 0;
+    lib.db.batch = async (statements) => {
+      calls++;
+      await gate;
+      return batch(statements);
+    };
+    save();
+    await waitFor(() =>
+      expect(screen.getByTestId('save-button').getAttribute('aria-disabled')).toBe('true'),
+    );
+    expect(field('Enter the title').readOnly).toBe(true);
+    // A second Save (button or shortcut) is ignored.
+    save();
+    fireEvent.keyDown(field('Enter the title'), { key: 'Enter', ctrlKey: true });
+    // Typing is ignored (nothing typed during the save can be lost silently).
+    fireEvent.click(screen.getByRole('radio', { name: 'Unfinished' }));
+    release();
+    await screen.findByTestId('book-page');
+    expect(calls).toBe(1);
+    expect((await stored(repo)).status).toBe(BookStatus.read);
+  });
+});

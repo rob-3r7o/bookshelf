@@ -1,0 +1,514 @@
+// Port of the body of lib/ui/add_book_screen/add_book_screen.dart (the form, validation messages,
+// save). The draft (`edit-book-cubit.ts`) holds the book being edited; this view reads it and
+// pushes every change back. Saving, conflicts and leaving:
+//  - Validation (title, author, finish before start) reports through the snackbar like Dart and
+//    moves focus to the field that needs attention.
+//  - Save new -> replace the route with /book/:id (Back then returns to where the form was opened,
+//    Dart's pushAndRemoveUntil to the home screen); save edit -> back (contract 6).
+//  - A guarded save that finds the stored book changed opens the conflict dialog (contract 3):
+//    Overwrite, Reload (discard the draft) or Keep editing. A failed write keeps the draft.
+//  - The draft is read-only while a save runs; the buttons stay focusable (aria-disabled), so
+//    focus is not lost.
+//  - Unsaved edits ask before leaving (decision 7); Ctrl/Cmd+Enter saves from anywhere in the form.
+// Layout: one column on phones; from 900 px the cover is a sticky left column.
+// Deviations (see also the widgets): the screen title for a duplicate is "Duplicate book"; a tag
+// that was typed but not added is added when saving (Dart lost it); the Enter key never submits.
+import { Box, Button, CircularProgress, Stack } from '@mui/material';
+import AddIcon from '@mui/icons-material/Add';
+import BookIcon from '@mui/icons-material/Book';
+import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import DescriptionIcon from '@mui/icons-material/Description';
+import KeyboardIcon from '@mui/icons-material/Keyboard';
+import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
+import NoteAltIcon from '@mui/icons-material/NoteAlt';
+import NumbersIcon from '@mui/icons-material/Numbers';
+import PersonIcon from '@mui/icons-material/Person';
+import PublicIcon from '@mui/icons-material/Public';
+import RateReviewIcon from '@mui/icons-material/RateReview';
+import SubtitlesIcon from '@mui/icons-material/Subtitles';
+import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useNavigate } from 'react-router';
+import { useStore, type StoreApi } from 'zustand';
+import { BookStatus } from '../../core/constants/enums/book-status';
+import { t, type StringKey } from '../../core/i18n/en';
+import type { EditBookState, SaveResult } from '../../logic/cubit/edit-book-cubit';
+import { useLibrary } from '../app-shell/app-stores';
+import { paths } from '../app-shell/routes';
+import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { useShortcut } from '../app-shell/shortcuts-context';
+import { useSnackbar } from '../app-shell/snackbar-context';
+import { UnsavedChangesDialog } from '../app-shell/unsaved-changes-dialog';
+import { useGoBack } from '../app-shell/use-go-back';
+import { useRepository } from '../app-shell/use-repository';
+import { useUnsavedChangesGuard } from '../app-shell/use-unsaved-changes';
+import { ConflictDialog, type ConflictKind } from './conflict-dialog';
+import { ab } from './strings';
+import { BookRatingBar } from './widgets/book-rating-bar';
+import { BookStatusRow } from './widgets/book-status-row';
+import { BookTextField } from './widgets/book-text-field';
+import { BookTypeDropdown } from './widgets/book-type-dropdown';
+import { CoverViewEdit } from './widgets/cover-view-edit';
+import { ReadingRow } from './widgets/reading-row';
+import { TagsTextField } from './widgets/tags-text-field';
+
+export type FormMode = 'new' | 'edit' | 'duplicate';
+
+const TITLE: Record<FormMode, StringKey> = {
+  new: 'add_new_book',
+  edit: 'edit_book',
+  duplicate: 'duplicate_book',
+};
+
+/** Dart `Constants.maxLongTextLength`. */
+const MAX_LONG_TEXT = 50000;
+const digitsOnly = (text: string) => text.replace(/\D/g, '');
+/** Dart `FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,4}'))`: an optional minus and 4 digits. */
+const yearOnly = (text: string) => /^-?\d{0,4}/.exec(text)?.[0] ?? '';
+
+function Section({ children }: { children: ReactNode }) {
+  return <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>{children}</Box>;
+}
+
+function SaveButton({
+  saving,
+  onClick,
+  variant,
+  testId,
+  sx,
+  buttonRef,
+}: {
+  buttonRef?: Ref<HTMLButtonElement>;
+  saving: boolean;
+  onClick: () => void;
+  variant: 'text' | 'contained';
+  testId: string;
+  sx?: object;
+}) {
+  return (
+    <Button
+      ref={buttonRef}
+      variant={variant}
+      onClick={() => !saving && onClick()}
+      // Stays focusable while saving (focus is not lost); the click is ignored.
+      aria-disabled={saving || undefined}
+      aria-busy={saving || undefined}
+      data-testid={testId}
+      startIcon={
+        saving ? (
+          <CircularProgress size={16} color="inherit" aria-label={ab('bookshelf_saving')} />
+        ) : undefined
+      }
+      sx={{ '&[aria-disabled=true]': { opacity: 0.7 }, ...sx }}
+    >
+      {t('save')}
+    </Button>
+  );
+}
+
+export function BookForm({
+  store,
+  mode,
+  bookId,
+  backFallback,
+  onReload,
+}: {
+  store: StoreApi<EditBookState>;
+  mode: FormMode;
+  /** The stored book being edited (edit mode). */
+  bookId: number | null;
+  /** Where Back goes when the page was opened directly. */
+  backFallback: string;
+  /** Edit mode: discard the draft and open the stored book again. */
+  onReload?: () => Promise<void>;
+}) {
+  const repo = useRepository();
+  const navigate = useNavigate();
+  const goBack = useGoBack(backFallback);
+  const notifier = useSnackbar();
+  const authors = useLibrary((s) => s.authors);
+  const publishers = useLibrary((s) => s.publishers);
+  const allTags = useLibrary((s) => s.tags);
+
+  const draft = useStore(store, (s) => s.draft);
+  const saving = useStore(store, (s) => s.saving);
+  const dirty = useStore(store, (s) => s.dirty);
+  const actions = store.getState();
+
+  const guard = useUnsavedChangesGuard(dirty);
+
+  // Typed but not parsed yet: "-" is a year being typed, "007" pages shown as typed.
+  const [pagesText, setPagesText] = useState(draft.pages === null ? '' : String(draft.pages));
+  const [yearText, setYearText] = useState(
+    draft.publicationYear === null ? '' : String(draft.publicationYear),
+  );
+  const [tagText, setTagText] = useState('');
+  const [invalid, setInvalid] = useState<'title' | 'author' | null>(null);
+  const [conflict, setConflict] = useState<ConflictKind | null>(null);
+  const [overwriting, setOverwriting] = useState(false);
+  const titleRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const authorRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
+  const saveRef = useRef<HTMLButtonElement>(null);
+
+  function finish(result: Extract<SaveResult, { kind: 'saved' }>) {
+    guard.allowLeaving();
+    if (mode === 'edit') goBack();
+    else void navigate(paths.book(result.id), { replace: true });
+  }
+
+  async function run(kind: 'save' | 'overwrite') {
+    if (store.getState().saving) return;
+    // A tag that was typed but not added (Enter) would be lost: add it now.
+    if (tagText.trim() !== '') {
+      store.getState().addTag(tagText);
+      setTagText('');
+    }
+    const result =
+      kind === 'save'
+        ? await store.getState().save(repo, Date.now)
+        : await store.getState().overwrite(repo, Date.now);
+    if (kind === 'overwrite') setOverwriting(false);
+    switch (result.kind) {
+      case 'saved':
+        setConflict(null);
+        finish(result);
+        return;
+      case 'invalid':
+        setConflict(null);
+        notifier.notify(t(result.error));
+        if (result.error === 'title_cannot_be_empty') {
+          setInvalid('title');
+          titleRef.current?.focus();
+        } else if (result.error === 'author_cannot_be_empty') {
+          setInvalid('author');
+          authorRef.current?.focus();
+        }
+        return;
+      case 'conflict':
+        setConflict('changed');
+        return;
+      case 'missing':
+        setConflict('missing');
+        return;
+      case 'failed':
+        console.error('Saving the book failed', result.error);
+        setConflict(null);
+        notifier.notify(ab('bookshelf_save_failed'));
+        saveRef.current?.focus();
+        return;
+      case 'busy':
+        return;
+    }
+  }
+
+  useShortcut('Mod+Enter', () => void run('save'), { scope: 'editable', description: 'save' });
+
+  return (
+    <>
+      <ScreenAppBar
+        title={t(TITLE[mode])}
+        back="always"
+        backFallback={backFallback}
+        actions={
+          <SaveButton
+            saving={saving}
+            onClick={() => void run('save')}
+            variant="text"
+            buttonRef={saveRef}
+            testId="save-button"
+            sx={{ fontSize: '1rem' }}
+          />
+        }
+      />
+      <Box
+        component="form"
+        noValidate
+        aria-busy={saving || undefined}
+        data-testid="book-form"
+        onSubmit={(event) => event.preventDefault()}
+        sx={{
+          maxWidth: 1100,
+          mx: 'auto',
+          px: { xs: 1.5, md: 3 },
+          pt: { xs: 1.5, md: 2 },
+          pb: 6,
+          display: 'grid',
+          gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(260px, 340px) minmax(0, 1fr)' },
+          columnGap: 4,
+          rowGap: 2,
+          alignItems: 'start',
+        }}
+      >
+        <Box sx={{ position: { md: 'sticky' }, top: { md: 80 }, minWidth: 0 }}>
+          <CoverViewEdit store={store} bookId={bookId} />
+        </Box>
+
+        <Stack spacing={2.5} sx={{ minWidth: 0 }}>
+          <Section>
+            <BookTextField
+              label={t('enter_title')}
+              icon={<BookIcon color="primary" />}
+              value={draft.title}
+              onChange={(v) => {
+                setInvalid(null);
+                actions.setTitle(v);
+              }}
+              maxLength={255}
+              lines="wrap"
+              autoCapitalize="sentences"
+              autoFocus={mode !== 'edit'}
+              readOnly={saving}
+              error={invalid === 'title'}
+              inputRef={titleRef}
+              testId="field-title"
+            />
+            <BookTextField
+              label={t('enter_subtitle')}
+              icon={<SubtitlesIcon color="primary" />}
+              value={draft.subtitle ?? ''}
+              onChange={(v) => actions.setSubtitle(v)}
+              maxLength={255}
+              lines="wrap"
+              autoCapitalize="sentences"
+              readOnly={saving}
+              testId="field-subtitle"
+            />
+            <BookTextField
+              label={t('enter_author')}
+              icon={<PersonIcon color="primary" />}
+              value={draft.author}
+              onChange={(v) => {
+                setInvalid(null);
+                actions.setAuthor(v);
+              }}
+              maxLength={255}
+              lines="wrap"
+              autoCapitalize="words"
+              suggestions={authors}
+              readOnly={saving}
+              error={invalid === 'author'}
+              inputRef={authorRef}
+              testId="field-author"
+            />
+          </Section>
+
+          <Section>
+            <BookStatusRow
+              status={draft.status}
+              onChange={(v) => actions.setStatus(v)}
+              readOnly={saving}
+            />
+            {draft.status === BookStatus.read ? (
+              <BookRatingBar
+                rating={draft.rating}
+                onChange={(v) => actions.setRating(v)}
+                onClear={() => actions.clearRating()}
+                readOnly={saving}
+              />
+            ) : null}
+          </Section>
+
+          <Section>
+            {draft.readings.map((reading, index) => (
+              <ReadingRow
+                // Readings have no identity of their own; an index is the only key there is.
+                key={index}
+                index={index}
+                reading={reading}
+                onStartDate={(date) => actions.setReadingStartDate(index, date)}
+                onFinishDate={(date) => actions.setReadingFinishDate(index, date)}
+                onCustomTime={(time) => actions.setCustomReadingTime(index, time)}
+                onRemove={() => actions.removeReading(index)}
+                readOnly={saving}
+              />
+            ))}
+            <Button
+              variant="outlined"
+              startIcon={<AddIcon />}
+              onClick={() => actions.addReading()}
+              aria-disabled={saving || undefined}
+              sx={{ borderRadius: 3, minHeight: 48 }}
+              data-testid="add-reading"
+            >
+              {t('add_additional_reading_time')}
+            </Button>
+          </Section>
+
+          <Section>
+            <BookTypeDropdown
+              format={draft.bookFormat}
+              onChange={(v) => actions.setBookFormat(v)}
+              readOnly={saving}
+            />
+            <BookTextField
+              label={t('enter_publisher')}
+              icon={<LibraryBooksIcon color="primary" />}
+              value={draft.publisher ?? ''}
+              onChange={(v) => actions.setPublisher(v)}
+              maxLength={255}
+              lines="wrap"
+              autoCapitalize="sentences"
+              suggestions={publishers}
+              readOnly={saving}
+              testId="field-publisher"
+            />
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.5,
+                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              }}
+            >
+              <BookTextField
+                label={t('enter_pages')}
+                icon={<DescriptionIcon color="primary" />}
+                value={pagesText}
+                onChange={(v) => {
+                  setPagesText(v);
+                  actions.setPages(v);
+                }}
+                maxLength={10}
+                filter={digitsOnly}
+                inputMode="numeric"
+                readOnly={saving}
+                testId="field-pages"
+              />
+              <BookTextField
+                label={t('enter_publication_year')}
+                icon={<CalendarMonthIcon color="primary" />}
+                value={yearText}
+                onChange={(v) => {
+                  setYearText(v);
+                  actions.setPublicationYear(v);
+                }}
+                maxLength={5}
+                filter={yearOnly}
+                // `numeric` has no minus sign on phones; negative years (BCE) are allowed.
+                inputMode="text"
+                readOnly={saving}
+                testId="field-year"
+              />
+            </Box>
+            <BookTextField
+              label={t('enter_description')}
+              icon={<KeyboardIcon color="primary" />}
+              value={draft.description ?? ''}
+              onChange={(v) => actions.setDescription(v)}
+              maxLength={MAX_LONG_TEXT}
+              lines="long"
+              counter
+              autoCapitalize="sentences"
+              readOnly={saving}
+              testId="field-description"
+            />
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.5,
+                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              }}
+            >
+              <BookTextField
+                label={t('isbn')}
+                icon={<NumbersIcon color="primary" />}
+                value={draft.isbn ?? ''}
+                onChange={(v) => actions.setISBN(v)}
+                maxLength={20}
+                autoCapitalize="characters"
+                readOnly={saving}
+                testId="field-isbn"
+              />
+              <BookTextField
+                label={t('open_library_ID')}
+                icon={<PublicIcon color="primary" />}
+                value={draft.olid ?? ''}
+                onChange={(v) => actions.setOLID(v)}
+                maxLength={20}
+                autoCapitalize="characters"
+                readOnly={saving}
+                testId="field-olid"
+              />
+            </Box>
+            <TagsTextField
+              tags={draft.tags}
+              allTags={allTags}
+              text={tagText}
+              onTextChange={setTagText}
+              onAdd={(v) => actions.addTag(v)}
+              onRemove={(v) => actions.removeTag(v)}
+              readOnly={saving}
+            />
+          </Section>
+
+          <Section>
+            <BookTextField
+              label={t('my_review')}
+              icon={<RateReviewIcon color="primary" />}
+              value={draft.myReview ?? ''}
+              onChange={(v) => actions.setMyReview(v)}
+              maxLength={MAX_LONG_TEXT}
+              lines="long"
+              counter
+              autoCapitalize="sentences"
+              readOnly={saving}
+              testId="field-review"
+            />
+            <BookTextField
+              label={t('notes')}
+              icon={<NoteAltIcon color="primary" />}
+              value={draft.notes ?? ''}
+              onChange={(v) => actions.setNotes(v)}
+              maxLength={MAX_LONG_TEXT}
+              lines="long"
+              counter
+              autoCapitalize="sentences"
+              readOnly={saving}
+              testId="field-notes"
+            />
+          </Section>
+
+          <Box sx={{ display: 'flex', gap: 1.5 }}>
+            <Button
+              variant="outlined"
+              onClick={goBack}
+              sx={{ flex: 10, minHeight: 48, borderRadius: 3 }}
+              data-testid="cancel-button"
+            >
+              {t('cancel')}
+            </Button>
+            <SaveButton
+              saving={saving}
+              onClick={() => void run('save')}
+              variant="contained"
+              testId="save-button-bottom"
+              sx={{ flex: 19, minHeight: 48, borderRadius: 3 }}
+            />
+          </Box>
+        </Stack>
+      </Box>
+
+      <UnsavedChangesDialog blocker={guard.blocker} />
+      <ConflictDialog
+        kind={conflict}
+        busy={overwriting}
+        onKeepEditing={() => setConflict(null)}
+        onReload={() => {
+          setConflict(null);
+          // Discarding the edits on purpose: the form is replaced, so no leave prompt.
+          onReload?.().catch((error: unknown) => {
+            console.error('Reloading the book failed', error);
+            notifier.notify(t('bookshelf_load_failed'));
+          });
+        }}
+        onOverwrite={() => {
+          setOverwriting(true);
+          void run('overwrite');
+        }}
+        onLeave={() => {
+          // The book is gone: its page and the edit page both are dead ends.
+          guard.allowLeaving();
+          void navigate(paths.home, { replace: true });
+        }}
+      />
+    </>
+  );
+}

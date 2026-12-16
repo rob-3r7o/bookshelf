@@ -218,10 +218,10 @@ test.describe('direct links and reload', () => {
   const ROUTES: [string, string][] = [
     ['/', 'book-count'],
     ['/?list=in-progress', 'book-count'],
-    ['/book/new', 'route-book'],
+    ['/book/new', 'book-form'],
     ['/book/7', 'book-not-found'],
-    ['/book/7/edit', 'route-book'],
-    ['/book/7/duplicate', 'route-book'],
+    ['/book/7/edit', 'book-not-found'],
+    ['/book/7/duplicate', 'book-not-found'],
     ['/search', 'route-search'],
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],

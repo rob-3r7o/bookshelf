@@ -10,17 +10,22 @@ import { BookScreen } from '../book-screen/book-screen';
 import { SearchPage } from '../search-page/search-page';
 import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-screen';
 import { TrashScreen } from '../trash-screen/trash-screen';
-import { BookPlaceholder, NotFoundScreen } from './route-placeholders';
+import {
+  DuplicateBookScreen,
+  EditBookScreen,
+  NewBookScreen,
+} from '../add-book-screen/add-book-screen';
+import { NotFoundScreen } from './route-placeholders';
 
 export const appRoutes: RouteObject[] = [
   {
     element: <AppShell />,
     children: [
       { index: true, element: <HomeScreen /> },
-      { path: 'book/new', element: <BookPlaceholder titleKey="add_new_book" /> },
+      { path: 'book/new', element: <NewBookScreen /> },
       { path: 'book/:id', element: <BookScreen /> },
-      { path: 'book/:id/edit', element: <BookPlaceholder titleKey="edit_book" /> },
-      { path: 'book/:id/duplicate', element: <BookPlaceholder titleKey="duplicate_book" /> },
+      { path: 'book/:id/edit', element: <EditBookScreen /> },
+      { path: 'book/:id/duplicate', element: <DuplicateBookScreen /> },
       { path: 'search', element: <SearchPage /> },
       { path: 'trash', element: <TrashScreen /> },
       { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },

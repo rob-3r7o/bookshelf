@@ -198,6 +198,37 @@ export const en = {
   bookshelf_deleted_books_load_failed: 'Could not load the deleted books.',
   bookshelf_loading_books: 'Loading books',
   bookshelf_books_load_failed: 'Could not load these books.',
+  /** Snackbar when the draft could not be written; the draft is kept. */
+  bookshelf_save_failed: 'Could not save the book. Your changes are kept; please try again.',
+  /** Accessible name of the busy indicator on the Save button. */
+  bookshelf_saving: 'Saving',
+  /** Conflict dialog (contract 3): the stored book changed after the form was opened. */
+  bookshelf_conflict_title: 'This book was changed meanwhile',
+  bookshelf_conflict_body:
+    'The stored book changed after you opened it. Overwrite it with your edits, or reload it and discard your edits.',
+  bookshelf_conflict_reload: 'Reload book',
+  bookshelf_conflict_overwrite: 'Overwrite',
+  /** The book vanished (deleted for good) while it was being edited. */
+  bookshelf_missing_title: 'This book no longer exists',
+  bookshelf_missing_body:
+    'It was deleted while you were editing it. Your edits are still on this page, so you can copy what you need.',
+  /** Label of the status radio group. */
+  bookshelf_status_label: 'Status',
+  bookshelf_clear_rating: 'Clear rating',
+  /** Heading of one captured reading, "Reading 2". */
+  bookshelf_reading_heading: 'Reading {}',
+  bookshelf_remove_reading: 'Remove reading {}',
+  /** "Clear Title", "Clear Start date": the clear button of a field. */
+  bookshelf_clear_named: 'Clear {}',
+  bookshelf_clear_reading_time: 'Clear custom reading time',
+  bookshelf_add_tag: 'Add tag',
+  bookshelf_tags_selected: 'Selected tags',
+  bookshelf_change_cover: 'Change cover',
+  bookshelf_cover_preparing: 'Preparing the cover',
+  bookshelf_cover_unreadable: 'This file could not be used as a cover. Please choose an image.',
+  bookshelf_cover_preview: 'Cover preview',
+  /** Cover section heading for screen readers. */
+  bookshelf_cover_section: 'Cover',
 } as const;
 
 export type Dictionary = typeof en;

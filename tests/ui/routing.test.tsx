@@ -17,9 +17,9 @@ describe('route table', () => {
   const cases: [string, string][] = [
     ['/', 'Books'],
     ['/book/12', 'book-not-found'], // stub database: no such book
-    ['/book/12/edit', 'route-book'],
-    ['/book/12/duplicate', 'route-book'],
-    ['/book/new', 'route-book'],
+    ['/book/12/edit', 'book-not-found'],
+    ['/book/12/duplicate', 'book-not-found'],
+    ['/book/new', 'book-form'],
     ['/search', 'route-search'],
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],
@@ -41,13 +41,16 @@ describe('route table', () => {
 
   it('puts /book/new on the new-book route, not on a book with id "new"', async () => {
     renderRoutes(['/book/new']);
-    expect((await screen.findByTestId('route-book')).textContent).not.toContain('new');
-    expect(screen.queryByTestId('route-param')).toBeNull();
+    expect(await screen.findByTestId('book-form')).toBeTruthy();
+    expect(screen.queryByTestId('book-not-found')).toBeNull();
   });
 
-  it('passes the book id', async () => {
+  it('opens the edit and duplicate screens for the id in the URL (here: no such book)', async () => {
     renderRoutes(['/book/42/edit']);
-    expect((await screen.findByTestId('route-param')).textContent).toBe('42');
+    expect(await screen.findByTestId('book-not-found')).toBeTruthy();
+    cleanup();
+    renderRoutes(['/book/42/duplicate']);
+    expect(await screen.findByTestId('book-not-found')).toBeTruthy();
   });
 
   it('says "comes in a later phase" on the statistics and settings placeholders', async () => {
