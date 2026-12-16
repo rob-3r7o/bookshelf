@@ -828,6 +828,42 @@ describe('leaving', () => {
     finishResize(COVER_B);
   });
 
+  it('Discard while Save waits for the cover cancels that save (nothing is written)', async () => {
+    let finishResize: (bytes: Uint8Array) => void = () => undefined;
+    resize.resizeCoverToJpeg.mockImplementation(
+      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
+    );
+    const { repo } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    type('Enter the title', 'Changed');
+    chooseFileIn();
+    save(); // waits for the cover
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Discard changes?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /discard/i }));
+    await screen.findByTestId('book-page');
+    finishResize(COVER_B);
+    await new Promise((r) => setTimeout(r, 50));
+    expect(await stored(repo)).toMatchObject({ title: 'T', hasCover: false });
+  });
+
+  it('the form is read-only while Save waits for the cover; the tag typed before is saved', async () => {
+    let finishResize: (bytes: Uint8Array) => void = () => undefined;
+    resize.resizeCoverToJpeg.mockImplementation(
+      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
+    );
+    const { repo } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
+    await form();
+    fireEvent.change(field('Tags'), { target: { value: 'before' } });
+    chooseFileIn();
+    save();
+    await waitFor(() => expect(field('Tags').readOnly).toBe(true));
+    expect(field('Enter the title').readOnly).toBe(true);
+    finishResize(COVER_B);
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).tags).toBe('before');
+  });
+
   it('a form with no edits leaves without asking; a saved form does not ask', async () => {
     await setup([]);
     await form();

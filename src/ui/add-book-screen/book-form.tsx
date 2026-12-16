@@ -26,7 +26,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import PublicIcon from '@mui/icons-material/Public';
 import RateReviewIcon from '@mui/icons-material/RateReview';
 import SubtitlesIcon from '@mui/icons-material/Subtitles';
-import { useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useNavigate } from 'react-router';
 import { useStore, type StoreApi } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
@@ -140,7 +140,19 @@ export function BookForm({
   const [coverPreparing, setCoverPreparing] = useState(false);
   const pendingCover = useRef<Promise<void> | null>(null);
   const [waiting, setWaiting] = useState(false);
+  // Saving, or waiting for a cover before saving: the form is read-only either way, so nothing
+  // typed meanwhile can be left out of the save.
+  const locked = saving || waiting;
   const running = useRef(false);
+  // Set when the user confirms leaving (or the form unmounts): a save still waiting for its
+  // cover must not write after the edits were discarded.
+  const discarded = useRef(false);
+  useEffect(() => {
+    discarded.current = false;
+    return () => {
+      discarded.current = true;
+    };
+  }, []);
   const prepareCover = (done: Promise<void>) => {
     pendingCover.current = done;
     setCoverPreparing(true);
@@ -190,8 +202,9 @@ export function BookForm({
       try {
         await pendingCover.current;
       } finally {
-        setWaiting(false);
+        if (!discarded.current) setWaiting(false);
       }
+      if (discarded.current) return;
     }
     // A tag that was typed but not added (Enter) would be lost: add it now.
     if (tagText.trim() !== '') {
@@ -258,7 +271,7 @@ export function BookForm({
       <Box
         component="form"
         noValidate
-        aria-busy={saving || undefined}
+        aria-busy={locked || undefined}
         data-testid="book-form"
         onSubmit={(event) => event.preventDefault()}
         sx={{
@@ -292,7 +305,7 @@ export function BookForm({
               lines="wrap"
               autoCapitalize="sentences"
               autoFocus={mode !== 'edit'}
-              readOnly={saving}
+              readOnly={locked}
               error={invalid === 'title'}
               inputRef={titleRef}
               testId="field-title"
@@ -305,7 +318,7 @@ export function BookForm({
               maxLength={255}
               lines="wrap"
               autoCapitalize="sentences"
-              readOnly={saving}
+              readOnly={locked}
               testId="field-subtitle"
             />
             <BookTextField
@@ -320,7 +333,7 @@ export function BookForm({
               lines="wrap"
               autoCapitalize="words"
               suggestions={authors}
-              readOnly={saving}
+              readOnly={locked}
               error={invalid === 'author'}
               inputRef={authorRef}
               testId="field-author"
@@ -331,14 +344,14 @@ export function BookForm({
             <BookStatusRow
               status={draft.status}
               onChange={(v) => actions.setStatus(v)}
-              readOnly={saving}
+              readOnly={locked}
             />
             {draft.status === BookStatus.read ? (
               <BookRatingBar
                 rating={draft.rating}
                 onChange={(v) => actions.setRating(v)}
                 onClear={() => actions.clearRating()}
-                readOnly={saving}
+                readOnly={locked}
               />
             ) : null}
           </Section>
@@ -354,14 +367,14 @@ export function BookForm({
                 onFinishDate={(date) => actions.setReadingFinishDate(index, date)}
                 onCustomTime={(time) => actions.setCustomReadingTime(index, time)}
                 onRemove={() => actions.removeReading(index)}
-                readOnly={saving}
+                readOnly={locked}
               />
             ))}
             <Button
               variant="outlined"
               startIcon={<AddIcon />}
               onClick={() => actions.addReading()}
-              aria-disabled={saving || undefined}
+              aria-disabled={locked || undefined}
               sx={{ borderRadius: 3, minHeight: 48 }}
               data-testid="add-reading"
             >
@@ -373,7 +386,7 @@ export function BookForm({
             <BookTypeDropdown
               format={draft.bookFormat}
               onChange={(v) => actions.setBookFormat(v)}
-              readOnly={saving}
+              readOnly={locked}
             />
             <BookTextField
               label={t('enter_publisher')}
@@ -384,7 +397,7 @@ export function BookForm({
               lines="wrap"
               autoCapitalize="sentences"
               suggestions={publishers}
-              readOnly={saving}
+              readOnly={locked}
               testId="field-publisher"
             />
             <Box
@@ -405,7 +418,7 @@ export function BookForm({
                 maxLength={10}
                 filter={digitsOnly}
                 inputMode="numeric"
-                readOnly={saving}
+                readOnly={locked}
                 testId="field-pages"
               />
               <BookTextField
@@ -420,7 +433,7 @@ export function BookForm({
                 filter={yearOnly}
                 // `numeric` has no minus sign on phones; negative years (BCE) are allowed.
                 inputMode="text"
-                readOnly={saving}
+                readOnly={locked}
                 testId="field-year"
               />
             </Box>
@@ -433,7 +446,7 @@ export function BookForm({
               lines="long"
               counter
               autoCapitalize="sentences"
-              readOnly={saving}
+              readOnly={locked}
               testId="field-description"
             />
             <Box
@@ -450,7 +463,7 @@ export function BookForm({
                 onChange={(v) => actions.setISBN(v)}
                 maxLength={20}
                 autoCapitalize="characters"
-                readOnly={saving}
+                readOnly={locked}
                 testId="field-isbn"
               />
               <BookTextField
@@ -460,7 +473,7 @@ export function BookForm({
                 onChange={(v) => actions.setOLID(v)}
                 maxLength={20}
                 autoCapitalize="characters"
-                readOnly={saving}
+                readOnly={locked}
                 testId="field-olid"
               />
             </Box>
@@ -471,7 +484,7 @@ export function BookForm({
               onTextChange={setTagText}
               onAdd={(v) => actions.addTag(v)}
               onRemove={(v) => actions.removeTag(v)}
-              readOnly={saving}
+              readOnly={locked}
             />
           </Section>
 
@@ -485,7 +498,7 @@ export function BookForm({
               lines="long"
               counter
               autoCapitalize="sentences"
-              readOnly={saving}
+              readOnly={locked}
               testId="field-review"
             />
             <BookTextField
@@ -497,7 +510,7 @@ export function BookForm({
               lines="long"
               counter
               autoCapitalize="sentences"
-              readOnly={saving}
+              readOnly={locked}
               testId="field-notes"
             />
           </Section>
@@ -522,7 +535,12 @@ export function BookForm({
         </Stack>
       </Box>
 
-      <UnsavedChangesDialog blocker={guard.blocker} />
+      <UnsavedChangesDialog
+        blocker={guard.blocker}
+        onDiscard={() => {
+          discarded.current = true;
+        }}
+      />
       <ConflictDialog
         kind={conflict}
         busy={overwriting}

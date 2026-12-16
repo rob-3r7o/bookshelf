@@ -10,7 +10,14 @@ import {
 import type { Blocker } from 'react-router';
 import { t } from '../../core/i18n/en';
 
-export function UnsavedChangesDialog({ blocker }: { blocker: Blocker }) {
+export function UnsavedChangesDialog({
+  blocker,
+  onDiscard,
+}: {
+  blocker: Blocker;
+  /** Called when the user confirms leaving, before the navigation proceeds. */
+  onDiscard?: () => void;
+}) {
   const open = blocker.state === 'blocked';
   return (
     <Dialog
@@ -29,7 +36,14 @@ export function UnsavedChangesDialog({ blocker }: { blocker: Blocker }) {
         <Button autoFocus onClick={() => blocker.state === 'blocked' && blocker.reset()}>
           {t('bookshelf_unsaved_keep')}
         </Button>
-        <Button color="error" onClick={() => blocker.state === 'blocked' && blocker.proceed()}>
+        <Button
+          color="error"
+          onClick={() => {
+            if (blocker.state !== 'blocked') return;
+            onDiscard?.();
+            blocker.proceed();
+          }}
+        >
           {t('bookshelf_unsaved_discard')}
         </Button>
       </DialogActions>
