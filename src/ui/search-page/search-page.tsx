@@ -24,21 +24,35 @@ const QUERY_PARAM = 'q';
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
-  const initial = (params.get(QUERY_PARAM) ?? '').slice(0, SEARCH_MAX_LENGTH);
-  const [text, setText] = useState(initial);
-  const [query, setQuery] = useState(initial);
+  const urlQuery = (params.get(QUERY_PARAM) ?? '').slice(0, SEARCH_MAX_LENGTH);
+  const [text, setText] = useState(urlQuery);
+  const [query, setQuery] = useState(urlQuery);
   const input = useRef<HTMLInputElement>(null);
+  // The query the field and the URL last agreed on: a URL change that differs from it did not
+  // come from this page (link, Back, Forward) and replaces the field; one that equals it is our
+  // own write coming back.
+  const synced = useRef(urlQuery);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [text]);
 
-  // Keep the settled query in the URL, without adding history entries.
+  // Route -> field: navigation between two search URLs while the page stays mounted.
   useEffect(() => {
-    if ((params.get(QUERY_PARAM) ?? '') === query) return;
+    if (urlQuery === synced.current) return;
+    synced.current = urlQuery;
+    setText(urlQuery);
+    setQuery(urlQuery);
+  }, [urlQuery]);
+
+  // Field -> route: the settled query goes into the URL, without adding history entries. Runs on
+  // query changes only, so it never writes an old query over a URL that just changed.
+  useEffect(() => {
+    if (query === synced.current) return;
+    synced.current = query;
     setParams(query === '' ? {} : { [QUERY_PARAM]: query }, { replace: true });
-  }, [query, params, setParams]);
+  }, [query, setParams]);
 
   const books = useLibrary((s) => s.books);
   const results = useMemo(() => searchBooks(books, query), [books, query]);

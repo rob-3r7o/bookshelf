@@ -3,7 +3,7 @@
 // permanently. Deviations: the trash renders in every display mode (Dart showed nothing in grid
 // and compact modes), its books are not selectable (no global selection), and the list is
 // loaded by a subscription, not by a side effect in `build`.
-import { Box, CircularProgress, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
 import { useAppStores } from '../app-shell/app-stores';
@@ -22,14 +22,18 @@ export function TrashScreen() {
     <>
       <ScreenAppBar title={t('deleted_books')} back="phone" />
       <Box data-testid="route-trash">
+        {status === 'error' ? (
+          // A failed refresh: say so next to whatever is still shown (it may be out of date).
+          <Alert severity="error" data-testid="trash-error" sx={{ m: 1.5 }}>
+            {ts('loadFailed')}
+          </Alert>
+        ) : null}
         {!loaded ? (
-          <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
-            {status === 'error' ? (
-              <Typography data-testid="trash-error">{ts('loadFailed')}</Typography>
-            ) : (
+          status === 'error' ? null : (
+            <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
               <CircularProgress aria-label={ts('loading')} />
-            )}
-          </Box>
+            </Box>
+          )
         ) : (
           <BookCollection
             books={books}

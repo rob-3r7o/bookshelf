@@ -3,7 +3,7 @@
 // publication year (no home sort or filter). The books are not selectable.
 // Deviations: a book that lists the same tag twice is shown once (Dart: two cards); the tag in the
 // app bar is a plain pill (Dart: an inert FilterChip).
-import { Box, CircularProgress, Typography } from '@mui/material';
+import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import { useParams } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
@@ -42,14 +42,18 @@ function SimilarBooks({ kind, value }: { kind: SimilarKind; value: string }) {
     <>
       <ScreenAppBar title={<SimilarTitle kind={kind} value={value} />} back="always" />
       <Box data-testid={`route-similar-${kind}`}>
+        {status === 'error' ? (
+          // A failed refresh: say so next to whatever is still shown (it may be out of date).
+          <Alert severity="error" data-testid="similar-error" sx={{ m: 1.5 }}>
+            {sims('loadFailed')}
+          </Alert>
+        ) : null}
         {!loaded ? (
-          <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
-            {status === 'error' ? (
-              <Typography data-testid="similar-error">{sims('loadFailed')}</Typography>
-            ) : (
+          status === 'error' ? null : (
+            <Box sx={{ p: 4, display: 'flex', justifyContent: 'center' }}>
               <CircularProgress aria-label={sims('loading')} />
-            )}
-          </Box>
+            </Box>
+          )
         ) : (
           <BookCollection
             books={books}

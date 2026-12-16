@@ -1,8 +1,8 @@
 // P2-11: Search, Trash and Similar books over a real in-memory library. Every list is checked
 // again after an edit, a delete and a restore, not only on first render.
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DisplayType } from '../../src/core/constants/enums/display-type';
 import type { BookInit } from '../../src/model/book';
 import { Repository } from '../../src/resources/repository';
@@ -162,6 +162,35 @@ describe('search page', () => {
     await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
   });
 
+  it('follows navigation between two search URLs while the page stays mounted', async () => {
+    const { router } = await setup([{ title: 'Dune' }, { title: 'Emma' }], '/search?q=dune');
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    await act(async () => {
+      await router.navigate('/search?q=emma');
+    });
+    await waitFor(() => expect(input.value).toBe('emma'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Emma']));
+    // The old query is not written back over the new URL.
+    await new Promise((r) => setTimeout(r, 300));
+    expect(router.state.location.search).toBe('?q=emma');
+    // Back and Forward (history entries of the same route) update the field too.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    await waitFor(() => expect(input.value).toBe('dune'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    await act(async () => {
+      await router.navigate('/search');
+    });
+    await waitFor(() => expect(input.value).toBe(''));
+    await waitFor(() => expect(titles()).toEqual([]));
+    // Typing still updates the URL afterwards.
+    type('emma');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=emma'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Emma']));
+  });
+
   it('clears with the button and with Esc, keeping the focus in the field', async () => {
     await setup([{ title: 'Dune' }], '/search');
     type('dune');
@@ -173,6 +202,54 @@ describe('search page', () => {
     type('dune');
     fireEvent.keyDown(screen.getByTestId('search-input'), { key: 'Escape' });
     expect(screen.getByTestId<HTMLInputElement>('search-input').value).toBe('');
+  });
+});
+
+describe('failed refresh', () => {
+  const failReads = (lib: Awaited<ReturnType<typeof setup>>['lib']) =>
+    vi.spyOn(lib.db, 'select').mockRejectedValue(new Error('disk trouble'));
+
+  it('trash: shows the failure next to the cards it still has, and recovers', async () => {
+    const { lib, repo } = await setup(
+      [
+        { title: 'Gone', deleted: true },
+        { title: 'Also gone', deleted: true },
+      ],
+      '/trash',
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['Also gone', 'Gone']));
+    expect(screen.queryByTestId('trash-error')).toBeNull();
+    const spy = failReads(lib);
+    // A change elsewhere triggers a refresh that fails.
+    await repo.bulkSetDeleted(new Set([1]), false); // the write works, the re-read fails
+    await screen.findByTestId('trash-error');
+    expect(screen.getByTestId('trash-error').textContent).toBe('Could not load the deleted books.');
+    expect(cardTitles().length).toBeGreaterThan(0); // the old cards stay, flagged as possibly stale
+    // The next refresh that works replaces the cards and clears the message.
+    spy.mockRestore();
+    lib.events.emit({ kind: 'books' });
+    await waitFor(() => expect(screen.queryByTestId('trash-error')).toBeNull());
+    expect(cardTitles()).toEqual(['Also gone']);
+  });
+
+  it('similar books: shows the failure next to the cards it still has, and recovers', async () => {
+    const { lib, repo } = await setup(
+      [
+        { title: 'One', tags: 't' },
+        { title: 'Two', tags: 't' },
+      ],
+      '/similar/tag/t',
+    );
+    await waitFor(() => expect(cardTitles().sort()).toEqual(['One', 'Two']));
+    const spy = failReads(lib);
+    lib.events.emit({ kind: 'books' }); // a change elsewhere; the re-read fails
+    await screen.findByTestId('similar-error');
+    expect(screen.getByTestId('similar-error').textContent).toBe('Could not load these books.');
+    expect(cardTitles().sort()).toEqual(['One', 'Two']);
+    spy.mockRestore();
+    await repo.updateBook((await repo.getBook(2))!.copyWith({ tags: 'other' }));
+    await waitFor(() => expect(screen.queryByTestId('similar-error')).toBeNull());
+    expect(cardTitles()).toEqual(['One']);
   });
 });
 
