@@ -265,6 +265,27 @@ describe('search page', () => {
     unsubscribe();
   });
 
+  it('entries written by an earlier visit are outside navigations for a new visit', async () => {
+    const { router } = await setup([{ title: 'Old' }, { title: 'Pending' }], '/search');
+    type('old');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=old'));
+    await act(async () => {
+      await router.navigate('/');
+    });
+    await act(async () => {
+      await router.navigate('/search'); // a new SearchPage mount
+    });
+    type('pending');
+    await waitFor(() => expect(router.state.location.search).toBe('?q=pending'));
+    await act(async () => {
+      await router.navigate(-2); // back to the entry the first visit wrote
+    });
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    await waitFor(() => expect(input.value).toBe('old'));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(router.state.location.search).toBe('?q=old');
+  });
+
   it('Back to another entry with the same query replaces unsettled typing', async () => {
     const { router } = await setup([{ title: 'Dune' }], '/search?q=dune');
     const input = screen.getByTestId<HTMLInputElement>('search-input');

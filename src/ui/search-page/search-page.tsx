@@ -31,10 +31,10 @@ export const SEARCH_DEBOUNCE_MS = 150;
 const QUERY_PARAM = 'q';
 const WRITE_ID = 'bookshelfSearchWrite';
 
-function writeIdOf(state: unknown): number | null {
+function writeIdOf(state: unknown): string | null {
   if (typeof state !== 'object' || state === null) return null;
   const id = (state as Record<string, unknown>)[WRITE_ID];
-  return typeof id === 'number' ? id : null;
+  return typeof id === 'string' ? id : null;
 }
 
 export function SearchPage() {
@@ -59,8 +59,7 @@ export function SearchPage() {
   //   settled in the same commit (a debounce firing together with the navigation) is stale and
   //   must not be written over the new URL.
   const lastKey = useRef(location.key);
-  const ownWrite = useRef<number | null>(null);
-  const writeSeq = useRef(0);
+  const ownWrite = useRef<string | null>(null);
   const synced = useRef(urlQuery);
   const externalThisCommit = useRef(false);
   const setParamsRef = useRef(setParams);
@@ -100,7 +99,8 @@ export function SearchPage() {
     // A navigation the page has not rendered yet wins: it will replace the field when it lands.
     if (routerRef.current && routerRef.current.state.location.key !== lastKey.current) return;
     synced.current = q;
-    const id = ++writeSeq.current;
+    // Unique across mounts and reloads: history entries keep their state.
+    const id = crypto.randomUUID();
     ownWrite.current = id;
     setParamsRef.current(q === '' ? {} : { [QUERY_PARAM]: q }, {
       replace: true,
