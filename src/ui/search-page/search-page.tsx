@@ -7,7 +7,7 @@
 import ClearIcon from '@mui/icons-material/Clear';
 import SearchIcon from '@mui/icons-material/Search';
 import { Box, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
 import { useSearchParams } from 'react-router';
 import { DisplayType } from '../../core/constants/enums/display-type';
 import { normalizeForSearch } from '../../core/helpers/helpers';
@@ -48,11 +48,17 @@ export function SearchPage() {
 
   // Field -> route: the settled query goes into the URL, without adding history entries. Runs on
   // query changes only, so it never writes an old query over a URL that just changed.
+  // React Router gives a new `setParams` whenever the URL changes; reading it through a ref keeps
+  // this effect from re-running (with the old query) on exactly that change.
+  const setParamsRef = useRef(setParams);
+  useLayoutEffect(() => {
+    setParamsRef.current = setParams; // layout effects run before the effect below
+  }, [setParams]);
   useEffect(() => {
     if (query === synced.current) return;
     synced.current = query;
-    setParams(query === '' ? {} : { [QUERY_PARAM]: query }, { replace: true });
-  }, [query, setParams]);
+    setParamsRef.current(query === '' ? {} : { [QUERY_PARAM]: query }, { replace: true });
+  }, [query]);
 
   const books = useLibrary((s) => s.books);
   const results = useMemo(() => searchBooks(books, query), [books, query]);

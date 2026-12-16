@@ -166,6 +166,10 @@ describe('search page', () => {
     const { router } = await setup([{ title: 'Dune' }, { title: 'Emma' }], '/search?q=dune');
     const input = screen.getByTestId<HTMLInputElement>('search-input');
     await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    // Every location the router passes through: a transient write of the old query shows here
+    // even when the final URL is right.
+    const seen: string[] = [];
+    const unsubscribe = router.subscribe((state) => seen.push(state.location.search));
     await act(async () => {
       await router.navigate('/search?q=emma');
     });
@@ -174,6 +178,8 @@ describe('search page', () => {
     // The old query is not written back over the new URL.
     await new Promise((r) => setTimeout(r, 300));
     expect(router.state.location.search).toBe('?q=emma');
+    expect(seen.filter((q) => q === '?q=dune')).toEqual([]);
+    unsubscribe();
     // Back and Forward (history entries of the same route) update the field too.
     await act(async () => {
       await router.navigate(-1);
