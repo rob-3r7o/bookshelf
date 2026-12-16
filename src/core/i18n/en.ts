@@ -185,6 +185,10 @@ export const en = {
   bookshelf_sort_descending: 'Descending',
   bookshelf_filters_active: 'Filters are active',
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
+  bookshelf_show_full_text: 'Show full text',
+  bookshelf_loading_book: 'Loading book',
+  bookshelf_action_failed: 'Could not save the change. Please try again.',
+  bookshelf_load_failed: 'Could not load this book.',
 } as const;
 
 export type Dictionary = typeof en;

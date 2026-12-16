@@ -16,7 +16,7 @@ afterEach(() => {
 describe('route table', () => {
   const cases: [string, string][] = [
     ['/', 'Books'],
-    ['/book/12', 'route-book'],
+    ['/book/12', 'book-not-found'], // stub database: no such book
     ['/book/12/edit', 'route-book'],
     ['/book/12/duplicate', 'route-book'],
     ['/book/new', 'route-book'],

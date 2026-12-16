@@ -1,0 +1,389 @@
+// P2-9: the book screen over a real in-memory library (readings text, "Read N times", menu,
+// quick rating, favourite, delete/restore, not found).
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { createMemoryRouter, RouterProvider } from 'react-router';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Book, BookInit } from '../../src/model/book';
+import { RatingType } from '../../src/core/constants/enums/rating-type';
+import { Repository } from '../../src/resources/repository';
+import {
+  AppLibraryContext,
+  AppStoresContext,
+  createAppStores,
+} from '../../src/ui/app-shell/app-stores';
+import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
+import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
+import { BookScreen } from '../../src/ui/book-screen/book-screen';
+import { memoryLibrary } from '../helpers/library';
+import { BookStatus, DartDateTime, Reading, makeBook } from './helpers/books';
+import { setViewportWidth } from './helpers/viewport';
+
+beforeEach(() => {
+  setViewportWidth(1440);
+  window.scrollTo = () => undefined;
+});
+afterEach(cleanup);
+
+const d = (iso: string) => DartDateTime.parse(iso);
+
+async function setup(
+  books: Partial<BookInit>[],
+  { path = '/book/1', ratingType }: { path?: string; ratingType?: RatingType } = {},
+) {
+  const lib = await memoryLibrary();
+  const repo = new Repository(lib);
+  for (const extra of books) await repo.insertBook(makeBook(0, { ...extra, id: null }));
+  const stores = createAppStores(lib, { storage: null, warn: () => undefined });
+  if (ratingType !== undefined) stores.ratingType.getState().change(ratingType);
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: <p data-testid="home">home</p> },
+      { path: '/book/:id', element: <BookScreen /> },
+      { path: '/book/:id/edit', element: <p data-testid="edit-page">edit</p> },
+      { path: '/book/:id/duplicate', element: <p data-testid="duplicate-page">duplicate</p> },
+      { path: '/similar/:kind/:value', element: <p data-testid="similar-page">similar</p> },
+    ],
+    { initialEntries: ['/', path], initialIndex: 1 },
+  );
+  render(
+    <SnackbarProvider>
+      <ShortcutsProvider isMac={false}>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            <RouterProvider router={router} />
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
+      </ShortcutsProvider>
+    </SnackbarProvider>,
+  );
+  return { lib, repo, router, stores };
+}
+
+const book = (repo: Repository, id = 1): Promise<Book> => repo.getBook(id).then((b) => b!);
+
+async function openMenu() {
+  fireEvent.click(await screen.findByTestId('book-menu-button'));
+  return screen.findByRole('menu');
+}
+
+describe('readings and counts', () => {
+  const readings = [
+    new Reading(d('2026-01-01T00:00:00.000'), d('2026-01-09T00:00:00.000')),
+    new Reading(null, d('2025-05-02T00:00:00.000')),
+    new Reading(d('2025-02-03T00:00:00.000'), null),
+    new Reading(),
+  ];
+
+  it('shows Dart text per reading and counts finished readings for "Read N times"', async () => {
+    await setup([{ title: 'Dune', status: BookStatus.read, readings }]);
+    await screen.findByRole('heading', { level: 1, name: 'Dune' });
+    // Stored order: unfinished readings first, then the others (book.ts sortReadings).
+    expect(screen.getAllByTestId('reading').map((e) => e.textContent)).toEqual([
+      'Started February 3, 2025',
+      'January 1, 2026 - January 9, 2026 (9 days)',
+      'Finished May 2, 2025',
+    ]);
+    // Two finished readings among four: "Read 2 times" (Dart printed 4).
+    expect(screen.getByTestId('read-x-times').textContent).toBe('Read 2 times');
+  });
+
+  it('shows no "Read N times" for a single finished reading', async () => {
+    await setup([{ status: BookStatus.read, readings: readings.slice(0, 1) }]);
+    await screen.findByTestId('book-status-detail');
+    expect(screen.queryByTestId('read-x-times')).toBeNull();
+  });
+
+  it('shows a custom reading time instead of the day count', async () => {
+    const { ReadingTime } = await import('../../src/model/reading-time');
+    await setup([
+      {
+        status: BookStatus.read,
+        readings: [
+          new Reading(
+            d('2026-01-01T00:00:00.000'),
+            d('2026-01-09T00:00:00.000'),
+            ReadingTime.toMilliSeconds(0, 2, 30),
+          ),
+        ],
+      },
+    ]);
+    expect((await screen.findByTestId('reading')).textContent).toBe(
+      'January 1, 2026 - January 9, 2026 (2 hours 30 minutes)',
+    );
+  });
+});
+
+describe('rating and favourite', () => {
+  it('shows stars by default and a number for the number rating type', async () => {
+    await setup([{ status: BookStatus.read, rating: 35 }]);
+    expect(await screen.findByTestId('rating-stars')).toBeTruthy();
+    expect(screen.getByRole('img', { name: '3.5 Stars' })).toBeTruthy();
+    cleanup();
+    await setup([{ status: BookStatus.read, rating: 40 }], { ratingType: RatingType.number });
+    expect((await screen.findByTestId('rating-number')).textContent).toBe('4.0');
+  });
+
+  it('toggles the favourite through the stored row', async () => {
+    const { repo } = await setup([{ status: BookStatus.read, favourite: false }]);
+    const toggle = await screen.findByRole('button', { name: 'Favourite' });
+    expect(toggle.getAttribute('aria-pressed')).toBe('false');
+    fireEvent.click(toggle);
+    await waitFor(async () => expect((await book(repo)).favourite).toBe(true));
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: 'Favourite' }).getAttribute('aria-pressed')).toBe(
+        'true',
+      ),
+    );
+  });
+
+  it('hides rating and favourite for books that are not finished', async () => {
+    await setup([{ status: BookStatus.forLater }]);
+    await screen.findByTestId('status-box');
+    expect(screen.queryByText('Your rating')).toBeNull();
+  });
+});
+
+describe('start and finish', () => {
+  it('Start puts the book in progress with a start date of today', async () => {
+    const { repo } = await setup([{ status: BookStatus.forLater }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Start' }));
+    await waitFor(async () => expect((await book(repo)).status).toBe(BookStatus.inProgress));
+    const stored = await book(repo);
+    expect(stored.readings[0]!.startDate).not.toBeNull();
+    expect(await screen.findByRole('button', { name: 'Finish' })).toBeTruthy();
+  });
+
+  it('Finish with a rating saves it; Skip keeps the previous rating', async () => {
+    const { repo } = await setup([
+      {
+        status: BookStatus.inProgress,
+        rating: 20,
+        readings: [new Reading(d('2026-01-01T00:00:00.000'))],
+      },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
+    fireEvent.click(within(dialog).getByLabelText('4.5 Stars'));
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    await waitFor(async () => expect((await book(repo)).status).toBe(BookStatus.read));
+    expect((await book(repo)).rating).toBe(45);
+    expect((await book(repo)).readings[0]!.finishDate).not.toBeNull();
+  });
+
+  it('Skip finishes without touching the rating', async () => {
+    const { repo } = await setup([
+      {
+        status: BookStatus.inProgress,
+        rating: 20,
+        readings: [new Reading(d('2026-01-01T00:00:00.000'))],
+      },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Skip' }));
+    await waitFor(async () => expect((await book(repo)).status).toBe(BookStatus.read));
+    expect((await book(repo)).rating).toBe(20);
+  });
+
+  it('closing the dialog with Esc cancels: the book stays in progress', async () => {
+    const { repo } = await setup([{ status: BookStatus.inProgress }]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Rate this book' })).toBeNull(),
+    );
+    expect((await book(repo)).status).toBe(BookStatus.inProgress);
+  });
+});
+
+describe('menu', () => {
+  it('has Edit, Duplicate, Delete for a normal book', async () => {
+    await setup([{}]);
+    const menu = await openMenu();
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((e) => e.textContent),
+    ).toEqual(['Edit book', 'Duplicate book', 'Delete book']);
+  });
+
+  it('has Edit, Duplicate, Restore, Delete permanently for a deleted book', async () => {
+    await setup([{ deleted: true }]);
+    const menu = await openMenu();
+    expect(
+      within(menu)
+        .getAllByRole('menuitem')
+        .map((e) => e.textContent),
+    ).toEqual(['Edit book', 'Duplicate book', 'Restore book', 'Delete book permanently']);
+  });
+
+  it('Edit and Duplicate are links to their routes', async () => {
+    const { router } = await setup([{}]);
+    const menu = await openMenu();
+    expect(within(menu).getByRole('menuitem', { name: 'Edit book' }).getAttribute('href')).toBe(
+      '/book/1/edit',
+    );
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Duplicate book' }));
+    await screen.findByTestId('duplicate-page');
+    expect(router.state.location.pathname).toBe('/book/1/duplicate');
+  });
+
+  it('Delete asks first, soft-deletes and goes back', async () => {
+    const { repo } = await setup([{}]);
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete book' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this book?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'No' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect((await book(repo)).deleted).toBe(false);
+
+    const menu2 = await openMenu();
+    fireEvent.click(within(menu2).getByRole('menuitem', { name: 'Delete book' }));
+    const dialog2 = await screen.findByRole('dialog', { name: 'Delete this book?' });
+    fireEvent.click(within(dialog2).getByRole('button', { name: 'Yes' }));
+    await screen.findByTestId('home');
+    expect((await book(repo)).deleted).toBe(true);
+  });
+
+  it('Restore keeps the screen and turns the menu back to the normal one', async () => {
+    const { repo } = await setup([{ deleted: true }]);
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Restore book' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Restore this book?' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
+    await waitFor(async () => expect((await book(repo)).deleted).toBe(false));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    const menu2 = await openMenu();
+    expect(
+      within(menu2)
+        .getAllByRole('menuitem')
+        .map((e) => e.textContent),
+    ).toContain('Delete book');
+    expect(screen.queryByTestId('home')).toBeNull();
+  });
+
+  it('Delete permanently removes the row, never shows not-found, and goes back', async () => {
+    const { repo } = await setup([{ deleted: true }]);
+    const menu = await openMenu();
+    fireEvent.click(within(menu).getByRole('menuitem', { name: 'Delete book permanently' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Delete this book permanently?' });
+    // "No" has the focus: a stray Enter does not delete.
+    expect(document.activeElement?.textContent).toBe('No');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
+    await screen.findByTestId('home');
+    expect(screen.queryByTestId('book-not-found')).toBeNull();
+    expect(await repo.getBook(1)).toBeNull();
+  });
+});
+
+describe('not found', () => {
+  it.each(['/book/abc', '/book/0', '/book/1.5', '/book/-1', '/book/99999999999999999999'])(
+    'shows the not-found state for %s',
+    async (path) => {
+      await setup([{}], { path });
+      expect(await screen.findByTestId('book-not-found')).toBeTruthy();
+      expect(screen.getByText('This book does not exist (it may have been deleted).')).toBeTruthy();
+      expect(screen.getByRole('link', { name: 'Back to your books' }).getAttribute('href')).toBe(
+        '/',
+      );
+    },
+  );
+
+  it('shows it for a missing id', async () => {
+    await setup([{}], { path: '/book/42' });
+    expect(await screen.findByTestId('book-not-found')).toBeTruthy();
+  });
+});
+
+describe('details', () => {
+  it('links author, publisher and sorted tags to the similar-books routes (encoded)', async () => {
+    await setup([
+      {
+        author: 'A/B & C?',
+        publisher: '100% Press',
+        tags: 'zebra|||||Éclair|||||apple|||||a b',
+      },
+    ]);
+    expect((await screen.findByTestId('author-link')).getAttribute('href')).toBe(
+      '/similar/author/A%2FB%20%26%20C%3F',
+    );
+    expect(screen.getByRole('link', { name: '100% Press' }).getAttribute('href')).toBe(
+      '/similar/publisher/100%25%20Press',
+    );
+    // Dart: lower case, diacritics removed, code unit order.
+    expect(screen.getAllByTestId('tag-chip').map((e) => e.textContent)).toEqual([
+      'a b',
+      'apple',
+      'Éclair',
+      'zebra',
+    ]);
+    expect(screen.getByRole('link', { name: 'a b' }).getAttribute('href')).toBe(
+      '/similar/tag/a%20b',
+    );
+  });
+
+  it('shows optional details only when present and "Modified on" with padded minutes', async () => {
+    await setup([
+      {
+        pages: 321,
+        isbn: '9780000000002',
+        publicationYear: 1999,
+        olid: 'OL1M',
+        dateAdded: d('2026-03-04T09:05:00.000'),
+        dateModified: d('2026-03-05T10:07:00.000'),
+      },
+    ]);
+    const card = await screen.findByTestId('details-card');
+    expect(
+      within(card)
+        .getAllByTestId('book-detail')
+        .map((e) => e.textContent),
+    ).toEqual([
+      'Book formatPaperback',
+      'Publication year1999',
+      'Pages321',
+      'ISBN9780000000002',
+      'Open Library IDOL1M',
+    ]);
+    expect(screen.getByTestId('date-added').textContent).toBe('March 4, 2026 9:05');
+    expect(screen.getByTestId('date-modified').textContent).toBe('March 5, 2026 10:07');
+  });
+
+  it('hides "Modified on" when it equals "Added on"', async () => {
+    await setup([{}]);
+    await screen.findByTestId('date-added');
+    expect(screen.queryByTestId('date-modified')).toBeNull();
+  });
+});
+
+describe('long texts', () => {
+  const lines = Array.from({ length: 30 }, (_, i) => `Line ${i + 1}`).join('\n');
+
+  function fakeLayout(overflowing: boolean) {
+    vi.spyOn(HTMLElement.prototype, 'scrollHeight', 'get').mockReturnValue(overflowing ? 400 : 100);
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(100);
+  }
+  afterEach(() => vi.restoreAllMocks());
+
+  it('collapses a text that does not fit in 10 lines and opens the full text in a sheet', async () => {
+    fakeLayout(true);
+    await setup([{ description: lines }]);
+    const text = await screen.findByTestId('long-text');
+    await waitFor(() => expect(text.getAttribute('data-collapsed')).toBe('true'));
+    fireEvent.click(screen.getByRole('button', { name: 'Show full text' }));
+    const sheet = await screen.findByRole('dialog', { name: 'Description' });
+    expect(within(sheet).getByTestId('long-text-full').textContent).toBe(lines);
+    fireEvent.keyDown(sheet, { key: 'Escape' });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('shows a short text as it is, without a button', async () => {
+    fakeLayout(false);
+    await setup([{ description: 'Short', myReview: 'Mine', notes: 'Notes!' }]);
+    await screen.findByText('Short');
+    expect(screen.getByText('Mine')).toBeTruthy();
+    expect(screen.getByText('Notes!')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Show full text' })).toBeNull();
+  });
+});

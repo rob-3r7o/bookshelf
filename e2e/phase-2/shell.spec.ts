@@ -200,7 +200,7 @@ test.describe('direct links and reload', () => {
     ['/', 'book-count'],
     ['/?list=in-progress', 'book-count'],
     ['/book/new', 'route-book'],
-    ['/book/7', 'route-book'],
+    ['/book/7', 'book-not-found'],
     ['/book/7/edit', 'route-book'],
     ['/book/7/duplicate', 'route-book'],
     ['/search', 'route-search'],

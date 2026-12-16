@@ -4,18 +4,25 @@ import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import type { Library } from '../../../src/core/helpers/backup/backup-general';
 import { LibraryEvents } from '../../../src/resources/library-events';
-import { AppStoresContext, createAppStores } from '../../../src/ui/app-shell/app-stores';
+import {
+  AppLibraryContext,
+  AppStoresContext,
+  createAppStores,
+} from '../../../src/ui/app-shell/app-stores';
 import { appRoutes } from '../../../src/ui/app-shell/app-routes';
 import { ShortcutsProvider } from '../../../src/ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from '../../../src/ui/app-shell/snackbar-provider';
 
 /** Library whose database always returns no rows. Preferences stay in memory. */
-export function stubStores() {
-  const lib = {
+export function stubLibrary() {
+  return {
     db: { select: () => Promise.resolve([]) },
     covers: {},
     events: new LibraryEvents(),
-  } as unknown as Pick<Library, 'db' | 'covers' | 'events'>;
+  } as unknown as Library;
+}
+
+export function stubStores(lib: Pick<Library, 'db' | 'covers' | 'events'> = stubLibrary()) {
   return createAppStores(lib, { storage: null, warn: () => undefined });
 }
 
@@ -24,14 +31,17 @@ export function renderRoutes(
   routes: RouteObject[] = appRoutes,
   wrap = (n: ReactNode) => n,
 ) {
-  const stores = stubStores();
+  const lib = stubLibrary();
+  const stores = stubStores(lib);
   const router = createMemoryRouter(routes, { initialEntries });
   const utils = render(
     <SnackbarProvider>
       <ShortcutsProvider isMac={false}>
-        <AppStoresContext.Provider value={stores}>
-          {wrap(<RouterProvider router={router} />)}
-        </AppStoresContext.Provider>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            {wrap(<RouterProvider router={router} />)}
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
       </ShortcutsProvider>
     </SnackbarProvider>,
   );

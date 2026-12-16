@@ -6,6 +6,7 @@ import { DisplayScreen } from '../display-screen/display-screen';
 import { HomeScreen } from '../home-screen/home-screen';
 import { AppShell } from './app-shell';
 import { PlaceholderScreen } from './placeholder-screen';
+import { BookScreen } from '../book-screen/book-screen';
 import { BookPlaceholder, NotFoundScreen, SimilarPlaceholder } from './route-placeholders';
 
 export const appRoutes: RouteObject[] = [
@@ -14,7 +15,7 @@ export const appRoutes: RouteObject[] = [
     children: [
       { index: true, element: <HomeScreen /> },
       { path: 'book/new', element: <BookPlaceholder titleKey="add_new_book" /> },
-      { path: 'book/:id', element: <BookPlaceholder /> },
+      { path: 'book/:id', element: <BookScreen /> },
       { path: 'book/:id/edit', element: <BookPlaceholder titleKey="edit_book" /> },
       { path: 'book/:id/duplicate', element: <BookPlaceholder titleKey="duplicate_book" /> },
       {
