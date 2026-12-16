@@ -45,13 +45,13 @@ export function SearchPage() {
   // Synchronization between the field and `?q=`. Every navigation has its own location key, so
   // Back/Forward between two entries with the same query is still a navigation.
   // - `lastKey`: the location this page has processed.
-  // - `ownWrite`: set right before this page replaces the URL; the next new key is that write.
+  // - `ownWrite`: the query this page is writing; the next location carrying it is that write.
   // - `synced`: the query the field and the URL last agreed on.
   // - `externalThisCommit`: an outside navigation was applied in this commit, so a query that
   //   settled in the same commit (a debounce firing together with the navigation) is stale and
   //   must not be written over the new URL.
   const lastKey = useRef(location.key);
-  const ownWrite = useRef(false);
+  const ownWrite = useRef<string | null>(null);
   const synced = useRef(urlQuery);
   const externalThisCommit = useRef(false);
   const setParamsRef = useRef(setParams);
@@ -69,8 +69,11 @@ export function SearchPage() {
   useEffect(() => {
     if (location.key === lastKey.current) return;
     lastKey.current = location.key;
-    if (ownWrite.current) {
-      ownWrite.current = false;
+    // Our own replace only if the URL carries exactly what we wrote: an outside navigation that
+    // superseded it before React rendered it is an outside navigation.
+    const own = ownWrite.current !== null && urlQuery === ownWrite.current;
+    ownWrite.current = null;
+    if (own) {
       writeQuery.current(); // a query that settled while our write was in flight
       return;
     }
@@ -88,7 +91,7 @@ export function SearchPage() {
     // A navigation the page has not rendered yet wins: it will replace the field when it lands.
     if (routerRef.current && routerRef.current.state.location.key !== lastKey.current) return;
     synced.current = q;
-    ownWrite.current = true;
+    ownWrite.current = q;
     setParamsRef.current(q === '' ? {} : { [QUERY_PARAM]: q }, { replace: true });
   });
   const routerRef = useRef(router);

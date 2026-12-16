@@ -219,6 +219,27 @@ describe('search page', () => {
     unsubscribe();
   });
 
+  it("an outside navigation that supersedes the page's own replace is applied", async () => {
+    const { router } = await setup([{ title: 'Pending' }, { title: 'Emma' }], '/search');
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    // The moment the router publishes the page's ?q=pending replace (before React renders it),
+    // an outside navigation lands.
+    let fired = false;
+    const unsubscribe = router.subscribe((state) => {
+      if (!fired && state.location.search === '?q=pending') {
+        fired = true;
+        void router.navigate('/search?q=emma');
+      }
+    });
+    type('pending');
+    await waitFor(() => expect(fired).toBe(true));
+    await new Promise((r) => setTimeout(r, 300));
+    expect(router.state.location.search).toBe('?q=emma');
+    expect(input.value).toBe('emma');
+    await waitFor(() => expect(cardTitles()).toEqual(['Emma']));
+    unsubscribe();
+  });
+
   it('Back to another entry with the same query replaces unsettled typing', async () => {
     const { router } = await setup([{ title: 'Dune' }], '/search?q=dune');
     const input = screen.getByTestId<HTMLInputElement>('search-input');
