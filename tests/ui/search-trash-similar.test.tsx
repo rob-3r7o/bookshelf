@@ -14,6 +14,7 @@ import {
 import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { appRoutes } from '../../src/ui/app-shell/app-routes';
+import { SEARCH_DEBOUNCE_MS } from '../../src/ui/search-page/search-page';
 import { searchBooks } from '../../src/ui/search-page/search-books';
 import { memoryLibrary } from '../helpers/library';
 import { makeBook } from './helpers/books';
@@ -195,6 +196,43 @@ describe('search page', () => {
     type('emma');
     await waitFor(() => expect(router.state.location.search).toBe('?q=emma'));
     await waitFor(() => expect(cardTitles()).toEqual(['Emma']));
+  });
+
+  it('a debounce settling in the same commit as a navigation does not overwrite the new URL', async () => {
+    const { router } = await setup([{ title: 'Dune' }, { title: 'Emma' }], '/search?q=dune');
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
+    const seen: string[] = [];
+    const unsubscribe = router.subscribe((state) => seen.push(state.location.search));
+    type('pending');
+    // Inside one act: the debounce fires (setQuery('pending') queued) and the navigation lands;
+    // React applies both in one commit.
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, SEARCH_DEBOUNCE_MS + 50));
+      await router.navigate('/search?q=emma');
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(router.state.location.search).toBe('?q=emma');
+    expect(input.value).toBe('emma');
+    expect(seen.filter((q) => q === '?q=pending')).toEqual([]);
+    await waitFor(() => expect(cardTitles()).toEqual(['Emma']));
+    unsubscribe();
+  });
+
+  it('Back to another entry with the same query replaces unsettled typing', async () => {
+    const { router } = await setup([{ title: 'Dune' }], '/search?q=dune');
+    const input = screen.getByTestId<HTMLInputElement>('search-input');
+    await act(async () => {
+      await router.navigate('/search?q=dune'); // a second history entry, same query
+    });
+    type('pending');
+    await act(async () => {
+      await router.navigate(-1); // before the debounce settles
+    });
+    await new Promise((r) => setTimeout(r, 300));
+    expect(input.value).toBe('dune');
+    expect(router.state.location.search).toBe('?q=dune');
+    await waitFor(() => expect(cardTitles()).toEqual(['Dune']));
   });
 
   it('clears with the button and with Esc, keeping the focus in the field', async () => {

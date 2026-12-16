@@ -7,8 +7,16 @@
 import ClearIcon from '@mui/icons-material/Clear';
 import SearchIcon from '@mui/icons-material/Search';
 import { Box, IconButton, InputAdornment, TextField, Typography } from '@mui/material';
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { useSearchParams } from 'react-router';
+import {
+  useContext,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react';
+import { UNSAFE_DataRouterContext, useLocation, useSearchParams } from 'react-router';
 import { DisplayType } from '../../core/constants/enums/display-type';
 import { normalizeForSearch } from '../../core/helpers/helpers';
 import { t } from '../../core/i18n/en';
@@ -24,41 +32,79 @@ const QUERY_PARAM = 'q';
 
 export function SearchPage() {
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  // The data router itself: React Router renders navigations in a transition, so a commit of
+  // this page (a debounce settling) can run while the router has already moved on. Its state
+  // tells whether the rendered location is still the current one.
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
   const urlQuery = (params.get(QUERY_PARAM) ?? '').slice(0, SEARCH_MAX_LENGTH);
   const [text, setText] = useState(urlQuery);
   const [query, setQuery] = useState(urlQuery);
   const input = useRef<HTMLInputElement>(null);
-  // The query the field and the URL last agreed on: a URL change that differs from it did not
-  // come from this page (link, Back, Forward) and replaces the field; one that equals it is our
-  // own write coming back.
+
+  // Synchronization between the field and `?q=`. Every navigation has its own location key, so
+  // Back/Forward between two entries with the same query is still a navigation.
+  // - `lastKey`: the location this page has processed.
+  // - `ownWrite`: set right before this page replaces the URL; the next new key is that write.
+  // - `synced`: the query the field and the URL last agreed on.
+  // - `externalThisCommit`: an outside navigation was applied in this commit, so a query that
+  //   settled in the same commit (a debounce firing together with the navigation) is stale and
+  //   must not be written over the new URL.
+  const lastKey = useRef(location.key);
+  const ownWrite = useRef(false);
   const synced = useRef(urlQuery);
+  const externalThisCommit = useRef(false);
+  const setParamsRef = useRef(setParams);
+  useLayoutEffect(() => {
+    setParamsRef.current = setParams; // layout effects run before the effects below
+  }, [setParams]);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(text), SEARCH_DEBOUNCE_MS);
     return () => clearTimeout(timer);
   }, [text]);
 
-  // Route -> field: navigation between two search URLs while the page stays mounted.
+  // Route -> field: a link, Back or Forward while the page stays mounted replaces the field and
+  // the results; setting `text` also restarts (so cancels) a pending debounce.
   useEffect(() => {
-    if (urlQuery === synced.current) return;
+    if (location.key === lastKey.current) return;
+    lastKey.current = location.key;
+    if (ownWrite.current) {
+      ownWrite.current = false;
+      writeQuery.current(); // a query that settled while our write was in flight
+      return;
+    }
+    externalThisCommit.current = true;
     synced.current = urlQuery;
     setText(urlQuery);
     setQuery(urlQuery);
-  }, [urlQuery]);
+  }, [location.key, urlQuery]);
 
-  // Field -> route: the settled query goes into the URL, without adding history entries. Runs on
-  // query changes only, so it never writes an old query over a URL that just changed.
-  // React Router gives a new `setParams` whenever the URL changes; reading it through a ref keeps
-  // this effect from re-running (with the old query) on exactly that change.
-  const setParamsRef = useRef(setParams);
+  // Field -> route: the settled query goes into the URL, without adding history entries.
+  const queryRef = useRef(query);
+  const writeQuery = useRef(() => {
+    const q = queryRef.current;
+    if (q === synced.current) return;
+    // A navigation the page has not rendered yet wins: it will replace the field when it lands.
+    if (routerRef.current && routerRef.current.state.location.key !== lastKey.current) return;
+    synced.current = q;
+    ownWrite.current = true;
+    setParamsRef.current(q === '' ? {} : { [QUERY_PARAM]: q }, { replace: true });
+  });
+  const routerRef = useRef(router);
   useLayoutEffect(() => {
-    setParamsRef.current = setParams; // layout effects run before the effect below
-  }, [setParams]);
+    queryRef.current = query;
+    routerRef.current = router;
+  }, [query, router]);
   useEffect(() => {
-    if (query === synced.current) return;
-    synced.current = query;
-    setParamsRef.current(query === '' ? {} : { [QUERY_PARAM]: query }, { replace: true });
+    if (externalThisCommit.current) return;
+    writeQuery.current();
   }, [query]);
+
+  // Last effect of every commit: the outside-navigation mark lasts one commit only.
+  useEffect(() => {
+    externalThisCommit.current = false;
+  });
 
   const books = useLibrary((s) => s.books);
   const results = useMemo(() => searchBooks(books, query), [books, query]);
