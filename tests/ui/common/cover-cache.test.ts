@@ -153,6 +153,7 @@ describe('cover cache', () => {
     const u0 = await cache.request(ids[0]!);
     await cache.request(ids[1]!);
     await cache.request(ids[2]!);
+    await new Promise((r) => setTimeout(r, 5)); // eviction runs after delivery
     expect(cache.peek(ids[0]!)).toBeUndefined();
     expect(urls.live.has(u0!)).toBe(false);
   });
@@ -194,10 +195,15 @@ describe('P2-2d review fixes', () => {
     const b = await repo.addBook(book('b'), { kind: 'set', bytes: bytes(2) });
     cache.subscribe(a, () => undefined);
     await cache.request(a);
+    const revoked = new Set<string>();
+    const revoke = urls.revoke;
+    urls.revoke = (u: string) => {
+      revoked.add(u);
+      revoke(u);
+    };
     const ub = await cache.request(b);
-    expect(cache.peek(b)).toBe(ub);
-    await tick();
-    expect(urls.live.has(ub!)).toBe(true);
+    // Live when the caller receives it; unsubscribed callers that keep it must subscribe.
+    expect(revoked.has(ub!)).toBe(false);
   });
 
   it('unsubscribing restores the bound', async () => {
@@ -341,5 +347,98 @@ describe('P2-2d review fixes', () => {
     hold2.resolve();
     expect(await p2).toBeNull();
     expect(cache2.peek(id)).toBeUndefined();
+  });
+});
+
+describe('P2-2d review round 2', () => {
+  it('concurrent unsubscribed requests both resolve with live URLs', async () => {
+    const { lib, repo } = await setup();
+    const revoked = new Set<string>();
+    let n = 0;
+    const cache = createCoverCache(lib, {
+      max: 1,
+      createUrl: () => `blob:${++n}`,
+      revokeUrl: (u) => void revoked.add(u),
+    });
+    const a = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const b = await repo.addBook(book('b'), { kind: 'set', bytes: bytes(2) });
+    const revokedAtSettlement: string[] = [];
+    await Promise.all(
+      [a, b].map((id) =>
+        cache.request(id).then((u) => {
+          if (u && revoked.has(u)) revokedAtSettlement.push(u);
+        }),
+      ),
+    );
+    expect(revokedAtSettlement).toEqual([]);
+  });
+
+  it('dispose during a pending retry: original promise settles, nothing created or notified, no more reads', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const real = new Repository(lib);
+    let reads = 0;
+    let releaseFirst!: () => void;
+    const firstHeld = new Promise<void>((r) => (releaseFirst = r));
+    let retryStarted!: () => void;
+    const retry = new Promise<void>((r) => (retryStarted = r));
+    let releaseRetry!: () => void;
+    const retryHeld = new Promise<void>((r) => (releaseRetry = r));
+    let created = 0;
+    const cache = createCoverCache(lib, {
+      createUrl: () => `blob:${++created}`,
+      revokeUrl: () => undefined,
+      readCover: async (i) => {
+        reads++;
+        const out = await real.readCover(i);
+        if (reads === 1) await firstHeld;
+        else {
+          retryStarted();
+          await retryHeld;
+        }
+        return out;
+      },
+    });
+    cache.start();
+    const notified: unknown[] = [];
+    cache.subscribe(id, (u) => notified.push(u));
+    const pending = cache.request(id);
+    await tick();
+    await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: bytes(2) });
+    releaseFirst();
+    await retry; // the stale read was discarded and a retry is running
+    cache.dispose();
+    releaseRetry();
+    expect(await pending).toBeNull();
+    await new Promise((r) => setTimeout(r, 5));
+    expect([created, notified.length]).toEqual([0, 0]);
+    expect(reads).toBeLessThanOrEqual(3); // the background refresh may also have started one
+  });
+
+  it('an unrelated event during a pending read does not discard it', async () => {
+    const { lib, repo } = await setup();
+    const a = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const b = await repo.insertBook(book('b'));
+    const real = new Repository(lib);
+    let reads = 0;
+    let release!: () => void;
+    const held = new Promise<void>((r) => (release = r));
+    const cache = createCoverCache(lib, {
+      createUrl: () => 'blob:a',
+      revokeUrl: () => undefined,
+      readCover: async (i) => {
+        reads++;
+        const out = await real.readCover(i);
+        await held;
+        return out;
+      },
+    });
+    cache.start();
+    const pending = cache.request(a);
+    await tick();
+    await repo.updateBook((await repo.getBook(b))!.copyWith({ title: 'b2' }));
+    release();
+    expect(await pending).toBe('blob:a');
+    expect(reads).toBe(1);
   });
 });

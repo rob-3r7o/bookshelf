@@ -85,7 +85,10 @@ export function createCoverCache(
           ? createUrl(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }))
           : null;
         entries.set(id, url);
-        evict(id);
+        // Evict after the callers of this and any concurrent request got their URLs (their
+        // continuations run first), so no request resolves with an already-revoked URL. Callers
+        // that keep a URL longer must subscribe (subscribed entries are pinned).
+        setTimeout(() => evict(), 0);
         notify(id, url);
         return url;
       })
