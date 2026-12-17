@@ -225,4 +225,26 @@ describe('browser Back while selecting', () => {
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe('/statistics');
   });
+
+  it('a navigation while the marker entry is still being pushed takes its place', async () => {
+    const { router, stores } = await setup();
+    // Select, Esc and open a book in one go: the marker push has been started, the router's
+    // location has not caught up with it yet.
+    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+    await act(() => router.navigate('/book/1'));
+    await waitFor(() => expect(router.state.location.pathname).toBe('/book/1'));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(router.state.location.pathname).toBe('/book/1');
+    expect([...stores.selected.getState().ids]).toEqual([]);
+    // No marker entry is left between home and the book: Back, then Forward, then Back again.
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/');
+    expect(router.state.location.state).toBeNull();
+    await act(() => router.navigate(1));
+    expect(router.state.location.pathname).toBe('/book/1');
+    await act(() => router.navigate(-1));
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname).toBe('/statistics');
+  });
 });

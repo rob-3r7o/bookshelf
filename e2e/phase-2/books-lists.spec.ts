@@ -224,6 +224,16 @@ for (const vp of VIEWPORTS) {
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);
       await expect(page.getByTestId('selection-count')).toHaveCount(0);
+      // No marker entry was left between the list and the book: Forward reaches the book and
+      // stays there, and Back lands on the list again.
+      await page.goForward();
+      await expect(page).toHaveURL(new RegExp(`/book/${first}$`));
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(new RegExp(`/book/${first}$`));
+      await page.goBack();
+      await expect(page).toHaveURL(/\/$/);
+      await page.waitForTimeout(300);
+      await expect(page).toHaveURL(/\/$/);
     });
 
     test('opening a book in the same task as clearing the selection is not undone by the marker pop', async ({

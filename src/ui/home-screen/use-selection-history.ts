@@ -77,8 +77,10 @@ export function useSelectionHistory(
       };
       return true;
     }
+    // 'pending' counts too: the marker entry is already in the browser's history while the
+    // router's location (and this hook's effect) have not caught up with it.
     if (
-      marker.current === 'yes' &&
+      (marker.current === 'yes' || marker.current === 'pending') &&
       historyAction === NavigationType.Push &&
       nextLocation.pathname !== currentLocation.pathname
     ) {
@@ -159,17 +161,8 @@ export function useSelectionHistory(
         { state: SELECTION_MARKER },
       );
     } else if (!selecting && marked && marker.current === 'yes') {
-      // This effect can run late (a busy page), after a navigation has already moved the browser
-      // on: `location` is then out of date and the browser's own record decides.
-      if (!browserHasRecord() || hasSelectionMarker(browserState())) {
-        marker.current = 'popping';
-        void navigate(-1); // selection cleared in the page: drop the marker entry
-      } else {
-        // Already left (Enter on a card right after Esc opened a book before this ran): going
-        // back now would undo that navigation. The marker entry stays below; Back to it meets
-        // a marker with nothing selected and steps over it.
-        marker.current = 'no';
-      }
+      marker.current = 'popping';
+      void navigate(-1); // selection cleared in the page: drop the marker entry
     }
   });
 
@@ -180,11 +173,6 @@ interface BlockerArgs {
   currentLocation: Location;
   nextLocation: Location;
   historyAction: NavigationType;
-}
-
-/** False when the history is not the browser's own (a memory router in tests). */
-function browserHasRecord(): boolean {
-  return window.history.state != null;
 }
 
 /** The `usr` part of the browser's own record of the current entry (the router's state). */
