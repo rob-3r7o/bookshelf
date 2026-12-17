@@ -6,12 +6,14 @@
 // (which documents them): Book.toJSON key order, statuses 0..3, rating 0..50, readings
 // "start|finish|customReadingTimeMs" joined by ";", dates as Dart toIso8601String.
 //
-// Usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1] [--real-covers[=dir]]
+// Usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1] [--real-covers[=dir]] [--status=N] [--no-deleted]
 //   default outPath: <os tmpdir>/bookshelf-synthetic-<count>.backup
 //   --real-covers: use the 1024 px JPEGs in dir (default tests/fixtures/perf, made by
 //   scripts/make-perf-covers.py), rotating, instead of the tiny 8x12 ones. Each book's copy gets
 //   its own JPEG comment segment so the bytes differ per book. Write the dir as
 //   `--real-covers=dir` or `--real-covers dir` (an existing directory right after the flag).
+//   --status=N (0 read, 1 in progress, 2 planned, 3 abandoned): every book gets that status;
+//   --no-deleted: nothing in the trash. Together: one list that shows all `count` books.
 import { Buffer } from 'node:buffer';
 import console from 'node:console';
 import process from 'node:process';
@@ -386,7 +388,16 @@ function makeReadings(r, status, addedMs) {
  * not touch the random stream, so books are the same with or without them.
  * @param {{count?: number, seed?: number, realCovers?: Uint8Array[] | null}} [opts]
  */
-export function generateSyntheticLibrary({ count = 3000, seed = 1, realCovers = null } = {}) {
+// `onlyStatus` (0..3) gives every book that status and `noDeleted` keeps all of them out of the
+// trash: a library whose single list shows `count` books. The random draws are made either way,
+// so the rest of a library does not change with these options.
+export function generateSyntheticLibrary({
+  count = 3000,
+  seed = 1,
+  realCovers = null,
+  onlyStatus = null,
+  noDeleted = false,
+} = {}) {
   if (realCovers?.length === 0) throw new Error('realCovers is empty');
   let coverIndex = 0;
   const r = prng(seed);
@@ -406,12 +417,13 @@ export function generateSyntheticLibrary({ count = 3000, seed = 1, realCovers = 
   let id = 0;
   for (let i = 0; i < count; i++) {
     id += r.chance(0.02) ? r.int(2, 5) : 1; // gaps in ids, as after deletions
-    const status = r.pick([0, 0, 0, 0, 1, 1, 2, 2, 3]); // mostly read
+    const drawnStatus = r.pick([0, 0, 0, 0, 1, 1, 2, 2, 3]); // mostly read
+    const status = onlyStatus ?? drawnStatus;
     const addedMs = START + Math.floor(r.next() * (END - START - 400 * DAY));
     const addedMicro = r.chance(0.5) ? r.int(1, 999) : 0;
     const modifiedMs = r.chance(0.4) ? addedMs : addedMs + r.int(1, 400) * DAY + r.int(0, DAY);
     const hasCover = r.chance(0.7);
-    const deleted = r.chance(0.05);
+    const deleted = r.chance(0.05) && !noDeleted;
     const tags = makeTags(r);
     const title = makeTitle(r);
     const book = {
@@ -490,7 +502,7 @@ const DEFAULT_COVERS_DIR = resolve(
 function fail(message) {
   console.error(message);
   console.error(
-    'usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1] [--real-covers[=dir]]',
+    'usage: node scripts/make-synthetic-library.mjs [count=3000] [outPath] [seed=1] [--real-covers[=dir]] [--status=0..3] [--no-deleted]',
   );
   process.exit(2);
 }
@@ -516,6 +528,8 @@ function readCoverDir(dir) {
 if (isMain) {
   const args = [];
   let coversDir = null;
+  let onlyStatus = null;
+  let noDeleted = false;
   const argv = process.argv.slice(2);
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
@@ -527,6 +541,10 @@ if (isMain) {
       } else coversDir = DEFAULT_COVERS_DIR;
     } else if (a.startsWith('--real-covers='))
       coversDir = resolve(a.slice('--real-covers='.length));
+    else if (a.startsWith('--status=')) {
+      onlyStatus = Number.parseInt(a.slice('--status='.length), 10);
+      if (![0, 1, 2, 3].includes(onlyStatus)) fail('--status must be 0, 1, 2 or 3');
+    } else if (a === '--no-deleted') noDeleted = true;
     else if (a.startsWith('--')) fail(`unknown option ${a}`);
     else args.push(a);
   }
@@ -536,7 +554,13 @@ if (isMain) {
   const seed = Number.parseInt(args[2] ?? '1', 10);
   if (!Number.isInteger(seed)) fail('seed must be an integer');
   const realCovers = coversDir ? readCoverDir(coversDir) : null;
-  const { bytes, stats } = generateSyntheticLibrary({ count, seed, realCovers });
+  const { bytes, stats } = generateSyntheticLibrary({
+    count,
+    seed,
+    realCovers,
+    onlyStatus,
+    noDeleted,
+  });
   mkdirSync(dirname(out), { recursive: true });
   writeFileSync(out, bytes);
   console.log(

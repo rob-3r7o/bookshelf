@@ -2,14 +2,17 @@
 //
 //   PLAYWRIGHT_PERF=1 E2E_PORT=4180 npx playwright test e2e/perf --project=chromium
 //
-// Library: scripts/make-synthetic-library.mjs 3000 --real-covers (2,064 representative 1024 px
-// JPEG covers from tests/fixtures/perf, ~230 MB), restored once; the measurements are then taken
+// Library: scripts/make-synthetic-library.mjs 3000 --real-covers --status=0 --no-deleted (3,000
+// books, all of them on the one default list, with 2,064 representative 1024 px JPEG covers from
+// tests/fixtures/perf, ~230 MB), restored once; the measurements are then taken
 // three times each and reported as medians (and every run):
 //   - cold start: reload of a loaded page. "Database open" is the moment the dev hooks appear
 //     (they are installed right after the database is open); "first list paint" is the second
 //     animation frame after the first book card is in the DOM.
 //   - scroll frame times while scrolling the whole list (list cards) and the whole grid, from
-//     requestAnimationFrame deltas, plus long frames (> 50 ms);
+//     requestAnimationFrame deltas, plus long frames (> 50 ms). The scroll must really traverse the
+//     list: the displayed count is read from the app (Ctrl+A), the ids of the cards rendered along
+//     the way must cover (nearly) all of it and a card must be rendered at the very end;
 //   - DOM nodes, JS heap (after a forced GC) and the cover object URLs alive (count and bytes)
 //     after the scroll;
 //   - latency of a search and of a sort change.
@@ -45,6 +48,10 @@ interface Scroll {
   longTasks: number;
   longestTaskMs: number;
   seconds: number;
+  /** Distinct book ids rendered at some frame of the scroll. */
+  idsSeen: number;
+  /** A card ends within a screen of the end of the page when the scroll is done. */
+  cardAtEnd: boolean;
 }
 interface Memory {
   domNodes: number;
@@ -120,15 +127,25 @@ async function scrollWhole(page: Page): Promise<Scroll> {
     });
     observer.observe({ type: 'longtask', buffered: false });
     const started = performance.now();
+    const seen = new Set<string>();
+    const collect = () => {
+      for (const card of document.querySelectorAll('[data-testid=book-card]'))
+        seen.add(card.getAttribute('data-book-id') ?? '');
+    };
     const height = () => document.documentElement.scrollHeight - window.innerHeight;
     // About one screen per step, one step per frame: a fast fling through the entire list.
     const step = Math.round(window.innerHeight * 0.9);
     for (let y = 0; y < height(); y += step) {
       window.scrollTo(0, y);
       await new Promise((r) => requestAnimationFrame(() => r(null)));
+      collect();
     }
     window.scrollTo(0, height());
     await new Promise((r) => setTimeout(r, 300));
+    collect();
+    const cards = [...document.querySelectorAll('[data-testid=book-card]')];
+    const bottoms = cards.map((c) => c.getBoundingClientRect().bottom + window.scrollY);
+    const cardAtEnd = Math.max(...bottoms) >= document.documentElement.scrollHeight - 200;
     running = false;
     observer.disconnect();
     const frames = deltas.slice(1).sort((a, b) => a - b);
@@ -144,6 +161,8 @@ async function scrollWhole(page: Page): Promise<Scroll> {
       longTasks: longTasks.length,
       longestTaskMs: Math.max(0, ...longTasks),
       seconds: (performance.now() - started) / 1000,
+      idsSeen: seen.size,
+      cardAtEnd,
     };
   });
 }
@@ -199,6 +218,16 @@ async function openApp(context: BrowserContext, init: Array<() => void> = []): P
   throw new Error('the library never opened');
 }
 
+/** The number of books the list shows, as the app itself counts it: Ctrl+A on the list. */
+async function displayedCount(page: Page): Promise<number> {
+  await page.locator('[data-book-link]').first().focus();
+  await page.keyboard.press('Control+a');
+  const text = await page.getByTestId('selection-count').textContent();
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('selection-count')).toHaveCount(0);
+  return Number.parseInt(text ?? '', 10);
+}
+
 async function setDisplay(page: Page, type: 'list' | 'grid') {
   await page.evaluate((t) => {
     const key = 'bookshelf:pref:v1:DisplayCubit';
@@ -217,7 +246,15 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
   const t0 = Date.now();
   const made = execFileSync(
     process.execPath,
-    ['scripts/make-synthetic-library.mjs', '3000', file, '1', '--real-covers'],
+    [
+      'scripts/make-synthetic-library.mjs',
+      '3000',
+      file,
+      '1',
+      '--real-covers',
+      '--status=0',
+      '--no-deleted',
+    ],
     { encoding: 'utf8' },
   );
   const sizeMB = statSync(file).size / 1e6;
@@ -262,6 +299,8 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
       backupMB: round(sizeMB),
     };
     result.library = { ...counts, restoreSeconds: round(restoreMs / 1000) };
+    expect(counts.books).toBe(3000);
+    const expectedBooks = counts.books;
 
     console.log(`[perf] restored in ${round(restoreMs / 1000)} s`);
     // ---- cold start, list display -----------------------------------------------------------
@@ -302,6 +341,7 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
 
     console.log('[perf] cold start done');
     // ---- scrolling: list cards and grid -----------------------------------------------------
+    let displayedBooks = 0;
     for (const display of ['list', 'grid'] as const) {
       const scrolls: Scroll[] = [];
       const mems: Memory[] = [];
@@ -310,9 +350,16 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
         await setDisplay(p, display);
         await p.reload();
         await expect(p.getByTestId('book-card').first()).toBeVisible({ timeout: 60_000 });
+        const displayed = await displayedCount(p);
+        expect(displayed, 'the list displays the whole library').toBe(expectedBooks);
         const before = await memory(p);
-        console.log(`[perf] ${display} run ${run}: scrolling`);
+        console.log(`[perf] ${display} run ${run}: scrolling ${displayed} books`);
         const scroll = await scrollWhole(p);
+        // The scroll really went through the list: (nearly) every book was rendered on the way
+        // and the end of the page holds a card.
+        expect(scroll.cardAtEnd, 'a card is rendered at the end of the list').toBe(true);
+        expect(scroll.idsSeen).toBeGreaterThanOrEqual(Math.floor(displayed * 0.98));
+        displayedBooks = displayed;
         const after = await memory(p);
         // Scrolled back to the top: the cache holds what it keeps.
         await p.evaluate(() => window.scrollTo(0, 0));
@@ -331,6 +378,8 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
       }
       const pick = (f: (s: Scroll) => number) => round(median(scrolls.map(f)), 2);
       result[`scroll-${display}`] = {
+        displayedBooks,
+        idsRenderedDuringScroll: round(median(scrolls.map((s) => s.idsSeen)), 0),
         runs: scrolls.map((s) => ({
           ...s,
           medianMs: round(s.medianMs, 2),
@@ -370,18 +419,39 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
       await p.getByRole('link', { name: 'Search in your books' }).click();
       const box = p.getByRole('textbox', { name: 'Search in your books' });
       await expect(box).toBeFocused();
-      // A warm-up query, then a different one: time from typing it to its result count.
+      // The query's own result count is established first, by an untimed run of it; the timed
+      // run then starts from a different result and stops when the status shows that count.
+      const status = p.getByTestId('search-status');
+      const query = ['lo', 'an', 'er'][run]!;
+      const settled = async () => {
+        let last = '';
+        await expect
+          .poll(
+            async () => {
+              const now = (await status.textContent()) ?? '';
+              const stable = now === last && now !== '';
+              last = now;
+              return stable ? now : null;
+            },
+            { timeout: 30_000, intervals: [400] },
+          )
+          .not.toBeNull();
+        return (await status.textContent()) ?? '';
+      };
       await box.fill('the');
-      await expect(p.getByTestId('search-status')).toContainText('books', { timeout: 30_000 });
-      const before = await p.getByTestId('search-status').textContent();
+      const baseline = await settled();
+      await box.fill(query);
+      const expected = await settled();
+      expect(expected, 'the two queries have different counts').not.toBe(baseline);
+      await box.fill('the');
+      await expect(status).toHaveText(baseline, { timeout: 30_000 });
+      // Timed: from fill() returning (the input event has been dispatched; the app's 150 ms
+      // debounce starts there) until the status shows this query's count.
+      await box.fill(query);
       const typedAt = Date.now();
-      await box.fill(['lo', 'an', 'er'][run]!);
       await expect
-        .poll(() => p.getByTestId('search-status').textContent(), {
-          timeout: 30_000,
-          intervals: [5],
-        })
-        .not.toBe(before);
+        .poll(() => status.textContent(), { timeout: 30_000, intervals: [5] })
+        .toBe(expected);
       search.push(Date.now() - typedAt);
       await p.close();
 
@@ -403,7 +473,8 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
       await q.close();
     }
     result.search = {
-      description: 'from the last key press to the result count (includes the 150 ms debounce)',
+      description:
+        "from fill() returning (input event dispatched) to the status showing the query's own result count, established by an untimed run of the same query; includes the 150 ms debounce",
       runsMs: search,
       medianMs: median(search),
     };

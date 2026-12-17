@@ -18,6 +18,8 @@ interface Generator {
     count?: number;
     seed?: number;
     realCovers?: Uint8Array[] | null;
+    onlyStatus?: number | null;
+    noDeleted?: boolean;
   }): Generated;
 }
 const script = path.resolve(import.meta.dirname, '../../scripts/make-synthetic-library.mjs');
@@ -33,6 +35,24 @@ describe('synthetic large library (P2-12)', () => {
     const c = generateSyntheticLibrary({ count: 50, seed: 2 }).bytes;
     expect(Buffer.from(a).equals(Buffer.from(b))).toBe(true);
     expect(Buffer.from(a).equals(Buffer.from(c))).toBe(false);
+  });
+
+  it('can make a library whose one list shows every book (onlyStatus, noDeleted)', async () => {
+    const { generateSyntheticLibrary } = await load();
+    const { bytes, stats } = generateSyntheticLibrary({
+      count: 200,
+      onlyStatus: 0,
+      noDeleted: true,
+    });
+    expect(stats.books).toBe(200);
+    expect(stats.deleted).toBe(0);
+    expect(stats.statuses).toEqual([200, 0, 0, 0]);
+    const parsed = parseBackup(bytes);
+    expect(parsed.books).toHaveLength(200);
+    expect(parsed.books.every((b) => b.status === 0 && !b.deleted)).toBe(true);
+    // The default library is unchanged by the options existing.
+    const plain = generateSyntheticLibrary({ count: 50 });
+    expect(plain.stats.deleted).toBeGreaterThan(0);
   });
 
   it('writes a valid v5 backup that parses and restores with no skipped entries', async () => {

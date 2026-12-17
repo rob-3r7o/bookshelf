@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   DbClient,
+  DbInUseError,
   DbUnavailableError,
   isFileStillHeld,
   DbRemoteError,
@@ -50,13 +51,28 @@ describe('opening while the previous page still holds the file', () => {
   };
   const ready = { type: 'ready' as const, info: { sqliteVersion: 'test' } };
 
-  function fakeNavigator() {
+  /** A Web Locks mock that tracks the lock: `held()` is true from the grant until its release. */
+  function fakeNavigator({ available = true }: { available?: boolean } = {}) {
+    const state = { requests: 0, granted: 0, held: false };
     vi.stubGlobal('navigator', {
       locks: {
-        request: (_name: string, _o: unknown, cb: (lock: object) => Promise<void>) => cb({}),
+        request: (
+          _name: string,
+          _o: unknown,
+          cb: (lock: object | null) => Promise<void> | void,
+        ) => {
+          state.requests++;
+          if (!available) return Promise.resolve(cb(null));
+          state.granted++;
+          state.held = true;
+          return Promise.resolve(cb({})).finally(() => {
+            state.held = false;
+          });
+        },
       },
       storage: { getDirectory: () => Promise.resolve({}) },
     });
+    return state;
   }
   function workerSequence(messages: unknown[]) {
     let created = 0;
@@ -86,27 +102,65 @@ describe('opening while the previous page still holds the file', () => {
   });
 
   it('retries with a new worker until the file is free', async () => {
-    fakeNavigator();
+    const lock = fakeNavigator();
     const seq = workerSequence([held, held, ready]);
     const client = await DbClient.open(seq.make, { attempts: 5, delayMs: 1 });
     expect(client.closed).toBe(false);
     expect(seq.created()).toBe(3);
     expect(seq.terminated).toEqual([0, 1]);
+    // One lock for the whole open: taken once, held through the retries and after success.
+    expect(lock.granted).toBe(1);
+    expect(lock.held).toBe(true);
+    client.close();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lock.held).toBe(false);
+    expect(seq.terminated).toEqual([0, 1, 2]);
+  });
+
+  it('holds the lock while it retries', async () => {
+    const lock = fakeNavigator();
+    const heldDuringRetries: boolean[] = [];
+    const seq = workerSequence([held, held, ready]);
+    const make = () => {
+      heldDuringRetries.push(lock.held);
+      return seq.make();
+    };
+    await DbClient.open(make, { attempts: 5, delayMs: 1 });
+    expect(heldDuringRetries).toEqual([true, true, true]);
   });
 
   it('gives up after the last attempt with the original error', async () => {
-    fakeNavigator();
+    const lock = fakeNavigator();
     const seq = workerSequence([held]);
     await expect(DbClient.open(seq.make, { attempts: 3, delayMs: 1 })).rejects.toMatchObject({
       name: 'NoModificationAllowedError',
     });
     expect(seq.created()).toBe(3);
+    // Every worker, the last one too, is terminated and the lock is released.
+    expect(seq.terminated).toEqual([0, 1, 2]);
+    await Promise.resolve();
+    expect(lock.held).toBe(false);
   });
 
   it('does not retry other failures', async () => {
-    fakeNavigator();
+    const lock = fakeNavigator();
     const seq = workerSequence([{ type: 'failed', error: { name: 'Error', message: 'boom' } }]);
     await expect(DbClient.open(seq.make, { attempts: 5, delayMs: 1 })).rejects.toThrow('boom');
     expect(seq.created()).toBe(1);
+    expect(seq.terminated).toEqual([0]);
+    await Promise.resolve();
+    expect(lock.held).toBe(false);
+  });
+
+  it('a denied lock is DbInUseError and no worker is created', async () => {
+    const lock = fakeNavigator({ available: false });
+    const seq = workerSequence([ready]);
+    await expect(DbClient.open(seq.make, { attempts: 5, delayMs: 1 })).rejects.toBeInstanceOf(
+      DbInUseError,
+    );
+    expect(lock.requests).toBe(1);
+    expect(seq.created()).toBe(0);
+    expect(lock.held).toBe(false);
   });
 });

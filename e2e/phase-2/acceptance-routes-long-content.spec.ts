@@ -168,6 +168,7 @@ test.describe('direct links and reload with data', () => {
 
 for (const vp of [
   { name: 'phone 360x740', width: 360, height: 740 },
+  { name: 'phone 390x844', width: 390, height: 844 },
   { name: 'desktop 1440x900', width: 1440, height: 900 },
 ] as const) {
   test.describe(`long content: ${vp.name}`, () => {
