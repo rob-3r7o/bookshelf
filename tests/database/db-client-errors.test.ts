@@ -126,8 +126,12 @@ describe('opening while the previous page still holds the file', () => {
       heldDuringRetries.push(lock.held);
       return seq.make();
     };
-    await DbClient.open(make, { attempts: 5, delayMs: 1 });
+    const client = await DbClient.open(make, { attempts: 5, delayMs: 1 });
     expect(heldDuringRetries).toEqual([true, true, true]);
+    client.close();
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(lock.held).toBe(false);
   });
 
   it('gives up after the last attempt with the original error', async () => {
