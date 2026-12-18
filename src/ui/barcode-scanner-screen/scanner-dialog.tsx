@@ -75,8 +75,12 @@ export function ScannerDialog({
   // The element focused when the dialog opened. Read in a layout effect: it runs before the
   // dialog's focus trap moves focus inside.
   const trigger = useRef<HTMLElement | null>(null);
+  // True from opening until focus has been given back.
+  const focusOwed = useRef(false);
   useLayoutEffect(() => {
-    if (open) trigger.current = document.activeElement as HTMLElement | null;
+    if (!open) return;
+    trigger.current = document.activeElement as HTMLElement | null;
+    focusOwed.current = true;
   }, [open]);
   const returnFocusRef = useRef(returnFocusTo);
   useEffect(() => {
@@ -85,11 +89,26 @@ export function ScannerDialog({
   const restoreFocus = useCallback(() => {
     const opener = trigger.current;
     trigger.current = null;
+    focusOwed.current = false;
     // `body` has focus when the opener was removed from the page in the same render.
     const usable = opener && opener !== document.body && opener.isConnected;
     const target = usable ? opener : (returnFocusRef.current?.() ?? null);
     target?.focus();
   }, []);
+
+  // Unmounted while open or closing: there is no exit transition, so focus is given back here.
+  // After the commit (a microtask), where React's simulated unmount in StrictMode, which mounts
+  // again at once, can be told from a real one.
+  const mounted = useRef(false);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (!mounted.current && focusOwed.current) restoreFocus();
+      });
+    };
+  }, [restoreFocus]);
 
   return (
     <Dialog

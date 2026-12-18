@@ -40,6 +40,11 @@ test('navigating away from the scanner stops every track', async ({ page }) => {
   });
   await expect(page.getByTestId('scanner-video')).toHaveCount(0);
   await expect.poll(() => trackCount(page)).toBe(0);
+  // The destination stays current: closing the dialog must not step back to the scanner.
+  await page.waitForTimeout(500);
+  expect(new URL(page.url()).hash).toBe('#/');
+  await expect(page.getByTestId('scanner-video')).toHaveCount(0);
+  await expect(page.getByRole('dialog')).toHaveCount(0);
 });
 
 for (const [label, url] of [

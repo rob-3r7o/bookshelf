@@ -80,15 +80,16 @@ function Page({
   );
 }
 
-function renderDialog(props: PageProps = {}) {
+function renderDialog(props: PageProps = {}, entries = ['/prev', '/']) {
   const firstMount = { current: true };
   const router = createMemoryRouter(
     [
       { path: '/', element: <Page {...props} firstMount={firstMount} /> },
+      { path: '/a', element: <p>Older page</p> },
       { path: '/next', element: <p>Next page</p> },
       { path: '/prev', element: <p>Previous page</p> },
     ],
-    { initialEntries: ['/prev', '/'], initialIndex: 1 },
+    { initialEntries: entries, initialIndex: entries.length - 1 },
   );
   const utils = render(<RouterProvider router={router} />);
   return { router, ...utils };
@@ -519,6 +520,63 @@ describe('dismissal and history', () => {
     expect(marked(router)).toBe(false);
   });
 
+  it('a move away that the dialog did not start leaves the destination current', async () => {
+    // [/a, /prev, /, marker]: Back twice lands on /prev; unmounting must not step back again.
+    const { router } = renderDialog({}, ['/a', '/prev', '/']);
+    await waitFor(() => expect(marked(router)).toBe(true));
+    await act(async () => {
+      await router.navigate(-2);
+    });
+    await waitFor(() => expect(router.state.location.pathname).toBe('/prev'));
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(router.state.location.pathname).toBe('/prev');
+    expect(marked(router)).toBe(false);
+    expect(activeTrackCount()).toBe(0);
+    // /a is still one step back: nothing went back on its own.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe('/a');
+  });
+
+  it('unmounting before the marker push has landed undoes the push when it lands', async () => {
+    // A loader that is slow on its second run only keeps the push on its way.
+    let release: () => void = () => undefined;
+    let loads = 0;
+    const router = createMemoryRouter(
+      [
+        {
+          path: '/',
+          loader: () =>
+            ++loads !== 2 ? null : new Promise<null>((resolve) => (release = () => resolve(null))),
+          element: <Page firstMount={{ current: true }} />,
+          HydrateFallback: () => null,
+        },
+        { path: '/prev', element: <p>Previous page</p> },
+      ],
+      { initialEntries: ['/prev', '/'], initialIndex: 1 },
+    );
+    const { unmount } = render(<RouterProvider router={router} />);
+    await waitFor(() => expect(router.state.initialized).toBe(true));
+    await waitFor(() => expect(router.state.navigation.state).toBe('loading'));
+    expect(marked(router)).toBe(false); // the push is on its way
+    unmount();
+    await act(async () => {
+      await Promise.resolve();
+      release(); // now it lands, with nobody left to own it
+      await new Promise((resolve) => setTimeout(resolve, 50));
+    });
+    expect(marked(router)).toBe(false);
+    expect(router.state.location.pathname).toBe('/');
+    // [/prev, /]: the page entry is the one on top again.
+    await act(async () => {
+      await router.navigate(-1);
+    });
+    expect(router.state.location.pathname).toBe('/prev');
+  });
+
   it('unmounting while open takes the marker entry away', async () => {
     const router = createMemoryRouter(
       [
@@ -580,5 +638,63 @@ describe('focus', () => {
     fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(document.getElementById('fallback'));
+  });
+
+  describe('unmounted while open', () => {
+    function Host({ removeOpener }: { removeOpener: boolean }) {
+      const [shown, setShown] = useState(true);
+      const [open, setOpen] = useState(false);
+      return (
+        <>
+          <button id="fallback">Fallback</button>
+          {!(removeOpener && !shown) && (
+            <button data-testid="trigger" onClick={() => setOpen(true)}>
+              Scan
+            </button>
+          )}
+          <button data-testid="remove" onClick={() => setShown(false)}>
+            Remove
+          </button>
+          {shown && (
+            <ScannerDialog
+              open={open}
+              onScanned={() => undefined}
+              onClose={() => setOpen(false)}
+              returnFocusTo={() => document.getElementById('fallback')}
+            />
+          )}
+        </>
+      );
+    }
+    const renderHost = (removeOpener: boolean) =>
+      render(
+        <RouterProvider
+          router={createMemoryRouter([
+            { path: '/', element: <Host removeOpener={removeOpener} /> },
+          ])}
+        />,
+      );
+
+    it('gives focus back to the opener', async () => {
+      renderHost(false);
+      const trigger = screen.getByTestId('trigger');
+      trigger.focus();
+      fireEvent.click(trigger);
+      await screen.findByRole('dialog');
+      fireEvent.click(screen.getByTestId('remove'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(trigger));
+    });
+
+    it('gives focus to the fallback when the opener is gone too', async () => {
+      renderHost(true);
+      const trigger = screen.getByTestId('trigger');
+      trigger.focus();
+      fireEvent.click(trigger);
+      await screen.findByRole('dialog');
+      fireEvent.click(screen.getByTestId('remove'));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      await waitFor(() => expect(document.activeElement).toBe(document.getElementById('fallback')));
+    });
   });
 });

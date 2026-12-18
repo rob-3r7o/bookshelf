@@ -12,15 +12,18 @@
 //    code arrives) replaces the marker entry with the destination instead of stacking on top of
 //    it, so no marker is left behind and Back from the destination goes to the page below.
 //  - A marker entry met while the dialog is closed (a reload, Forward onto it) is stepped back over.
-//  - The component unmounting while its marker is the current entry steps back over it.
-import { useCallback, useEffect, useRef } from 'react';
+//  - The component unmounting while its marker is the current entry steps back over it; one that
+//    unmounts before its push has landed undoes the push when it lands.
+import { useCallback, useContext, useEffect, useRef } from 'react';
 import {
   NavigationType,
+  UNSAFE_DataRouterContext,
   useBlocker,
   useLocation,
   useNavigate,
   type Location,
   type Path,
+  type RouterState,
 } from 'react-router';
 
 export interface DialogMarkerState {
@@ -160,20 +163,33 @@ export function useDialogHistory(open: boolean, dismiss: () => void): void {
     }
   });
 
-  // Unmounted while the marker entry is the current one (the owner removed the dialog without
-  // closing it first): step back over it, unless a navigation away is already replacing it.
-  // 'pending' is left alone: the push has not happened yet, so there is nothing to step over.
-  const navigateRef = useRef(navigate);
+  // Unmounted (the owner removed the dialog without closing it, or the app navigated away).
+  // The marker entry may only be stepped over when it is still the current entry: after a
+  // navigation away the destination is current and must stay so. A push that has not landed yet
+  // is undone as soon as it does, so a closed dialog leaves no marker behind. The decision is
+  // taken after the commit (a microtask), where React's simulated unmount in StrictMode, which
+  // mounts again at once, can be told from a real one.
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
+  const mounted = useRef(false);
   useEffect(() => {
-    navigateRef.current = navigate;
-  });
-  useEffect(
-    () => () => {
-      if (marker.current === 'yes' && !deferred.current) {
-        marker.current = 'popping';
-        void navigateRef.current(-1);
-      }
-    },
-    [],
-  );
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      queueMicrotask(() => {
+        if (mounted.current || !router) return;
+        if (deferred.current) return; // a navigation away is replacing the marker entry
+        if (marker.current !== 'yes' && marker.current !== 'pending') return;
+        marker.current = 'no';
+        const settle = (state: RouterState): boolean => {
+          if (state.navigation.state !== 'idle') return false; // still on its way
+          if (hasDialogMarker(state.location.state)) void router.navigate(-1);
+          return true;
+        };
+        if (settle(router.state)) return;
+        const unsubscribe = router.subscribe((state) => {
+          if (settle(state)) unsubscribe();
+        });
+      });
+    };
+  }, [router]);
 }
