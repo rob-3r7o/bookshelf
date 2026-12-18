@@ -31,8 +31,16 @@ type Canvas2D = OffscreenCanvasRenderingContext2D | CanvasRenderingContext2D;
 
 function createContext(width: number, height: number): Canvas2D | null {
   if (typeof OffscreenCanvas === 'function') {
-    return new OffscreenCanvas(width, height).getContext('2d', { willReadFrequently: true });
+    try {
+      const context = new OffscreenCanvas(width, height).getContext('2d', {
+        willReadFrequently: true,
+      });
+      if (context) return context;
+    } catch {
+      // Falls back to a DOM canvas below.
+    }
   }
+  if (typeof document === 'undefined') return null;
   const canvas = document.createElement('canvas');
   canvas.width = width;
   canvas.height = height;

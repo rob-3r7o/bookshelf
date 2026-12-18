@@ -74,6 +74,13 @@ describe('blurHashCanvasSize', () => {
   });
 });
 
+/** This suite runs in node: a fake `document` whose canvases hand out `context`. */
+function stubDocumentCanvas(context: unknown) {
+  const getContext = vi.fn(() => context);
+  vi.stubGlobal('document', { createElement: () => ({ getContext }) });
+  return getContext;
+}
+
 describe('encodeBlurHash', () => {
   it('returns null for garbage bytes (no decoder in jsdom)', async () => {
     expect(await encodeBlurHash(new Uint8Array([1, 2, 3, 4, 5]))).toBeNull();
@@ -123,16 +130,75 @@ describe('encodeBlurHash', () => {
     }
   });
 
-  it('returns null and still closes the bitmap when there is no 2d context', async () => {
-    const close = vi.fn();
-    class NoContextCanvas {
-      getContext = () => null;
-    }
-    vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 10, height: 10, close }));
-    vi.stubGlobal('OffscreenCanvas', NoContextCanvas);
+  describe('when OffscreenCanvas is unusable', () => {
+    const offscreenFailures: Record<string, unknown> = {
+      'its constructor throws': class {
+        constructor() {
+          throw new Error('no offscreen');
+        }
+      },
+      'its getContext throws': class {
+        getContext() {
+          throw new Error('no 2d');
+        }
+      },
+      'its getContext returns null': class {
+        getContext() {
+          return null;
+        }
+      },
+    };
+
+    it.each(Object.keys(offscreenFailures))(
+      'falls back to a DOM canvas when %s',
+      async (failure) => {
+        const pixels = syntheticPixels(100, 150);
+        const close = vi.fn();
+        const context = {
+          drawImage: vi.fn(),
+          getImageData: vi.fn(() => ({ data: pixels })),
+        };
+        const getContext = stubDocumentCanvas(context);
+        vi.stubGlobal('createImageBitmap', () =>
+          Promise.resolve({ width: 683, height: 1024, close }),
+        );
+        vi.stubGlobal('OffscreenCanvas', offscreenFailures[failure]);
+        try {
+          expect(await encodeBlurHash(new Uint8Array([1]))).toBe(encode(pixels, 100, 150, 2, 2));
+          expect(getContext).toHaveBeenCalledOnce();
+          expect(context.drawImage).toHaveBeenCalledWith(expect.anything(), 0, 0, 100, 150);
+          expect(close).toHaveBeenCalledOnce();
+        } finally {
+          vi.unstubAllGlobals();
+        }
+      },
+    );
+
+    it('returns null and still closes the bitmap when the DOM canvas has no 2d context either', async () => {
+      const close = vi.fn();
+      const getContext = stubDocumentCanvas(null);
+      vi.stubGlobal('createImageBitmap', () => Promise.resolve({ width: 10, height: 10, close }));
+      vi.stubGlobal('OffscreenCanvas', offscreenFailures['its getContext returns null']);
+      try {
+        expect(await encodeBlurHash(new Uint8Array([1]))).toBeNull();
+        expect(getContext).toHaveBeenCalledOnce();
+        expect(close).toHaveBeenCalledOnce();
+      } finally {
+        vi.unstubAllGlobals();
+      }
+    });
+  });
+
+  it('uses the DOM canvas when there is no OffscreenCanvas at all', async () => {
+    const pixels = syntheticPixels(10, 10);
+    const context = { drawImage: vi.fn(), getImageData: vi.fn(() => ({ data: pixels })) };
+    stubDocumentCanvas(context);
+    vi.stubGlobal('createImageBitmap', () =>
+      Promise.resolve({ width: 10, height: 10, close: vi.fn() }),
+    );
+    vi.stubGlobal('OffscreenCanvas', undefined);
     try {
-      expect(await encodeBlurHash(new Uint8Array([1]))).toBeNull();
-      expect(close).toHaveBeenCalledOnce();
+      expect(await encodeBlurHash(new Uint8Array([1]))).toBe(encode(pixels, 10, 10, 2, 2));
     } finally {
       vi.unstubAllGlobals();
     }
