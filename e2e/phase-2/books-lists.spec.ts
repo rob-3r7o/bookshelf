@@ -394,8 +394,9 @@ for (const vp of VIEWPORTS) {
         'aria-selected',
         'true',
       );
+      // The tab can show as selected before the router commits the new address.
+      await expect(page).toHaveURL(/list=/);
       const url = page.url();
-      expect(url).toContain('list=');
       await page.waitForFunction(
         () =>
           (history.state as { usr?: { bookshelfSelection?: boolean } } | null)?.usr

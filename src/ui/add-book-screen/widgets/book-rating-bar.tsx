@@ -5,6 +5,7 @@
 // the chosen star again, or use the clear button.
 import CloseIcon from '@mui/icons-material/Close';
 import { Box, IconButton, Rating } from '@mui/material';
+import { ratingKeyDown } from '../../common/rating-keys';
 import { ab } from '../strings';
 
 export function BookRatingBar({
@@ -43,6 +44,7 @@ export function BookRatingBar({
         getLabelText={(value) => `${value} Stars`}
         sx={{ fontSize: 42, '& .MuiRating-icon': { px: 0.25 } }}
         onChange={(_, value) => (value === null ? onClear() : onChange(value))}
+        onKeyDown={ratingKeyDown(0.5, onChange)}
       />
       <IconButton
         aria-label={ab('bookshelf_clear_rating')}

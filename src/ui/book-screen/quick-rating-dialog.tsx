@@ -8,6 +8,7 @@ import StarIcon from '@mui/icons-material/Star';
 import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Rating } from '@mui/material';
 import { useId, useState } from 'react';
 import { t } from '../../core/i18n/en';
+import { ratingKeyDown } from '../common/rating-keys';
 
 export function QuickRatingDialog({
   onCancel,
@@ -31,6 +32,7 @@ export function QuickRatingDialog({
           sx={{ fontSize: 40, color: 'primary.main' }}
           emptyIcon={<StarIcon fontSize="inherit" sx={{ color: 'action.disabledBackground' }} />}
           onChange={(_, value) => setStars(value)}
+          onKeyDown={ratingKeyDown(0.5, setStars)}
         />
       </DialogContent>
       <DialogActions sx={{ px: 3, pb: 2 }}>
