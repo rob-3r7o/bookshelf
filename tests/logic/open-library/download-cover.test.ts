@@ -146,6 +146,25 @@ describe('validation', () => {
     expect(await pending).toMatchObject({ kind: 'error', reason: 'aborted' });
   });
 
+  it('an abort settles the call even while the decoder never resolves', async () => {
+    const { service } = routedService({ [BY_ID]: () => image(2000) });
+    const stalled = vi.fn(() => new Promise<{ width: number; height: number }>(() => {}));
+    const controller = new AbortController();
+    const pending = downloadCover(
+      { coverId: 15152634 },
+      { service, decode: stalled, signal: controller.signal },
+    );
+    await vi.waitFor(() => expect(stalled).toHaveBeenCalled());
+    controller.abort();
+    expect(await pending).toEqual({ kind: 'error', reason: 'aborted', offline: false });
+    // Already aborted when the decode starts.
+    const late = await downloadCover(
+      { coverId: 15152634 },
+      { service, decode: stalled, signal: controller.signal },
+    );
+    expect(late).toMatchObject({ kind: 'error', reason: 'aborted' });
+  });
+
   it('an abort during the decode check discards the cover', async () => {
     const controller = new AbortController();
     const { service } = routedService({ [BY_ID]: () => image(2000) });

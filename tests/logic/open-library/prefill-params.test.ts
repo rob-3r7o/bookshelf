@@ -199,7 +199,19 @@ describe('validation of hostile or overlong values', () => {
   it('olid, work and coverId must have the exact shape', () => {
     expect(one('olid=OL27482W').book.olid).toBe('OL27482W');
     expect(one('olid=OL7353617M').book.olid).toBe('OL7353617M');
-    for (const bad of ['x', 'OL0W', 'ol1w', 'OL1', '../x', 'OL1W%20']) {
+    for (const bad of [
+      'x',
+      'OL0W',
+      'ol1w',
+      'OL1',
+      '../x',
+      'OL1W%20',
+      'OL1X',
+      'OL1A',
+      'OL1',
+      'OL1MM',
+      'OL26320A',
+    ]) {
       expect(one(`olid=${enc(bad)}`).book.olid, bad).toBeNull();
     }
     expect(one('work=OL1W').work).toBe('OL1W');
@@ -272,6 +284,17 @@ describe('toPrefillParams clips to the limits, so its output always validates', 
       defaults,
     ).book;
     expect(toPrefillParams({ book, coverId: null, work: null }).get('author')).toHaveLength(255);
+  });
+
+  it('does not write an olid that is not a work or edition id', () => {
+    for (const olid of ['OL1X', 'OL26320A', 'junk', '']) {
+      const book = bookFromWorkDoc(
+        OLSearchResultDoc.fromJSON({ title: 'T', key: `/works/${olid}` }),
+        defaults,
+      ).book;
+      expect(book.olid).toBe(olid);
+      expect(toPrefillParams({ book, coverId: null, work: null }).has('olid'), olid).toBe(false);
+    }
   });
 
   it('skips invalid cover id, work and out-of-range pages', () => {

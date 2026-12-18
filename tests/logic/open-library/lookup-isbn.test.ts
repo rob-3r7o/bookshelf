@@ -51,6 +51,7 @@ describe('lookupIsbn', () => {
   it('an edition with authors skips the work; authors are requested at once', async () => {
     const edition = JSON.stringify({
       title: 'Two Authors',
+      publish_date: '2000',
       authors: [{ key: '/authors/OL26320A' }, { key: '/authors/OL18319A' }],
       works: [{ key: '/works/OL1W' }],
       isbn_13: [ISBN13],
@@ -91,6 +92,63 @@ describe('lookupIsbn', () => {
     expect(found(await lookupIsbn(ISBN13, defaults, { service: noWork.service })).book.author).toBe(
       '',
     );
+  });
+
+  describe('year: the edition’s own date wins, else the work’s first year', () => {
+    const dated = (publish_date: string | null, authors: boolean) =>
+      JSON.stringify({
+        title: 'T',
+        ...(publish_date === null ? {} : { publish_date }),
+        ...(authors ? { authors: [{ key: '/authors/OL26320A' }] } : {}),
+        works: [{ key: '/works/OL27482W' }],
+      });
+    const routes = (edition: string) =>
+      routedService({
+        [`${B}/isbn/${ISBN13}.json`]: () => json(edition),
+        [`${B}/works/OL27482W.json`]: () => json(fixture('work-hobbit')),
+        [`${B}/authors/OL26320A.json`]: () => json(fixture('author-tolkien')),
+      });
+
+    it('authors on the edition, no year: the work is fetched for its year only', async () => {
+      const { service, calls } = routes(dated(null, true));
+      const prefill = found(await lookupIsbn(ISBN13, defaults, { service }));
+      expect(calls.filter((c) => c.includes('/works/'))).toHaveLength(1);
+      expect(prefill.book.publicationYear).toBe(1938);
+      expect(prefill.book.author).toBe('J.R.R. Tolkien');
+    });
+
+    it('authors on the edition and a year: the work is not fetched', async () => {
+      const { service, calls } = routes(dated('May 2008', true));
+      const prefill = found(await lookupIsbn(ISBN13, defaults, { service }));
+      expect(calls.some((c) => c.includes('/works/'))).toBe(false);
+      expect(prefill.book.publicationYear).toBe(2008);
+    });
+
+    it('authors via the work, no year: one work request gives both', async () => {
+      const { service, calls } = routes(dated('undated', false));
+      const prefill = found(await lookupIsbn(ISBN13, defaults, { service }));
+      expect(calls.filter((c) => c.includes('/works/'))).toHaveLength(1);
+      expect(prefill.book.publicationYear).toBe(1938);
+      expect(prefill.book.author).toBe('J.R.R. Tolkien');
+    });
+
+    it('authors via the work, with a year: the edition’s year is kept', async () => {
+      const { service } = routes(dated('1967-08', false));
+      const prefill = found(await lookupIsbn(ISBN13, defaults, { service }));
+      expect(prefill.book.publicationYear).toBe(1967);
+      expect(prefill.book.author).toBe('J.R.R. Tolkien');
+    });
+
+    it('a failing work request leaves the year empty but still finds the book', async () => {
+      const { service } = routedService({
+        [`${B}/isbn/${ISBN13}.json`]: () => json(dated(null, true)),
+        [`${B}/works/OL27482W.json`]: () => json('x', 500),
+        [`${B}/authors/OL26320A.json`]: () => json(fixture('author-tolkien')),
+      });
+      const prefill = found(await lookupIsbn(ISBN13, defaults, { service }));
+      expect(prefill.book.publicationYear).toBeNull();
+      expect(prefill.book.author).toBe('J.R.R. Tolkien');
+    });
   });
 
   it('keeps the looked-up ISBN when the edition lists none, and the title fallback is empty', async () => {

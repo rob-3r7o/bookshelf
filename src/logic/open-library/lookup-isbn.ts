@@ -10,7 +10,9 @@ import {
   workIdFromKey,
 } from '../../resources/open-library-ids';
 import { bookFromEdition } from './map-book';
+import { yearFromDateText } from './publish-year';
 import { resolveAuthorNames } from './resolve-authors';
+import { workContextFrom } from './work-context';
 import {
   olFailure,
   requestOptions,
@@ -44,13 +46,19 @@ export async function lookupIsbn(
   const authorKeys = (edition.value.authors ?? [])
     .map((a) => a.key)
     .filter((key): key is string => authorIdFromKey(key) !== null);
-  // Many editions list no authors, only their work does.
-  if (authorKeys.length === 0) {
+  // Many editions list no authors, only their work does. The work is also asked when the edition
+  // has no year of its own (decision 9: then the work's first year is used).
+  const needsYear = yearFromDateText(edition.value.publishDate) === null;
+  let fallbackYear: number | null = null;
+  if (authorKeys.length === 0 || needsYear) {
     const workId = workIdFromKey(edition.value.works?.[0]?.key);
     if (workId !== null) {
       const work = await service.tryGetWork(workId, options);
       if (aborted()) return olFailure('aborted');
-      if (work.ok) authorKeys.push(...(work.value.authorKeys ?? []));
+      if (work.ok) {
+        if (authorKeys.length === 0) authorKeys.push(...(work.value.authorKeys ?? []));
+        if (needsYear) fallbackYear = workContextFrom(work.value, []).year;
+      }
     }
   }
 
@@ -60,6 +68,7 @@ export async function lookupIsbn(
   const prefill = bookFromEdition(edition.value, defaults, {
     author: names.join(', '),
     fallbackIsbn: normalized,
+    fallbackYear,
   });
   return { kind: 'found', prefill };
 }

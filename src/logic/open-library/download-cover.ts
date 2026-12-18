@@ -44,6 +44,20 @@ function targetUrl(target: CoverTarget): string | null {
   return isPlausibleIsbn(isbn) ? buildCoverUrl(isbn) : null;
 }
 
+/** Settles with `promise`, or rejects as soon as `signal` aborts (a stalled decode can't hang us). */
+function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  if (signal.aborted) {
+    promise.catch(() => {});
+    return Promise.reject(new DOMException('The request was aborted', 'AbortError'));
+  }
+  return new Promise<T>((resolve, reject) => {
+    const onAbort = () => reject(new DOMException('The request was aborted', 'AbortError'));
+    signal.addEventListener('abort', onAbort, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', onAbort));
+  });
+}
+
 export async function downloadCover(
   target: CoverTarget,
   deps?: CoverDeps,
@@ -60,7 +74,7 @@ export async function downloadCover(
   if (bytes.length < MIN_COVER_BYTES) return { kind: 'not-found' };
   let size;
   try {
-    size = await (deps?.decode ?? decodeImageSize)(bytes, type);
+    size = await raceAbort((deps?.decode ?? decodeImageSize)(bytes, type), deps?.signal);
   } catch {
     return deps?.signal?.aborted ? olFailure('aborted') : olFailure('bad-data');
   }

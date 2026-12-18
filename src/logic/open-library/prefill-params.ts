@@ -2,7 +2,9 @@
 // fields travel in the address, so a reload or a shared link reopens the same form.
 //
 //   status   list slug (`read`, `in-progress`, `for-later`, `unfinished`; same as `?list=`)
-//   title, subtitle, author, publisher, isbn, olid   text, the form's limits apply
+//   title, subtitle, author, publisher, isbn   text, the form's limits apply
+//   olid     a work or edition id (`OL…W` / `OL…M`, at most 20 characters); anything else is
+//            dropped, the URL is untrusted even though the form's OLID field is free text
 //   pages    digits, year   `-?` and up to 4 digits
 //   format   `paperback | hardcover | ebook | audiobook`
 //   coverId  positive integer: download `b/id/<id>-L.jpg` after the form opens
@@ -23,6 +25,7 @@ import { newBookDraftSource } from '../actions/book-actions';
 import { cleanText, clipText, FORM_LIMITS, isValidText } from './form-limits';
 import type { NewBookDefaults, OlPrefill } from './types';
 
+const OLID_PATTERN = /^OL[1-9]\d*[WM]$/;
 const FORMATS: readonly string[] = ['paperback', 'hardcover', 'ebook', 'audiobook'];
 
 /** Author names joined with ", ", cut at a name boundary when over the limit. */
@@ -57,7 +60,7 @@ export function toPrefillParams(prefill: OlPrefill): URLSearchParams {
     if (pages.length <= FORM_LIMITS.pagesDigits) params.set('pages', pages);
   }
   text('isbn', book.isbn, FORM_LIMITS.isbn);
-  text('olid', book.olid, FORM_LIMITS.olid);
+  if (book.olid !== null && OLID_PATTERN.test(book.olid)) text('olid', book.olid, FORM_LIMITS.olid);
   if (book.publicationYear !== null && Number.isSafeInteger(book.publicationYear)) {
     params.set('year', String(book.publicationYear));
   }
@@ -129,7 +132,7 @@ export function fromPrefillParams(
   const author = text('author', FORM_LIMITS.author);
   const publisher = text('publisher', FORM_LIMITS.publisher);
   const isbn = text('isbn', FORM_LIMITS.isbn);
-  const olid = text('olid', FORM_LIMITS.olid, /^OL[1-9]\d*[A-Z]$/);
+  const olid = text('olid', FORM_LIMITS.olid, OLID_PATTERN);
 
   const pagesRaw = params.get('pages');
   const pages =
