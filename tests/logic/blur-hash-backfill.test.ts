@@ -222,8 +222,8 @@ describe('backfillWhenReady (provider wiring)', () => {
       subscribeReady: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
       events: {
         subscribe: (l: (e: LibraryEvent) => unknown) => (
-          eventListeners.add(l as (e: LibraryEvent) => void),
-          () => eventListeners.delete(l as (e: LibraryEvent) => void)
+          eventListeners.add(l),
+          () => eventListeners.delete(l)
         ),
       },
       start: () => {
