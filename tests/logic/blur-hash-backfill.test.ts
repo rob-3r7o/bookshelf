@@ -3,7 +3,11 @@ import { describe, expect, it, vi } from 'vitest';
 import { withLibraryLock } from '../../src/core/helpers/backup/backup-general';
 import { backfillWhenReady } from '../../src/ui/app-shell/backfill-on-ready';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
-import { startBlurHashBackfill, type BackfillDeps } from '../../src/logic/blur-hash-backfill';
+import {
+  startBlurHashBackfill,
+  browserBackfillScheduling,
+  type BackfillDeps,
+} from '../../src/logic/blur-hash-backfill';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import type { LibraryEvent } from '../../src/resources/library-events';
@@ -209,6 +213,64 @@ describe('blurhash backfill runner', () => {
     expect(await run.done).toEqual({ written: 0, skipped: 0, stopped: 'stop' });
     expect(signal.aborted).toBe(true);
   });
+
+  it('hidden during a cover read: encoding waits until the page is visible', async () => {
+    const { lib, repo } = await setup(1);
+    let hidden = false;
+    let show!: () => void;
+    const visible = () =>
+      hidden ? new Promise<void>((r) => (show = () => ((hidden = false), r()))) : Promise.resolve();
+    const encode = vi.fn(fakeEncode());
+    const slowRepo = Object.assign(Object.create(repo) as Repository, {
+      readCoverIfToken: async (id: number, t: Parameters<Repository['readCoverIfToken']>[1]) => {
+        const b = await repo.readCoverIfToken(id, t);
+        hidden = true; // hidden while the read was in flight
+        return b;
+      },
+    });
+    const run = startBlurHashBackfill(deps(repo, lib, { repo: slowRepo, encode, visible }));
+    await vi.waitFor(() => expect(show).toBeDefined());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(encode).not.toHaveBeenCalled();
+    show();
+    expect(await run.done).toEqual({ written: 1, skipped: 0 });
+  });
+
+  it('hidden while the commit waits for the lock: nothing is written until visible, then retried', async () => {
+    const { lib, repo, ids, hashOf } = await setup(1);
+    let hidden = false;
+    let show!: () => void;
+    const visible = () =>
+      hidden ? new Promise<void>((r) => (show = () => ((hidden = false), r()))) : Promise.resolve();
+    let release!: () => void;
+    let held!: () => void;
+    const isHeld = new Promise<void>((r) => (held = r));
+    const commit = vi.spyOn(repo, 'setBlurHashesIfCoversUnchanged');
+    const readFree = Object.assign(Object.create(repo) as Repository, {
+      readCoverIfToken: () => Promise.resolve(jpeg(1)),
+    });
+    const lock = withLibraryLock(
+      () =>
+        new Promise<void>((r) => {
+          release = r;
+          held();
+        }),
+    );
+    await isHeld;
+    const run = startBlurHashBackfill(
+      deps(repo, lib, { repo: readFree, visible, isHidden: () => hidden }),
+    );
+    await vi.waitFor(() => expect(commit).toHaveBeenCalledTimes(1));
+    hidden = true;
+    release();
+    await lock;
+    await vi.waitFor(() => expect(show).toBeDefined());
+    expect(hashOf(ids[0]!)).toBeNull();
+    show();
+    expect(await run.done).toEqual({ written: 1, skipped: 0 });
+    expect(commit).toHaveBeenCalledTimes(2);
+    expect(hashOf(ids[0]!)).toBe('H1');
+  });
 });
 
 describe('backfillWhenReady (provider wiring)', () => {
@@ -276,5 +338,33 @@ describe('backfillWhenReady (provider wiring)', () => {
     expect(h.subscriptions()).toBe(0);
     backfillWhenReady(h.opts);
     expect(h.runs).toHaveLength(2);
+  });
+
+  it('real browser scheduler: unmounting while hidden settles the run and removes its listeners', async () => {
+    const { lib, repo } = await setup(1);
+    const doc = Object.assign(new EventTarget(), { visibilityState: 'hidden' });
+    const add = vi.spyOn(doc, 'addEventListener');
+    const remove = vi.spyOn(doc, 'removeEventListener');
+    vi.stubGlobal('document', doc);
+    let run!: ReturnType<typeof startBlurHashBackfill>;
+    const cleanup = backfillWhenReady({
+      isReady: () => true,
+      subscribeReady: () => () => {},
+      events: lib.events,
+      start: () =>
+        (run = startBlurHashBackfill({
+          repo,
+          events: lib.events,
+          encode: fakeEncode(),
+          ...browserBackfillScheduling,
+        })),
+    });
+    await vi.waitFor(() =>
+      expect(add.mock.calls.some(([type]) => type === 'visibilitychange')).toBe(true),
+    );
+    cleanup();
+    expect(await run.done).toEqual({ written: 0, skipped: 0, stopped: 'stop' });
+    expect(remove.mock.calls.some(([type]) => type === 'visibilitychange')).toBe(true);
+    vi.unstubAllGlobals();
   });
 });

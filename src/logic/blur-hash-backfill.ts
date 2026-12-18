@@ -19,6 +19,8 @@ export interface BackfillDeps {
   idle: (signal: AbortSignal) => Promise<void>;
   /** Resolves when the page is visible (at once if it is), or when `signal` aborts. */
   visible: (signal: AbortSignal) => Promise<void>;
+  /** True while the page is hidden; checked under the write lock (a hidden commit is retried). */
+  isHidden?: () => boolean;
   batchSize?: number;
 }
 
@@ -74,15 +76,25 @@ export function startBlurHashBackfill(deps: BackfillDeps): BackfillRun {
       for (const { id, token } of batch) {
         if (!(await ready())) return { ...result, stopped };
         const bytes = await deps.repo.readCoverIfToken(id, token);
+        if (!(await ready())) return { ...result, stopped }; // hidden during the read
         const hash = bytes ? await deps.encode(bytes) : null;
         if (ended()) return { ...result, stopped };
         if (hash === null) result.skipped++;
         else hashes.push({ id, blurHash: hash, token });
       }
-      if (!(await ready())) return { ...result, stopped };
-      const written = await deps.repo.setBlurHashesIfCoversUnchanged(hashes, {
-        stillWanted: () => !ended(),
-      });
+      let written: number[] = [];
+      // Hidden while the commit waited for the lock: write nothing, wait until visible, retry.
+      for (let deferred = true; deferred;) {
+        if (!(await ready())) return { ...result, stopped };
+        deferred = false;
+        written = await deps.repo.setBlurHashesIfCoversUnchanged(hashes, {
+          stillWanted: () => {
+            if (ended()) return false;
+            if (deps.isHidden?.()) return !(deferred = true);
+            return true;
+          },
+        });
+      }
       if (ended()) return { ...result, written: result.written + written.length, stopped };
       result.written += written.length;
       result.skipped += hashes.length - written.length;
@@ -104,6 +116,7 @@ export function startBlurHashBackfill(deps: BackfillDeps): BackfillRun {
 
 /** Browser scheduling for `startBlurHashBackfill`: idle callback (timer fallback), visibility. */
 export const browserBackfillScheduling = {
+  isHidden: (): boolean => typeof document !== 'undefined' && document.visibilityState === 'hidden',
   idle: (signal: AbortSignal): Promise<void> =>
     new Promise((resolve) => {
       if (signal.aborted) return resolve();
@@ -129,11 +142,7 @@ export const browserBackfillScheduling = {
     }),
   visible: (signal: AbortSignal): Promise<void> =>
     new Promise((resolve) => {
-      if (
-        signal.aborted ||
-        typeof document === 'undefined' ||
-        document.visibilityState !== 'hidden'
-      ) {
+      if (signal.aborted || !browserBackfillScheduling.isHidden()) {
         return resolve();
       }
       const finish = () => {
@@ -142,7 +151,7 @@ export const browserBackfillScheduling = {
         resolve();
       };
       const onChange = () => {
-        if (document.visibilityState !== 'hidden') finish();
+        if (!browserBackfillScheduling.isHidden()) finish();
       };
       document.addEventListener('visibilitychange', onChange);
       signal.addEventListener('abort', finish, { once: true });
