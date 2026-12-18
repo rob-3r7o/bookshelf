@@ -251,3 +251,156 @@ describe('currentCoverBytes (edit current cover)', () => {
     expect(await store.getState().currentCoverBytes(r)).toBeNull();
   });
 });
+
+describe('P3-3 review regressions', () => {
+  it('a preparation finishing right before save: the save asks, the job settles, the next save has it', async () => {
+    const r = new Repository(await memoryLibrary());
+    let prepared!: () => void;
+    const { store, covers } = draftWith(
+      { coverId: 12 },
+      {
+        prepareDownloaded: (c) =>
+          new Promise(
+            (res) => (prepared = () => res({ bytes: c.bytes, blurHash: 'LPREP0000000' })),
+          ),
+      },
+    );
+    store.getState().start();
+    covers[0]!.resolve(found());
+    await flush();
+    prepared();
+    expect(await store.getState().save(r, clock)).toEqual({ kind: 'cover-downloading' });
+    await store.getState().waitForCover();
+    expect(store.getState().coverJob).toBe('idle');
+    expect(store.getState().saving).toBe(false);
+    const saved = await store.getState().save(r, clock);
+    expect(saved.kind).toBe('saved');
+    expect(await r.getBook((saved as { id: number }).id)).toMatchObject({
+      hasCover: true,
+      blurHash: 'LPREP0000000',
+    });
+  });
+
+  it('a cover set during a deferred preparation wins', async () => {
+    let prepared!: () => void;
+    const { store, covers } = draftWith(
+      { coverId: 12 },
+      {
+        prepareDownloaded: (c) =>
+          new Promise(
+            (res) => (prepared = () => res({ bytes: c.bytes, blurHash: 'LPREP0000000' })),
+          ),
+      },
+    );
+    store.getState().start();
+    covers[0]!.resolve(found());
+    await flush();
+    const mine = new Uint8Array([9]);
+    store.getState().setCover(mine, 'LMINE0000000');
+    prepared();
+    await flush();
+    expect(store.getState().coverBytes).toBe(mine);
+    expect(store.getState().draft.blurHash).toBe('LMINE0000000');
+  });
+
+  it('waitForCover keeps waiting while a replacement job downloads', async () => {
+    const { store, covers } = draftWith({ coverId: 12 });
+    store.getState().start();
+    const states: string[] = [];
+    void store
+      .getState()
+      .waitForCover()
+      .then(() => states.push(store.getState().coverJob));
+    let finishB!: () => void;
+    const b = store
+      .getState()
+      .runCoverJob(
+        () =>
+          new Promise((res) => (finishB = () => res({ kind: 'found', cover: found() as never }))),
+        { userAction: true },
+      );
+    expect(covers[0]!.signal.aborted).toBe(true);
+    await flush();
+    expect(states).toEqual([]);
+    finishB();
+    expect(await b).toEqual({ kind: 'applied' });
+    await flush();
+    expect(states).toEqual(['idle']);
+  });
+
+  it('overwrite asks about a pending cover too', async () => {
+    const lib = await memoryLibrary();
+    const r = new Repository(lib);
+    const id = await r.addBook(prefill(), { kind: 'keep' });
+    const store = createEditBookDraft(
+      { kind: 'edit', snapshot: (await r.getBookSnapshot(id))! },
+      { prepareDownloaded: (c) => Promise.resolve({ bytes: c.bytes, blurHash: null }) },
+    );
+    void store.getState().runCoverJob(() => new Promise(() => {}), { userAction: true });
+    expect(await store.getState().overwrite(r, clock)).toEqual({ kind: 'cover-downloading' });
+    const res = await store.getState().overwrite(r, clock, { withoutPendingCover: true });
+    expect(res.kind).toBe('saved');
+    expect(store.getState().coverJob).toBe('idle');
+  });
+
+  it('a failed save after "save without the cover" can be retried without the question', async () => {
+    const { store } = draftWith({ coverId: 12 });
+    store.getState().start();
+    const failing = {
+      addBook: () => Promise.reject(new Error('disk')),
+    } as unknown as Repository;
+    const first = await store.getState().save(failing, clock, { withoutPendingCover: true });
+    expect(first.kind).toBe('failed');
+    const r = new Repository(await memoryLibrary());
+    expect((await store.getState().save(r, clock)).kind).toBe('saved');
+  });
+
+  it('start → cleanup → start (StrictMode replay) runs the unfinished jobs again', async () => {
+    const { store, covers, descriptions } = draftWith({ coverId: 12, work: 'OL1W' });
+    const cleanup = store.getState().start();
+    cleanup();
+    store.getState().start();
+    expect(covers).toHaveLength(2);
+    expect(descriptions).toHaveLength(2);
+    covers[0]!.resolve(found(new Uint8Array(600).fill(1))); // the first session's late answer
+    descriptions[0]!.resolve({ kind: 'found', description: 'stale' });
+    covers[1]!.resolve(found());
+    descriptions[1]!.resolve({ kind: 'found', description: 'fresh' });
+    await flush();
+    expect(store.getState().coverBytes).toBe(COVER);
+    expect(store.getState().draft.description).toBe('fresh');
+    // User cover jobs work after the replay.
+    const r = await store
+      .getState()
+      .runCoverJob(() => Promise.resolve({ kind: 'not-found' }), { userAction: true });
+    expect(r).toEqual({ kind: 'not-found' });
+  });
+
+  it('a replay does not redo finished jobs or override the user’s cover', async () => {
+    const a = draftWith({ coverId: 12, work: 'OL1W' });
+    const c1 = a.store.getState().start();
+    a.covers[0]!.resolve(found());
+    a.descriptions[0]!.resolve({ kind: 'none' });
+    await flush();
+    c1();
+    a.store.getState().start();
+    expect(a.covers).toHaveLength(1);
+    expect(a.descriptions).toHaveLength(1);
+
+    const b = draftWith({ coverId: 12 });
+    const c2 = b.store.getState().start();
+    b.store.getState().removeCover();
+    c2();
+    b.store.getState().start();
+    expect(b.covers).toHaveLength(1);
+    expect(b.store.getState().draft.hasCover).toBe(false);
+  });
+
+  it('a job of a cleaned-up session is refused until start', async () => {
+    const { store } = draftWith({});
+    store.getState().start()();
+    expect(
+      await store.getState().runCoverJob(() => Promise.resolve({ kind: 'not-found' })),
+    ).toEqual({ kind: 'superseded' });
+  });
+});

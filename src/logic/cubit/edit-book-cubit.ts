@@ -13,6 +13,7 @@ import type { CoverAction, Repository } from '../../resources/repository';
 import type { Clock } from '../actions/book-actions';
 import type { DownloadedCover } from '../open-library/download-cover';
 import type { OpenLibraryDownloader } from '../open-library/downloader';
+import { prepareDownloadedCover, type PreparedCover } from '../open-library/prepare-cover';
 
 /**
  * Jobs a form prefilled from Open Library runs after it opens (plans/phase-3.md contract 4,
@@ -30,10 +31,11 @@ export type DraftSource =
 /** What the store needs from outside to run download jobs (injected; tests pass fakes). */
 export interface EditBookDeps {
   downloader?: OpenLibraryDownloader;
-  /** Storage bytes and blurhash of a downloaded cover (storage rule + encode; needs the DOM). */
-  prepareDownloaded?: (
-    cover: DownloadedCover,
-  ) => Promise<{ bytes: Uint8Array; blurHash: string | null }>;
+  /**
+   * Storage bytes and blurhash of a downloaded cover. Defaults to `prepareDownloadedCover` (storage
+   * rule + encode, needs the DOM); tests inject a fake.
+   */
+  prepareDownloaded?: (cover: DownloadedCover) => Promise<PreparedCover>;
 }
 
 /** Result of a cover job the user started (e.g. Open Library by ISBN). */
@@ -57,6 +59,11 @@ export type SaveResult =
   | { kind: 'cover-downloading' }
   | { kind: 'failed'; error: Error };
 
+export interface SaveOptions {
+  /** The user chose "save without the cover": the running cover job is dropped. */
+  withoutPendingCover?: boolean;
+}
+
 export interface EditBookState {
   mode: 'new' | 'edit';
   draft: Book;
@@ -70,7 +77,10 @@ export interface EditBookState {
   saving: boolean;
   /** The cover job: the initial Open Library download or one the user started. */
   coverJob: 'idle' | 'downloading' | 'failed';
-  /** Starts the source's pending downloads (once); returns the cleanup that aborts everything. */
+  /**
+   * Starts the source's pending downloads; returns the cleanup that aborts everything. Restartable
+   * (StrictMode effect replay): a job that finished, or that the user replaced, is not run again.
+   */
   start(): () => void;
   /**
    * Runs a cover job (latest wins): `fetch` gets a signal; its cover is applied only if no newer
@@ -121,14 +131,9 @@ export interface EditBookState {
   /** A cover the user chose, with its blurhash (Phase 3 contract 1); supersedes any cover job. */
   setCover(bytes: Uint8Array, blurHash: string | null): void;
   removeCover(): void;
-  /** `withoutPendingCover`: the user chose "save without the cover" (the job is dropped). */
-  save(
-    repo: Repository,
-    clock: Clock,
-    opts?: { withoutPendingCover?: boolean },
-  ): Promise<SaveResult>;
+  save(repo: Repository, clock: Clock, opts?: SaveOptions): Promise<SaveResult>;
   /** After a conflict: save the draft as is, without the revision check (user's explicit choice). */
-  overwrite(repo: Repository, clock: Clock): Promise<SaveResult>;
+  overwrite(repo: Repository, clock: Clock, opts?: SaveOptions): Promise<SaveResult>;
 }
 
 const emptyToNull = (v: string) => (v.length > 0 ? v : null);
@@ -181,17 +186,29 @@ export function createEditBookDraft(
     let coverToken = 0;
     let coverAbort: AbortController | null = null;
     const coverWaiters: (() => void)[] = [];
-    const descriptionAbort = new AbortController();
-    let started = false;
-    let disposed = false;
+    // Lifecycle: `start()` opens a session, its cleanup closes it; jobs of a closed session are
+    // discarded. The initial jobs run until they finish or the user replaces them.
+    let session = 0;
+    let stopped = false;
+    let openCleanup: (() => void) | null = null;
+    let descriptionAbort: AbortController | null = null;
+    let initialCoverWanted = source.kind === 'new' && source.pending?.coverId != null;
+    let descriptionWanted = source.kind === 'new' && !!source.pending?.work;
     // The description arrives later; it fills the field only if the user hasn't touched it.
     let descriptionTouched = false;
-    const supersedeCover = () => {
+    const prepare = deps.prepareDownloaded ?? prepareDownloadedCover;
+    /** Ends the running cover job. Waiters are released unless a new job takes over. */
+    const supersedeCover = (releaseWaiters = true) => {
       coverToken++;
       coverAbort?.abort();
       coverAbort = null;
       if (get().coverJob === 'downloading') set({ coverJob: 'idle' });
-      for (const w of coverWaiters.splice(0)) w();
+      if (releaseWaiters) for (const w of coverWaiters.splice(0)) w();
+    };
+    /** A cover the user chose replaces the prefill's download for good. */
+    const userCoverAction = () => {
+      initialCoverWanted = false;
+      supersedeCover();
     };
 
     // While a save runs the draft is read-only: the screen disables its inputs, and any change
@@ -206,8 +223,19 @@ export function createEditBookDraft(
     const atIndex = (i: number, f: (r: Reading) => Reading) =>
       readings((rs) => rs.map((r, j) => (j === i ? f(r) : r)));
 
-    const finishSave = async (run: () => Promise<SaveResult>): Promise<SaveResult> => {
+    // Validation and the pending-cover question come before the save starts, so no cover job is
+    // ever running while a save writes.
+    const finishSave = async (
+      opts: SaveOptions,
+      run: () => Promise<SaveResult>,
+    ): Promise<SaveResult> => {
       if (get().saving) return { kind: 'busy' };
+      const error = validateDraft(get().draft);
+      if (error) return { kind: 'invalid', error };
+      if (get().coverJob === 'downloading') {
+        if (!opts.withoutPendingCover) return { kind: 'cover-downloading' };
+        userCoverAction(); // a late download is discarded
+      }
       set({ saving: true });
       try {
         return await run();
@@ -270,49 +298,62 @@ export function createEditBookDraft(
         atIndex(i, (r) => r.copyWith({ customReadingTime })),
       coverJob: 'idle',
       start: () => {
-        if (!started && !disposed && source.kind === 'new' && source.pending) {
-          started = true;
-          const { coverId, work } = source.pending;
-          const downloader = deps.downloader;
-          if (downloader && coverId != null) {
-            void get().runCoverJob(async (signal) => {
+        if (openCleanup) return openCleanup; // already started, not yet cleaned up
+        const mine = ++session;
+        stopped = false;
+        const downloader = deps.downloader;
+        const pending = source.kind === 'new' ? source.pending : undefined;
+        const coverId = pending?.coverId;
+        if (downloader && coverId != null && initialCoverWanted) {
+          void get()
+            .runCoverJob(async (signal) => {
               const r = await downloader.downloadCover({ coverId }, signal);
               if (r.kind === 'found') return { kind: 'found', cover: r };
               if (r.kind === 'not-found') return { kind: 'not-found' };
               return { kind: 'failed', offline: r.offline, reason: r.reason };
+            })
+            .then((r) => {
+              if (r.kind !== 'superseded') initialCoverWanted = false;
             });
-          }
-          if (downloader && work) {
-            void downloader.fetchDescription(work, descriptionAbort.signal).then((r) => {
-              if (disposed || descriptionTouched || r.kind !== 'found') return;
-              // Not a user edit: the prefill stays clean (decision 8).
-              set({ draft: get().draft.copyWith({ description: r.description }) });
-            });
-          }
         }
-        return () => {
-          disposed = true;
+        const work = pending?.work;
+        if (downloader && work && descriptionWanted) {
+          const controller = new AbortController();
+          descriptionAbort = controller;
+          void downloader.fetchDescription(work, controller.signal).then((r) => {
+            if (mine !== session || stopped) return;
+            descriptionWanted = false;
+            if (descriptionTouched || r.kind !== 'found') return;
+            // Not a user edit: the prefill stays clean (decision 8).
+            set({ draft: get().draft.copyWith({ description: r.description }) });
+          });
+        }
+        openCleanup = () => {
+          if (mine !== session || stopped) return; // an older session's cleanup, or a repeat
+          stopped = true;
+          openCleanup = null;
           supersedeCover();
-          descriptionAbort.abort();
+          descriptionAbort?.abort();
+          descriptionAbort = null;
         };
+        return openCleanup;
       },
       runCoverJob: async (fetch, opts = {}) => {
-        if (disposed || get().saving) return { kind: 'superseded' };
-        supersedeCover();
+        if (stopped || get().saving) return { kind: 'superseded' };
+        if (opts.userAction) initialCoverWanted = false;
+        supersedeCover(false); // waiters wait for this job instead
         const token = coverToken;
         const controller = new AbortController();
         coverAbort = controller;
         set({ coverJob: 'downloading' });
-        const current = () => token === coverToken && !disposed;
+        const current = () => token === coverToken;
         let result: CoverJobResult;
         try {
           const r = await fetch(controller.signal);
           if (!current()) return { kind: 'superseded' };
           if (r.kind === 'found') {
-            const prepared = deps.prepareDownloaded
-              ? await deps.prepareDownloaded(r.cover)
-              : { bytes: r.cover.bytes, blurHash: null };
-            if (!current() || get().saving) return { kind: 'superseded' };
+            const prepared = await prepare(r.cover);
+            if (!current()) return { kind: 'superseded' };
             set({
               coverAction: { kind: 'set', bytes: prepared.bytes },
               coverBytes: prepared.bytes,
@@ -352,7 +393,7 @@ export function createEditBookDraft(
       },
       setCover: (bytes, blurHash) => {
         if (get().saving) return;
-        supersedeCover();
+        userCoverAction();
         set({
           coverAction: { kind: 'set', bytes },
           coverBytes: bytes,
@@ -362,7 +403,7 @@ export function createEditBookDraft(
       },
       removeCover: () => {
         if (get().saving) return;
-        supersedeCover();
+        userCoverAction();
         set({
           coverAction: { kind: 'remove' },
           coverBytes: null,
@@ -371,16 +412,8 @@ export function createEditBookDraft(
         });
       },
       save: (repo, clock, opts = {}) =>
-        finishSave(async () => {
-          const error0 = validateDraft(get().draft);
-          if (error0) return { kind: 'invalid', error: error0 };
-          if (get().coverJob === 'downloading') {
-            if (!opts.withoutPendingCover) return { kind: 'cover-downloading' };
-            supersedeCover(); // a late download is discarded
-          }
+        finishSave(opts, async () => {
           const { draft, mode, baseRev, coverAction } = get();
-          const error = validateDraft(draft);
-          if (error) return { kind: 'invalid', error };
           if (mode === 'new') {
             const id = await repo.addBook(draft, coverAction);
             set({ dirty: false });
@@ -395,11 +428,9 @@ export function createEditBookDraft(
           }
           return res.kind === 'missing' ? { kind: 'missing' } : { kind: 'conflict' };
         }),
-      overwrite: (repo, clock) =>
-        finishSave(async () => {
+      overwrite: (repo, clock, opts = {}) =>
+        finishSave(opts, async () => {
           const { draft, coverAction } = get();
-          const error = validateDraft(draft);
-          if (error) return { kind: 'invalid', error };
           const book = draft.copyWith({ dateModified: DartDateTime.now(clock) });
           // The revision comes from the same locked write, so it always matches this content.
           const res = await repo.overwriteBook(book, coverAction);
