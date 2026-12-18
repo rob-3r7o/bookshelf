@@ -1,0 +1,70 @@
+// Cover download with validation (decision 9; Dart's form download had none): status 200,
+// `image/*` content type, at least 500 bytes, and the bytes must decode. A cover id ≤ 0 or null
+// and a missing or implausible ISBN mean "no cover" without a request.
+//
+// Result: `found` (bytes as received plus type and pixel size, see `coverBytesForStorage`),
+// `not-found` (404, an empty id/ISBN, or a body under 500 bytes: Open Library's placeholder),
+// or `error` (network, throttled, server, timeout, aborted; a 200 that is not an image or does not
+// decode is `bad-data`).
+import { buildCoverByIdUrl, buildCoverUrl } from '../../resources/open-library-service';
+import { isPlausibleIsbn, normalizeIsbn } from '../../resources/open-library-ids';
+import { decodeImageSize, type DecodeImage } from './decode-image';
+import { olFailure, requestOptions, serviceOf, type OlDeps, type OlFailure } from './types';
+
+/** Below this many bytes a cover response is "no cover" (Dart `getCover`: `< 500`). */
+export const MIN_COVER_BYTES = 500;
+
+export type CoverTarget =
+  { coverId: number | null | undefined } | { isbn: string | null | undefined };
+
+export interface DownloadedCover {
+  bytes: Uint8Array;
+  contentType: string;
+  width: number;
+  height: number;
+}
+
+export type CoverDownloadResult =
+  ({ kind: 'found' } & DownloadedCover) | { kind: 'not-found' } | OlFailure;
+
+export interface CoverDeps extends OlDeps {
+  /** Injectable decode check; defaults to the browser's (`decodeImageSize`). */
+  decode?: DecodeImage;
+}
+
+function targetUrl(target: CoverTarget): string | null {
+  if ('coverId' in target) {
+    const id = target.coverId;
+    return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
+      ? buildCoverByIdUrl(id)
+      : null;
+  }
+  if (typeof target.isbn !== 'string') return null;
+  const isbn = normalizeIsbn(target.isbn);
+  return isPlausibleIsbn(isbn) ? buildCoverUrl(isbn) : null;
+}
+
+export async function downloadCover(
+  target: CoverTarget,
+  deps?: CoverDeps,
+): Promise<CoverDownloadResult> {
+  const url = targetUrl(target);
+  if (url === null) return { kind: 'not-found' };
+  const response = await serviceOf(deps).tryGetCoverImage(url, requestOptions(deps));
+  if (!response.ok) {
+    return response.reason === 'not-found' ? { kind: 'not-found' } : olFailure(response.reason);
+  }
+  const { bytes, contentType } = response.value;
+  const type = contentType?.split(';')[0]?.trim().toLowerCase() ?? '';
+  if (!type.startsWith('image/')) return olFailure('bad-data');
+  if (bytes.length < MIN_COVER_BYTES) return { kind: 'not-found' };
+  let size;
+  try {
+    size = await (deps?.decode ?? decodeImageSize)(bytes, type);
+  } catch {
+    return deps?.signal?.aborted ? olFailure('aborted') : olFailure('bad-data');
+  }
+  if (deps?.signal?.aborted) return olFailure('aborted');
+  if (!(size.width > 0 && size.height > 0)) return olFailure('bad-data');
+  return { kind: 'found', bytes, contentType: type, width: size.width, height: size.height };
+}
