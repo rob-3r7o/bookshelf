@@ -223,6 +223,8 @@ test.describe('direct links and reload', () => {
     ['/book/7/edit', 'book-not-found'],
     ['/book/7/duplicate', 'book-not-found'],
     ['/search', 'route-search'],
+    ['/add/search', 'route-ol-search'],
+    ['/add/work/OL27482W/editions', 'route-ol-editions'],
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],
     ['/statistics', 'route-statistics'],

@@ -274,6 +274,18 @@ export const en = {
   bookshelf_cover_preview: 'Cover preview',
   /** Cover section heading for screen readers. */
   bookshelf_cover_section: 'Cover',
+  // P3-5 search
+  bookshelf_ol_search_label: 'Search Open Library',
+  bookshelf_ol_search_type: 'Search by',
+  bookshelf_ol_searching: 'Searching Open Library',
+  bookshelf_ol_load_more: 'Load more',
+  bookshelf_ol_loading_more: 'Loading more results',
+  /** Offline: shown instead of a spinner, the manual form stays available. */
+  bookshelf_ol_offline: 'You are offline. Open Library needs an internet connection.',
+  bookshelf_ol_unreachable:
+    'Could not reach Open Library. Check your internet connection and try again.',
+  bookshelf_ol_busy: 'Open Library is busy right now. Please try again later.',
+  bookshelf_ol_error: 'Open Library did not answer as expected. Please try again.',
 } as const;
 
 export type Dictionary = typeof en;

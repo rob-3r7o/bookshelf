@@ -35,6 +35,11 @@ import {
 } from '../../logic/cubit/default-book-tags-cubit';
 import { createDisplayCubit, type DisplayState } from '../../logic/cubit/display-cubit';
 import {
+  createOlSearchStore,
+  type OlSearchState,
+  type SearchFetch,
+} from '../../logic/cubit/ol-search-store';
+import {
   createSelectedBooksStore,
   type SelectedBooksState,
 } from '../../logic/cubit/selected-books-cubit';
@@ -55,13 +60,20 @@ export interface AppStores {
   selected: StoreApi<SelectedBooksState>;
   /** Object-URL cache for covers; started and disposed by <AppStoresProvider>. */
   covers: CoverCache;
+  /** Open Library search: chip choice and results kept for the session (Dart's app-wide bloc). */
+  olSearch: StoreApi<OlSearchState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
 
 type StoreLibrary = Pick<Library, 'db' | 'covers' | 'events'>;
 
-export function createAppStores(lib: StoreLibrary, prefs?: PrefOptions): AppStores {
+/** `olSearchFetch` replaces the network request of the Open Library search (tests). */
+export function createAppStores(
+  lib: StoreLibrary,
+  prefs?: PrefOptions,
+  olSearchFetch?: SearchFetch,
+): AppStores {
   return {
     library: createLibraryStore(lib),
     trash: createTrashStore(lib),
@@ -73,6 +85,7 @@ export function createAppStores(lib: StoreLibrary, prefs?: PrefOptions): AppStor
     ratingType: createRatingTypeBloc(prefs),
     selected: createSelectedBooksStore(),
     covers: createCoverCache(lib),
+    olSearch: createOlSearchStore(olSearchFetch),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
       [BookStatus.inProgress]: createSortBloc(BookStatus.inProgress, prefs),
@@ -126,3 +139,5 @@ export const useSelectedBooks = <T>(selector: (state: SelectedBooksState) => T):
   useStore(useAppStores().selected, selector);
 export const useSort = <T>(listKind: ListKind, selector: (state: SortBlocState) => T): T =>
   useStore(useAppStores().sort[listKind], selector);
+export const useOlSearch = <T>(selector: (state: OlSearchState) => T): T =>
+  useStore(useAppStores().olSearch, selector);

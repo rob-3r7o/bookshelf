@@ -119,6 +119,11 @@ test.describe('direct links and reload with data', () => {
     ['/trash', (p) => expect(p.getByRole('link', { name: `Trashed ${LONG}` })).toBeVisible()],
     ['/display', (p) => expect(p.getByRole('radio', { name: 'List', exact: true })).toBeChecked()],
     ['/search', (p) => expect(p.getByTestId('search-input')).toBeVisible()],
+    ['/add/search', (p) => expect(p.getByTestId('ol-search-input')).toBeVisible()],
+    [
+      '/add/work/OL27482W/editions',
+      (p) => expect(p.getByTestId('route-ol-editions')).toBeVisible(),
+    ],
     [similar('tag', LONG), (p) => expect(p.getByTestId('route-param')).toHaveText(LONG)],
     [
       similar('tag', 'short'),
@@ -189,6 +194,8 @@ for (const vp of [
       ['/book/1/duplicate', 'book-form'],
       ['/book/new', 'book-form'],
       ['/display', 'route-display'],
+      ['/add/search', 'route-ol-search'],
+      ['/add/work/OL27482W/editions', 'route-ol-editions'],
       ['/statistics', 'route-statistics'],
       ['/settings', 'route-settings'],
       [`/similar/tag/${encodeURIComponent(LONG)}`, 'route-param'],

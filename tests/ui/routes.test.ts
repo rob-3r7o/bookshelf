@@ -1,11 +1,18 @@
 // Contract 6: URL helpers, ?list= precedence, back fallback decision.
 import { describe, expect, it } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
+import { OLSearchType } from '../../src/core/constants/enums/ol-search-type';
 import {
+  OL_SEARCH_TYPE_CHOICES,
+  bookNewPath,
   canGoBackInApp,
   homePath,
   listSlug,
+  olTypeSlug,
+  openLibraryEditionsPath,
+  openLibrarySearchPath,
   parseListParam,
+  parseOlTypeParam,
   paths,
   resolveActiveList,
   sectionOfPath,
@@ -103,5 +110,50 @@ describe('sections', () => {
     expect(showsBottomNav('/statistics')).toBe(true);
     expect(showsBottomNav('/trash')).toBe(false);
     expect(showsBottomNav('/book/1')).toBe(false);
+  });
+});
+
+describe('Open Library URLs (P3-5)', () => {
+  it('builds the search and editions paths', () => {
+    expect(paths.openLibrarySearch).toBe('/add/search');
+    expect(paths.openLibraryEditions('OL27482W')).toBe('/add/work/OL27482W/editions');
+    expect(openLibrarySearchPath()).toBe('/add/search');
+    expect(openLibrarySearchPath({ status: BookStatus.forLater })).toBe(
+      '/add/search?status=for-later',
+    );
+    expect(openLibrarySearchPath({ q: 'a&b #c', type: OLSearchType.author })).toBe(
+      '/add/search?q=a%26b+%23c&type=author',
+    );
+  });
+
+  it('puts the card context into the editions query, encoded', () => {
+    const url = openLibraryEditionsPath('OL1W', {
+      title: 'Q&A: ?#%',
+      author: 'Ann, Bob',
+      year: 1999,
+      status: BookStatus.inProgress,
+    });
+    const [path, query] = url.split('?');
+    expect(path).toBe('/add/work/OL1W/editions');
+    const params = new URLSearchParams(query);
+    expect(params.get('title')).toBe('Q&A: ?#%');
+    expect(params.get('author')).toBe('Ann, Bob');
+    expect(params.get('year')).toBe('1999');
+    expect(params.get('status')).toBe('in-progress');
+    expect(openLibraryEditionsPath('OL1W')).toBe('/add/work/OL1W/editions');
+  });
+
+  it('round-trips the four search types and reads anything else as general', () => {
+    for (const type of OL_SEARCH_TYPE_CHOICES) {
+      expect(parseOlTypeParam(olTypeSlug(type))).toBe(type);
+    }
+    for (const v of [null, undefined, '', 'GENERAL', '3', 'openlibraryId']) {
+      expect(parseOlTypeParam(v)).toBe(OLSearchType.general);
+    }
+  });
+
+  it('opens /book/new with the prefill', () => {
+    expect(bookNewPath(new URLSearchParams())).toBe('/book/new');
+    expect(bookNewPath(new URLSearchParams({ title: 'a b' }))).toBe('/book/new?title=a+b');
   });
 });

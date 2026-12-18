@@ -21,6 +21,8 @@ describe('route table', () => {
     ['/book/12/duplicate', 'book-not-found'],
     ['/book/new', 'book-form'],
     ['/search', 'route-search'],
+    ['/add/search', 'route-ol-search'],
+    ['/add/work/OL1W/editions', 'route-ol-editions'],
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],
     ['/statistics', 'route-statistics'],

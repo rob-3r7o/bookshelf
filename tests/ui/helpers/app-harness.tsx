@@ -8,6 +8,7 @@ import {
   AppLibraryContext,
   AppStoresContext,
   createAppStores,
+  type AppStores,
 } from '../../../src/ui/app-shell/app-stores';
 import { appRoutes } from '../../../src/ui/app-shell/app-routes';
 import { ShortcutsProvider } from '../../../src/ui/app-shell/shortcuts-provider';
@@ -30,9 +31,10 @@ export function renderRoutes(
   initialEntries: string[],
   routes: RouteObject[] = appRoutes,
   wrap = (n: ReactNode) => n,
+  makeStores: (lib: Library) => AppStores = stubStores,
 ) {
   const lib = stubLibrary();
-  const stores = stubStores(lib);
+  const stores = makeStores(lib);
   const router = createMemoryRouter(routes, { initialEntries });
   const utils = render(
     <SnackbarProvider>

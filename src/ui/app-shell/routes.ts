@@ -1,6 +1,7 @@
 // Route paths and the pure helpers around them (plans/phase-2.md, contract 6).
 // Screens build every URL through these functions so encoding and query names live in one place.
 import { BookStatus } from '../../core/constants/enums/book-status';
+import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 
 export type SimilarKind = 'tag' | 'author' | 'publisher';
 
@@ -11,6 +12,10 @@ export const paths = {
   bookEdit: (id: number) => `/book/${id}/edit`,
   bookDuplicate: (id: number) => `/book/${id}/duplicate`,
   search: '/search',
+  /** Open Library search (plans/phase-3.md contract 7); `?q=&type=&status=`, see `openLibrarySearchPath`. */
+  openLibrarySearch: '/add/search',
+  /** Editions of a work; the card passes `?title=&author=&year=&status=`, see `openLibraryEditionsPath`. */
+  openLibraryEditions: (work: string) => `/add/work/${encodeURIComponent(work)}/editions`,
   trash: '/trash',
   /** `value` is any text (tag, author, publisher); it is encoded here, never by the caller. */
   similar: (kind: SimilarKind, value: string) => `/similar/${kind}/${encodeURIComponent(value)}`,
@@ -43,6 +48,73 @@ export function parseListParam(value: string | null | undefined): BookStatus | n
 /** Home URL, optionally on a given list. */
 export const homePath = (list?: BookStatus): string =>
   list === undefined ? paths.home : `${paths.home}?${LIST_PARAM}=${listSlug(list)}`;
+
+/** `?type=` values of the Open Library search page. */
+export const OL_TYPE_PARAM = 'type';
+const OL_TYPE_SLUGS = {
+  [OLSearchType.general]: 'general',
+  [OLSearchType.title]: 'title',
+  [OLSearchType.author]: 'author',
+  [OLSearchType.isbn]: 'isbn',
+} as const;
+export type OlSearchTypeChoice =
+  | typeof OLSearchType.general
+  | typeof OLSearchType.title
+  | typeof OLSearchType.author
+  | typeof OLSearchType.isbn;
+export const OL_SEARCH_TYPE_CHOICES: readonly OlSearchTypeChoice[] = [
+  OLSearchType.general,
+  OLSearchType.title,
+  OLSearchType.author,
+  OLSearchType.isbn,
+];
+
+export const olTypeSlug = (type: OlSearchTypeChoice): string => OL_TYPE_SLUGS[type];
+
+/** The search type a `?type=` value names; general (the default of every visit) otherwise. */
+export function parseOlTypeParam(value: string | null | undefined): OlSearchTypeChoice {
+  for (const type of OL_SEARCH_TYPE_CHOICES) if (OL_TYPE_SLUGS[type] === value) return type;
+  return OLSearchType.general;
+}
+
+/** `/add/search` for the list the new book goes to, optionally with a search already filled in. */
+export function openLibrarySearchPath(
+  opts: {
+    status?: BookStatus;
+    q?: string;
+    type?: OlSearchTypeChoice;
+  } = {},
+): string {
+  const params = new URLSearchParams();
+  if (opts.status !== undefined) params.set('status', listSlug(opts.status));
+  if (opts.q) {
+    params.set('q', opts.q);
+    params.set(OL_TYPE_PARAM, olTypeSlug(opts.type ?? OLSearchType.general));
+  }
+  const query = params.toString();
+  return query === '' ? paths.openLibrarySearch : `${paths.openLibrarySearch}?${query}`;
+}
+
+/** The editions page of a work with the search card's context (decision 4). */
+export function openLibraryEditionsPath(
+  work: string,
+  context: { title?: string; author?: string; year?: number | null; status?: BookStatus } = {},
+): string {
+  const params = new URLSearchParams();
+  if (context.title) params.set('title', context.title);
+  if (context.author) params.set('author', context.author);
+  if (context.year !== undefined && context.year !== null) params.set('year', String(context.year));
+  if (context.status !== undefined) params.set('status', listSlug(context.status));
+  const query = params.toString();
+  const base = paths.openLibraryEditions(work);
+  return query === '' ? base : `${base}?${query}`;
+}
+
+/** `/book/new` opened with a prefill (`toPrefillParams` / `manualPrefillParams`). */
+export const bookNewPath = (prefill: URLSearchParams): string => {
+  const query = prefill.toString();
+  return query === '' ? paths.bookNew : `${paths.bookNew}?${query}`;
+};
 
 /**
  * The list the home screen shows: a valid `?list=` wins over the stored tab (contract 6), so a
