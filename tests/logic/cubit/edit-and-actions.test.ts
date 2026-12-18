@@ -175,7 +175,7 @@ describe('edit draft (edit_book_cubit.dart)', () => {
     });
     draft.getState().setTitle('T');
     draft.getState().setAuthor('A');
-    draft.getState().setCover(new Uint8Array([1, 2]));
+    draft.getState().setCover(new Uint8Array([1, 2]), null);
     const created = await draft.getState().save(repo, clock);
     expect(created.kind).toBe('saved');
     const id = created.kind === 'saved' ? created.id : -1;
@@ -376,7 +376,7 @@ describe('P2-2c review fixes', () => {
     const saving = edit.getState().save(repo, clock);
     await tick();
     edit.getState().setTitle('typed during save');
-    edit.getState().setCover(new Uint8Array([1]));
+    edit.getState().setCover(new Uint8Array([1]), null);
     expect(edit.getState().draft.title).toBe('saved title');
     release();
     lib.db.batch = batch;

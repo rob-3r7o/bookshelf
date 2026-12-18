@@ -11,10 +11,38 @@ import { Reading } from '../../model/reading';
 import type { ReadingTime } from '../../model/reading-time';
 import type { CoverAction, Repository } from '../../resources/repository';
 import type { Clock } from '../actions/book-actions';
+import type { DownloadedCover } from '../open-library/download-cover';
+import type { OpenLibraryDownloader } from '../open-library/downloader';
+
+/**
+ * Jobs a form prefilled from Open Library runs after it opens (plans/phase-3.md contract 4,
+ * `add_book_screen.dart:392-414`): the cover by its Open Library id, the work's description.
+ */
+export interface PendingDownloads {
+  coverId?: number | null;
+  work?: string | null;
+}
 
 export type DraftSource =
-  | { kind: 'new'; book: Book; cover?: Uint8Array | null }
+  | { kind: 'new'; book: Book; cover?: Uint8Array | null; pending?: PendingDownloads }
   | { kind: 'edit'; snapshot: { book: Book; rev: number } };
+
+/** What the store needs from outside to run download jobs (injected; tests pass fakes). */
+export interface EditBookDeps {
+  downloader?: OpenLibraryDownloader;
+  /** Storage bytes and blurhash of a downloaded cover (storage rule + encode; needs the DOM). */
+  prepareDownloaded?: (
+    cover: DownloadedCover,
+  ) => Promise<{ bytes: Uint8Array; blurHash: string | null }>;
+}
+
+/** Result of a cover job the user started (e.g. Open Library by ISBN). */
+export type CoverJobResult =
+  | { kind: 'applied' }
+  | { kind: 'not-found' }
+  | { kind: 'failed'; offline: boolean; reason?: string }
+  /** A newer cover action, a save without the cover, or closing the form replaced it. */
+  | { kind: 'superseded' };
 
 export type ValidationError =
   'title_cannot_be_empty' | 'author_cannot_be_empty' | 'finish_date_before_start';
@@ -25,6 +53,8 @@ export type SaveResult =
   | { kind: 'conflict' }
   | { kind: 'missing' }
   | { kind: 'busy' }
+  /** A cover is still downloading: ask "wait" or "save without the cover" (contract 4). */
+  | { kind: 'cover-downloading' }
   | { kind: 'failed'; error: Error };
 
 export interface EditBookState {
@@ -35,8 +65,34 @@ export interface EditBookState {
   coverAction: CoverAction;
   /** Bytes of a newly chosen cover, for the preview. */
   coverBytes: Uint8Array | null;
+  /** True once the user changed something (a prefill and its downloads alone are not dirty). */
   dirty: boolean;
   saving: boolean;
+  /** The cover job: the initial Open Library download or one the user started. */
+  coverJob: 'idle' | 'downloading' | 'failed';
+  /** Starts the source's pending downloads (once); returns the cleanup that aborts everything. */
+  start(): () => void;
+  /**
+   * Runs a cover job (latest wins): `fetch` gets a signal; its cover is applied only if no newer
+   * cover action, save-without or cleanup happened meanwhile.
+   */
+  runCoverJob(
+    fetch: (
+      signal: AbortSignal,
+    ) => Promise<
+      | { kind: 'found'; cover: DownloadedCover }
+      | { kind: 'not-found' }
+      | { kind: 'failed'; offline: boolean; reason?: string }
+    >,
+    opts?: { userAction?: boolean },
+  ): Promise<CoverJobResult>;
+  /** Resolves when no cover job is running (the "wait for downloading to finish" choice). */
+  waitForCover(): Promise<void>;
+  /**
+   * Bytes for "edit current cover": a newly chosen cover's bytes, none after a removal, else the
+   * stored cover (edit mode).
+   */
+  currentCoverBytes(repo: Pick<Repository, 'readCover'>): Promise<Uint8Array | null>;
   setTitle(v: string): void;
   setSubtitle(v: string): void;
   setAuthor(v: string): void;
@@ -62,10 +118,15 @@ export interface EditBookState {
   setReadingStartDate(index: number, date: DartDateTime | null): void;
   setReadingFinishDate(index: number, date: DartDateTime | null): void;
   setCustomReadingTime(index: number, time: ReadingTime | null): void;
-  /** New cover bytes; the old blurhash no longer applies (decision 4). */
-  setCover(bytes: Uint8Array): void;
+  /** A cover the user chose, with its blurhash (Phase 3 contract 1); supersedes any cover job. */
+  setCover(bytes: Uint8Array, blurHash: string | null): void;
   removeCover(): void;
-  save(repo: Repository, clock: Clock): Promise<SaveResult>;
+  /** `withoutPendingCover`: the user chose "save without the cover" (the job is dropped). */
+  save(
+    repo: Repository,
+    clock: Clock,
+    opts?: { withoutPendingCover?: boolean },
+  ): Promise<SaveResult>;
   /** After a conflict: save the draft as is, without the revision check (user's explicit choice). */
   overwrite(repo: Repository, clock: Clock): Promise<SaveResult>;
 }
@@ -91,7 +152,10 @@ export function validateDraft(book: Book): ValidationError | null {
   return null;
 }
 
-export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState> {
+export function createEditBookDraft(
+  source: DraftSource,
+  deps: EditBookDeps = {},
+): StoreApi<EditBookState> {
   const initial =
     source.kind === 'new'
       ? {
@@ -112,6 +176,24 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
         };
 
   return createStore<EditBookState>((set, get) => {
+    // Cover supersession (contract 4): every cover action takes a new token; a job's result
+    // applies only while its token is still the latest. Its controller is aborted when replaced.
+    let coverToken = 0;
+    let coverAbort: AbortController | null = null;
+    const coverWaiters: (() => void)[] = [];
+    const descriptionAbort = new AbortController();
+    let started = false;
+    let disposed = false;
+    // The description arrives later; it fills the field only if the user hasn't touched it.
+    let descriptionTouched = false;
+    const supersedeCover = () => {
+      coverToken++;
+      coverAbort?.abort();
+      coverAbort = null;
+      if (get().coverJob === 'downloading') set({ coverJob: 'idle' });
+      for (const w of coverWaiters.splice(0)) w();
+    };
+
     // While a save runs the draft is read-only: the screen disables its inputs, and any change
     // that still arrives is ignored, so nothing typed during a save can be silently dropped by the
     // save's result.
@@ -143,7 +225,11 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
       setTitle: (v) => edit((b) => b.copyWith({ title: v })),
       setSubtitle: (v) => edit((b) => b.copyWith({ subtitle: emptyToNull(v) })),
       setAuthor: (v) => edit((b) => b.copyWith({ author: v })),
-      setDescription: (v) => edit((b) => b.copyWith({ description: emptyToNull(v) })),
+      setDescription: (v) => {
+        if (get().saving) return;
+        descriptionTouched = true;
+        edit((b) => b.copyWith({ description: emptyToNull(v) }));
+      },
       setISBN: (v) => edit((b) => b.copyWith({ isbn: emptyToNull(v) })),
       setOLID: (v) => edit((b) => b.copyWith({ olid: emptyToNull(v) })),
       setPublisher: (v) => edit((b) => b.copyWith({ publisher: emptyToNull(v) })),
@@ -182,24 +268,116 @@ export function createEditBookDraft(source: DraftSource): StoreApi<EditBookState
       setReadingFinishDate: (i, finishDate) => atIndex(i, (r) => r.copyWith({ finishDate })),
       setCustomReadingTime: (i, customReadingTime) =>
         atIndex(i, (r) => r.copyWith({ customReadingTime })),
-      setCover: (bytes) =>
-        !get().saving &&
+      coverJob: 'idle',
+      start: () => {
+        if (!started && !disposed && source.kind === 'new' && source.pending) {
+          started = true;
+          const { coverId, work } = source.pending;
+          const downloader = deps.downloader;
+          if (downloader && coverId != null) {
+            void get().runCoverJob(async (signal) => {
+              const r = await downloader.downloadCover({ coverId }, signal);
+              if (r.kind === 'found') return { kind: 'found', cover: r };
+              if (r.kind === 'not-found') return { kind: 'not-found' };
+              return { kind: 'failed', offline: r.offline, reason: r.reason };
+            });
+          }
+          if (downloader && work) {
+            void downloader.fetchDescription(work, descriptionAbort.signal).then((r) => {
+              if (disposed || descriptionTouched || r.kind !== 'found') return;
+              // Not a user edit: the prefill stays clean (decision 8).
+              set({ draft: get().draft.copyWith({ description: r.description }) });
+            });
+          }
+        }
+        return () => {
+          disposed = true;
+          supersedeCover();
+          descriptionAbort.abort();
+        };
+      },
+      runCoverJob: async (fetch, opts = {}) => {
+        if (disposed || get().saving) return { kind: 'superseded' };
+        supersedeCover();
+        const token = coverToken;
+        const controller = new AbortController();
+        coverAbort = controller;
+        set({ coverJob: 'downloading' });
+        const current = () => token === coverToken && !disposed;
+        let result: CoverJobResult;
+        try {
+          const r = await fetch(controller.signal);
+          if (!current()) return { kind: 'superseded' };
+          if (r.kind === 'found') {
+            const prepared = deps.prepareDownloaded
+              ? await deps.prepareDownloaded(r.cover)
+              : { bytes: r.cover.bytes, blurHash: null };
+            if (!current() || get().saving) return { kind: 'superseded' };
+            set({
+              coverAction: { kind: 'set', bytes: prepared.bytes },
+              coverBytes: prepared.bytes,
+              draft: get().draft.copyWith({ hasCover: true, blurHash: prepared.blurHash }),
+              // A user's own cover action is an edit; the prefill's initial download is not.
+              ...(opts.userAction ? { dirty: true } : {}),
+            });
+            result = { kind: 'applied' };
+          } else {
+            result =
+              r.kind === 'not-found'
+                ? { kind: 'not-found' }
+                : { kind: 'failed', offline: r.offline, reason: r.reason };
+          }
+        } catch (e) {
+          if (!current()) return { kind: 'superseded' };
+          result = {
+            kind: 'failed',
+            offline: false,
+            reason: e instanceof Error ? e.message : String(e),
+          };
+        }
+        coverAbort = null;
+        set({ coverJob: result.kind === 'failed' ? 'failed' : 'idle' });
+        for (const w of coverWaiters.splice(0)) w();
+        return result;
+      },
+      waitForCover: () =>
+        get().coverJob === 'downloading'
+          ? new Promise<void>((resolve) => coverWaiters.push(resolve))
+          : Promise.resolve(),
+      currentCoverBytes: async (repo) => {
+        const { coverAction, draft, mode } = get();
+        if (coverAction.kind === 'set') return coverAction.bytes;
+        if (coverAction.kind === 'remove' || mode === 'new' || draft.id === null) return null;
+        return repo.readCover(draft.id);
+      },
+      setCover: (bytes, blurHash) => {
+        if (get().saving) return;
+        supersedeCover();
         set({
           coverAction: { kind: 'set', bytes },
           coverBytes: bytes,
-          draft: get().draft.copyWith({ hasCover: true, blurHash: null }),
+          draft: get().draft.copyWith({ hasCover: true, blurHash }),
           dirty: true,
-        }),
-      removeCover: () =>
-        !get().saving &&
+        });
+      },
+      removeCover: () => {
+        if (get().saving) return;
+        supersedeCover();
         set({
           coverAction: { kind: 'remove' },
           coverBytes: null,
           draft: get().draft.copyWith({ hasCover: false, blurHash: null }),
           dirty: true,
-        }),
-      save: (repo, clock) =>
+        });
+      },
+      save: (repo, clock, opts = {}) =>
         finishSave(async () => {
+          const error0 = validateDraft(get().draft);
+          if (error0) return { kind: 'invalid', error: error0 };
+          if (get().coverJob === 'downloading') {
+            if (!opts.withoutPendingCover) return { kind: 'cover-downloading' };
+            supersedeCover(); // a late download is discarded
+          }
           const { draft, mode, baseRev, coverAction } = get();
           const error = validateDraft(draft);
           if (error) return { kind: 'invalid', error };

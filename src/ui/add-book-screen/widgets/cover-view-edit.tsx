@@ -82,7 +82,7 @@ export function CoverViewEdit({
       try {
         const bytes = await resizeCoverToJpeg(file);
         // The draft takes the cover even if this view is gone; the draft belongs to the form.
-        store.getState().setCover(bytes);
+        store.getState().setCover(bytes, null); // P3-9 adds the crop and the blurhash
       } catch (error) {
         console.error('Cover could not be prepared', error);
         if (alive.current) notifier.notify(ab('bookshelf_cover_unreadable'));
