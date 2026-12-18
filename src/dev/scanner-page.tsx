@@ -1,7 +1,9 @@
 // Dev route #/dev/scanner: the scanner screen plus test hooks (dev-tools builds only).
 import { Button, Stack, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { BarcodeScannerScreen } from '../ui/barcode-scanner-screen/barcode-scanner-screen';
+import { createBrowserRouter } from 'react-router';
+import { RouterProvider } from 'react-router/dom';
+import { ScannerDialog } from '../ui/barcode-scanner-screen/scanner-dialog';
 import { createDecoder } from '../ui/barcode-scanner-screen/create-decoder';
 import { acceptScannedCode } from '../ui/barcode-scanner-screen/isbn';
 import { activeTrackCount } from '../ui/barcode-scanner-screen/track-registry';
@@ -39,43 +41,50 @@ function installScannerHooks(): void {
   };
 }
 
-export default function ScannerPage() {
-  const [open, setOpen] = useState(true);
+function ScannerPageContent() {
+  // ?open=0 starts closed (specs that need to open it themselves).
+  const [open, setOpen] = useState(new URLSearchParams(location.search).get('open') !== '0');
   const [isbn, setIsbn] = useState<string | null>(null);
   const forceFallback = new URLSearchParams(location.search).get('decoder') === 'zxing';
 
   useEffect(installScannerHooks, []);
 
   return (
-    <>
-      {open ? (
-        <>
-          {isbn && (
-            <Typography data-testid="scanned-isbn" sx={{ p: 1 }}>
-              {isbn}
-            </Typography>
-          )}
-          <BarcodeScannerScreen
-            forceFallback={forceFallback}
-            onScanned={setIsbn}
-            onClose={() => setOpen(false)}
-          />
-        </>
-      ) : (
-        <Stack spacing={2} sx={{ p: 3 }}>
-          <Typography data-testid="scanner-closed">Scanner closed</Typography>
-          <Button
-            variant="contained"
-            sx={{ alignSelf: 'start' }}
-            onClick={() => {
-              setIsbn(null);
-              setOpen(true);
-            }}
-          >
-            Open scanner
-          </Button>
-        </Stack>
-      )}
-    </>
+    <Stack spacing={2} sx={{ p: 3 }}>
+      {isbn && <Typography data-testid="scanned-isbn">{isbn}</Typography>}
+      {!open && <Typography data-testid="scanner-closed">Scanner closed</Typography>}
+      <Button
+        id="open-scanner"
+        variant="contained"
+        sx={{ alignSelf: 'start' }}
+        onClick={() => {
+          setIsbn(null);
+          setOpen(true);
+        }}
+      >
+        Open scanner
+      </Button>
+      <ScannerDialog
+        open={open}
+        forceFallback={forceFallback}
+        returnFocusTo={() => document.getElementById('open-scanner')}
+        onScanned={setIsbn}
+        onClose={() => setOpen(false)}
+      />
+    </Stack>
   );
+}
+
+// The page lives outside the app's router (App picks it by the URL hash), but the dialog's
+// browser-Back handling needs a data router, so the page brings its own.
+export default function ScannerPage() {
+  // Created in an effect, so that React's double effect run disposes a router nobody uses.
+  const [router, setRouter] = useState<ReturnType<typeof createBrowserRouter> | null>(null);
+  useEffect(() => {
+    const created = createBrowserRouter([{ path: '*', element: <ScannerPageContent /> }]);
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- the router must outlive only the effect run that created it
+    setRouter(created);
+    return () => created.dispose();
+  }, []);
+  return router && <RouterProvider router={router} />;
 }

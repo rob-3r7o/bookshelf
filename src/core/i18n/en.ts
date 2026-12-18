@@ -62,6 +62,11 @@ export const en = {
   bookshelf_scanner_manual_label: 'Type the ISBN instead',
   bookshelf_scanner_invalid_isbn: 'Enter a valid 13-digit ISBN starting with 978 or 979',
   bookshelf_scanner_use: 'Use',
+  bookshelf_scanner_scanning: 'Scanning…',
+  bookshelf_scanner_scanned: 'Scanned ISBN {}',
+  bookshelf_scanner_hint:
+    'Not reading yet? Hold the barcode steady inside the frame, turn on the torch if you have one, or type the ISBN below.',
+  bookshelf_scanner_preview: 'Camera preview',
   bookshelf_scanner_permission_denied:
     'Camera permission was denied. Allow camera access for this site in your browser settings, or type the ISBN below.',
   bookshelf_scanner_no_camera:
