@@ -3,6 +3,7 @@
 import { Alert, Box, Button, IconButton, Stack, TextField, Typography } from '@mui/material';
 import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react';
 import { devToolsEnabled } from '../../core/helpers/dev-tools';
+import { t } from '../../core/i18n/en';
 import {
   classifyCameraError,
   openRearCamera,
@@ -22,16 +23,13 @@ const MAX_CONSECUTIVE_FAILURES = 10;
 
 type Problem = CameraProblem | 'decoder-failed' | 'capture-failed';
 
-const PROBLEM_TEXT: Record<Problem, string> = {
-  'permission-denied':
-    'Camera permission was denied. Allow camera access for this site in your browser settings, or type the ISBN below.',
-  'no-camera': 'No usable camera was found on this device. Type the ISBN below instead.',
-  unsupported: 'Camera access is not available here (it needs HTTPS). Type the ISBN below instead.',
-  failed: 'The camera could not be started. Type the ISBN below instead.',
-  'decoder-failed':
-    'The barcode reader could not be loaded. Check your connection and reload, or type the ISBN below.',
-  'capture-failed':
-    'The camera picture could not be read by the barcode reader on this device. Type the ISBN below instead.',
+const PROBLEM_TEXT: Record<Problem, Parameters<typeof t>[0]> = {
+  'permission-denied': 'bookshelf_scanner_permission_denied',
+  'no-camera': 'bookshelf_scanner_no_camera',
+  unsupported: 'bookshelf_scanner_unsupported',
+  failed: 'bookshelf_scanner_failed',
+  'decoder-failed': 'bookshelf_scanner_decoder_failed',
+  'capture-failed': 'bookshelf_scanner_capture_failed',
 };
 
 export interface BarcodeScannerScreenProps {
@@ -194,11 +192,11 @@ export function BarcodeScannerScreen({
   return (
     <Stack sx={{ bgcolor: 'black', color: 'white', minHeight: '100dvh' }} spacing={2}>
       <Stack direction="row" sx={{ p: 1, alignItems: 'center', justifyContent: 'space-between' }}>
-        <Typography variant="h6">Scan ISBN</Typography>
+        <Typography variant="h6">{t('add_scan')}</Typography>
         <Stack direction="row" spacing={1}>
           {torchAvailable && (
             <Button color="inherit" onClick={toggleTorch} aria-pressed={torchOn}>
-              {torchOn ? 'Torch off' : 'Torch on'}
+              {torchOn ? t('bookshelf_scanner_torch_off') : t('bookshelf_scanner_torch_on')}
             </Button>
           )}
           {onClose && (
@@ -208,7 +206,7 @@ export function BarcodeScannerScreen({
                 stopRef.current();
                 onClose();
               }}
-              aria-label="Close scanner"
+              aria-label={t('bookshelf_scanner_close')}
             >
               ✕
             </IconButton>
@@ -218,7 +216,7 @@ export function BarcodeScannerScreen({
 
       {problem ? (
         <Alert severity="error" data-testid="scanner-problem" data-problem={problem}>
-          {PROBLEM_TEXT[problem]}
+          {t(PROBLEM_TEXT[problem])}
         </Alert>
       ) : (
         <Box
@@ -245,7 +243,7 @@ export function BarcodeScannerScreen({
       <Box component="form" onSubmit={submitManual} sx={{ p: 2, bgcolor: 'background.paper' }}>
         <Stack direction="row" spacing={1} sx={{ alignItems: 'flex-start' }}>
           <TextField
-            label="Type the ISBN instead"
+            label={t('bookshelf_scanner_manual_label')}
             size="small"
             fullWidth
             value={manual}
@@ -254,11 +252,11 @@ export function BarcodeScannerScreen({
               setManualError(false);
             }}
             error={manualError}
-            helperText={manualError ? 'Enter a valid 13-digit ISBN starting with 978 or 979' : ' '}
+            helperText={manualError ? t('bookshelf_scanner_invalid_isbn') : ' '}
             slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'manual-isbn' } }}
           />
           <Button type="submit" variant="contained">
-            Use
+            {t('bookshelf_scanner_use')}
           </Button>
         </Stack>
       </Box>

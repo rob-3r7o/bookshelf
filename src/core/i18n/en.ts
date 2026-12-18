@@ -33,6 +33,46 @@ export const en = {
   finished_on_date: 'Finished',
   added_on: 'Added on',
   modified_on: 'Modified on',
+  // Open Library, scanner, covers (Phase 3)
+  add_search: 'Search in Open Library',
+  add_scan: 'Scan a barcode',
+  get_cover_from_open_library: "Get cover from Open Library by book's ISBN",
+  cover_not_found_in_ol: 'Cover not found in Open Library',
+  isbn_cannot_be_empty: 'ISBN cannot be empty',
+  cover_still_downloaded: 'Cover is still being downloaded',
+  wait_for_downloading_to_finish: 'Wait for downloading to finish',
+  save_without_cover: 'Save without the cover',
+  edit_current_cover: 'Edit current cover',
+  edit_cover: 'Edit cover',
+  choose_edition: 'Choose edition',
+  click_to_add_book_manually: 'Click here to add the book manually',
+  no_search_results: 'No results found',
+  general_search: 'General',
+  editions_lowercase: 'editions',
+  published_lowercase: 'published',
+  results_lowercase: 'results',
+  no_cover: 'No cover',
+  only_editions_with_covers: 'Show only editions with covers',
+  camera_error: 'Could not open the camera. Check the camera permission in the app settings.',
+  try_again: 'Try again',
+  // Scanner-only strings
+  bookshelf_scanner_torch_on: 'Torch on',
+  bookshelf_scanner_torch_off: 'Torch off',
+  bookshelf_scanner_close: 'Close scanner',
+  bookshelf_scanner_manual_label: 'Type the ISBN instead',
+  bookshelf_scanner_invalid_isbn: 'Enter a valid 13-digit ISBN starting with 978 or 979',
+  bookshelf_scanner_use: 'Use',
+  bookshelf_scanner_permission_denied:
+    'Camera permission was denied. Allow camera access for this site in your browser settings, or type the ISBN below.',
+  bookshelf_scanner_no_camera:
+    'No usable camera was found on this device. Type the ISBN below instead.',
+  bookshelf_scanner_unsupported:
+    'Camera access is not available here (it needs HTTPS). Type the ISBN below instead.',
+  bookshelf_scanner_failed: 'The camera could not be started. Type the ISBN below instead.',
+  bookshelf_scanner_decoder_failed:
+    'The barcode reader could not be loaded. Check your connection and reload, or type the ISBN below.',
+  bookshelf_scanner_capture_failed:
+    'The camera picture could not be read by the barcode reader on this device. Type the ISBN below instead.',
   enter_publication_year: 'Publication year',
   // Sort and filter sheet
   sort_by: 'Sort by',
