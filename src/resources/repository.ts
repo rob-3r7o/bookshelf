@@ -382,11 +382,13 @@ export class Repository {
    */
   setBlurHashesIfCoversUnchanged = async (
     entries: readonly { id: number; blurHash: string; token: CoverToken }[],
+    opts: { stillWanted?: () => boolean } = {},
   ): Promise<number[]> => {
     const items = entries.map((e) => ({ ...e, token: { ...e.token } })); // snapshot
     let written: number[] = [];
     await withLibraryLock(async () => {
-      if (items.length === 0) return;
+      // Checked once the lock is held: a caller that gave up while waiting for it writes nothing.
+      if (items.length === 0 || opts.stillWanted?.() === false) return;
       const result = await this.lib.db.batch(
         items.map(({ id, blurHash, token }) => ({
           sql:

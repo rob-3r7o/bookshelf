@@ -1,5 +1,7 @@
 // P3-2: the background blurhash backfill runner (plans/phase-3.md contract 3).
 import { describe, expect, it, vi } from 'vitest';
+import { withLibraryLock } from '../../src/core/helpers/backup/backup-general';
+import { backfillWhenReady } from '../../src/ui/app-shell/backfill-on-ready';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { startBlurHashBackfill, type BackfillDeps } from '../../src/logic/blur-hash-backfill';
 import { Book } from '../../src/model/book';
@@ -138,5 +140,141 @@ describe('blurhash backfill runner', () => {
     });
     expect(warn).toHaveBeenCalled();
     warn.mockRestore();
+  });
+
+  it('a stop while the commit waits for the library lock writes nothing (lock barrier)', async () => {
+    const { lib, repo, ids, events, hashOf } = await setup(1);
+    let release!: () => void;
+    let held!: () => void;
+    const isHeld = new Promise<void>((r) => (held = r));
+    const lock = withLibraryLock(
+      () =>
+        new Promise<void>((r) => {
+          release = r;
+          held();
+        }),
+    );
+    await isHeld;
+    const commit = vi.spyOn(repo, 'setBlurHashesIfCoversUnchanged');
+    const run = startBlurHashBackfill(
+      deps(repo, lib, {
+        // The read takes the lock in shared mode, so it would wait too: read outside it.
+        repo: Object.assign(Object.create(repo) as Repository, {
+          readCoverIfToken: () => Promise.resolve(jpeg(1)),
+        }),
+      }),
+    );
+    await vi.waitFor(() => expect(commit).toHaveBeenCalled());
+    run.stop();
+    release();
+    await lock;
+    expect(await run.done).toMatchObject({ written: 0, stopped: 'stop' });
+    expect(hashOf(ids[0]!)).toBeNull();
+    expect(events).toHaveLength(0);
+  });
+
+  it('hiding the page during a batch pauses before the next book and before the commit', async () => {
+    const { lib, repo, ids, hashOf } = await setup(2);
+    let hidden = false;
+    let show!: () => void;
+    const visible = () =>
+      hidden ? new Promise<void>((r) => (show = () => ((hidden = false), r()))) : Promise.resolve();
+    const read = vi.spyOn(repo, 'readCoverIfToken');
+    const encode = async (bytes: Uint8Array) => {
+      if (bytes[3] === 1) hidden = true; // hidden while the first book is decoded
+      return fakeEncode()(bytes);
+    };
+    const run = startBlurHashBackfill(deps(repo, lib, { encode, visible }));
+    await vi.waitFor(() => expect(show).toBeDefined());
+    await new Promise((r) => setTimeout(r, 20));
+    expect(read).toHaveBeenCalledTimes(1); // the second book waits
+    expect(ids.map(hashOf)).toEqual([null, null]);
+    show();
+    expect(await run.done).toEqual({ written: 2, skipped: 0 });
+  });
+
+  it('stop() while hidden ends the run at once and releases the wait', async () => {
+    const { lib, repo } = await setup(1);
+    let signal!: AbortSignal;
+    const run = startBlurHashBackfill(
+      deps(repo, lib, {
+        visible: (s) => {
+          signal = s;
+          return new Promise<void>((r) => s.addEventListener('abort', () => r()));
+        },
+      }),
+    );
+    await vi.waitFor(() => expect(signal).toBeDefined());
+    run.stop();
+    expect(await run.done).toEqual({ written: 0, skipped: 0, stopped: 'stop' });
+    expect(signal.aborted).toBe(true);
+  });
+});
+
+describe('backfillWhenReady (provider wiring)', () => {
+  function harness() {
+    let ready = false;
+    const listeners = new Set<() => void>();
+    const eventListeners = new Set<(e: LibraryEvent) => void>();
+    const runs: { stop: ReturnType<typeof vi.fn> }[] = [];
+    const opts = {
+      isReady: () => ready,
+      subscribeReady: (l: () => void) => (listeners.add(l), () => listeners.delete(l)),
+      events: {
+        subscribe: (l: (e: LibraryEvent) => unknown) => (
+          eventListeners.add(l as (e: LibraryEvent) => void),
+          () => eventListeners.delete(l as (e: LibraryEvent) => void)
+        ),
+      },
+      start: () => {
+        const run = { stop: vi.fn(), done: Promise.resolve({ written: 0, skipped: 0 }) };
+        runs.push(run);
+        return run;
+      },
+    };
+    return {
+      opts,
+      runs,
+      becomeReady: () => ((ready = true), [...listeners].forEach((l) => l())),
+      restore: () => [...eventListeners].forEach((l) => l({ kind: 'all', revision: 1 })),
+      subscriptions: () => listeners.size + eventListeners.size,
+    };
+  }
+
+  it('starts once, when the library becomes ready', () => {
+    const h = harness();
+    backfillWhenReady(h.opts);
+    expect(h.runs).toHaveLength(0);
+    h.becomeReady();
+    h.becomeReady();
+    expect(h.runs).toHaveLength(1);
+  });
+
+  it('a restore before the library was ready cancels it for the session', () => {
+    const h = harness();
+    backfillWhenReady(h.opts);
+    h.restore();
+    h.becomeReady();
+    expect(h.runs).toHaveLength(0);
+  });
+
+  it('a restore after the start stops the run', () => {
+    const h = harness();
+    backfillWhenReady(h.opts);
+    h.becomeReady();
+    h.restore();
+    expect(h.runs[0]!.stop).toHaveBeenCalled();
+  });
+
+  it('cleanup stops the run and removes every subscription; a StrictMode re-run starts again', () => {
+    const h = harness();
+    h.becomeReady();
+    const cleanup = backfillWhenReady(h.opts);
+    expect(h.runs).toHaveLength(1);
+    cleanup();
+    expect(h.runs[0]!.stop).toHaveBeenCalled();
+    expect(h.subscriptions()).toBe(0);
+    backfillWhenReady(h.opts);
+    expect(h.runs).toHaveLength(2);
   });
 });

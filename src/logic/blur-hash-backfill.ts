@@ -15,10 +15,10 @@ export interface BackfillDeps {
   events: Pick<LibraryEvents, 'subscribe'>;
   /** Bytes → hash, or null when the image can't be decoded. */
   encode: (bytes: Uint8Array) => Promise<string | null>;
-  /** Resolves when the browser is idle; called before every batch (yields the main thread). */
-  idle: () => Promise<void>;
-  /** Resolves when the page is visible (at once if it is). */
-  visible: () => Promise<void>;
+  /** Resolves when the browser is idle, or when `signal` aborts (then without waiting). */
+  idle: (signal: AbortSignal) => Promise<void>;
+  /** Resolves when the page is visible (at once if it is), or when `signal` aborts. */
+  visible: (signal: AbortSignal) => Promise<void>;
   batchSize?: number;
 }
 
@@ -30,44 +30,60 @@ export interface BackfillResult {
 }
 
 export interface BackfillRun {
+  /** Ends the run at once: waits are released, listeners removed, nothing more is written. */
   stop: () => void;
   done: Promise<BackfillResult>;
 }
 
 /**
  * Keyset traversal by id: each batch lists books after the last one handled, so a book whose image
- * fails to decode is skipped for this run and never blocks later ones. Stops on `stop()`, on a
- * restore (an 'all' event) and on a repository failure; checks for that after each decode and
- * again before committing. The repository writes only if each cover is still the one read.
+ * fails to decode is skipped for this run and never blocks later ones. Before each book and before
+ * committing it waits while the page is hidden. Stops on `stop()`, on a restore (an 'all' event)
+ * and on a repository failure; the stop is checked again under the write lock, so a batch whose
+ * run ended while it waited for the lock writes nothing. The repository writes a hash only if the
+ * cover is still the one read.
  */
 export function startBlurHashBackfill(deps: BackfillDeps): BackfillRun {
   const batchSize = deps.batchSize ?? 20;
+  const abort = new AbortController();
   let stopped: BackfillResult['stopped'];
+  const end = (why: NonNullable<BackfillResult['stopped']>) => {
+    stopped ??= why;
+    abort.abort();
+  };
   const unsubscribe = deps.events.subscribe((event) => {
-    if (event.kind === 'all') stopped ??= 'restore';
+    if (event.kind === 'all') end('restore');
   });
   const result: BackfillResult = { written: 0, skipped: 0 };
+  const ended = () => stopped !== undefined;
+  /** Waits until idle and visible; false when the run ended meanwhile. */
+  const ready = async (): Promise<boolean> => {
+    await deps.visible(abort.signal);
+    return !ended();
+  };
 
   const run = async (): Promise<BackfillResult> => {
     let afterId = 0;
     for (;;) {
-      await deps.idle();
-      await deps.visible();
-      if (stopped) return { ...result, stopped };
+      await deps.idle(abort.signal);
+      if (!(await ready())) return { ...result, stopped };
       const batch = await deps.repo.listBooksMissingBlurHash(afterId, batchSize);
       if (batch.length === 0) return result;
       afterId = batch[batch.length - 1]!.id;
       const hashes: { id: number; blurHash: string; token: CoverToken }[] = [];
       for (const { id, token } of batch) {
-        if (stopped) return { ...result, stopped };
+        if (!(await ready())) return { ...result, stopped };
         const bytes = await deps.repo.readCoverIfToken(id, token);
         const hash = bytes ? await deps.encode(bytes) : null;
-        if (stopped) return { ...result, stopped };
+        if (ended()) return { ...result, stopped };
         if (hash === null) result.skipped++;
         else hashes.push({ id, blurHash: hash, token });
       }
-      if (stopped) return { ...result, stopped };
-      const written = await deps.repo.setBlurHashesIfCoversUnchanged(hashes);
+      if (!(await ready())) return { ...result, stopped };
+      const written = await deps.repo.setBlurHashesIfCoversUnchanged(hashes, {
+        stillWanted: () => !ended(),
+      });
+      if (ended()) return { ...result, written: result.written + written.length, stopped };
       result.written += written.length;
       result.skipped += hashes.length - written.length;
     }
@@ -76,38 +92,59 @@ export function startBlurHashBackfill(deps: BackfillDeps): BackfillRun {
   const done = run()
     .catch((e: unknown) => {
       console.warn('Blurhash backfill stopped', e);
-      return { ...result, stopped: 'error' as const };
+      stopped ??= 'error';
+      return { ...result, stopped };
     })
-    .finally(unsubscribe);
-  return {
-    stop: () => {
-      stopped ??= 'stop';
-    },
-    done,
-  };
+    .finally(() => {
+      unsubscribe();
+      abort.abort(); // releases any wait still registered
+    });
+  return { stop: () => end('stop'), done };
 }
 
 /** Browser scheduling for `startBlurHashBackfill`: idle callback (timer fallback), visibility. */
 export const browserBackfillScheduling = {
-  idle: (): Promise<void> =>
+  idle: (signal: AbortSignal): Promise<void> =>
     new Promise((resolve) => {
-      if (typeof requestIdleCallback === 'function') {
-        requestIdleCallback(() => resolve(), { timeout: 2000 });
-      } else {
-        setTimeout(resolve, 50);
-      }
-    }),
-  visible: (): Promise<void> =>
-    new Promise((resolve) => {
-      if (typeof document === 'undefined' || document.visibilityState !== 'hidden') {
-        resolve();
-        return;
-      }
-      const onChange = () => {
-        if (document.visibilityState === 'hidden') return;
-        document.removeEventListener('visibilitychange', onChange);
+      if (signal.aborted) return resolve();
+      const finish = () => {
+        signal.removeEventListener('abort', onAbort);
         resolve();
       };
+      let onAbort: () => void;
+      if (typeof requestIdleCallback === 'function') {
+        const handle = requestIdleCallback(finish, { timeout: 2000 });
+        onAbort = () => {
+          cancelIdleCallback(handle);
+          finish();
+        };
+      } else {
+        const handle = setTimeout(finish, 50);
+        onAbort = () => {
+          clearTimeout(handle);
+          finish();
+        };
+      }
+      signal.addEventListener('abort', onAbort, { once: true });
+    }),
+  visible: (signal: AbortSignal): Promise<void> =>
+    new Promise((resolve) => {
+      if (
+        signal.aborted ||
+        typeof document === 'undefined' ||
+        document.visibilityState !== 'hidden'
+      ) {
+        return resolve();
+      }
+      const finish = () => {
+        document.removeEventListener('visibilitychange', onChange);
+        signal.removeEventListener('abort', finish);
+        resolve();
+      };
+      const onChange = () => {
+        if (document.visibilityState !== 'hidden') finish();
+      };
       document.addEventListener('visibilitychange', onChange);
+      signal.addEventListener('abort', finish, { once: true });
     }),
 };

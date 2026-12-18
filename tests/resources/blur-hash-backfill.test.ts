@@ -8,7 +8,7 @@ import { openBooksDatabase } from '../../src/database/database-provider';
 import { WEB_SCHEMA_VERSION } from '../../src/database/web-migrations';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
-import { Repository } from '../../src/resources/repository';
+import { Repository, type CoverAction } from '../../src/resources/repository';
 import type { LibraryEvent } from '../../src/resources/library-events';
 import { memoryLibrary, reopenableLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
@@ -212,6 +212,52 @@ describe('keep rule: the stored hash survives a keep, whatever the draft carries
     expect(hashOf(lib, a)).toBe(H);
     expect(hashOf(lib, b)).toBeNull();
     expect(await repo.readCover(a)).toEqual(jpeg(1));
+  });
+});
+
+describe('write method x cover action matrix (stale non-null draft hash)', () => {
+  const STORED = 'LKO2?U%2Tw=w';
+  const STALE = 'LSTALEhash00';
+  const NEW = 'L00000fQfQfQ';
+  type Write = (repo: Repository, b: Book, cover: CoverAction) => Promise<unknown>;
+  const writes: [string, Write][] = [
+    ['updateBookWithCover', (r, b, c) => r.updateBookWithCover(b, c)],
+    [
+      'updateBookIfUnchanged',
+      async (r, b, c) => {
+        const res = await r.updateBookIfUnchanged(b, (await r.getBookSnapshot(b.id!))!.rev, c);
+        expect(res.kind).toBe('saved');
+      },
+    ],
+    ['overwriteBook', (r, b, c) => r.overwriteBook(b, c)],
+  ];
+  const covers: [string, CoverAction, string | null][] = [
+    ['keep', { kind: 'keep' }, STORED],
+    ['set', { kind: 'set', bytes: jpeg(7) }, NEW],
+    ['remove', { kind: 'remove' }, null],
+  ];
+  for (const [wname, write] of writes) {
+    it.each(covers)(`${wname} %s`, async (_c, cover, expected) => {
+      const { lib, repo } = await setup();
+      const id = await bookWithCover(repo);
+      await backfill(repo, id, STORED);
+      const r0 = rev(lib, id);
+      const draft = (await repo.getBook(id))!.copyWith({
+        blurHash: cover.kind === 'set' ? NEW : STALE, // a set brings its own hash
+      });
+      await write(repo, draft, cover);
+      expect(hashOf(lib, id)).toBe(expected);
+      expect(rev(lib, id)).toBeGreaterThan(r0);
+    });
+  }
+  it.each(covers)('addBook %s', async (_c, cover) => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(
+      book('n', { blurHash: cover.kind === 'set' ? NEW : STALE }),
+      cover,
+    );
+    expect(hashOf(lib, id)).toBe(cover.kind === 'set' ? NEW : null);
+    expect(rev(lib, id)).toBeGreaterThan(0);
   });
 });
 
