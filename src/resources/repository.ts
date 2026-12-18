@@ -15,6 +15,7 @@ import type { SqlStatement } from '../database/sql-db';
 import type { Book } from '../model/book';
 import { currentCoverGeneration } from '../core/helpers/backup/backup-general';
 import { DEFAULT_COVER_GENERATION, newCoverFileName } from './cover-store';
+import { normalizeIsbn } from './open-library-ids';
 import {
   collectCoverGarbageQuietly,
   readCoverOf,
@@ -402,6 +403,74 @@ export class Repository {
     });
     if (written.length > 0) this.lib.events.emit({ kind: 'books', ids: written });
     return written;
+  };
+
+  /**
+   * Books for "download missing covers" (contract 11): not deleted, no cover, optionally only
+   * `ids`; with the covers generation they were listed in. ISBN as stored (the caller checks it).
+   */
+  listBooksMissingCovers = async (
+    ids?: readonly number[],
+  ): Promise<{ id: number; isbn: string | null; generation: string }[]> =>
+    withLibraryLock(
+      async () => {
+        const only = ids ? ` AND id IN (${ids.map(() => '?').join(',') || 'NULL'})` : '';
+        const rows = await this.lib.db.select(
+          `SELECT id, isbn, ${GENERATION_SQL} AS generation FROM booksTable ` +
+            `WHERE deleted = 0 AND has_cover = 0${only} ORDER BY id`,
+          ids ? [...ids] : [],
+        );
+        return rows.map((r) => ({
+          id: Number(r.id),
+          isbn: typeof r.isbn === 'string' ? r.isbn : null,
+          generation: String(r.generation),
+        }));
+      },
+      { mode: 'shared' },
+    );
+
+  /**
+   * Sets a downloaded cover only if, under the lock, the book still exists, is not deleted, has no
+   * cover, its normalised ISBN is `expected.isbn`'s and the covers generation is unchanged (a
+   * restore in between skips it). Writes the cover file, `has_cover` and `blur_hash`, nothing
+   * else: no `date_modified` (Dart), but the revision is bumped (the cover really changed).
+   * `stillWanted` is checked once the lock is held: false writes nothing.
+   */
+  setCoverIfStillMissing = async (
+    id: number,
+    expected: { isbn: string; coversGeneration: string },
+    bytes: Uint8Array,
+    blurHash: string | null,
+    opts: { stillWanted?: () => boolean } = {},
+  ): Promise<'written' | 'skipped' | 'cancelled'> => {
+    const want = { ...expected };
+    const result = await withLibraryLock(async () => {
+      if (opts.stillWanted?.() === false) return 'cancelled' as const;
+      const rows = await this.lib.db.select(
+        `SELECT isbn, deleted, has_cover, ${GENERATION_SQL} AS generation FROM booksTable WHERE id = ?`,
+        [id],
+      );
+      const row = rows[0];
+      if (
+        !row ||
+        Number(row.deleted) !== 0 ||
+        Number(row.has_cover) !== 0 ||
+        typeof row.isbn !== 'string' ||
+        normalizeIsbn(row.isbn) !== normalizeIsbn(want.isbn) ||
+        String(row.generation) !== want.coversGeneration
+      ) {
+        return 'skipped' as const;
+      }
+      const statements = await this.coverStatements(id, { kind: 'set', bytes });
+      statements.push({
+        sql: 'UPDATE booksTable SET blur_hash = ? WHERE id = ?',
+        bind: [blurHash, id],
+      });
+      await this.lib.db.batch(statements);
+      return 'written' as const;
+    });
+    if (result === 'written') this.lib.events.emit({ kind: 'books', ids: [id] });
+    return result;
   };
 
   private async coverIsToken(id: number, token: CoverToken): Promise<boolean> {
