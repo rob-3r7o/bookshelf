@@ -211,6 +211,7 @@ describe('validation of hostile or overlong values', () => {
       'OL1',
       'OL1MM',
       'OL26320A',
+      'OL1234567890123456W', // 16 digits: more than the shared validators allow
     ]) {
       expect(one(`olid=${enc(bad)}`).book.olid, bad).toBeNull();
     }

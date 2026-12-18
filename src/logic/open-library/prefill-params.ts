@@ -19,13 +19,15 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import { bookFormatToBookType, bookTypeToBookFormat } from '../../core/constants/enums/book-format';
 import { TAG_SEPARATOR, type Book } from '../../model/book';
-import { workIdFromKey } from '../../resources/open-library-ids';
+import { editionIdFromKey, workIdFromKey } from '../../resources/open-library-ids';
 import { listSlug, parseListParam } from '../../ui/app-shell/routes';
 import { newBookDraftSource } from '../actions/book-actions';
 import { cleanText, clipText, FORM_LIMITS, isValidText } from './form-limits';
 import type { NewBookDefaults, OlPrefill } from './types';
 
-const OLID_PATTERN = /^OL[1-9]\d*[WM]$/;
+/** A bare work or edition id, by the shared validators (at most 15 digits, so never clipped). */
+const isOlid = (v: string) => workIdFromKey(v) === v || editionIdFromKey(v) === v;
+const OLID_PATTERN = { test: isOlid };
 const FORMATS: readonly string[] = ['paperback', 'hardcover', 'ebook', 'audiobook'];
 
 /** Author names joined with ", ", cut at a name boundary when over the limit. */
@@ -60,7 +62,7 @@ export function toPrefillParams(prefill: OlPrefill): URLSearchParams {
     if (pages.length <= FORM_LIMITS.pagesDigits) params.set('pages', pages);
   }
   text('isbn', book.isbn, FORM_LIMITS.isbn);
-  if (book.olid !== null && OLID_PATTERN.test(book.olid)) text('olid', book.olid, FORM_LIMITS.olid);
+  if (book.olid !== null && isOlid(book.olid)) text('olid', book.olid, FORM_LIMITS.olid);
   if (book.publicationYear !== null && Number.isSafeInteger(book.publicationYear)) {
     params.set('year', String(book.publicationYear));
   }
@@ -120,7 +122,11 @@ export function fromPrefillParams(
   const status = parseListParam(params.get('status')) ?? defaults.status;
   let prefilled = false;
 
-  const text = (name: string, max: number, pattern?: RegExp): string | null => {
+  const text = (
+    name: string,
+    max: number,
+    pattern?: { test(v: string): boolean },
+  ): string | null => {
     const value = params.get(name);
     if (value === null || !isValidText(value, max)) return null;
     if (pattern !== undefined && !pattern.test(value)) return null;
