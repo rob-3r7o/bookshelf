@@ -93,7 +93,13 @@ export function createOlEditionsStore(
       const controller = new AbortController();
       abort = controller;
       const mine = ++token;
-      const shownAtStart = visibleEditions(start, get().onlyWithCovers).length;
+      // Cards added by this load, counted under the switch as it is now (it may change meanwhile).
+      const startCount = start.editions.length;
+      const added = (e: OlEditionsEntry) => {
+        const only = get().onlyWithCovers;
+        const all = e.editions.slice(startCount);
+        return only ? all.filter(hasCover).length : all.length;
+      };
       let entry = start;
       for (let requests = 1; ; requests++) {
         const offset = entry.nextOffset ?? 0;
@@ -125,19 +131,28 @@ export function createOlEditionsStore(
           error: null,
         };
         put({ ...entry, loadingMore: true });
-        const shown = visibleEditions(entry, get().onlyWithCovers).length;
-        if (res.nextOffset === null || shown - shownAtStart >= OL_EDITIONS_TARGET) break;
+        if (res.nextOffset === null || added(entry) >= OL_EDITIONS_TARGET) break;
         if (requests >= OL_EDITIONS_MAX_REQUESTS) break;
       }
       abort = null;
       put({ ...entry, loadingMore: false });
     };
 
+    const nextPage = () => {
+      const cur = get().current;
+      if (!cur || cur.status !== 'loaded' || cur.loadingMore || cur.nextOffset === null) return;
+      const next = { ...cur, loadingMore: true, error: null };
+      put(next);
+      void load(next);
+    };
+
     return {
       onlyWithCovers: false,
       current: null,
       open: (work) => {
-        if (get().current?.work !== work) get().cancel();
+        // Already showing this work with a load running (an effect re-run): leave it be.
+        if (get().current?.work === work && abort) return;
+        get().cancel();
         const cached = cache.get(work);
         if (cached && cached.status === 'loaded') {
           const shown = cached.loadingMore ? { ...cached, loadingMore: false } : cached;
@@ -145,7 +160,6 @@ export function createOlEditionsStore(
           put(shown);
           return;
         }
-        if (cached?.status === 'loading' && get().current?.work === work) return; // running
         const entry: OlEditionsEntry = {
           work,
           editions: [],
@@ -169,11 +183,9 @@ export function createOlEditionsStore(
         }
       },
       loadMore: () => {
-        const cur = get().current;
-        if (!cur || cur.status !== 'loaded' || cur.loadingMore || cur.nextOffset === null) return;
-        const next = { ...cur, loadingMore: true, error: null };
-        put(next);
-        void load(next);
+        // After a failure only Retry asks again (decision 5): a scroll observer must not.
+        if (get().current?.error) return;
+        nextPage();
       },
       retry: () => {
         const cur = get().current;
@@ -183,7 +195,7 @@ export function createOlEditionsStore(
           put(entry);
           void load(entry);
         } else if (cur.error) {
-          get().loadMore();
+          nextPage();
         }
       },
       cancel: () => {

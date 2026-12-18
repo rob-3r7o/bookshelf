@@ -375,3 +375,90 @@ describe('ol-editions store', () => {
     expect(hasCover(new OLEditionResult({}))).toBe(false);
   });
 });
+
+describe('P3-5a review regressions', () => {
+  it('search: after a failed next page, loadMore asks nothing; retry does', async () => {
+    const { fetch, calls } = manualSearch();
+    const store = createOlSearchStore(fetch);
+    store.getState().search('dune');
+    calls[0]!.resolve(page(10, 30));
+    await flush();
+    store.getState().loadMore();
+    calls[1]!.resolve({ ok: false, reason: 'throttled' });
+    await flush();
+    store.getState().loadMore();
+    expect(calls).toHaveLength(2);
+    store.getState().retry();
+    expect(calls).toHaveLength(3);
+    expect(calls[2]!.params.offset).toBe(10);
+  });
+
+  it('search: the same search again while a page loads changes nothing', async () => {
+    const { fetch, calls } = manualSearch();
+    const store = createOlSearchStore(fetch);
+    store.getState().search('dune');
+    calls[0]!.resolve(page(10, 30));
+    await flush();
+    store.getState().loadMore();
+    store.getState().search('dune');
+    expect(calls[1]!.signal.aborted).toBe(false);
+    expect(store.getState().current!.loadingMore).toBe(true);
+    expect(calls).toHaveLength(2);
+  });
+
+  it('editions: after a failed next page, loadMore asks nothing; retry does', async () => {
+    const all = Array.from({ length: 50 }, (_, i) => edition(i + 1, true));
+    const m = manualEditions(all);
+    const store = createOlEditionsStore(m.fetch);
+    store.getState().open('OL1W');
+    await m.drain();
+    store.getState().loadMore();
+    m.calls[1]!.answer({ kind: 'error', reason: 'throttled', offline: false });
+    await flush();
+    store.getState().loadMore();
+    expect(m.calls).toHaveLength(2);
+    store.getState().retry();
+    expect(m.calls).toHaveLength(3);
+  });
+
+  it('editions: the filter turned on during a load counts under the new filter', async () => {
+    // 24 without covers, then 24 with: the second page alone reaches the target.
+    const all = [
+      ...Array.from({ length: 24 }, (_, i) => edition(i + 1, false)),
+      ...Array.from({ length: 24 }, (_, i) => edition(100 + i, true)),
+      ...Array.from({ length: 24 }, (_, i) => edition(200 + i, true)),
+    ];
+    const m = manualEditions(all);
+    const store = createOlEditionsStore(m.fetch);
+    store.getState().open('OL1W');
+    await m.drain();
+    store.getState().loadMore();
+    store.getState().setOnlyWithCovers(true);
+    await m.drain();
+    expect(m.calls.map((c) => c.offset)).toEqual([0, 24]);
+    expect(visibleEditions(store.getState().current, true)).toHaveLength(24);
+  });
+
+  it('editions: opening the work being loaded changes nothing', async () => {
+    const all = Array.from({ length: 50 }, (_, i) => edition(i + 1, true));
+    const m = manualEditions(all);
+    const store = createOlEditionsStore(m.fetch);
+    store.getState().open('OL1W');
+    await m.drain();
+    store.getState().loadMore();
+    store.getState().open('OL1W');
+    expect(m.calls[1]!.signal.aborted).toBe(false);
+    expect(store.getState().current!.loadingMore).toBe(true);
+    expect(m.calls).toHaveLength(2);
+  });
+
+  it('editions: returning after an unmount during the first load asks again', () => {
+    const m = manualEditions([edition(1, true)]);
+    const store = createOlEditionsStore(m.fetch);
+    store.getState().open('OL1W');
+    store.getState().cancel();
+    store.getState().open('OL1W');
+    expect(m.calls).toHaveLength(2);
+    expect(m.calls[0]!.signal.aborted).toBe(true);
+  });
+});

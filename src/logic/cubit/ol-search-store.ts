@@ -44,7 +44,7 @@ export interface OlSearchState {
    * query clears the screen. The ISBN type is not a term search and is refused (returns false).
    */
   search(query: string, type?: OLSearchType): boolean;
-  /** Next page of the current search (no-op when loading, failed or ended). */
+  /** Next page of the current search (no-op when loading, ended, or after a failure: see retry). */
   loadMore(): void;
   /** Re-runs what failed: the first page, or the next page. */
   retry(): void;
@@ -122,6 +122,15 @@ export function createOlSearchStore(
       });
     };
 
+    const nextPage = () => {
+      const cur = get().current;
+      if (!cur || cur.status !== 'loaded' || cur.loadingMore || cur.nextOffset === null) return;
+      const next = { ...cur, loadingMore: true, error: null };
+      set({ current: next });
+      put(next);
+      void fetchPage(next, cur.nextOffset);
+    };
+
     return {
       type: OLSearchType.general,
       current: null,
@@ -135,6 +144,9 @@ export function createOlSearchStore(
           set({ current: null });
           return true;
         }
+        const cur = get().current;
+        // Already showing this search with a request running (an effect re-run): leave it be.
+        if (cur && abort && keyOf(cur.query, cur.type) === keyOf(query, type)) return true;
         const cached = cache.get(keyOf(query, type));
         get().cancel(); // the previous search, if still running
         if (cached && (cached.status === 'loaded' || cached.status === 'empty')) {
@@ -161,11 +173,9 @@ export function createOlSearchStore(
       },
       loadMore: () => {
         const cur = get().current;
-        if (!cur || cur.status !== 'loaded' || cur.loadingMore || cur.nextOffset === null) return;
-        const next = { ...cur, loadingMore: true, error: null };
-        set({ current: next });
-        put(next);
-        void fetchPage(next, cur.nextOffset);
+        // After a failure only Retry asks again (decision 5): a scroll observer must not.
+        if (cur?.error) return;
+        nextPage();
       },
       retry: () => {
         const cur = get().current;
@@ -176,7 +186,7 @@ export function createOlSearchStore(
           put(entry);
           void fetchPage(entry, 0);
         } else if (cur.error) {
-          get().loadMore();
+          nextPage();
         }
       },
       cancel: () => {
