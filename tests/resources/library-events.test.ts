@@ -101,7 +101,7 @@ describe('review follow-ups (P1-1c)', () => {
     const { lib, seen, repo } = await recorded();
     const id = await repo.addBook(book('a'), { kind: 'set', bytes: new Uint8Array([1]) });
     await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'remove' });
-    await repo.saveCovers(new Map([[id, new Uint8Array([2])]]));
+    await repo.saveCovers(new Map([[id, { bytes: new Uint8Array([2]), blurHash: null }]]));
     await repo.deleteBooksAndCovers(new Set([id]));
     await lib.challenges.save('{"year":2026,"books":1,"pages":null}');
     await expect(lib.challenges.save('not json')).rejects.toThrow();

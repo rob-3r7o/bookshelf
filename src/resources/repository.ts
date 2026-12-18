@@ -14,7 +14,7 @@ import {
 import type { SqlStatement } from '../database/sql-db';
 import type { Book } from '../model/book';
 import { currentCoverGeneration } from '../core/helpers/backup/backup-general';
-import { newCoverFileName } from './cover-store';
+import { DEFAULT_COVER_GENERATION, newCoverFileName } from './cover-store';
 import {
   collectCoverGarbageQuietly,
   readCoverOf,
@@ -29,6 +29,18 @@ export type GuardedSave =
 
 export type CoverAction =
   { kind: 'keep' } | { kind: 'set'; bytes: Uint8Array } | { kind: 'remove' };
+
+/**
+ * Which cover a backfill read (plans/phase-3.md contract 2): copy-on-write file name in a cover
+ * generation. The name alone is not enough, a restore reuses `7.jpg` in a new generation.
+ */
+export interface CoverToken {
+  generation: string;
+  file: string;
+}
+
+/** Blurhash follows the cover (Phase 3 contract 1): only `set` and `remove` change it. */
+const keepsHash = (cover: CoverAction) => ({ keepBlurHash: cover.kind === 'keep' });
 
 /** The id a write touched; a book without id touches nothing (the write itself will fail). */
 const idOf = (book: Book): number[] => (book.id === null ? [] : [book.id]);
@@ -100,11 +112,12 @@ export class Repository {
       (c) => c.createBooks(books),
       (ids) => ids,
     );
+  /** Keeps the stored cover, so it keeps the stored blurhash too (Phase 3 contract 1). */
   updateBook = (input: Book) => {
     const book = input.copyWith({}); // snapshot: Book fields are mutable
     const touched = idOf(book);
     return this.write(
-      (c) => c.updateBook(book),
+      (c) => c.updateBook(book, { keepBlurHash: true }),
       () => touched,
     );
   };
@@ -173,8 +186,9 @@ export class Repository {
           book.copyWith({
             id: null,
             hasCover: false,
-            // `remove` means no cover and no blurhash, also for a new book.
-            ...(cover.kind === 'remove' ? { blurHash: null } : {}),
+            // Only `set` gives a new book a cover, so only `set` keeps the caller's blurhash:
+            // `keep` and `remove` both mean no cover and no hash (Phase 3 contract 1).
+            ...(cover.kind === 'set' ? {} : { blurHash: null }),
           }),
         ]);
         const statements = [
@@ -197,7 +211,10 @@ export class Repository {
     return this.write(
       async () => {
         if (id === null) throw new Error('updateBookWithCover needs a book id');
-        const statements = [updateBookStatement(book), ...(await this.coverStatements(id, cover))];
+        const statements = [
+          updateBookStatement(book, keepsHash(cover)),
+          ...(await this.coverStatements(id, cover)),
+        ];
         return (await this.lib.db.batch(statements)).changes[0]!;
       },
       () => touched,
@@ -226,7 +243,10 @@ export class Repository {
         result = { kind: 'conflict', currentRev: current };
         return;
       }
-      const statements = [updateBookStatement(book), ...(await this.coverStatements(id, cover))];
+      const statements = [
+        updateBookStatement(book, keepsHash(cover)),
+        ...(await this.coverStatements(id, cover)),
+      ];
       await this.lib.db.batch(statements);
       result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))! };
       await collectCoverGarbageQuietly(this.lib);
@@ -238,15 +258,23 @@ export class Repository {
   /** Book + revision from one query (contract 3); drafts start from this. */
   getBookSnapshot = (id: number) => this.dbController.getBookSnapshot(id);
 
-  /** `BookCubit.saveCovers`: set covers of existing books (ids without a book are ignored). */
-  saveCovers = (covers: Map<number, Uint8Array>): Promise<void> => {
-    const entries = [...covers]; // snapshot: the caller may change its map meanwhile
+  /**
+   * `BookCubit.saveCovers`: set covers of existing books (ids without a book are ignored). Each
+   * cover comes with its blurhash (Phase 3 contract 1; Dart's caller set it on the book).
+   */
+  saveCovers = (
+    covers: Map<number, { bytes: Uint8Array; blurHash: string | null }>,
+  ): Promise<void> => {
+    const entries = [...covers].map(([id, c]) => [id, { ...c }] as const); // snapshot
     const touched = entries.map(([id]) => id);
     return this.write(
       async () => {
         const statements: SqlStatement[] = [];
-        for (const [id, bytes] of entries) {
-          statements.push(...(await this.coverStatements(id, { kind: 'set', bytes })));
+        for (const [id, { bytes, blurHash }] of entries) {
+          statements.push(...(await this.coverStatements(id, { kind: 'set', bytes })), {
+            sql: 'UPDATE booksTable SET blur_hash = ? WHERE id = ?',
+            bind: [blurHash, id],
+          });
         }
         if (statements.length > 0) await this.lib.db.batch(statements);
       },
@@ -304,7 +332,7 @@ export class Repository {
     await withLibraryLock(async () => {
       if ((await this.dbController.getBookRev(id)) === null) return;
       await this.lib.db.batch([
-        updateBookStatement(book),
+        updateBookStatement(book, keepsHash(cover)),
         ...(await this.coverStatements(id, cover)),
       ]);
       result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))! };
@@ -316,4 +344,72 @@ export class Repository {
 
   /** The book's committed cover, or null (shared lock: never overlaps a replacement or GC). */
   readCover = (id: number) => withLibraryLock(() => readCoverOf(this.lib, id), { mode: 'shared' });
+
+  // Blurhash backfill (plans/phase-3.md contract 2). No Dart equivalent.
+
+  /** Books with a cover and no hash, not deleted, `id > afterId`, in id order, with their cover. */
+  listBooksMissingBlurHash = async (
+    afterId: number,
+    limit: number,
+  ): Promise<{ id: number; token: CoverToken }[]> => {
+    const rows = await this.lib.db.select(
+      `SELECT b.id, c.file, ${GENERATION_SQL} AS gen FROM booksTable b ` +
+        'JOIN web_covers c ON c.book_id = b.id ' +
+        'WHERE b.has_cover = 1 AND b.blur_hash IS NULL AND b.deleted = 0 AND b.id > ? ' +
+        'ORDER BY b.id LIMIT ?',
+      [afterId, limit],
+    );
+    return rows.map((r) => ({
+      id: Number(r.id),
+      token: { generation: String(r.gen), file: String(r.file) },
+    }));
+  };
+
+  /** The cover bytes, only if the book's cover is still `token` (shared lock). */
+  readCoverIfToken = (id: number, token: CoverToken): Promise<Uint8Array | null> =>
+    withLibraryLock(
+      async () => {
+        if (!(await this.coverIsToken(id, token))) return null;
+        return this.lib.covers.readFile(token.generation, token.file);
+      },
+      { mode: 'shared' },
+    );
+
+  /**
+   * Writes each hash only if, under the lock, the book is not deleted, still has no hash and its
+   * cover is still `token`. Sets nothing but `blur_hash`: no `date_modified`, no revision (web
+   * migration 5). One event listing the books written; none if nothing was. Returns their ids.
+   */
+  setBlurHashesIfCoversUnchanged = async (
+    entries: readonly { id: number; blurHash: string; token: CoverToken }[],
+  ): Promise<number[]> => {
+    const items = entries.map((e) => ({ ...e, token: { ...e.token } })); // snapshot
+    let written: number[] = [];
+    await withLibraryLock(async () => {
+      if (items.length === 0) return;
+      const result = await this.lib.db.batch(
+        items.map(({ id, blurHash, token }) => ({
+          sql:
+            'UPDATE booksTable SET blur_hash = ? WHERE id = ? AND deleted = 0 AND has_cover = 1 ' +
+            'AND blur_hash IS NULL AND EXISTS (SELECT 1 FROM web_covers WHERE book_id = ? AND file = ?) ' +
+            `AND ${GENERATION_SQL} = ?`,
+          bind: [blurHash, id, id, token.file, token.generation],
+        })),
+      );
+      written = items.filter((_, i) => result.changes[i]! > 0).map((e) => e.id);
+    });
+    if (written.length > 0) this.lib.events.emit({ kind: 'books', ids: written });
+    return written;
+  };
+
+  private async coverIsToken(id: number, token: CoverToken): Promise<boolean> {
+    const rows = await this.lib.db.select(
+      `SELECT 1 AS ok FROM web_covers WHERE book_id = ? AND file = ? AND ${GENERATION_SQL} = ?`,
+      [id, token.file, token.generation],
+    );
+    return rows.length > 0;
+  }
 }
+
+/** The current cover generation as SQL (the default when web_meta has none, like `coverSnapshot`). */
+const GENERATION_SQL = `coalesce((SELECT value FROM web_meta WHERE key = 'covers_generation'), '${DEFAULT_COVER_GENERATION}')`;

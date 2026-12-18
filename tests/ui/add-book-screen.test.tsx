@@ -67,7 +67,9 @@ async function setup(
   const repo = new Repository(lib);
   for (const extra of books) await repo.insertBook(makeBook(0, { ...extra, id: null }));
   for (const [id, bytes] of Object.entries(covers)) {
-    await repo.saveCovers(new Map([[Number(id), bytes]]));
+    // Each cover keeps the blurhash its book was created with (saveCovers writes both).
+    const blurHash = (await repo.getBook(Number(id)))?.blurHash ?? null;
+    await repo.saveCovers(new Map([[Number(id), { bytes, blurHash }]]));
   }
   const stores = createAppStores(lib, { storage: null, warn: () => undefined });
   configure?.(stores);

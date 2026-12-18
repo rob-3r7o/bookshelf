@@ -112,8 +112,8 @@ describe('cover actions', () => {
     const id = await repo.insertBook(book('a'));
     await repo.saveCovers(
       new Map([
-        [id, bytes(3)],
-        [id + 50, bytes(4)],
+        [id, { bytes: bytes(3), blurHash: null }],
+        [id + 50, { bytes: bytes(4), blurHash: null }],
       ]),
     );
     expect(await repo.readCover(id)).toEqual(bytes(3));
@@ -284,8 +284,8 @@ describe('review follow-ups (P1-1b)', () => {
     await expect(
       repo.saveCovers(
         new Map([
-          [a, bytes(1)],
-          [b, bytes(2)],
+          [a, { bytes: bytes(1), blurHash: null }],
+          [b, { bytes: bytes(2), blurHash: null }],
         ]),
       ),
     ).rejects.toThrow();

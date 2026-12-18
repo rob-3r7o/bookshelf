@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 4;
+export const WEB_SCHEMA_VERSION = 5;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -104,7 +104,33 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'BEGIN DELETE FROM web_book_rev WHERE book_id = OLD.id; END',
     );
   },
+  // 5: the blurhash backfill must not cause edit conflicts (plans/phase-3.md contract 2). The update
+  // trigger fires only when a column other than blur_hash appears in the SET list; SQLite's
+  // `UPDATE OF` fires even when the value is unchanged, so every existing write (which always sets
+  // another column) still bumps. The column list comes from the live schema: an upstream migration
+  // that adds a column must recreate this trigger (a test compares the list with the table).
+  5: (db) => {
+    db.exec('DROP TRIGGER IF EXISTS web_book_rev_update');
+    db.exec(revUpdateTriggerSql(db));
+  },
 };
+
+const REV_BUMP =
+  "UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'book_rev_seq'; " +
+  'INSERT OR REPLACE INTO web_book_rev (book_id, rev) ' +
+  "VALUES (NEW.id, (SELECT CAST(value AS INTEGER) FROM web_meta WHERE key = 'book_rev_seq'));";
+
+/** `web_book_rev_update` on every booksTable column except blur_hash (migration 5). */
+function revUpdateTriggerSql(db: SqlDb): string {
+  const columns = db
+    .select('PRAGMA table_info(booksTable)')
+    .map((r) => String(r.name))
+    .filter((c) => c !== 'blur_hash');
+  return (
+    `CREATE TRIGGER web_book_rev_update AFTER UPDATE OF ${columns.join(', ')} ON booksTable ` +
+    `BEGIN ${REV_BUMP} END`
+  );
+}
 
 export function getWebSchemaVersion(db: SqlDb): number {
   const exists = db.select(

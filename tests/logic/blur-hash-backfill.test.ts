@@ -1,0 +1,142 @@
+// P3-2: the background blurhash backfill runner (plans/phase-3.md contract 3).
+import { describe, expect, it, vi } from 'vitest';
+import { BookStatus } from '../../src/core/constants/enums/book-status';
+import { startBlurHashBackfill, type BackfillDeps } from '../../src/logic/blur-hash-backfill';
+import { Book } from '../../src/model/book';
+import { DartDateTime } from '../../src/model/dart-date-time';
+import type { LibraryEvent } from '../../src/resources/library-events';
+import { Repository } from '../../src/resources/repository';
+import { memoryLibrary } from '../helpers/library';
+import { jpeg } from '../helpers/synthetic-backup';
+
+const d = DartDateTime.parse('2026-01-01T00:00:00.000');
+const book = (title: string) =>
+  new Book({
+    title,
+    author: 'A',
+    status: BookStatus.read,
+    readings: [],
+    dateAdded: d,
+    dateModified: d,
+  });
+
+/** `n` books with a cover and no hash; cover bytes carry the book's number in byte 3. */
+async function setup(n: number) {
+  const lib = await memoryLibrary();
+  const repo = new Repository(lib);
+  const ids: number[] = [];
+  for (let i = 1; i <= n; i++)
+    ids.push(await repo.addBook(book(`b${i}`), { kind: 'set', bytes: jpeg(i) }));
+  const events: LibraryEvent[] = [];
+  lib.events.subscribe((e) => void events.push(e));
+  const hashOf = (id: number) =>
+    lib.sql.select('SELECT blur_hash FROM booksTable WHERE id = ?', [id])[0]?.blur_hash ?? null;
+  return { lib, repo, ids, events, hashOf };
+}
+
+/** Hash = "H" + the seed byte; seeds in `bad` fail to decode. */
+const fakeEncode =
+  (bad: number[] = []) =>
+  (bytes: Uint8Array) =>
+    Promise.resolve(bad.includes(bytes[3]!) ? null : `H${bytes[3]}`);
+
+const deps = (
+  repo: Repository,
+  lib: { events: BackfillDeps['events'] },
+  over: Partial<BackfillDeps> = {},
+) =>
+  ({
+    repo,
+    events: lib.events,
+    encode: fakeEncode(),
+    idle: () => Promise.resolve(),
+    visible: () => Promise.resolve(),
+    batchSize: 2,
+    ...over,
+  }) satisfies BackfillDeps;
+
+describe('blurhash backfill runner', () => {
+  it('fills every missing hash in batches, one event per batch', async () => {
+    const { lib, repo, ids, events, hashOf } = await setup(5);
+    const result = await startBlurHashBackfill(deps(repo, lib)).done;
+    expect(result).toEqual({ written: 5, skipped: 0 });
+    expect(ids.map(hashOf)).toEqual(['H1', 'H2', 'H3', 'H4', 'H5']);
+    expect(events.map((e) => e.ids)).toEqual([[ids[0], ids[1]], [ids[2], ids[3]], [ids[4]]]);
+  });
+
+  it('a bad image is skipped and never blocks the ones after it; the next run retries it', async () => {
+    const { lib, repo, ids, hashOf } = await setup(5);
+    const result = await startBlurHashBackfill(deps(repo, lib, { encode: fakeEncode([1, 2]) }))
+      .done;
+    expect(result).toEqual({ written: 3, skipped: 2 });
+    expect(ids.map(hashOf)).toEqual([null, null, 'H3', 'H4', 'H5']);
+    const again = await startBlurHashBackfill(deps(repo, lib)).done;
+    expect(again).toEqual({ written: 2, skipped: 0 });
+  });
+
+  it('a restore stops it for good (this run)', async () => {
+    const { lib, repo, ids, hashOf } = await setup(4);
+    let calls = 0;
+    const encode = async (bytes: Uint8Array) => {
+      if (++calls === 3) lib.events.emit({ kind: 'all' }); // a restore during the second batch
+      return fakeEncode()(bytes);
+    };
+    const result = await startBlurHashBackfill(deps(repo, lib, { encode })).done;
+    expect(result).toEqual({ written: 2, skipped: 0, stopped: 'restore' });
+    expect(ids.map(hashOf)).toEqual(['H1', 'H2', null, null]);
+  });
+
+  it('stop() between decode and commit writes nothing for that batch', async () => {
+    const { lib, repo, ids, events, hashOf } = await setup(2);
+    const run = startBlurHashBackfill(
+      deps(repo, lib, {
+        encode: async (bytes) => {
+          if (bytes[3] === 2) run.stop();
+          return fakeEncode()(bytes);
+        },
+      }),
+    );
+    expect(await run.done).toEqual({ written: 0, skipped: 0, stopped: 'stop' });
+    expect(ids.map(hashOf)).toEqual([null, null]);
+    expect(events).toHaveLength(0);
+  });
+
+  it('waits while the page is hidden and continues when it is shown', async () => {
+    const { lib, repo, ids, hashOf } = await setup(1);
+    let show!: () => void;
+    const shown = new Promise<void>((r) => (show = r));
+    const list = vi.spyOn(repo, 'listBooksMissingBlurHash');
+    const run = startBlurHashBackfill(deps(repo, lib, { visible: () => shown }));
+    await new Promise((r) => setTimeout(r, 20));
+    expect(list).not.toHaveBeenCalled();
+    show();
+    expect(await run.done).toEqual({ written: 1, skipped: 0 });
+    expect(hashOf(ids[0]!)).toBe('H1');
+  });
+
+  it('a cover replaced while it was being encoded keeps the new cover and gets no stale hash', async () => {
+    const { lib, repo, ids, hashOf } = await setup(1);
+    const id = ids[0]!;
+    const encode = async (bytes: Uint8Array) => {
+      await repo.updateBookWithCover((await repo.getBook(id))!, { kind: 'set', bytes: jpeg(9) });
+      return fakeEncode()(bytes);
+    };
+    const result = await startBlurHashBackfill(deps(repo, lib, { encode, batchSize: 1 })).done;
+    expect(result.written).toBe(0);
+    expect(hashOf(id)).toBeNull();
+    expect(await repo.readCover(id)).toEqual(jpeg(9));
+  });
+
+  it('a repository failure ends the run quietly', async () => {
+    const { lib, repo } = await setup(1);
+    vi.spyOn(repo, 'listBooksMissingBlurHash').mockRejectedValue(new Error('lock lost'));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    expect(await startBlurHashBackfill(deps(repo, lib)).done).toEqual({
+      written: 0,
+      skipped: 0,
+      stopped: 'error',
+    });
+    expect(warn).toHaveBeenCalled();
+    warn.mockRestore();
+  });
+});
