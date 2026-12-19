@@ -1,23 +1,57 @@
 // Port of lib/ui/add_book_screen/widgets/cover_view_edit.dart,
 // lib/ui/add_book_screen/widgets/cover_placeholder.dart and
-// lib/ui/add_book_screen/widgets/edit_cover_options.dart.
-// Decision 4 limits Phase 2 to two cover actions: choose a file from the device (resized to at
-// most 1024 px, JPEG quality 0.9, no crop) and remove the cover. Online search, Open Library, crop
-// and blurhash encoding are Phase 3, so there is no options sheet: the buttons act directly. A
-// replaced cover has no blurhash until the Phase 3 backfill; a kept cover keeps its hash (the
-// draft does this, see edit-book-cubit.ts).
+// lib/ui/add_book_screen/widgets/edit_cover_options.dart (plans/phase-3.md decision 2, contract 10).
+// The cover (or the "Click to add cover" placeholder) and "Change cover" open the options: a menu
+// anchored to the button from 600 px, a bottom sheet below. Items: Load from device (always opens
+// the crop editor first), Get cover from Open Library by the draft's ISBN (not cropped, like
+// Dart), Edit current cover (only with a cover). Remove stays a separate button. A cover being
+// downloaded (the prefill's or one the user asked for) shows a spinner on the cover.
+// Deviations from Dart: "Search online for the cover" is not offered (DuckDuckGo needs a relay,
+// decision 1); an image can also be dropped on the cover or pasted while the cover section has
+// focus (desktop), and both open the crop editor; offline is reported without a request.
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
+import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
+import CropIcon from '@mui/icons-material/Crop';
 import DeleteIcon from '@mui/icons-material/Delete';
-import { Box, Button, ButtonBase, LinearProgress, Typography } from '@mui/material';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import {
+  Box,
+  Button,
+  ButtonBase,
+  CircularProgress,
+  LinearProgress,
+  ListItemIcon,
+  ListItemText,
+  MenuItem,
+  Typography,
+} from '@mui/material';
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from 'react';
 import { useStore, type StoreApi } from 'zustand';
 import { t } from '../../../core/i18n/en';
+import { encodeBlurHash } from '../../../core/helpers/blur-hash-encode';
 import type { EditBookState } from '../../../logic/cubit/edit-book-cubit';
-import { BlurHashBackground } from '../../common/blur-hash-background';
-import { useCoverUrl } from '../../books-screen/use-cover-url';
+import { downloadCover } from '../../../logic/open-library/download-cover';
+import type { ServiceFailure } from '../../../resources/open-library-service';
+import { ResponsiveMenu } from '../../app-shell/responsive-menu';
+import { useRepository } from '../../app-shell/use-repository';
 import { useSnackbar } from '../../app-shell/snackbar-context';
-import { resizeCoverToJpeg } from '../resize-cover';
+import { BlurHashBackground } from '../../common/blur-hash-background';
+import { olFailureKey } from '../../common/ol-failure-text';
+import { useOnline } from '../../common/use-online';
+import { useCoverUrl } from '../../books-screen/use-cover-url';
 import { ab } from '../strings';
+
+// The crop editor and `react-image-crop` load the first time a picture is chosen.
+const CropDialog = lazy(() => import('../crop-dialog'));
 
 const PREVIEW_HEIGHT = { xs: 'min(46dvh, 300px)', md: 'min(60dvh, 440px)' };
 
@@ -37,6 +71,29 @@ function useBytesUrl(bytes: Uint8Array | null): string | null {
   return url;
 }
 
+/** Reports a crop editor chunk that could not be loaded (rare: the app is precached). */
+class CropLoadBoundary extends Component<
+  { onError: () => void; children: ReactNode },
+  { failed: boolean }
+> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  componentDidCatch(error: unknown) {
+    console.error('The crop editor could not be loaded', error);
+    this.props.onError();
+  }
+  render() {
+    return this.state.failed ? null : this.props.children;
+  }
+}
+
+/** The first image of a drop or paste, if any. */
+function imageOf(list: DataTransfer | null): File | undefined {
+  return Array.from(list?.files ?? []).find((file) => file.type.startsWith('image/'));
+}
+
 export function CoverViewEdit({
   store,
   bookId,
@@ -54,35 +111,145 @@ export function CoverViewEdit({
   /** The id of the stored book (edit mode); null for new and duplicated books. */
   bookId: number | null;
 }) {
+  const repo = useRepository();
   const hasCover = useStore(store, (s) => s.draft.hasCover);
   const blurHash = useStore(store, (s) => s.draft.blurHash);
   const coverBytes = useStore(store, (s) => s.coverBytes);
   const saving = useStore(store, (s) => s.saving);
+  const downloading = useStore(store, (s) => s.coverJob === 'downloading');
   const notifier = useSnackbar();
+  const online = useOnline();
   const input = useRef<HTMLInputElement>(null);
   const alive = useRef(true);
+  const trigger = useRef<HTMLElement | null>(null);
+  const changeButton = useRef<HTMLButtonElement>(null);
+  const addButton = useRef<HTMLButtonElement>(null);
+  // The user has opened the options or a picture: the focus is theirs to be kept.
+  const used = useRef(false);
   const [preparing, setPreparing] = useState(false);
+  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
+  /** The picture the crop editor is open on. */
+  const [cropSource, setCropSource] = useState<Blob | null>(null);
+  // Bumped to move focus back to the cover button once a render has made it exist again.
+  const [refocus, setRefocus] = useState(0);
   useEffect(() => {
     alive.current = true;
     return () => {
       alive.current = false;
     };
   }, []);
+  // Focus goes back to the button that opened the options (or, when that was the placeholder and
+  // a cover now stands there, to "Change cover") once a render has made it exist again.
+  useEffect(() => {
+    if (refocus === 0) return;
+    (trigger.current?.isConnected
+      ? trigger.current
+      : (changeButton.current ?? addButton.current)
+    )?.focus();
+  }, [refocus]);
+  // A cover arrived (Open Library, or a crop that finished after the editor closed) and removed
+  // the placeholder that held the focus: "Change cover" takes it, if the user was using the cover.
+  useEffect(() => {
+    const focus = document.activeElement;
+    if (hasCover && used.current && (!focus || focus === document.body)) {
+      changeButton.current?.focus();
+    }
+  }, [hasCover]);
 
   // A chosen file wins; otherwise the stored cover of the book being edited.
   const chosenUrl = useBytesUrl(coverBytes);
   const storedUrl = useCoverUrl(bookId ?? 0, bookId !== null && hasCover && coverBytes === null);
   const url = chosenUrl ?? storedUrl;
   const busy = preparing || saving || locked;
+  const menuOpen = menuAnchor !== null;
 
-  async function pick(file: File | undefined) {
-    if (!file) return; // the picker was cancelled
+  function openOptions(event: React.MouseEvent<HTMLElement>) {
+    if (busy) return;
+    used.current = true;
+    trigger.current = event.currentTarget;
+    setMenuAnchor(event.currentTarget);
+  }
+  const closeMenu = () => setMenuAnchor(null);
+  const closeCrop = () => {
+    setCropSource(null);
+    setRefocus((n) => n + 1);
+  };
+  /** Every picture from the device (picker, drop, paste) is cropped before it becomes the cover. */
+  const openCrop = (file: Blob | undefined) => {
+    if (file && !busy) {
+      used.current = true;
+      setCropSource(file);
+    }
+  };
+
+  function loadFromDevice() {
+    closeMenu();
+    input.current?.click();
+  }
+
+  async function editCurrent() {
+    closeMenu();
+    setPreparing(true);
+    try {
+      const bytes = await store.getState().currentCoverBytes(repo);
+      if (!alive.current) return;
+      if (bytes === null) notifier.notify(t('bookshelf_cover_load_failed'));
+      else openCrop(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'image/jpeg' }));
+    } catch (error) {
+      console.error('The current cover could not be read', error);
+      if (alive.current) notifier.notify(t('bookshelf_cover_load_failed'));
+    } finally {
+      if (alive.current) setPreparing(false);
+    }
+  }
+
+  async function fromOpenLibrary() {
+    closeMenu();
+    const isbn = store.getState().draft.isbn?.trim() ?? '';
+    if (isbn === '') {
+      notifier.notify(t('isbn_cannot_be_empty'), { replace: true });
+      return;
+    }
+    if (!online) {
+      notifier.notify(t('bookshelf_ol_offline'), { replace: true });
+      return;
+    }
+    // A user's cover action: it supersedes the prefill's download and any earlier request.
+    const result = await store.getState().runCoverJob(
+      async (signal) => {
+        const found = await downloadCover({ isbn }, { signal });
+        if (found.kind === 'found') return { kind: 'found', cover: found };
+        if (found.kind === 'not-found') return { kind: 'not-found' };
+        return { kind: 'failed', offline: found.offline, reason: found.reason };
+      },
+      { userAction: true },
+    );
+    if (!alive.current) return;
+    if (result.kind === 'not-found') {
+      notifier.notify(t('cover_not_found_in_ol'), { replace: true });
+    } else if (result.kind === 'failed') {
+      notifier.notify(
+        t(
+          olFailureKey({
+            reason: (result.reason ?? 'bad-data') as ServiceFailure,
+            offline: result.offline,
+          }),
+        ),
+        { replace: true },
+      );
+    }
+  }
+
+  /** The editor's JPEG becomes the draft's cover, with its blurhash. */
+  function applyCrop(bytes: Uint8Array) {
+    setCropSource(null);
+    setRefocus((n) => n + 1);
     setPreparing(true);
     const work = (async () => {
       try {
-        const bytes = await resizeCoverToJpeg(file);
+        const hash = await encodeBlurHash(bytes);
         // The draft takes the cover even if this view is gone; the draft belongs to the form.
-        store.getState().setCover(bytes, null); // P3-9 adds the crop and the blurhash
+        store.getState().setCover(bytes, hash);
       } catch (error) {
         console.error('Cover could not be prepared', error);
         if (alive.current) notifier.notify(ab('bookshelf_cover_unreadable'));
@@ -91,14 +258,48 @@ export function CoverViewEdit({
       }
     })();
     onPrepare(work);
-    await work;
   }
-  const choose = () => {
-    if (!busy) input.current?.click();
-  };
+
+  function unreadable() {
+    setCropSource(null);
+    setRefocus((n) => n + 1);
+    notifier.notify(ab('bookshelf_cover_unreadable'));
+  }
+
+  const spinner = downloading ? (
+    <CircularProgress
+      size={36}
+      aria-label={t('bookshelf_cover_downloading')}
+      data-testid="cover-downloading"
+      sx={{ position: 'absolute', inset: 0, m: 'auto', zIndex: 1 }}
+    />
+  ) : null;
 
   return (
-    <Box component="section" aria-label={ab('bookshelf_cover_section')} data-testid="cover-edit">
+    <Box
+      component="section"
+      aria-label={ab('bookshelf_cover_section')}
+      data-testid="cover-edit"
+      aria-busy={downloading || undefined}
+      onDragOver={(event) => {
+        if (!busy && Array.from(event.dataTransfer.items).some((i) => i.kind === 'file')) {
+          event.preventDefault(); // allows the drop
+          event.dataTransfer.dropEffect = 'copy';
+        }
+      }}
+      onDrop={(event) => {
+        const file = imageOf(event.dataTransfer);
+        if (!file) return;
+        event.preventDefault();
+        openCrop(file);
+      }}
+      onPaste={(event) => {
+        const file = imageOf(event.clipboardData);
+        if (!file) return;
+        event.preventDefault();
+        openCrop(file);
+      }}
+    >
       <Box
         component="input"
         ref={input}
@@ -109,7 +310,7 @@ export function CoverViewEdit({
         aria-hidden="true"
         data-testid="cover-file-input"
         onChange={(event: React.ChangeEvent<HTMLInputElement>) => {
-          void pick(event.target.files?.[0]);
+          openCrop(event.target.files?.[0]);
           event.target.value = ''; // choosing the same file again must fire a change
         }}
       />
@@ -119,7 +320,11 @@ export function CoverViewEdit({
       />
       {hasCover ? (
         <>
-          <Box
+          <ButtonBase
+            component="div"
+            tabIndex={-1} // the keyboard uses "Change cover" below; this is the mouse and touch target
+            onClick={openOptions}
+            aria-disabled={busy}
             data-testid="cover-preview"
             sx={{
               position: 'relative',
@@ -127,6 +332,7 @@ export function CoverViewEdit({
               display: 'flex',
               justifyContent: 'center',
               alignItems: 'center',
+              width: '100%',
               p: 2,
               borderRadius: 3,
               bgcolor: 'action.hover',
@@ -146,16 +352,21 @@ export function CoverViewEdit({
                   maxHeight: '100%',
                   objectFit: 'contain',
                   borderRadius: '10px',
+                  opacity: downloading ? 0.4 : 1,
                 }}
               />
             ) : null}
-          </Box>
+            {spinner}
+          </ButtonBase>
           <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
             <Button
+              ref={changeButton}
               variant="outlined"
               startIcon={<AddPhotoAlternateIcon />}
-              onClick={choose}
+              onClick={openOptions}
               aria-disabled={busy}
+              aria-haspopup="true"
+              aria-expanded={menuOpen || undefined}
               sx={{ flex: 1 }}
               data-testid="cover-change"
             >
@@ -176,10 +387,14 @@ export function CoverViewEdit({
         </>
       ) : (
         <ButtonBase
-          onClick={choose}
+          ref={addButton}
+          onClick={openOptions}
           aria-disabled={busy}
+          aria-haspopup="true"
+          aria-expanded={menuOpen || undefined}
           data-testid="cover-add"
           sx={{
+            position: 'relative',
             width: '100%',
             minHeight: 100,
             gap: 1.5,
@@ -191,10 +406,90 @@ export function CoverViewEdit({
             px: 2,
           }}
         >
-          <AddPhotoAlternateIcon color="primary" />
-          <Typography component="span">{t('click_to_add_cover')}</Typography>
+          <AddPhotoAlternateIcon color="primary" sx={{ opacity: downloading ? 0.3 : 1 }} />
+          <Typography component="span" sx={{ opacity: downloading ? 0.3 : 1 }}>
+            {t('click_to_add_cover')}
+          </Typography>
+          {spinner}
         </ButtonBase>
       )}
+
+      <ResponsiveMenu
+        open={menuOpen}
+        onClose={closeMenu}
+        anchorEl={menuAnchor}
+        title={t('bookshelf_cover_options')}
+        data-testid="cover-options"
+      >
+        {[
+          <MenuItem
+            key="device"
+            onClick={loadFromDevice}
+            sx={{ whiteSpace: 'normal' }}
+            data-testid="cover-option-device"
+          >
+            <ListItemIcon>
+              <FolderOpenIcon />
+            </ListItemIcon>
+            <ListItemText>{t('load_cover_from_phone')}</ListItemText>
+          </MenuItem>,
+          <MenuItem
+            key="open-library"
+            onClick={() => void fromOpenLibrary()}
+            sx={{ whiteSpace: 'normal' }}
+            data-testid="cover-option-open-library"
+          >
+            <ListItemIcon>
+              <CloudDownloadIcon />
+            </ListItemIcon>
+            <ListItemText>{t('get_cover_from_open_library')}</ListItemText>
+          </MenuItem>,
+          ...(hasCover
+            ? [
+                <MenuItem
+                  key="edit"
+                  onClick={() => void editCurrent()}
+                  sx={{ whiteSpace: 'normal' }}
+                  data-testid="cover-option-edit"
+                >
+                  <ListItemIcon>
+                    <CropIcon />
+                  </ListItemIcon>
+                  <ListItemText>{t('edit_current_cover')}</ListItemText>
+                </MenuItem>,
+              ]
+            : []),
+        ]}
+      </ResponsiveMenu>
+
+      {cropSource !== null ? (
+        <CropLoadBoundary onError={unreadable}>
+          <Suspense
+            fallback={
+              <Box
+                role="status"
+                aria-label={t('bookshelf_crop_loading')}
+                sx={{
+                  position: 'fixed',
+                  inset: 0,
+                  display: 'grid',
+                  placeItems: 'center',
+                  zIndex: 1300,
+                }}
+              >
+                <CircularProgress />
+              </Box>
+            }
+          >
+            <CropDialog
+              source={cropSource}
+              onCancel={closeCrop}
+              onApply={applyCrop}
+              onError={unreadable}
+            />
+          </Suspense>
+        </CropLoadBoundary>
+      ) : null}
     </Box>
   );
 }

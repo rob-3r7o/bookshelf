@@ -4,6 +4,7 @@
 // delete while the form is open. Synthetic data only.
 import { expect, test, type Page } from '../fixtures';
 import { restoreLibrary, sampleCover, SAMPLE_BLUR_HASH, type BookSpec } from '../helpers/library';
+import { chooseCover } from '../helpers/cover';
 
 const VIEWPORTS = [
   { name: 'phone 360x740', width: 360, height: 740 },
@@ -55,13 +56,12 @@ for (const vp of VIEWPORTS) {
       await page.goto('/book/1/edit');
       await expect(page.getByTestId('cover-image')).toBeVisible();
 
-      await page.getByTestId('cover-change').click();
-      await page.getByTestId('cover-file-input').setInputFiles({
+      await chooseCover(page, {
         name: 'other.jpg',
         mimeType: 'image/jpeg',
         buffer: sampleCover(2),
       });
-      await expect(page.getByTestId('blur-hash-background')).toHaveCount(0);
+      await expect(page.getByTestId('blur-hash-background')).toHaveCount(1); // the new picture's hash
       // Removing it as well: the draft now has no cover at all.
       await page.getByTestId('cover-remove').click();
       await expect(page.getByTestId('cover-add')).toBeVisible();
@@ -114,8 +114,7 @@ for (const vp of VIEWPORTS) {
     }) => {
       await page.goto('/book/1/duplicate');
       await expect(page.getByTestId('cover-image')).toBeVisible();
-      await page.getByTestId('cover-change').click();
-      await page.getByTestId('cover-file-input').setInputFiles({
+      await chooseCover(page, {
         name: 'copy.jpg',
         mimeType: 'image/jpeg',
         buffer: sampleCover(4),
@@ -123,7 +122,7 @@ for (const vp of VIEWPORTS) {
       await save(page).click();
       await expect(page).toHaveURL(/\/book\/\d+$/);
       const copy = await byTitle(page, 'Covered Book copy');
-      expect(copy).toMatchObject({ has_cover: 1, blur_hash: null });
+      expect(copy).toMatchObject({ has_cover: 1, blur_hash: expect.any(String) });
       expect(await coverB64(page, copy!.id as number)).not.toBe(sampleCover(1).toString('base64'));
       expect(await coverB64(page, 1)).toBe(sampleCover(1).toString('base64'));
       expect(await row(page, 1)).toMatchObject({ has_cover: 1, blur_hash: SAMPLE_BLUR_HASH });
@@ -158,8 +157,7 @@ for (const vp of VIEWPORTS) {
       page,
     }) => {
       await page.goto('/book/1/edit');
-      await page.getByTestId('cover-change').click();
-      await page.getByTestId('cover-file-input').setInputFiles({
+      await chooseCover(page, {
         name: 'new.jpg',
         mimeType: 'image/jpeg',
         buffer: sampleCover(2),
@@ -184,7 +182,10 @@ for (const vp of VIEWPORTS) {
       });
       await save(page).click();
       await expect(page).toHaveURL(/\/book\/1$/);
-      expect(await row(page, 1)).toMatchObject({ title: 'Retitled', blur_hash: null });
+      expect(await row(page, 1)).toMatchObject({
+        title: 'Retitled',
+        blur_hash: expect.any(String),
+      });
       // The new picture was stored (re-encoded at 1024 px, so not byte-identical to the file).
       const stored = await coverB64(page, 1);
       expect(stored).not.toBeNull();
