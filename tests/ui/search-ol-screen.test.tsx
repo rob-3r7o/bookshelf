@@ -719,7 +719,7 @@ describe('ISBN chip', () => {
     fireEvent.submit(field().closest('form')!);
     const banner = await screen.findByTestId('ol-error');
     expect(banner.textContent).toContain('did not answer');
-    expect(document.activeElement).toBe(banner);
+    await waitFor(() => expect(document.activeElement).toBe(banner));
     lookupIsbnMock.mockResolvedValueOnce(prefillBook('Second try'));
     fireEvent.click(within(banner).getByRole('button', { name: 'Try again' }));
     await waitFor(() => expect(loc(router).path).toBe('/book/new'));
