@@ -119,6 +119,7 @@ for (const vp of VIEWPORTS) {
       await expect(options.getByRole('menuitem')).toHaveText([
         'Load cover from your device',
         "Get cover from Open Library by book's ISBN",
+        'Covers from other editions',
       ]);
       const box = (await options.boundingBox())!;
       if (vp.width >= 600) {

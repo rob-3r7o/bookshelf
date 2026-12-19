@@ -321,6 +321,11 @@ export const en = {
   bookshelf_editions_not_found: 'Open Library does not know this book.',
   // P3-7 form
   bookshelf_form_cover_failed: 'The cover could not be downloaded. You can still add one yourself.',
+  // P3-15 editions covers
+  bookshelf_cover_editions: 'Covers from other editions',
+  bookshelf_cover_editions_no_id:
+    'To find other editions, enter an ISBN or an Open Library ID for this book first.',
+  bookshelf_cover_editions_finding: 'Looking for the book',
 } as const;
 
 export type Dictionary = typeof en;

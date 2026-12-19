@@ -4,7 +4,9 @@
 // The cover (or the "Click to add cover" placeholder) and "Change cover" open the options: a menu
 // anchored to the button from 600 px, a bottom sheet below. Items: Load from device (always opens
 // the crop editor first), Get cover from Open Library by the draft's ISBN (not cropped, like
-// Dart), Edit current cover (only with a cover). Remove stays a separate button. A cover being
+// Dart), Covers from other editions (a picker of the covers of the book's other editions on Open
+// Library, not cropped either; P3-15), Edit current cover (only with a cover). Remove stays a
+// separate button. A cover being
 // downloaded (the prefill's or one the user asked for) shows a spinner on the cover.
 // Deviations from Dart: "Search online for the cover" is not offered (DuckDuckGo needs a relay,
 // decision 1); an image can also be dropped on the cover or pasted while the cover section has
@@ -14,6 +16,7 @@ import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import CropIcon from '@mui/icons-material/Crop';
 import DeleteIcon from '@mui/icons-material/Delete';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import {
   Box,
   Button,
@@ -39,7 +42,8 @@ import { useStore, type StoreApi } from 'zustand';
 import { t } from '../../../core/i18n/en';
 import { encodeBlurHash } from '../../../core/helpers/blur-hash-encode';
 import type { EditBookState } from '../../../logic/cubit/edit-book-cubit';
-import { downloadCover } from '../../../logic/open-library/download-cover';
+import { downloadCover, type CoverTarget } from '../../../logic/open-library/download-cover';
+import { hasCoverWorkLead } from '../../../logic/open-library/resolve-cover-work';
 import type { ServiceFailure } from '../../../resources/open-library-service';
 import { ResponsiveMenu } from '../../app-shell/responsive-menu';
 import { useRepository } from '../../app-shell/use-repository';
@@ -48,6 +52,7 @@ import { BlurHashBackground } from '../../common/blur-hash-background';
 import { olFailureKey } from '../../common/ol-failure-text';
 import { useOnline } from '../../common/use-online';
 import { useCoverUrl } from '../../books-screen/use-cover-url';
+import { CoverEditionsDialog } from '../cover-editions-dialog';
 import { ab } from '../strings';
 
 // The crop editor and `react-image-crop` load the first time a picture is chosen.
@@ -130,6 +135,8 @@ export function CoverViewEdit({
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   /** The picture the crop editor is open on. */
   const [cropSource, setCropSource] = useState<Blob | null>(null);
+  /** The ids the editions picker was opened with (a snapshot: the draft may change under it). */
+  const [picker, setPicker] = useState<{ olid: string | null; isbn: string | null } | null>(null);
   // Bumped to move focus back to the cover button once a render has made it exist again.
   const [refocus, setRefocus] = useState(0);
   useEffect(() => {
@@ -205,21 +212,12 @@ export function CoverViewEdit({
     }
   }
 
-  async function fromOpenLibrary() {
-    closeMenu();
-    const isbn = store.getState().draft.isbn?.trim() ?? '';
-    if (isbn === '') {
-      notifier.notify(t('isbn_cannot_be_empty'), { replace: true });
-      return;
-    }
-    if (!online) {
-      notifier.notify(t('bookshelf_ol_offline'), { replace: true });
-      return;
-    }
+  /** Downloads the cover of `target` as a user's cover action and reports what went wrong. */
+  async function downloadCoverFor(target: CoverTarget) {
     // A user's cover action: it supersedes the prefill's download and any earlier request.
     const result = await store.getState().runCoverJob(
       async (signal) => {
-        const found = await downloadCover({ isbn }, { signal });
+        const found = await downloadCover(target, { signal });
         if (found.kind === 'found') return { kind: 'found', cover: found };
         if (found.kind === 'not-found') return { kind: 'not-found' };
         return { kind: 'failed', offline: found.offline, reason: found.reason };
@@ -240,6 +238,39 @@ export function CoverViewEdit({
         { replace: true },
       );
     }
+  }
+
+  async function fromOpenLibrary() {
+    closeMenu();
+    const isbn = store.getState().draft.isbn?.trim() ?? '';
+    if (isbn === '') {
+      notifier.notify(t('isbn_cannot_be_empty'), { replace: true });
+      return;
+    }
+    if (!online) {
+      notifier.notify(t('bookshelf_ol_offline'), { replace: true });
+      return;
+    }
+    await downloadCoverFor({ isbn });
+  }
+
+  function fromOtherEditions() {
+    closeMenu();
+    const { olid, isbn } = store.getState().draft;
+    if (!hasCoverWorkLead({ olid, isbn })) {
+      notifier.notify(t('bookshelf_cover_editions_no_id'), { replace: true });
+      return;
+    }
+    used.current = true;
+    setPicker({ olid, isbn });
+  }
+  const closePicker = () => {
+    setPicker(null);
+    setRefocus((n) => n + 1);
+  };
+  async function chooseEditionCover(coverId: number) {
+    closePicker();
+    await downloadCoverFor({ coverId });
   }
 
   /** The editor's JPEG becomes the draft's cover, with its blurhash. */
@@ -446,6 +477,17 @@ export function CoverViewEdit({
             </ListItemIcon>
             <ListItemText>{t('get_cover_from_open_library')}</ListItemText>
           </MenuItem>,
+          <MenuItem
+            key="editions"
+            onClick={fromOtherEditions}
+            sx={{ whiteSpace: 'normal' }}
+            data-testid="cover-option-editions"
+          >
+            <ListItemIcon>
+              <PhotoLibraryIcon />
+            </ListItemIcon>
+            <ListItemText>{t('bookshelf_cover_editions')}</ListItemText>
+          </MenuItem>,
           ...(hasCover
             ? [
                 <MenuItem
@@ -463,6 +505,15 @@ export function CoverViewEdit({
             : []),
         ]}
       </ResponsiveMenu>
+
+      {picker !== null ? (
+        <CoverEditionsDialog
+          olid={picker.olid}
+          isbn={picker.isbn}
+          onClose={closePicker}
+          onChoose={(coverId) => void chooseEditionCover(coverId)}
+        />
+      ) : null}
 
       {cropSource !== null ? (
         <CropLoadBoundary onError={unreadable}>

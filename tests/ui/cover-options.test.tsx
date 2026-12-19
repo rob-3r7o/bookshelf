@@ -167,7 +167,7 @@ const found = (bytes = COVER_OL) => ({
 });
 
 describe('the options: a menu on wide screens, a bottom sheet on phones', () => {
-  it('opens an anchored menu from 600 px with the two always-available items', async () => {
+  it('opens an anchored menu from 600 px with the three always-available items', async () => {
     setViewportWidth(1440);
     await setup([]);
     await openOptions('cover-add');
@@ -176,6 +176,7 @@ describe('the options: a menu on wide screens, a bottom sheet on phones', () => 
     expect(items.map((i) => i.textContent)).toEqual([
       'Load cover from your device',
       "Get cover from Open Library by book's ISBN",
+      'Covers from other editions',
     ]);
   });
 
@@ -184,7 +185,7 @@ describe('the options: a menu on wide screens, a bottom sheet on phones', () => 
     await setup([]);
     await openOptions('cover-add');
     const sheet = screen.getByRole('dialog', { name: 'Cover options' });
-    expect(within(sheet).getAllByRole('menuitem')).toHaveLength(2);
+    expect(within(sheet).getAllByRole('menuitem')).toHaveLength(3);
     expect(screen.getByTestId('cover-options').className).toContain('MuiDrawer-root');
     // From the breakpoint on it is an anchored Menu again.
     cleanup();
