@@ -734,6 +734,59 @@ describe('ISBN chip', () => {
     expect((await screen.findByTestId('ol-error')).textContent).toContain('Could not reach');
   });
 
+  it.each([
+    ['server', false, 'did not answer'],
+    ['network', true, 'Could not reach'],
+  ] as const)(
+    'shows an incoming online %s scan failure immediately with Retry and manual add',
+    async (reason, offline, message) => {
+      expect(navigator.onLine).toBe(true);
+      const { router } = setup('/add/search');
+      await screen.findByTestId('route-ol-search');
+      await act(() =>
+        router.navigate('/add/search?q=9780306406157&type=isbn', {
+          state: {
+            bookshelfIsbnLookup: {
+              query: '9780306406157',
+              status: 'error',
+              failure: { kind: 'error', reason, offline },
+            },
+          },
+        }),
+      );
+      const banner = await screen.findByTestId('ol-error');
+      expect(banner.textContent).toContain(message);
+      expect(within(banner).getByRole('button', { name: 'Try again' })).toBeTruthy();
+      expect(within(banner).getByRole('button', { name: 'Add book manually' })).toBeTruthy();
+      expect(lookupIsbnMock).not.toHaveBeenCalled();
+      lookupIsbnMock.mockResolvedValueOnce({ kind: 'not-found' });
+      fireEvent.click(within(banner).getByRole('button', { name: 'Try again' }));
+      await screen.findByTestId('ol-empty');
+      expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('shows the offline banner for an incoming scan failure while the browser is offline', async () => {
+    setOnLine(false);
+    const { router } = setup('/add/search');
+    await screen.findByTestId('route-ol-search');
+    await act(() =>
+      router.navigate('/add/search?q=9780306406157&type=isbn', {
+        state: {
+          bookshelfIsbnLookup: {
+            query: '9780306406157',
+            status: 'error',
+            failure: { kind: 'error', reason: 'network', offline: true },
+          },
+        },
+      }),
+    );
+    const banner = await screen.findByTestId('ol-offline');
+    expect(banner.textContent).toContain('You are offline');
+    expect(within(banner).getByRole('button', { name: 'Add book manually' })).toBeTruthy();
+    expect(field().value).toBe('9780306406157');
+  });
+
   it('shows a spinner while the lookup runs and aborts it when the page closes', async () => {
     let signal: AbortSignal | undefined;
     lookupIsbnMock.mockImplementation(
@@ -752,6 +805,15 @@ describe('ISBN chip', () => {
 });
 
 describe('scanner button', () => {
+  it('cleans a scanner marker reached after reload while the scanner is absent', async () => {
+    const { router } = setup('/add/search?q=dune');
+    await screen.findByText('Book 0');
+    await act(() => router.navigate('/add/search?q=dune', { state: { bookshelfDialog: true } }));
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(loc(router).path).toBe('/add/search');
+    expect(screen.queryByRole('dialog', { name: 'Scanner' })).toBeNull();
+  });
+
   it('opens the scanner and a scanned ISBN runs the ISBN lookup', async () => {
     lookupIsbnMock.mockResolvedValue(prefillBook('Scanned'));
     const { router } = setup('/add/search');

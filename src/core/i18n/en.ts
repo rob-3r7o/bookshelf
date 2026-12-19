@@ -53,7 +53,6 @@ export const en = {
   results_lowercase: 'results',
   no_cover: 'No cover',
   only_editions_with_covers: 'Show only editions with covers',
-  camera_error: 'Could not open the camera. Check the camera permission in the app settings.',
   try_again: 'Try again',
   // Scanner-only strings
   bookshelf_scanner_torch_on: 'Torch on',

@@ -452,6 +452,19 @@ describe('offline and failures', () => {
 });
 
 describe('focus', () => {
+  it('moves focus to the first new card after keyboard Load more while another page remains', async () => {
+    await setup(fakeEditions(72));
+    type('field-olid', 'OL1W');
+    await openPicker();
+    await waitFor(() => expect(cards()).toHaveLength(12));
+    const button = screen.getByTestId('ol-editions-load-more');
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(cards()).toHaveLength(24));
+    expect(screen.getByTestId('ol-editions-load-more')).toBeTruthy();
+    await waitFor(() => expect(document.activeElement).toBe(cards()[12]));
+  });
+
   it('goes into the dialog on open (the first card) and back to the cover button on Escape', async () => {
     await setup();
     type('field-olid', 'OL1W');

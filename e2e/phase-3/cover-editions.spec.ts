@@ -128,7 +128,7 @@ for (const vp of VIEWPORTS) {
       await expect(dialog).toBeVisible();
       await expect(cards(page).first()).toBeFocused();
       // Only editions with covers: every 3rd of the 60, loaded until at least 12 show.
-      expect(await cards(page).count()).toBeGreaterThanOrEqual(12);
+      await expect.poll(() => cards(page).count()).toBeGreaterThanOrEqual(12);
       const box = (await dialog.boundingBox())!;
       if (vp.width < 600) {
         expect(box).toMatchObject({ x: 0, y: 0, width: vp.width, height: vp.height });

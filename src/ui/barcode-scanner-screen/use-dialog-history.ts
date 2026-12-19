@@ -21,6 +21,7 @@ import {
   useBlocker,
   useLocation,
   useNavigate,
+  type DataRouter,
   type Location,
   type Path,
   type RouterState,
@@ -38,6 +39,54 @@ export const hasDialogMarker = (state: unknown): boolean =>
 /** The `usr` part of the browser's own record of the current entry (the router's state). */
 function browserState(): unknown {
   return (window.history.state as { usr?: unknown } | null)?.usr;
+}
+
+// Dialog teardown and its host can both notice the same orphaned marker. A browser POP is
+// asynchronous: coalesce requests until the entry changes, rather than issuing Back twice.
+const pendingDismissals = new WeakMap<DataRouter, string>();
+
+function dismissMarkedEntry(router: DataRouter): void {
+  const { location, navigation } = router.state;
+  if (navigation.state !== 'idle' || !hasDialogMarker(location.state)) return;
+  if (pendingDismissals.get(router) === location.key) return;
+  pendingDismissals.set(router, location.key);
+  const unsubscribe = router.subscribe((state) => {
+    if (state.location.key === location.key && hasDialogMarker(state.location.state)) return;
+    pendingDismissals.delete(router);
+    unsubscribe();
+  });
+  const idx = (window.history.state as { idx?: number } | null)?.idx;
+  if (idx === 0) {
+    // A copied/restored marker can be the first entry: remove only our flag, without leaving
+    // the site or losing the active list, hash, or another owner's history state.
+    const state = { ...(location.state as Record<string, unknown>) };
+    delete state.bookshelfDialog;
+    void router.navigate(
+      { pathname: location.pathname, search: location.search, hash: location.hash },
+      { replace: true, state: Object.keys(state).length ? state : null },
+    );
+  } else {
+    void router.navigate(-1);
+  }
+}
+
+/** Host-side cleanup for reload/Forward when the dialog is absent. Registers no blocker. */
+export function useStaleDialogHistory(open: boolean): void {
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
+  const location = useLocation();
+  const ownedMarker = useRef<string | null>(null);
+  useEffect(() => {
+    if (open && hasDialogMarker(location.state)) ownedMarker.current = location.key;
+    if (!router || open) return;
+    // The dialog owns its marker until its Back lands. Observe the router after that pop as well:
+    // a later Forward can arrive with the same key and needs host cleanup.
+    const cleanup = (state: RouterState) => {
+      if (!hasDialogMarker(state.location.state)) ownedMarker.current = null;
+      else if (state.location.key !== ownedMarker.current) dismissMarkedEntry(router);
+    };
+    cleanup(router.state);
+    return router.subscribe(cleanup);
+  }, [router, open, location.key, location.state]);
 }
 
 // no: nothing pushed. pending: pushed, the location has not caught up. yes: the marker entry is
@@ -182,7 +231,7 @@ export function useDialogHistory(open: boolean, dismiss: () => void): void {
         marker.current = 'no';
         const settle = (state: RouterState): boolean => {
           if (state.navigation.state !== 'idle') return false; // still on its way
-          if (hasDialogMarker(state.location.state)) void router.navigate(-1);
+          if (hasDialogMarker(state.location.state)) dismissMarkedEntry(router);
           return true;
         };
         if (settle(router.state)) return;

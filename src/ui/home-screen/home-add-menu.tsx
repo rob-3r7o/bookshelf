@@ -8,7 +8,7 @@ import { useNavigate } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import { t } from '../../core/i18n/en';
-import { lookupIsbn } from '../../logic/open-library/lookup-isbn';
+import { lookupIsbn, type LookupIsbnResult } from '../../logic/open-library/lookup-isbn';
 import { toPrefillParams } from '../../logic/open-library/prefill-params';
 import { useAppStores } from '../app-shell/app-stores';
 import { BOTTOM_NAV_HEIGHT } from '../app-shell/navigation';
@@ -16,6 +16,8 @@ import { ResponsiveMenu } from '../app-shell/responsive-menu';
 import { bookNewPath, listSlug, openLibrarySearchPath } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
+import { useStaleDialogHistory } from '../barcode-scanner-screen/use-dialog-history';
+import { isbnSearchState } from '../search-ol-screen/isbn-search-outcome';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
 
 const ScannerDialog = lazy(() =>
@@ -32,6 +34,7 @@ export function HomeAddMenu({ status, panelWidth }: { status: BookStatus; panelW
   const menuOpen = anchorEl !== null;
   const [scannerOpen, setScannerOpen] = useState(false);
   const [lookingUp, setLookingUp] = useState(false);
+  useStaleDialogHistory(scannerOpen);
 
   useEffect(() => () => abort.current?.abort(), []);
 
@@ -62,10 +65,12 @@ export function HomeAddMenu({ status, panelWidth }: { status: BookStatus; panelW
     setLookingUp(true);
     // Unknown ISBNs and failed requests retain the ISBN on the search page, where retry and
     // manual add are available (including offline). Never silently discard a scanned code.
-    const fallback = () => {
+    const fallback = (result: Exclude<LookupIsbnResult, { kind: 'found' }>) => {
       if (request.signal.aborted) return;
       setLookingUp(false);
-      void navigate(openLibrarySearchPath({ status, q: isbn, type: OLSearchType.isbn }));
+      void navigate(openLibrarySearchPath({ status, q: isbn, type: OLSearchType.isbn }), {
+        state: isbnSearchState(isbn, result),
+      });
     };
     lookupIsbn(isbn, newBookDefaults(stores, listSlug(status)), { signal: request.signal })
       .then((result) => {
@@ -74,10 +79,10 @@ export function HomeAddMenu({ status, panelWidth }: { status: BookStatus; panelW
         if (result.kind === 'found') {
           void navigate(bookNewPath(toPrefillParams(result.prefill)));
         } else {
-          fallback();
+          fallback(result);
         }
       })
-      .catch(fallback);
+      .catch(() => fallback({ kind: 'error', reason: 'network', offline: true }));
   };
 
   return (

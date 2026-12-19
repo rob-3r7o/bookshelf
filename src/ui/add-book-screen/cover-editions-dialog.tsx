@@ -156,6 +156,7 @@ export function CoverEditionsDialog({ olid, isbn, onClose, onChoose }: CoverEdit
       else if (view === 'not-found') done(emptyRef.current);
     } else if (!loadingMore) {
       if (moreFailure !== null) done(bannerRef.current);
+      else if (want.kind === 'after-more' && cards.length > want.from) done(card(want.from));
       else if (hasMore) {
         // Retry removes the focused error button, so its replacement needs focus explicitly.
         if (want.kind === 'after-retry') done(footerButton.current);

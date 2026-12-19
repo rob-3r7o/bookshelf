@@ -15,11 +15,12 @@ const fixture = (name: string) =>
   >;
 
 async function mockOpenLibrary(page: Page) {
-  const state = { offline: false, long: false };
+  const state = { offline: false, long: false, failIsbn: false };
   await page.route('https://covers.openlibrary.org/**', (route) => route.fulfill({ status: 404 }));
   await page.route('https://openlibrary.org/**', (route) => {
     if (state.offline) return route.abort('internetdisconnected');
     const path = new URL(route.request().url()).pathname;
+    if (state.failIsbn && path.startsWith('/isbn/')) return route.abort('failed');
     let body: Record<string, unknown> | undefined;
     if (path === `/isbn/${ISBN}.json`) {
       body = fixture('isbn-9780547928227.json');
@@ -59,6 +60,11 @@ async function tabTo(page: Page, target: Locator) {
 
 const fab = (page: Page) => page.getByRole('button', { name: 'Add book', exact: true });
 const scanner = (page: Page) => page.getByRole('dialog', { name: 'Scan a barcode' });
+const hasScannerMarker = (page: Page) =>
+  page.evaluate(() => {
+    const state = window.history.state as { usr?: { bookshelfDialog?: boolean } } | null;
+    return state?.usr?.bookshelfDialog === true;
+  });
 
 async function noHorizontalScroll(page: Page, overlay?: Locator) {
   await expect
@@ -187,6 +193,38 @@ for (const viewport of [
       }
     });
 
+    test('a scanner marker is cleared after reload and after Forward onto it', async ({ page }) => {
+      await mockOpenLibrary(page);
+      await home(page);
+      await fab(page).click();
+      await page.getByRole('menuitem', { name: 'Scan a barcode' }).click();
+      await expect(scanner(page)).toBeVisible();
+      await expect.poll(() => hasScannerMarker(page)).toBe(true);
+      await page.reload();
+      await expect(scanner(page)).toHaveCount(0);
+      await expect.poll(() => hasScannerMarker(page)).toBe(false);
+      await expect(page).toHaveURL(/\/\?list=for-later$/);
+      await page.goForward();
+      await expect.poll(() => hasScannerMarker(page)).toBe(false);
+      await expect(scanner(page)).toHaveCount(0);
+      await expect(fab(page)).toBeVisible();
+    });
+
+    test('dismissing the scanner then going Forward clears the stale marker', async ({ page }) => {
+      await mockOpenLibrary(page);
+      await home(page);
+      await fab(page).click();
+      await page.getByRole('menuitem', { name: 'Scan a barcode' }).click();
+      await expect(scanner(page)).toBeVisible();
+      await page.keyboard.press('Escape');
+      await expect(scanner(page)).toHaveCount(0);
+      await expect.poll(() => hasScannerMarker(page)).toBe(false);
+      await page.goForward();
+      await expect.poll(() => hasScannerMarker(page)).toBe(false);
+      await expect(scanner(page)).toHaveCount(0);
+      await expect(fab(page)).toBeVisible();
+    });
+
     test('scanned ISBN carries a complete prefill URL through reload, and Back returns home', async ({
       page,
     }) => {
@@ -234,6 +272,27 @@ for (const viewport of [
       expect(new URL(page.url()).searchParams.get('isbn')).toBe(UNKNOWN_ISBN);
       expect(new URL(page.url()).searchParams.get('status')).toBe('for-later');
       await noHorizontalScroll(page);
+    });
+
+    test('a network failure while online shows Retry and manual add immediately', async ({
+      page,
+    }) => {
+      const mock = await mockOpenLibrary(page);
+      mock.failIsbn = true;
+      await home(page);
+      await scanWithKeyboard(page, ISBN);
+      await expect(page.getByTestId('ol-search-input')).toHaveValue(ISBN);
+      await expect(page.getByTestId('ol-error')).toContainText('Could not reach Open Library');
+      await expect(
+        page.getByTestId('ol-error').getByRole('button', { name: 'Try again' }),
+      ).toBeVisible();
+      await expect(
+        page.getByTestId('ol-error').getByRole('button', { name: 'Add book manually' }),
+      ).toBeVisible();
+      expect(await page.evaluate(() => navigator.onLine)).toBe(true);
+      mock.failIsbn = false;
+      await page.getByTestId('ol-error').getByRole('button', { name: 'Try again' }).click();
+      await expect(page.getByTestId('book-form')).toBeVisible();
     });
 
     test('scanner works offline and retains the ISBN for manual add', async ({ page, context }) => {

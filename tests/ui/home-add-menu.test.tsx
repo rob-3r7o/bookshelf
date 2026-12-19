@@ -205,6 +205,34 @@ describe('home scan', () => {
         type: 'isbn',
         q: ISBN,
       });
+      expect(router.state.location.state).toEqual({
+        bookshelfIsbnLookup:
+          kind === 'not-found'
+            ? { query: ISBN, status: 'not-found' }
+            : {
+                query: ISBN,
+                status: 'error',
+                failure: { kind: 'error', reason: 'network', offline: true },
+              },
+      });
+    },
+  );
+
+  it.each(['server', 'network'] as const)(
+    'passes an online %s failure to search for immediate Retry and manual add',
+    async (reason) => {
+      expect(navigator.onLine).toBe(true);
+      lookup.mockResolvedValue({ kind: 'error', reason, offline: reason === 'network' });
+      const { router } = setup();
+      await scan();
+      await waitFor(() => expect(router.state.location.pathname).toBe('/add/search'));
+      expect(router.state.location.state).toEqual({
+        bookshelfIsbnLookup: {
+          query: ISBN,
+          status: 'error',
+          failure: { kind: 'error', reason, offline: reason === 'network' },
+        },
+      });
     },
   );
 
@@ -247,6 +275,25 @@ describe('home scan', () => {
     await act(() => router.navigate(-1));
     expect(router.state.location.pathname).toBe('/');
     expect(router.state.location.state).toBeNull();
+  });
+
+  it('cleans a scanner marker reached after reload while the dialog is absent', async () => {
+    const { router } = setup();
+    await act(() => router.navigate('/?list=for-later', { state: { bookshelfDialog: true } }));
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(router.state.location.pathname).toBe('/');
+    expect(screen.queryByRole('dialog', { name: 'Scan a barcode' })).toBeNull();
+  });
+
+  it('cleans a scanner marker reached by Forward after dismissal', async () => {
+    const { router } = setup();
+    await openScanner();
+    await waitFor(() => expect(router.state.location.state).toEqual({ bookshelfDialog: true }));
+    fireEvent.keyDown(screen.getByTestId('manual-isbn'), { key: 'Escape' });
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    await act(() => router.navigate(1));
+    await waitFor(() => expect(router.state.location.state).toBeNull());
+    expect(screen.queryByRole('dialog', { name: 'Scan a barcode' })).toBeNull();
   });
 
   it('aborts a pending lookup on departure and ignores its late answer', async () => {

@@ -62,8 +62,10 @@ import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { InlineBanner } from '../common/inline-banner';
 import { olFailureKey } from '../common/ol-failure-text';
 import { useOnline } from '../common/use-online';
+import { useStaleDialogHistory } from '../barcode-scanner-screen/use-dialog-history';
 import { BookCardOl } from './book-card-ol';
 import { newBookDefaults, resolveNewBookStatus } from './new-book-defaults';
+import { readIsbnSearchOutcome } from './isbn-search-outcome';
 import { SearchTypeChips } from './search-type-chips';
 
 // The scanner (camera + wasm decoder) loads when first opened, not with this page.
@@ -109,13 +111,23 @@ export function SearchOlScreen() {
   // one: a submit must use what the user chose, not what has been rendered.
   const [text, setText] = useState(urlText);
   const [chip, setChip] = useState(type);
-  const [isbnLookup, setIsbnLookup] = useState<IsbnLookup | null>(null);
+  const [isbnLookup, setIsbnLookup] = useState<IsbnLookup | null>(() =>
+    type === OLSearchType.isbn ? readIsbnSearchOutcome(location.state, query) : null,
+  );
+  const [outcomeKey, setOutcomeKey] = useState(location.key);
+  if (outcomeKey !== location.key) {
+    setOutcomeKey(location.key);
+    const outcome =
+      type === OLSearchType.isbn ? readIsbnSearchOutcome(location.state, query) : null;
+    if (outcome) setIsbnLookup(outcome);
+  }
   const isbnAbort = useRef<AbortController | null>(null);
   const pendingIsbn = useRef<string | null>(null);
   const actionId = useRef(0);
   const [scannerOpened, setScannerOpened] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const cameraButton = useRef<HTMLButtonElement>(null);
+  useStaleDialogHistory(scannerOpen);
 
   // Field <-> URL. `ownWrite`: id of the replace this page made; only the location carrying it is
   // ours, any other navigation to this page refills the field from the URL.
@@ -129,8 +141,15 @@ export function SearchOlScreen() {
     if (!own) {
       setText(urlText);
       setChip(type);
+      const outcome =
+        type === OLSearchType.isbn ? readIsbnSearchOutcome(location.state, query) : null;
+      if (outcome) {
+        actionId.current++;
+        isbnAbort.current?.abort();
+        pendingIsbn.current = null;
+      }
     }
-  }, [location.key, location.state, urlText, type]);
+  }, [location.key, location.state, urlText, query, type]);
 
   const writeUrl = (q: string, nextType: OlSearchTypeChoice) => {
     const id = crypto.randomUUID();
@@ -321,9 +340,9 @@ export function SearchOlScreen() {
   let view: View;
   if (query === '') view = 'idle';
   else if (type === OLSearchType.isbn) {
-    if (isbnShown?.status === 'not-found') view = 'isbn-empty';
+    if (!online) view = 'offline';
+    else if (isbnShown?.status === 'not-found') view = 'isbn-empty';
     else if (isbnShown?.status === 'error') view = 'isbn-error';
-    else if (!online) view = 'offline';
     else view = isbnShown?.status === 'loading' ? 'isbn-loading' : 'isbn-ready';
   } else if (entry === null) view = online ? 'loading' : 'offline';
   else if (entry.status === 'loading') view = online ? 'loading' : 'offline';
