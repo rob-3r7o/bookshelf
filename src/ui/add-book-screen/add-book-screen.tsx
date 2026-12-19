@@ -5,41 +5,68 @@
 //   /book/:id/duplicate  a copy of a stored book, with its cover (decision 5, book-actions.ts)
 // Each route owns a draft (edit-book-cubit.ts) created when it opens: edits live in the draft
 // until saved, and the draft remembers the revision it started from so a stale save is caught
-// (contract 3). Open Library and scanner entry points are Phase 3.
+// (contract 3). /book/new also opens prefilled from Open Library (P3-7): the mapped fields are in
+// the URL, the cover and the description download after the form opens (contract 4).
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { Link, useParams } from 'react-router';
+import { Link, useLocation, useParams } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
-import { duplicateDraftSource, newBookDraftSource } from '../../logic/actions/book-actions';
+import { duplicateDraftSource } from '../../logic/actions/book-actions';
 import { createEditBookDraft } from '../../logic/cubit/edit-book-cubit';
-import { BookStatus } from '../../core/constants/enums/book-status';
+import { createOpenLibraryDownloader } from '../../logic/open-library/downloader';
+import { fromPrefillParams } from '../../logic/open-library/prefill-params';
 import { useAppStores } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { useSnackbar } from '../app-shell/snackbar-context';
 import { useRepository } from '../app-shell/use-repository';
+import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
 import { parseBookId } from '../book-screen/parse-book-id';
 import { BookForm, type FormMode } from './book-form';
 import { ab } from './strings';
 import { useBookSnapshot, type BookSnapshot } from './use-book-snapshot';
 
-const TAG_SEPARATOR = '|||||';
-
-/** `/book/new`. */
+/**
+ * `/book/new`, plain or prefilled from Open Library (`?title=&author=&coverId=&work=…`, decision 6).
+ * Keyed by the query: another prefill replaces the form (and its draft) instead of being ignored.
+ */
 export function NewBookScreen() {
+  const { search } = useLocation();
+  return <NewBookSession key={search} search={search} />;
+}
+
+function NewBookSession({ search }: { search: string }) {
   const stores = useAppStores();
+  const notifier = useSnackbar();
   const [store] = useState(() => {
-    // `home_screen.dart:_getStatusForNewBook`: the list the user is looking at.
-    const { order } = stores.listsOrder.getState();
-    const { index } = stores.tabIndex.getState();
-    const status = order[index] ?? BookStatus.read;
-    const { bookFormat } = stores.defaultFormat.getState();
-    // `add_book_screen.dart:_setDefaultTags`: default tags for a new book (not for a duplicate).
-    const tags = stores.defaultTags.getState().tags;
-    const book = newBookDraftSource(status, bookFormat, Date.now).copyWith({
-      tags: tags.length > 0 ? tags.join(TAG_SEPARATOR) : null,
-    });
-    return createEditBookDraft({ kind: 'new', book });
+    // The list the user is looking at (`home_screen.dart:_getStatusForNewBook`), the default format
+    // and, for a new book (not a duplicate), the default tags (`_setDefaultTags`) are the
+    // defaults the URL's values replace.
+    const parsed = fromPrefillParams(search, newBookDefaults(stores, null));
+    const pending =
+      parsed.coverId !== null || parsed.work !== null
+        ? { coverId: parsed.coverId, work: parsed.work }
+        : undefined;
+    return createEditBookDraft(
+      { kind: 'new', book: parsed.book, pending },
+      { downloader: createOpenLibraryDownloader() },
+    );
   });
+  // The prefill's downloads run once the form is open; the cleanup aborts them (restartable, so
+  // StrictMode's replay is fine). A failed initial cover download is told once, without blocking.
+  useEffect(() => {
+    const stop = store.getState().start();
+    let initial = store.getState().coverJob === 'downloading';
+    const unsubscribe = store.subscribe((state, previous) => {
+      if (!initial || state.coverJob === previous.coverJob) return;
+      if (state.coverJob === 'failed') notifier.notify(t('bookshelf_form_cover_failed'));
+      if (state.coverJob !== 'downloading') initial = false;
+    });
+    return () => {
+      unsubscribe();
+      stop();
+    };
+  }, [store, notifier]);
   return <BookForm store={store} mode="new" bookId={null} backFallback={paths.home} />;
 }
 

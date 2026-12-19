@@ -319,6 +319,8 @@ export const en = {
   bookshelf_editions_no_covers: 'No edition of this book has a cover.',
   bookshelf_editions_no_covers_yet: 'None of the editions loaded so far has a cover.',
   bookshelf_editions_not_found: 'Open Library does not know this book.',
+  // P3-7 form
+  bookshelf_form_cover_failed: 'The cover could not be downloaded. You can still add one yourself.',
 } as const;
 
 export type Dictionary = typeof en;

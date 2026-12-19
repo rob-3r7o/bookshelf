@@ -31,7 +31,7 @@ import { useNavigate } from 'react-router';
 import { useStore, type StoreApi } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
-import type { EditBookState, SaveResult } from '../../logic/cubit/edit-book-cubit';
+import type { EditBookState, SaveOptions, SaveResult } from '../../logic/cubit/edit-book-cubit';
 import { useLibrary } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
@@ -42,6 +42,7 @@ import { useGoBack } from '../app-shell/use-go-back';
 import { useRepository } from '../app-shell/use-repository';
 import { useUnsavedChangesGuard } from '../app-shell/use-unsaved-changes';
 import { ConflictDialog, type ConflictKind } from './conflict-dialog';
+import { PendingCoverDialog } from './pending-cover-dialog';
 import { ab } from './strings';
 import { BookRatingBar } from './widgets/book-rating-bar';
 import { BookStatusRow } from './widgets/book-status-row';
@@ -191,6 +192,8 @@ export function BookForm({
   const [invalid, setInvalid] = useState<'title' | 'author' | null>(null);
   const [conflict, setConflict] = useState<ConflictKind | null>(null);
   const [overwriting, setOverwriting] = useState(false);
+  // Save pressed while the cover still downloads: which save to repeat once the user chose.
+  const [coverChoice, setCoverChoice] = useState<'save' | 'overwrite' | null>(null);
   const titleRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const authorRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
@@ -202,17 +205,31 @@ export function BookForm({
     else void navigate(paths.book(result.id), { replace: true });
   }
 
-  async function run(kind: 'save' | 'overwrite') {
+  async function run(kind: 'save' | 'overwrite', opts: SaveOptions = {}) {
     if (store.getState().saving || running.current || reloadingRef.current) return;
     running.current = true;
     try {
-      await runGuarded(kind);
+      await runGuarded(kind, opts);
     } finally {
       running.current = false;
     }
   }
 
-  async function runGuarded(kind: 'save' | 'overwrite') {
+  /** "Wait for downloading to finish": the form stays locked until the cover job ends, then saves. */
+  async function waitThenRun(kind: 'save' | 'overwrite') {
+    if (running.current || reloadingRef.current) return;
+    running.current = true;
+    setWaiting(true);
+    try {
+      await store.getState().waitForCover();
+    } finally {
+      running.current = false;
+      if (!unmounted.current) setWaiting(false);
+    }
+    if (!unmounted.current) await run(kind);
+  }
+
+  async function runGuarded(kind: 'save' | 'overwrite', opts: SaveOptions) {
     // A cover that is still being prepared would be missed by the save: wait for it.
     if (pendingCover.current) {
       setWaiting(true);
@@ -230,8 +247,8 @@ export function BookForm({
     }
     const result =
       kind === 'save'
-        ? await store.getState().save(repo, Date.now)
-        : await store.getState().overwrite(repo, Date.now);
+        ? await store.getState().save(repo, Date.now, opts)
+        : await store.getState().overwrite(repo, Date.now, opts);
     if (kind === 'overwrite') setOverwriting(false);
     switch (result.kind) {
       case 'saved':
@@ -260,6 +277,11 @@ export function BookForm({
         setConflict(null);
         notifier.notify(ab('bookshelf_save_failed'), { replace: true });
         saveRef.current?.focus();
+        return;
+      case 'cover-downloading':
+        // Both choices are the user's; the conflict dialog (overwrite) gives way to this one.
+        setConflict(null);
+        setCoverChoice(kind);
         return;
       case 'busy':
         return;
@@ -553,6 +575,24 @@ export function BookForm({
       </Box>
 
       {!locked && <UnsavedChangesDialog blocker={guard.blocker} />}
+      <PendingCoverDialog
+        open={coverChoice !== null}
+        onClose={() => {
+          // Back to the form; an overwrite goes back to the question it came from.
+          if (coverChoice === 'overwrite') setConflict('changed');
+          setCoverChoice(null);
+        }}
+        onWait={() => {
+          const kind = coverChoice;
+          setCoverChoice(null);
+          if (kind !== null) void waitThenRun(kind);
+        }}
+        onSaveWithout={() => {
+          const kind = coverChoice;
+          setCoverChoice(null);
+          if (kind !== null) void run(kind, { withoutPendingCover: true });
+        }}
+      />
       <ConflictDialog
         kind={conflict}
         busy={overwriting}
