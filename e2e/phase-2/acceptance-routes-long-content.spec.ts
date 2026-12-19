@@ -2,6 +2,7 @@
 // no screen scrolls sideways or pushes text past the screen at 360 px (and at 1440) with very
 // long titles, authors, tags, publishers and notes. Synthetic data only.
 import { expect, test, type Page } from '../fixtures';
+import { mockOpenLibraryEditions } from '../helpers/ol-editions-mock';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
 
 const LONG = 'Supercalifragilisticexpialidocious'.repeat(3);
@@ -83,9 +84,11 @@ async function expectContained(page: Page) {
 }
 
 test.describe('direct links and reload with data', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  // The editions route asks Open Library: mocked, and no service worker to carry it past the mock.
+  test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
 
   test.beforeEach(async ({ page }) => {
+    await mockOpenLibraryEditions(page);
     await restoreLibrary(page, BOOKS);
     await expect(page.getByTestId('book-card').first()).toBeVisible();
   });
@@ -177,9 +180,10 @@ for (const vp of [
   { name: 'desktop 1440x900', width: 1440, height: 900 },
 ] as const) {
   test.describe(`long content: ${vp.name}`, () => {
-    test.use({ viewport: { width: vp.width, height: vp.height } });
+    test.use({ viewport: { width: vp.width, height: vp.height }, serviceWorkers: 'block' });
 
     test.beforeEach(async ({ page }) => {
+      await mockOpenLibraryEditions(page, { longTitles: true });
       await restoreLibrary(page, BOOKS);
       await expect(page.getByTestId('book-card').first()).toBeVisible();
     });
@@ -195,7 +199,7 @@ for (const vp of [
       ['/book/new', 'book-form'],
       ['/display', 'route-display'],
       ['/add/search', 'route-ol-search'],
-      ['/add/work/OL27482W/editions', 'route-ol-editions'],
+      ['/add/work/OL27482W/editions', 'ol-edition'],
       ['/statistics', 'route-statistics'],
       ['/settings', 'route-settings'],
       [`/similar/tag/${encodeURIComponent(LONG)}`, 'route-param'],

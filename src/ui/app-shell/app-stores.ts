@@ -35,6 +35,11 @@ import {
 } from '../../logic/cubit/default-book-tags-cubit';
 import { createDisplayCubit, type DisplayState } from '../../logic/cubit/display-cubit';
 import {
+  createOlEditionsStore,
+  type EditionsFetch,
+  type OlEditionsState,
+} from '../../logic/cubit/ol-editions-store';
+import {
   createOlSearchStore,
   type OlSearchState,
   type SearchFetch,
@@ -62,17 +67,20 @@ export interface AppStores {
   covers: CoverCache;
   /** Open Library search: chip choice and results kept for the session (Dart's app-wide bloc). */
   olSearch: StoreApi<OlSearchState>;
+  /** Editions of a work: the "only with covers" switch and the pages kept for the session. */
+  olEditions: StoreApi<OlEditionsState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
 
 type StoreLibrary = Pick<Library, 'db' | 'covers' | 'events'>;
 
-/** `olSearchFetch` replaces the network request of the Open Library search (tests). */
+/** `olSearchFetch` / `olEditionsFetch` replace the network requests of the Open Library screens (tests). */
 export function createAppStores(
   lib: StoreLibrary,
   prefs?: PrefOptions,
   olSearchFetch?: SearchFetch,
+  olEditionsFetch?: EditionsFetch,
 ): AppStores {
   return {
     library: createLibraryStore(lib),
@@ -86,6 +94,7 @@ export function createAppStores(
     selected: createSelectedBooksStore(),
     covers: createCoverCache(lib),
     olSearch: createOlSearchStore(olSearchFetch),
+    olEditions: createOlEditionsStore(olEditionsFetch),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
       [BookStatus.inProgress]: createSortBloc(BookStatus.inProgress, prefs),
@@ -141,3 +150,5 @@ export const useSort = <T>(listKind: ListKind, selector: (state: SortBlocState) 
   useStore(useAppStores().sort[listKind], selector);
 export const useOlSearch = <T>(selector: (state: OlSearchState) => T): T =>
   useStore(useAppStores().olSearch, selector);
+export const useOlEditions = <T>(selector: (state: OlEditionsState) => T): T =>
+  useStore(useAppStores().olEditions, selector);

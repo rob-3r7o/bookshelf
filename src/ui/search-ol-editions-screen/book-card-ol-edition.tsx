@@ -1,0 +1,151 @@
+// Port of lib/ui/search_ol_editions_screen/widgets/book_card_ol_edition.dart: one edition as a
+// card that is one button ("choose this edition"). With a cover: the `b/id/<id>-M.jpg` image, the
+// publisher and the publish date under it. Without: a tinted box with the title, the pages and
+// the publish date, and the publisher under it.
+// Deviations: the card is a real button (focus ring, Enter/Space), its name is the title plus the
+// visible details, a cover that fails to load turns the card into the no-cover form, and an
+// edition without a title says so (Dart crashed on it, plans/phase-3.md decision 9).
+import { alpha, Box, ButtonBase, Typography } from '@mui/material';
+import type { CSSProperties } from 'react';
+import { useState } from 'react';
+import { t } from '../../core/i18n/en';
+import { hasCover } from '../../logic/cubit/ol-editions-store';
+import type { OLEditionResult } from '../../model/ol-edition-result';
+import { OL_COVERS_BASE_URL } from '../search-ol-screen/search-cover-url';
+
+export interface BookCardOlEditionProps {
+  edition: OLEditionResult;
+  /** Position in the shown list, for the focus targets (`data-edition-index`). */
+  index: number;
+  onChoose: () => void;
+}
+
+const visuallyHidden: CSSProperties = {
+  position: 'absolute',
+  width: 1,
+  height: 1,
+  overflow: 'hidden',
+  clip: 'rect(0 0 0 0)',
+  whiteSpace: 'nowrap',
+};
+
+const clampLines = (lines: number) => ({
+  display: '-webkit-box',
+  WebkitBoxOrient: 'vertical',
+  WebkitLineClamp: lines,
+  overflow: 'hidden',
+});
+
+export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditionProps) {
+  const [coverFailed, setCoverFailed] = useState(false);
+  const coverId = hasCover(edition) ? edition.covers![0]! : null;
+  const showCover = coverId !== null && !coverFailed;
+  const title = edition.title?.trim() ? edition.title : t('bookshelf_editions_untitled');
+  const publisher = edition.publishers?.[0] ?? '';
+  const date = edition.publishDate ?? '';
+  const pages = edition.numberOfPages;
+
+  return (
+    <ButtonBase
+      onClick={onChoose}
+      data-testid="ol-edition"
+      data-edition-index={index}
+      focusRipple
+      sx={{
+        display: 'flex',
+        flexDirection: 'column',
+        alignItems: 'stretch',
+        justifyContent: 'flex-start',
+        textAlign: 'start',
+        width: '100%',
+        minWidth: 0,
+        height: '100%',
+        p: 0.75,
+        gap: 0.5,
+        boxSizing: 'border-box',
+        borderRadius: 3,
+        border: 1,
+        borderColor: 'divider',
+        bgcolor: 'background.paper',
+        overflowWrap: 'anywhere',
+      }}
+    >
+      {/* The name of the button: the title even when the picture stands for it. */}
+      {showCover ? <span style={visuallyHidden}>{title}</span> : null}
+      <Box
+        sx={{
+          aspectRatio: '2 / 3',
+          width: '100%',
+          borderRadius: 2,
+          overflow: 'hidden',
+          // The coverless tint is Dart's `primaryContainer.withAlpha(80)`.
+          bgcolor: (theme) =>
+            showCover ? theme.palette.action.hover : alpha(theme.palette.primary.main, 0.16),
+          display: 'flex',
+        }}
+      >
+        {showCover ? (
+          <img
+            src={`${OL_COVERS_BASE_URL}/b/id/${coverId}-M.jpg`}
+            alt=""
+            loading="lazy"
+            decoding="async"
+            onError={() => setCoverFailed(true)}
+            style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block' }}
+          />
+        ) : (
+          <Box
+            sx={{
+              p: 1.25,
+              display: 'flex',
+              flexDirection: 'column',
+              justifyContent: 'space-between',
+              gap: 1,
+              minWidth: 0,
+              width: '100%',
+              minHeight: 0,
+            }}
+          >
+            <Typography component="span" sx={{ fontSize: 14, minHeight: 0, ...clampLines(20) }}>
+              {title}
+            </Typography>
+            <Box component="span" sx={{ display: 'block' }}>
+              {pages !== null ? (
+                <Typography component="span" sx={{ display: 'block', fontSize: 12 }}>
+                  {`${pages} ${t('pages_lowercase')}`}
+                </Typography>
+              ) : null}
+              {date !== '' ? (
+                <Typography component="span" sx={{ display: 'block', fontSize: 14 }}>
+                  {date}
+                </Typography>
+              ) : null}
+            </Box>
+          </Box>
+        )}
+      </Box>
+      {publisher !== '' ? (
+        <Typography
+          component="span"
+          color="text.secondary"
+          sx={{
+            fontSize: 11,
+            px: 0.5,
+            textAlign: showCover ? 'center' : 'start',
+            ...clampLines(2),
+          }}
+        >
+          {publisher}
+        </Typography>
+      ) : null}
+      {showCover && date !== '' ? (
+        <Typography
+          component="span"
+          sx={{ fontSize: 13, px: 0.5, textAlign: 'center', pb: 0.25, ...clampLines(1) }}
+        >
+          {date}
+        </Typography>
+      ) : null}
+    </ButtonBase>
+  );
+}

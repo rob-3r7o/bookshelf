@@ -2,6 +2,7 @@
 // no horizontal scroll, keyboard-only movement between sections, every route loads directly and
 // after a reload (SPA fallback), and dev routes do not exist in a production build.
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { mockOpenLibraryEditions } from '../helpers/ol-editions-mock';
 
 const VIEWPORTS = [
   { name: 'phone 360x740', width: 360, height: 740, nav: 'bottom' },
@@ -213,7 +214,11 @@ for (const vp of VIEWPORTS) {
 }
 
 test.describe('direct links and reload', () => {
-  test.use({ viewport: { width: 390, height: 844 } });
+  // The editions route asks Open Library: mocked, and no service worker to carry it past the mock.
+  test.use({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  test.beforeEach(async ({ page }) => {
+    await mockOpenLibraryEditions(page);
+  });
 
   const ROUTES: [string, string][] = [
     ['/', 'book-count'],
