@@ -153,7 +153,7 @@ for (const vp of VIEWPORTS) {
       await page.goBack();
       await homeLoaded(page);
       await page.keyboard.press('n');
-      await expect(page).toHaveURL(/\/book\/new$/);
+      await expect(page).toHaveURL(/\/book\/new\?status=read$/);
       await page.goBack();
       await expect(page).toHaveURL(/\/$/);
 

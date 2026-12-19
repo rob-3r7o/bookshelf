@@ -220,8 +220,9 @@ for (const vp of VIEWPORTS) {
 
     test('Back from the new book leaves the form behind', async ({ page }) => {
       await open(page, '/');
-      await page.getByRole('link', { name: 'Add book' }).click();
-      await expect(page).toHaveURL(/\/book\/new$/);
+      await page.getByRole('button', { name: 'Add book', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Add book manually' }).click();
+      await expect(page).toHaveURL(/\/book\/new\?status=read$/);
       await text(page, 'Enter the title').fill('Brand new');
       await combo(page, 'Enter the author').fill('Someone');
       await save(page).click();
