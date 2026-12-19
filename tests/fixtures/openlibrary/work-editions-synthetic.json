@@ -1,0 +1,52 @@
+{
+  "links": {
+    "self": "/works/OL45804W/editions.json?limit=5&offset=0",
+    "work": "/works/OL45804W",
+    "next": "/works/OL45804W/editions.json?limit=5&offset=5"
+  },
+  "size": 12,
+  "entries": [
+    {
+      "type": { "key": "/type/edition" },
+      "publish_date": "2005",
+      "languages": [{ "key": "/languages/eng" }],
+      "title": "Synthetic Edition One",
+      "authors": [{ "key": "/authors/OL34184A" }],
+      "publishers": ["Example Press"],
+      "number_of_pages": 103,
+      "works": [{ "key": "/works/OL45804W" }],
+      "key": "/books/OL9000001M",
+      "covers": [9000001, -1],
+      "isbn_13": ["9780000000002"],
+      "latest_revision": 5,
+      "revision": 5,
+      "created": { "type": "/type/datetime", "value": "2025-01-31T22:07:29.473533" },
+      "last_modified": { "type": "/type/datetime", "value": "2026-08-29T22:46:18.919740" }
+    },
+    {
+      "type": { "key": "/type/edition" },
+      "publish_date": "May 2008",
+      "title": "Synthetic Edition Two",
+      "publishers": ["Example Books", "Other Press"],
+      "physical_format": "Hardcover",
+      "works": [{ "key": "/works/OL45804W" }],
+      "key": "/books/OL9000002M",
+      "identifiers": {},
+      "isbn_10": ["0000000019"],
+      "revision": 2
+    },
+    {
+      "type": { "key": "/type/edition" },
+      "works": [{ "key": "/works/OL45804W" }],
+      "key": "/books/OL9000003M",
+      "covers": [null, -1],
+      "revision": 1
+    },
+    "not an object",
+    {
+      "title": "Synthetic Edition With A Bad Field",
+      "number_of_pages": "many",
+      "key": "/books/OL9000004M"
+    }
+  ]
+}

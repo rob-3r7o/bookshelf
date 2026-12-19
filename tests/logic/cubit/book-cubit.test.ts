@@ -42,7 +42,7 @@ describe('event ids (contract 2)', () => {
     await repo.bulkSetDeleted(new Set([c!]), true);
     const n = await repo.addBook(book('n'), { kind: 'set', bytes: new Uint8Array([1]) });
     await repo.updateBookWithCover((await repo.getBook(n))!, { kind: 'remove' });
-    await repo.saveCovers(new Map([[a, new Uint8Array([2])]]));
+    await repo.saveCovers(new Map([[a, { bytes: new Uint8Array([2]), blurHash: null }]]));
     await repo.deleteBooksAndCovers(new Set([n]));
     await repo.deleteBook(b!);
     await repo.removeAllBooks();

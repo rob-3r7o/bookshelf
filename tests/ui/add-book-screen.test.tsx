@@ -25,8 +25,19 @@ import { memoryLibrary } from '../helpers/library';
 import { BookStatus, DartDateTime, Reading, makeBook } from './helpers/books';
 import { setViewportWidth } from './helpers/viewport';
 
-const resize = vi.hoisted(() => ({ resizeCoverToJpeg: vi.fn() }));
-vi.mock('../../src/ui/add-book-screen/resize-cover', () => resize);
+// jsdom cannot decode or draw images: the crop editor's canvas side and the blurhash are doubles.
+const crop = vi.hoisted(() => ({
+  decodeImage: vi.fn(),
+  renderPreviewUrl: vi.fn(),
+  renderCropToJpeg: vi.fn(),
+}));
+vi.mock('../../src/ui/add-book-screen/crop-render', () => crop);
+const blurHash = vi.hoisted(() => ({ encodeBlurHash: vi.fn() }));
+vi.mock('../../src/core/helpers/blur-hash-encode', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('../../src/core/helpers/blur-hash-encode')>()),
+  ...blurHash,
+}));
+const NEW_HASH = 'LKO2?U%2Tw=w]~RBVZRi};RPxuwH';
 
 const COVER_A = new Uint8Array([1, 2, 3, 4]);
 const COVER_B = new Uint8Array([9, 8, 7]);
@@ -37,8 +48,19 @@ beforeEach(() => {
   let n = 0;
   URL.createObjectURL = () => `blob:test-${n++}`;
   URL.revokeObjectURL = () => undefined;
-  resize.resizeCoverToJpeg.mockReset();
-  resize.resizeCoverToJpeg.mockResolvedValue(COVER_B);
+  crop.decodeImage.mockReset();
+  crop.decodeImage.mockResolvedValue({
+    source: {},
+    width: 400,
+    height: 600,
+    close: () => undefined,
+  });
+  crop.renderPreviewUrl.mockReset();
+  crop.renderPreviewUrl.mockResolvedValue('blob:preview');
+  crop.renderCropToJpeg.mockReset();
+  crop.renderCropToJpeg.mockResolvedValue(COVER_B);
+  blurHash.encodeBlurHash.mockReset();
+  blurHash.encodeBlurHash.mockResolvedValue(NEW_HASH);
 });
 afterEach(cleanup);
 
@@ -67,7 +89,9 @@ async function setup(
   const repo = new Repository(lib);
   for (const extra of books) await repo.insertBook(makeBook(0, { ...extra, id: null }));
   for (const [id, bytes] of Object.entries(covers)) {
-    await repo.saveCovers(new Map([[Number(id), bytes]]));
+    // Each cover keeps the blurhash its book was created with (saveCovers writes both).
+    const blurHash = (await repo.getBook(Number(id)))?.blurHash ?? null;
+    await repo.saveCovers(new Map([[Number(id), { bytes, blurHash }]]));
   }
   const stores = createAppStores(lib, { storage: null, warn: () => undefined });
   configure?.(stores);
@@ -655,9 +679,27 @@ describe('duplicate', () => {
   });
 });
 
-const chooseFileIn = () => {
+/** Picks a file in the hidden input: the crop editor opens on it. */
+const pickFile = () => {
   const file = new File([COVER_A], 'cover.png', { type: 'image/png' });
   fireEvent.change(screen.getByTestId('cover-file-input'), { target: { files: [file] } });
+};
+/** Picks a file and applies the crop editor's selection as it is. */
+const chooseFileIn = async () => {
+  pickFile();
+  await waitFor(() =>
+    expect(screen.getByTestId('crop-apply').getAttribute('aria-disabled')).toBe('false'),
+  );
+  fireEvent.click(screen.getByTestId('crop-apply'));
+  await waitFor(() => expect(screen.queryByTestId('crop-dialog')).toBeNull());
+};
+/** The cover preparation (the blurhash after the crop) waits until the returned function runs. */
+const holdPreparing = () => {
+  let finish: () => void = () => undefined;
+  blurHash.encodeBlurHash.mockImplementation(
+    () => new Promise<string | null>((resolve) => (finish = () => resolve(NEW_HASH))),
+  );
+  return () => finish();
 };
 
 describe('covers', () => {
@@ -667,22 +709,22 @@ describe('covers', () => {
     const { repo } = await setup([]);
     await form();
     expect(screen.getByTestId('cover-add')).toBeTruthy();
-    chooseFile();
+    await chooseFile();
     expect(await screen.findByTestId('cover-image')).toBeTruthy();
-    expect(resize.resizeCoverToJpeg).toHaveBeenCalledTimes(1);
+    expect(crop.renderCropToJpeg).toHaveBeenCalledTimes(1);
     type('Enter the title', 'T');
     type('Enter the author', 'A');
     save();
     await screen.findByTestId('book-page');
     const book = await stored(repo);
     expect(book.hasCover).toBe(true);
-    expect(book.blurHash).toBeNull();
+    expect(book.blurHash).toBe(NEW_HASH);
     expect(await repo.readCover(1)).toEqual(COVER_B);
   });
 
   const HASH = 'LEHV6nWB2yk8pyo0adR*.7kCMdnj';
 
-  it('keeping the cover keeps its blurhash; replacing it clears the hash', async () => {
+  it("keeping the cover keeps its blurhash; replacing it stores the new picture's hash", async () => {
     const first = await setup([{ title: 'Covered', blurHash: HASH }], {
       path: '/book/1/edit',
       covers: { 1: COVER_A },
@@ -706,12 +748,11 @@ describe('covers', () => {
     });
     await form();
     fireEvent.click(await screen.findByTestId('cover-change'));
-    chooseFile();
-    await waitFor(() => expect(resize.resizeCoverToJpeg).toHaveBeenCalled());
-    await waitFor(() => expect(screen.queryByTestId('blur-hash-background')).toBeNull());
+    fireEvent.click(await screen.findByTestId('cover-option-device'));
+    await chooseFile();
     save();
     await screen.findByTestId('book-page');
-    expect(await stored(second.repo)).toMatchObject({ hasCover: true, blurHash: null });
+    expect(await stored(second.repo)).toMatchObject({ hasCover: true, blurHash: NEW_HASH });
     expect(await second.repo.readCover(1)).toEqual(COVER_B);
   });
 
@@ -731,15 +772,12 @@ describe('covers', () => {
   });
 
   it('Save waits for a cover that is still being prepared, then stores it', async () => {
-    let finishResize: (bytes: Uint8Array) => void = () => undefined;
-    resize.resizeCoverToJpeg.mockImplementation(
-      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
-    );
+    const finishResize = holdPreparing();
     const { repo } = await setup([]);
     await form();
     type('Enter the title', 'T');
     type('Enter the author', 'A');
-    chooseFile();
+    await chooseFile();
     save();
     // Busy, not saved yet, no second save can start.
     await waitFor(() =>
@@ -749,7 +787,7 @@ describe('covers', () => {
     await act(() => new Promise((r) => setTimeout(r, 30)));
     expect(await repo.getAllBooks()).toHaveLength(0);
     expect(screen.queryByTestId('book-page')).toBeNull();
-    finishResize(COVER_B);
+    finishResize();
     await screen.findByTestId('book-page');
     expect(await repo.getAllBooks()).toHaveLength(1);
     expect((await stored(repo)).hasCover).toBe(true);
@@ -757,24 +795,25 @@ describe('covers', () => {
   });
 
   it('Save still works when the chosen file turns out to be unusable', async () => {
-    resize.resizeCoverToJpeg.mockRejectedValueOnce(new Error('not an image'));
+    crop.decodeImage.mockRejectedValueOnce(new Error('not an image'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const { repo } = await setup([]);
     await form();
     type('Enter the title', 'T');
     type('Enter the author', 'A');
-    chooseFile();
+    pickFile();
+    await screen.findByText(/could not be used as a cover/);
     save();
     await screen.findByTestId('book-page');
     expect((await stored(repo)).hasCover).toBe(false);
   });
 
   it('an unreadable file shows a message and changes nothing', async () => {
-    resize.resizeCoverToJpeg.mockRejectedValueOnce(new Error('not an image'));
+    crop.decodeImage.mockRejectedValueOnce(new Error('not an image'));
     vi.spyOn(console, 'error').mockImplementation(() => undefined);
     await setup([]);
     await form();
-    chooseFile();
+    pickFile();
     expect(await screen.findByText(/could not be used as a cover/)).toBeTruthy();
     expect(screen.getByTestId('cover-add')).toBeTruthy();
   });
@@ -816,27 +855,21 @@ describe('leaving', () => {
   });
 
   it('a cover that is still being prepared counts as an unsaved change', async () => {
-    let finishResize: (bytes: Uint8Array) => void = () => undefined;
-    resize.resizeCoverToJpeg.mockImplementation(
-      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
-    );
+    const finishResize = holdPreparing();
     await setup([{ title: 'T' }], { path: '/book/1/edit' });
     await form();
-    chooseFileIn();
+    await chooseFileIn();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(await screen.findByRole('dialog', { name: 'Discard changes?' })).toBeTruthy();
-    finishResize(COVER_B);
+    finishResize();
   });
 
   it('Back during a save (waiting for the cover) is refused; the save then completes', async () => {
-    let finishResize: (bytes: Uint8Array) => void = () => undefined;
-    resize.resizeCoverToJpeg.mockImplementation(
-      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
-    );
+    const finishResize = holdPreparing();
     const { repo, router } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
     await form();
     type('Enter the title', 'Changed');
-    chooseFileIn();
+    await chooseFileIn();
     save(); // waits for the cover
     await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
@@ -844,7 +877,7 @@ describe('leaving', () => {
     // No Discard to race the write: no dialog, still on the form.
     expect(screen.queryByRole('dialog')).toBeNull();
     expect(router.state.location.pathname).toBe('/book/1/edit');
-    finishResize(COVER_B);
+    finishResize();
     await screen.findByTestId('book-page');
     expect(await stored(repo)).toMatchObject({ title: 'Changed', hasCover: true });
   });
@@ -873,10 +906,10 @@ describe('leaving', () => {
   });
 
   it('Add reading does nothing while the form is locked', async () => {
-    resize.resizeCoverToJpeg.mockImplementation(() => new Promise<Uint8Array>(() => undefined));
+    blurHash.encodeBlurHash.mockImplementation(() => new Promise<string | null>(() => undefined));
     await setup([{ title: 'T' }], { path: '/book/1/edit' });
     await form();
-    chooseFileIn();
+    await chooseFileIn();
     save();
     await waitFor(() => expect(field('Enter the title').readOnly).toBe(true));
     const before = screen.queryAllByText(/^Reading \d+$/).length;
@@ -885,18 +918,15 @@ describe('leaving', () => {
   });
 
   it('the form is read-only while Save waits for the cover; the tag typed before is saved', async () => {
-    let finishResize: (bytes: Uint8Array) => void = () => undefined;
-    resize.resizeCoverToJpeg.mockImplementation(
-      () => new Promise<Uint8Array>((resolve) => (finishResize = resolve)),
-    );
+    const finishResize = holdPreparing();
     const { repo } = await setup([{ title: 'T' }], { path: '/book/1/edit' });
     await form();
     fireEvent.change(field('Tags'), { target: { value: 'before' } });
-    chooseFileIn();
+    await chooseFileIn();
     save();
     await waitFor(() => expect(field('Tags').readOnly).toBe(true));
     expect(field('Enter the title').readOnly).toBe(true);
-    finishResize(COVER_B);
+    finishResize();
     await screen.findByTestId('book-page');
     expect((await stored(repo)).tags).toBe('before');
   });

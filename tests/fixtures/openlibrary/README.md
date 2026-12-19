@@ -24,3 +24,9 @@ Search URLs use the exact query shape of Openreads' `OpenLibraryService.getResul
 
 Only the first `limit=10` search docs are present as returned; the extra `editions` object in each
 doc is not read by the Dart model and is kept as recorded.
+
+## Synthetic fixtures (not recorded)
+
+| File                           | Models                                                                                                                                                                                                          |
+| ------------------------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `work-editions-synthetic.json` | One page of `/works/<OL…W>/editions.json?limit=5&offset=0` (`links`, `size`, `entries[]`), shape taken from the live endpoint; invented editions, one non-object entry and one entry with a wrongly typed field |

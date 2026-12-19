@@ -303,6 +303,60 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
     const expectedBooks = counts.books;
 
     console.log(`[perf] restored in ${round(restoreMs / 1000)} s`);
+    // ---- blurhash backfill (Phase 3 contract 3) ---------------------------------------------
+    // About half of the covered books have no hash. The first app start after the restore fills
+    // them in the background; long tasks are counted from first paint until none is missing.
+    // Every later measurement runs with the backfill finished (the steady state).
+    {
+      await page.close(); // releases the library for the new page (closing twice is harmless)
+      const missingSql =
+        'SELECT COUNT(*) AS n FROM booksTable WHERE has_cover = 1 AND blur_hash IS NULL AND deleted = 0';
+      const p = await openApp(context, [
+        () => {
+          const w = window as unknown as { __longTasks: number[] };
+          w.__longTasks = [];
+          new PerformanceObserver((list) => {
+            for (const e of list.getEntries()) w.__longTasks.push(e.duration);
+          }).observe({ type: 'longtask', buffered: false });
+        },
+      ]);
+      await p.getByTestId('book-card').first().waitFor({ timeout: 60_000 });
+      const missingAtStart = await p.evaluate(
+        async (sql) => (await window.__bookshelf!.db.select(sql))[0]!.n as number,
+        missingSql,
+      );
+      const started = Date.now();
+      await p.evaluate(() => {
+        (window as unknown as { __longTasks: number[] }).__longTasks.length = 0;
+      });
+      await expect
+        .poll(
+          async () =>
+            p.evaluate(
+              async (sql) => (await window.__bookshelf!.db.select(sql))[0]!.n as number,
+              missingSql,
+            ),
+          { timeout: 600_000, intervals: [250] },
+        )
+        .toBe(0);
+      const seconds = (Date.now() - started) / 1000;
+      const longTasks = await p.evaluate(
+        () => (window as unknown as { __longTasks: number[] }).__longTasks,
+      );
+      result.blurHashBackfill = {
+        description:
+          'books with a cover and no hash filled in the background after the first start; long tasks counted from the first card until none is missing',
+        books: missingAtStart,
+        seconds: round(seconds),
+        booksPerSecond: round(missingAtStart / seconds),
+        longTasksOver50ms: longTasks.length,
+        longestTaskMs: longTasks.length ? round(Math.max(...longTasks)) : 0,
+      };
+      console.log(`[perf] backfill: ${JSON.stringify(result.blurHashBackfill)}`);
+      expect(missingAtStart).toBeGreaterThan(500);
+      expect(longTasks.length).toBe(0);
+      await p.close();
+    }
     // ---- cold start, list display -----------------------------------------------------------
     const cold: ColdStart[] = [];
     await page.close();

@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { chooseCover } from '../helpers/cover';
 
 const VIEWPORTS = [
   { name: 'phone 360x740', width: 360, height: 740 },
@@ -219,8 +220,9 @@ for (const vp of VIEWPORTS) {
 
     test('Back from the new book leaves the form behind', async ({ page }) => {
       await open(page, '/');
-      await page.getByRole('link', { name: 'Add book' }).click();
-      await expect(page).toHaveURL(/\/book\/new$/);
+      await page.getByRole('button', { name: 'Add book', exact: true }).click();
+      await page.getByRole('menuitem', { name: 'Add book manually' }).click();
+      await expect(page).toHaveURL(/\/book\/new\?status=read$/);
       await text(page, 'Enter the title').fill('Brand new');
       await combo(page, 'Enter the author').fill('Someone');
       await save(page).click();
@@ -554,7 +556,7 @@ for (const vp of VIEWPORTS) {
       );
     });
 
-    test('chooses a cover from the device: resized to 1024 px JPEG, no blurhash', async ({
+    test('chooses a cover from the device: cropped (all of it), 1024 px JPEG, with a blurhash', async ({
       page,
     }) => {
       await open(page, '/book/new');
@@ -571,7 +573,7 @@ for (const vp of VIEWPORTS) {
       });
       await text(page, 'Enter the title').fill('With cover');
       await combo(page, 'Enter the author').fill('Cover Author');
-      await page.getByTestId('cover-file-input').setInputFiles({
+      await chooseCover(page, {
         name: 'wide.png',
         mimeType: 'image/png',
         buffer: Buffer.from(png, 'base64'),
@@ -581,7 +583,7 @@ for (const vp of VIEWPORTS) {
       await save(page).click();
       await expect(page).toHaveURL(/\/book\/\d+$/);
       const book = await byTitle(page, 'With cover');
-      expect(book).toMatchObject({ has_cover: 1, blur_hash: null });
+      expect(book).toMatchObject({ has_cover: 1, blur_hash: expect.any(String) });
       const info = await page.evaluate(async (id) => {
         const b64 = await window.__bookshelf!.readCoverBase64(id);
         const bytes = Uint8Array.from(atob(b64!), (c) => c.charCodeAt(0));
@@ -604,16 +606,16 @@ for (const vp of VIEWPORTS) {
 
       // Replaced.
       await open(page, '/book/3/edit');
-      await page.getByTestId('cover-change').click();
-      await page.getByTestId('cover-file-input').setInputFiles({
+      await chooseCover(page, {
         name: 'other.jpg',
         mimeType: 'image/jpeg',
         buffer: COVER_2,
       });
-      await expect(page.getByTestId('blur-hash-background')).toHaveCount(0);
       await save(page).click();
       await expect(page).toHaveURL(/\/book\/3$/);
-      expect(await byId(page, 3)).toMatchObject({ has_cover: 1, blur_hash: null });
+      const replacedRow = await byId(page, 3);
+      expect(replacedRow).toMatchObject({ has_cover: 1, blur_hash: expect.any(String) });
+      expect(replacedRow!.blur_hash).not.toBe(HASH);
       const replaced = await page.evaluate(() => window.__bookshelf!.readCoverBase64(3));
       expect(replaced).not.toBe(COVER_1.toString('base64'));
 

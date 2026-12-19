@@ -27,12 +27,18 @@ export function insertBookStatement(book: Book): SqlStatement {
 /**
  * UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`),
  * except `has_cover` (only cover actions change it, contract 3) and `uuid` (a book's identity
- * never changes once stored, contract 1).
+ * never changes once stored, contract 1). `keepBlurHash` leaves `blur_hash` out too: the hash
+ * follows the cover, so a write that keeps the stored cover keeps its stored hash (Phase 3
+ * contract 1), whatever the caller's copy carries.
  */
-export function updateBookStatement(book: Book): SqlStatement {
+export function updateBookStatement(
+  book: Book,
+  { keepBlurHash = false }: { keepBlurHash?: boolean } = {},
+): SqlStatement {
   if (book.id === null) throw new Error('updateBook needs a book id');
   const entries = Object.entries(book.toJSON()).filter(
-    ([k]) => k !== 'id' && k !== 'has_cover' && k !== 'uuid',
+    ([k]) =>
+      k !== 'id' && k !== 'has_cover' && k !== 'uuid' && !(keepBlurHash && k === 'blur_hash'),
   );
   return {
     sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
@@ -115,8 +121,9 @@ export class DatabaseController {
     return Number(rows[0]?.n ?? 0);
   }
 
-  async updateBook(book: Book): Promise<number> {
-    return (await this.db.batch([updateBookStatement(book)])).changes[0]!;
+  /** `keepBlurHash`: see `updateBookStatement` (the repository's plain update keeps the cover). */
+  async updateBook(book: Book, opts: { keepBlurHash?: boolean } = {}): Promise<number> {
+    return (await this.db.batch([updateBookStatement(book, opts)])).changes[0]!;
   }
 
   async deleteBook(id: number): Promise<number> {

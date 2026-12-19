@@ -16,7 +16,7 @@ import {
   TextField,
   type AutocompleteRenderInputParams,
 } from '@mui/material';
-import type { KeyboardEvent, ReactElement, Ref } from 'react';
+import type { KeyboardEvent, ReactElement, ReactNode, Ref } from 'react';
 import { normalizeForSearch } from '../../../core/helpers/helpers';
 import { ab } from '../strings';
 
@@ -44,6 +44,7 @@ export interface BookTextFieldProps {
   suggestions?: readonly string[];
   inputRef?: Ref<HTMLInputElement | HTMLTextAreaElement>;
   testId?: string;
+  endAdornment?: ReactNode;
 }
 
 function Field({ params, ...p }: BookTextFieldProps & { params?: AutocompleteRenderInputParams }) {
@@ -99,6 +100,7 @@ function Field({ params, ...p }: BookTextFieldProps & { params?: AutocompleteRen
           endAdornment: (
             <>
               {clearButton}
+              {p.endAdornment}
               {paramInput?.endAdornment}
             </>
           ),

@@ -7,6 +7,8 @@ import { HomeScreen } from '../home-screen/home-screen';
 import { AppShell } from './app-shell';
 import { PlaceholderScreen } from './placeholder-screen';
 import { BookScreen } from '../book-screen/book-screen';
+import { SearchOlEditionsScreen } from '../search-ol-editions-screen/search-ol-editions-screen';
+import { SearchOlScreen } from '../search-ol-screen/search-ol-screen';
 import { SearchPage } from '../search-page/search-page';
 import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-screen';
 import { TrashScreen } from '../trash-screen/trash-screen';
@@ -27,6 +29,8 @@ export const appRoutes: RouteObject[] = [
       { path: 'book/:id/edit', element: <EditBookScreen /> },
       { path: 'book/:id/duplicate', element: <DuplicateBookScreen /> },
       { path: 'search', element: <SearchPage /> },
+      { path: 'add/search', element: <SearchOlScreen /> },
+      { path: 'add/work/:work/editions', element: <SearchOlEditionsScreen /> },
       { path: 'trash', element: <TrashScreen /> },
       { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
       { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },

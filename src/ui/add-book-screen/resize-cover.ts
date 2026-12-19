@@ -1,7 +1,7 @@
 // Part of the port of lib/ui/add_book_screen/widgets/cover_view_edit.dart ("load cover from
-// storage"). Decision 4: a cover chosen from the device is resized to at most 1024 px on its
-// longer side and stored as a JPEG, quality 0.9. No crop (Phase 3) and no blurhash (Phase 3
-// backfills it; a replaced cover has none until then).
+// storage"). A cover from the device is resized to at most 1024 px on its longer side and stored
+// as a JPEG, quality 0.9. The crop editor (crop-render.ts) follows the same rules, and its callers
+// compute the blurhash of the result (plans/phase-3.md contract 1).
 export const COVER_MAX_SIDE = 1024;
 export const COVER_QUALITY = 0.9;
 
@@ -20,9 +20,15 @@ export function scaledSize(
   };
 }
 
-async function decode(
-  file: Blob,
-): Promise<{ source: CanvasImageSource; width: number; height: number; close(): void }> {
+export interface DecodedImage {
+  source: CanvasImageSource;
+  width: number;
+  height: number;
+  close(): void;
+}
+
+/** Decodes an image file, EXIF orientation applied; the caller closes the result. */
+export async function decodeImage(file: Blob): Promise<DecodedImage> {
   if (typeof createImageBitmap === 'function') {
     // Applies the EXIF orientation, so phone photos are not stored sideways.
     const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
@@ -51,7 +57,7 @@ async function decode(
 
 /** Resized JPEG bytes of an image file; rejects when the file is not an image the browser can decode. */
 export async function resizeCoverToJpeg(file: Blob): Promise<Uint8Array> {
-  const image = await decode(file);
+  const image = await decodeImage(file);
   try {
     if (image.width < 1 || image.height < 1) throw new Error('The image is empty');
     const { width, height } = scaledSize(image.width, image.height);

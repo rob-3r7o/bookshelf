@@ -33,6 +33,50 @@ export const en = {
   finished_on_date: 'Finished',
   added_on: 'Added on',
   modified_on: 'Modified on',
+  // Open Library, scanner, covers (Phase 3)
+  add_search: 'Search in Open Library',
+  add_scan: 'Scan a barcode',
+  get_cover_from_open_library: "Get cover from Open Library by book's ISBN",
+  cover_not_found_in_ol: 'Cover not found in Open Library',
+  isbn_cannot_be_empty: 'ISBN cannot be empty',
+  cover_still_downloaded: 'Cover is still being downloaded',
+  wait_for_downloading_to_finish: 'Wait for downloading to finish',
+  save_without_cover: 'Save without the cover',
+  edit_current_cover: 'Edit current cover',
+  edit_cover: 'Edit cover',
+  choose_edition: 'Choose edition',
+  click_to_add_book_manually: 'Click here to add the book manually',
+  no_search_results: 'No results found',
+  general_search: 'General',
+  editions_lowercase: 'editions',
+  published_lowercase: 'published',
+  results_lowercase: 'results',
+  no_cover: 'No cover',
+  only_editions_with_covers: 'Show only editions with covers',
+  try_again: 'Try again',
+  // Scanner-only strings
+  bookshelf_scanner_torch_on: 'Torch on',
+  bookshelf_scanner_torch_off: 'Torch off',
+  bookshelf_scanner_close: 'Close scanner',
+  bookshelf_scanner_manual_label: 'Type the ISBN instead',
+  bookshelf_scanner_invalid_isbn: 'Enter a valid 13-digit ISBN starting with 978 or 979',
+  bookshelf_scanner_use: 'Use',
+  bookshelf_scanner_scanning: 'Scanning…',
+  bookshelf_scanner_scanned: 'Scanned ISBN {}',
+  bookshelf_scanner_hint:
+    'Not reading yet? Hold the barcode steady inside the frame, turn on the torch if you have one, or type the ISBN below.',
+  bookshelf_scanner_preview: 'Camera preview',
+  bookshelf_scanner_permission_denied:
+    'Camera permission was denied. Allow camera access for this site in your browser settings, or type the ISBN below.',
+  bookshelf_scanner_no_camera:
+    'No usable camera was found on this device. Type the ISBN below instead.',
+  bookshelf_scanner_unsupported:
+    'Camera access is not available here (it needs HTTPS). Type the ISBN below instead.',
+  bookshelf_scanner_failed: 'The camera could not be started. Type the ISBN below instead.',
+  bookshelf_scanner_decoder_failed:
+    'The barcode reader could not be loaded. Check your connection and reload, or type the ISBN below.',
+  bookshelf_scanner_capture_failed:
+    'The camera picture could not be read by the barcode reader on this device. Type the ISBN below instead.',
   enter_publication_year: 'Publication year',
   // Sort and filter sheet
   sort_by: 'Sort by',
@@ -229,6 +273,58 @@ export const en = {
   bookshelf_cover_preview: 'Cover preview',
   /** Cover section heading for screen readers. */
   bookshelf_cover_section: 'Cover',
+  // P3-5 search
+  bookshelf_ol_search_label: 'Search Open Library',
+  bookshelf_ol_search_type: 'Search by',
+  bookshelf_ol_searching: 'Searching Open Library',
+  bookshelf_ol_load_more: 'Load more',
+  bookshelf_ol_loading_more: 'Loading more results',
+  /** Offline: shown instead of a spinner, the manual form stays available. */
+  bookshelf_ol_offline: 'You are offline. Open Library needs an internet connection.',
+  bookshelf_ol_unreachable:
+    'Could not reach Open Library. Check your internet connection and try again.',
+  bookshelf_ol_busy: 'Open Library is busy right now. Please try again later.',
+  bookshelf_ol_error: 'Open Library did not answer as expected. Please try again.',
+  // P3-9 covers
+  bookshelf_cover_options: 'Cover options',
+  bookshelf_cover_downloading: 'Downloading the cover',
+  bookshelf_cover_load_failed: 'The current cover could not be read.',
+  bookshelf_crop_loading: 'Loading the image',
+  bookshelf_crop_rotate_left: 'Rotate left',
+  bookshelf_crop_rotate_right: 'Rotate right',
+  bookshelf_crop_shape: 'Crop shape',
+  bookshelf_crop_free: 'Free',
+  bookshelf_crop_original: 'Original',
+  bookshelf_crop_ratio_1_1: '1:1',
+  bookshelf_crop_ratio_2_3: '2:3',
+  bookshelf_crop_ratio_3_4: '3:4',
+  bookshelf_crop_apply: 'Apply',
+  bookshelf_crop_area: 'Crop area. Arrow keys move it; Shift moves it further.',
+  bookshelf_crop_handle_nw: 'Resize from the top left corner',
+  bookshelf_crop_handle_n: 'Resize from the top edge',
+  bookshelf_crop_handle_ne: 'Resize from the top right corner',
+  bookshelf_crop_handle_e: 'Resize from the right edge',
+  bookshelf_crop_handle_se: 'Resize from the bottom right corner',
+  bookshelf_crop_handle_s: 'Resize from the bottom edge',
+  bookshelf_crop_handle_sw: 'Resize from the bottom left corner',
+  bookshelf_crop_handle_w: 'Resize from the left edge',
+  // P3-6 editions
+  bookshelf_editions_list: 'Editions',
+  bookshelf_editions_loading: 'Loading editions',
+  bookshelf_editions_untitled: 'Untitled edition',
+  bookshelf_editions_count: '{} editions shown',
+  bookshelf_editions_count_of: '{} of {} editions shown',
+  bookshelf_editions_empty: 'Open Library lists no editions of this book.',
+  bookshelf_editions_no_covers: 'No edition of this book has a cover.',
+  bookshelf_editions_no_covers_yet: 'None of the editions loaded so far has a cover.',
+  bookshelf_editions_not_found: 'Open Library does not know this book.',
+  // P3-7 form
+  bookshelf_form_cover_failed: 'The cover could not be downloaded. You can still add one yourself.',
+  // P3-15 editions covers
+  bookshelf_cover_editions: 'Covers from other editions',
+  bookshelf_cover_editions_no_id:
+    'To find other editions, enter an ISBN or an Open Library ID for this book first.',
+  bookshelf_cover_editions_finding: 'Looking for the book',
 } as const;
 
 export type Dictionary = typeof en;

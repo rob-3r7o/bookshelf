@@ -21,7 +21,7 @@ export function GlobalShortcuts() {
     () => {
       if (pathname !== paths.bookNew) void navigate(paths.bookNew);
     },
-    { description: 'add_book' },
+    { description: 'add_manually' },
   );
   useShortcut('?', openHelp, { description: 'bookshelf_shortcut_help' });
   return null;

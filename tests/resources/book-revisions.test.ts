@@ -116,7 +116,7 @@ describe('updateBookIfUnchanged', () => {
     for (const change of [
       async () => repo.updateBook((await repo.getBook(id))!.copyWith({ notes: 'other tab' })),
       () => repo.bulkSetDeleted(new Set([id]), true),
-      () => repo.saveCovers(new Map([[id, new Uint8Array([9])]])),
+      () => repo.saveCovers(new Map([[id, { bytes: new Uint8Array([9]), blurHash: null }]])),
     ]) {
       const snap = (await repo.getBookSnapshot(id))!;
       await change();

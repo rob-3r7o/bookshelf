@@ -31,6 +31,8 @@ export interface BookSpec {
   deleted?: boolean;
   /** Gives the book a cover (the sample JPEG with that number, default 1) and a blurhash. */
   cover?: 1 | 2 | 3 | 4;
+  /** Overrides the cover's blurhash; `null` = a cover without a hash (v3 restore, Phase 2 edit). */
+  blurHash?: string | null;
 }
 
 function bookJson(b: BookSpec) {
@@ -54,7 +56,7 @@ function bookJson(b: BookSpec) {
     tags: b.tags && b.tags.length > 0 ? b.tags.join('|||||') : null,
     my_review: null,
     notes: null,
-    blur_hash: b.cover ? SAMPLE_BLUR_HASH : null,
+    blur_hash: b.blurHash !== undefined ? b.blurHash : b.cover ? SAMPLE_BLUR_HASH : null,
     has_cover: b.cover ? 1 : 0,
     book_type: b.format ?? 'paperback',
     readings: start ? `${start}|${finish}|` : '',

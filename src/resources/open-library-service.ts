@@ -18,12 +18,24 @@
 //   escapes non-ASCII characters anyway).
 // - Deviation (hardening): a URL whose origin differs from the service's own (e.g. an author key
 //   like `@host/x` coming from API data) is refused instead of requested.
+//
+// Service hardening (plans/phase-3.md contract 5): the `tryGet…` methods are the ones new code
+// uses. They never throw; they return `{ok: true, value} | {ok: false, reason}` with the status
+// kept (404/410 not-found, 429/403 throttled, 5xx server, other non-200 bad-data), network
+// failures as `network`, timeouts as `timeout`, caller aborts as `aborted` and parse/shape errors
+// as `bad-data`. Their search URL is built with `URLSearchParams`, so `&`, `+` and `#` in a query
+// are sent literally (Dart's interpolation let them change the request).
 import { OLSearchType } from '../core/constants/enums/enums';
 import { OLAuthorResult, openLibraryAuthorResultFromJson } from '../model/ol-author-result';
 import { OLEditionResult, openLibraryEditionResultFromJson } from '../model/ol-edition-result';
 import { OLSearchResult, openLibrarySearchResultFromJson } from '../model/ol-search-result';
 import { OLWorkResult, openLibraryWorkResultFromJson } from '../model/ol-work-result';
+import {
+  openLibraryWorkEditionsPageFromJson,
+  type OLWorkEditionsPage,
+} from '../model/ol-work-editions-page';
 import { dartUriRequestUrl } from './dart-uri';
+import { authorIdFromKey, editionIdFromKey, workIdFromKey } from './open-library-ids';
 
 export const OPEN_LIBRARY_BASE_URL = 'https://openlibrary.org';
 export const OPEN_LIBRARY_COVERS_BASE_URL = 'https://covers.openlibrary.org';
@@ -33,9 +45,23 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 /** Below this many bytes a cover response is taken to be "no cover" (Dart: `< 500`). */
 const MIN_COVER_BYTES = 500;
 
+const SEARCH_FIELDS =
+  'key,title,subtitle,author_key,author_name,editions,number_of_pages_median,first_publish_year,isbn,edition_key,cover_edition_key,cover_i';
 const MODE_PARAM = '&mode=everything';
-const FIELDS_PARAM =
-  '&fields=key,title,subtitle,author_key,author_name,editions,number_of_pages_median,first_publish_year,isbn,edition_key,cover_edition_key,cover_i';
+const FIELDS_PARAM = `&fields=${SEARCH_FIELDS}`;
+
+/** Why a status-preserving request failed (contract 5). */
+export type ServiceFailure =
+  'not-found' | 'throttled' | 'server' | 'network' | 'timeout' | 'aborted' | 'bad-data';
+
+export type ServiceResult<T> = { ok: true; value: T } | { ok: false; reason: ServiceFailure };
+
+/** A cover response that passed the status check; content validation is the caller's. */
+export interface CoverImageResponse {
+  bytes: Uint8Array;
+  /** The `Content-Type` header, null when absent. */
+  contentType: string | null;
+}
 
 export interface OpenLibraryServiceOptions {
   /** Injectable for tests; defaults to the global `fetch` (looked up at call time). */
@@ -78,6 +104,33 @@ export function buildSearchUrl({ query, offset, limit, searchType }: GetResultsP
   );
 }
 
+/**
+ * Like `buildSearchUrl`, but the query is encoded with `URLSearchParams` (space as `+`, `&`, `#`
+ * and `+` percent-encoded), so it can't change the other parameters. Same order and `fields`.
+ */
+export function buildSafeSearchUrl({ query, offset, limit, searchType }: GetResultsParams): string {
+  const params = new URLSearchParams();
+  params.set(searchTypeParam(searchType), query);
+  params.set('limit', String(Math.max(1, Math.trunc(limit))));
+  params.set('offset', String(Math.max(0, Math.trunc(offset))));
+  params.set('mode', 'everything');
+  // The field list is a constant; its commas stay literal.
+  return `${OPEN_LIBRARY_BASE_URL}/search.json?${params.toString()}&fields=${SEARCH_FIELDS}`;
+}
+
+/** `/works/<OL…W>/editions.json?limit=&offset=` (`workId` must be a valid id). */
+export function buildWorkEditionsUrl(workId: string, offset: number, limit: number): string {
+  return dartUriRequestUrl(
+    `${OPEN_LIBRARY_BASE_URL}/works/${workId}/editions.json` +
+      `?limit=${Math.max(1, Math.trunc(limit))}&offset=${Math.max(0, Math.trunc(offset))}`,
+  );
+}
+
+/** `https://covers.openlibrary.org/b/id/<id>-L.jpg` (`id` must be a positive integer). */
+export function buildCoverByIdUrl(id: number): string {
+  return `${OPEN_LIBRARY_COVERS_BASE_URL}/b/id/${Math.trunc(id)}-L.jpg`;
+}
+
 export function buildEditionUrl(edition: string): string {
   return dartUriRequestUrl(`${OPEN_LIBRARY_BASE_URL}/books/${edition}.json`);
 }
@@ -100,8 +153,34 @@ export function buildAuthorUrl(key: string): string {
   return dartUriRequestUrl(`${OPEN_LIBRARY_BASE_URL}${key}.json`);
 }
 
-function abortError(message: string): DOMException {
-  return new DOMException(message, 'AbortError');
+/** The request ran out of time. Still a DOMException named `AbortError` (see the file header). */
+export class RequestTimeoutError extends DOMException {
+  constructor(message: string) {
+    super(message, 'AbortError');
+  }
+}
+
+/** A URL on another origin was refused before any request was made. */
+export class RefusedUrlError extends Error {}
+
+function abortError(message: string, timedOut = false): DOMException {
+  return timedOut ? new RequestTimeoutError(message) : new DOMException(message, 'AbortError');
+}
+
+/** HTTP status → failure; null for 200. */
+function statusFailure(status: number): ServiceFailure | null {
+  if (status === 200) return null;
+  if (status === 404 || status === 410) return 'not-found';
+  if (status === 429 || status === 403) return 'throttled';
+  if (status >= 500) return 'server';
+  return 'bad-data';
+}
+
+function thrownFailure(e: unknown): ServiceFailure {
+  if (e instanceof RequestTimeoutError) return 'timeout';
+  if (e instanceof RefusedUrlError) return 'bad-data';
+  if (e instanceof DOMException && e.name === 'AbortError') return 'aborted';
+  return 'network';
 }
 
 export class OpenLibraryService {
@@ -167,6 +246,112 @@ export class OpenLibraryService {
     return res.status === 200 ? openLibraryAuthorResultFromJson(res.body) : null;
   }
 
+  // ---- Status-preserving variants (never throw) ---------------------------------------------
+
+  /** One page of search results; the query is sent literally (`buildSafeSearchUrl`). */
+  tryGetResults(
+    params: GetResultsParams,
+    options?: RequestOptions,
+  ): Promise<ServiceResult<OLSearchResult>> {
+    return this.tryJson(buildSafeSearchUrl(params), options, openLibrarySearchResultFromJson);
+  }
+
+  /** `/books/<OL…M>.json`; `edition` is an id or key, an invalid one is `not-found`. */
+  tryGetEdition(
+    edition: string,
+    options?: RequestOptions,
+  ): Promise<ServiceResult<OLEditionResult>> {
+    const id = editionIdFromKey(edition);
+    if (id === null) return Promise.resolve({ ok: false, reason: 'not-found' });
+    return this.tryJson(buildEditionUrl(id), options, openLibraryEditionResultFromJson);
+  }
+
+  /** `/works/<OL…W>.json`; `work` is an id or key, an invalid one is `not-found`. */
+  tryGetWork(work: string, options?: RequestOptions): Promise<ServiceResult<OLWorkResult>> {
+    const id = workIdFromKey(work);
+    if (id === null) return Promise.resolve({ ok: false, reason: 'not-found' });
+    return this.tryJson(
+      `${OPEN_LIBRARY_BASE_URL}/works/${id}.json`,
+      options,
+      openLibraryWorkResultFromJson,
+    );
+  }
+
+  /** `/isbn/<isbn>.json` (redirect followed); `isbn` must already be normalised. */
+  tryGetEditionByISBN(
+    isbn: string,
+    options?: RequestOptions,
+  ): Promise<ServiceResult<OLEditionResult>> {
+    return this.tryJson(buildEditionByIsbnUrl(isbn), options, openLibraryEditionResultFromJson);
+  }
+
+  /** `/authors/<OL…A>.json`; `author` is an id or key, an invalid one is `not-found`. */
+  tryGetAuthor(author: string, options?: RequestOptions): Promise<ServiceResult<OLAuthorResult>> {
+    const id = authorIdFromKey(author);
+    if (id === null) return Promise.resolve({ ok: false, reason: 'not-found' });
+    return this.tryJson(
+      `${OPEN_LIBRARY_BASE_URL}/authors/${id}.json`,
+      options,
+      openLibraryAuthorResultFromJson,
+    );
+  }
+
+  /** One page of `/works/<OL…W>/editions.json`; `work` is an id or key. */
+  tryGetWorkEditions(
+    work: string,
+    offset: number,
+    limit: number,
+    options?: RequestOptions,
+  ): Promise<ServiceResult<OLWorkEditionsPage>> {
+    const id = workIdFromKey(work);
+    if (id === null) return Promise.resolve({ ok: false, reason: 'not-found' });
+    return this.tryJson(
+      buildWorkEditionsUrl(id, offset, limit),
+      options,
+      openLibraryWorkEditionsPageFromJson,
+    );
+  }
+
+  /** Cover bytes from a covers URL (`buildCoverByIdUrl`, `buildCoverUrl`); status 200 only. */
+  async tryGetCoverImage(
+    url: string,
+    options?: RequestOptions,
+  ): Promise<ServiceResult<CoverImageResponse>> {
+    let res: { status: number; contentType: string | null; bytes: Uint8Array };
+    try {
+      res = await this.request(url, OPEN_LIBRARY_COVERS_BASE_URL, options, async (r) => ({
+        status: r.status,
+        contentType: r.headers.get('content-type'),
+        bytes: r.status === 200 ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(0),
+      }));
+    } catch (e) {
+      return { ok: false, reason: thrownFailure(e) };
+    }
+    const failure = statusFailure(res.status);
+    if (failure !== null) return { ok: false, reason: failure };
+    return { ok: true, value: { bytes: res.bytes, contentType: res.contentType } };
+  }
+
+  private async tryJson<T>(
+    url: string,
+    options: RequestOptions | undefined,
+    parse: (body: string) => T,
+  ): Promise<ServiceResult<T>> {
+    let res: { status: number; body: string };
+    try {
+      res = await this.getText(url, options);
+    } catch (e) {
+      return { ok: false, reason: thrownFailure(e) };
+    }
+    const failure = statusFailure(res.status);
+    if (failure !== null) return { ok: false, reason: failure };
+    try {
+      return { ok: true, value: parse(res.body) };
+    } catch {
+      return { ok: false, reason: 'bad-data' };
+    }
+  }
+
   private getText(
     url: string,
     options: RequestOptions | undefined,
@@ -188,7 +373,7 @@ export class OpenLibraryService {
     read: (response: Response) => Promise<T>,
   ): Promise<T> {
     if (new URL(url).origin !== new URL(allowedOrigin).origin) {
-      throw new Error(`Refusing to request ${url}: not on ${allowedOrigin}`);
+      throw new RefusedUrlError(`Refusing to request ${url}: not on ${allowedOrigin}`);
     }
     const external = options?.signal;
     if (external?.aborted) throw abortError('The request was aborted');
@@ -199,14 +384,16 @@ export class OpenLibraryService {
     const aborted = new Promise<never>((_, reject) => {
       rejectAborted = reject;
     });
-    const abort = (msg: string) => {
+    let timedOut = false;
+    const abort = (msg: string, timeout = false) => {
       if (controller.signal.aborted) return;
       message = msg;
+      timedOut = timeout;
       controller.abort();
-      rejectAborted(abortError(msg));
+      rejectAborted(abortError(msg, timeout));
     };
     const timer = setTimeout(
-      () => abort(`The request timed out after ${this.timeoutMs} ms`),
+      () => abort(`The request timed out after ${this.timeoutMs} ms`, true),
       this.timeoutMs,
     );
     const onExternalAbort = () => abort('The request was aborted');
@@ -218,7 +405,7 @@ export class OpenLibraryService {
     try {
       return await Promise.race([work, aborted]);
     } catch (e) {
-      if (controller.signal.aborted) throw abortError(message);
+      if (controller.signal.aborted) throw abortError(message, timedOut);
       throw e;
     } finally {
       clearTimeout(timer);

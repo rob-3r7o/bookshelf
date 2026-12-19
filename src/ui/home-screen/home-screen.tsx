@@ -1,10 +1,9 @@
 // Port of the body of lib/ui/home_screen/home_screen.dart and lib/ui/books_screen/books_screen.dart
 // (list tabs, which replace lib/ui/books_screen/widgets/book_tag_chip.dart; the active list with sort and filters applied, selection mode). Bulk-edit actions,
 // the sort/filter panel and the display screen come with their own tasks.
-import AddIcon from '@mui/icons-material/Add';
-import { Box, Button, Fab, Tab, Tabs, Typography } from '@mui/material';
+import { Box, Button, Tab, Tabs, Typography } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
-import { Link, useLocation, useSearchParams } from 'react-router';
+import { useLocation, useSearchParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import { activeFilterCount } from '../../logic/sort/active-filters';
@@ -17,13 +16,13 @@ import {
   useSelectedBooks,
   useSort,
 } from '../app-shell/app-stores';
-import { BOTTOM_NAV_HEIGHT } from '../app-shell/navigation';
-import { LIST_PARAM, listSlug, paths, resolveActiveList } from '../app-shell/routes';
+import { LIST_PARAM, listSlug, resolveActiveList } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
 import { BookCollection } from '../books-screen/book-collection';
 import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
 import { HomeAppBar } from './home-app-bar';
+import { HomeAddMenu } from './home-add-menu';
 import { SortFilterSheet } from './sort-bottom-sheet/sort-bottom-sheet';
 import { BulkSpeedDial, BulkToolbarButtons } from './multi-select-fab/bulk-actions';
 import { useBulkEdit } from './multi-select-fab/use-bulk-edit';
@@ -185,19 +184,7 @@ export function HomeScreen() {
       {selecting && layout === 'phone' ? (
         <BulkSpeedDial onAction={openAction} />
       ) : (
-        <Fab
-          color="primary"
-          component={Link}
-          to={paths.bookNew}
-          aria-label={t('add_book')}
-          sx={{
-            position: 'fixed',
-            right: 16 + panelWidth,
-            bottom: layout === 'phone' ? BOTTOM_NAV_HEIGHT + 16 : 24,
-          }}
-        >
-          <AddIcon />
-        </Fab>
+        <HomeAddMenu status={active} panelWidth={panelWidth} />
       )}
       {dialogs}
       <SortFilterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} listKind={active} />

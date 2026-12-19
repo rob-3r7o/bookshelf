@@ -22,7 +22,7 @@ test('data written to the database survives a reload', async ({ page }) => {
   await openApp(page);
   const info = await page.evaluate(() => window.__bookshelf!.db.info);
   expect(info.userVersion).toBe(9);
-  expect(info.webSchemaVersion).toBe(4);
+  expect(info.webSchemaVersion).toBe(5);
   expect(info.vfs).toBe('bookshelf-sahpool');
 
   await page.evaluate(() =>

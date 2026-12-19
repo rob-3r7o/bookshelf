@@ -53,7 +53,7 @@ for (const vp of VIEWPORTS) {
 
       // 1. n opens the new-book form with the title focused; type, save with Ctrl+Enter.
       await page.keyboard.press('n');
-      await expect(page).toHaveURL(/\/book\/new$/);
+      await expect(page).toHaveURL(/\/book\/new\?status=read$/);
       const title = page.getByRole('textbox', { name: 'Enter the title' });
       await expect(title).toBeFocused();
       await page.keyboard.type('Journey Book');
