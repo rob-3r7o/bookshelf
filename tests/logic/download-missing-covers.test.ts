@@ -266,4 +266,50 @@ describe('setCoverIfStillMissing barriers (between download and commit)', () => 
     expect(await run).toMatchObject({ aborted: true, found: 0 });
     expect(row(lib, id).has_cover).toBe(0);
   });
+
+  it('an abort during the cover file write removes the file without committing', async () => {
+    const { lib, repo, events } = await setup();
+    const id = await repo.addBook(book('a', ISBN_A), { kind: 'keep' });
+    const before = row(lib, id);
+    events.length = 0;
+    const controller = new AbortController();
+    let release!: () => void;
+    let written!: () => void;
+    const isWritten = new Promise<void>((resolve) => (written = resolve));
+    const barrier = new Promise<void>((resolve) => (release = resolve));
+    const writeFile = lib.covers.writeFile.bind(lib.covers);
+    const write = vi.spyOn(lib.covers, 'writeFile').mockImplementation(async (...args) => {
+      await writeFile(...args);
+      written();
+      await barrier;
+    });
+    const commit = vi.spyOn(repo, 'setCoverIfStillMissing');
+    const batch = vi.spyOn(lib.db, 'batch');
+    const progress = vi.fn();
+    const run = downloadMissingCovers(deps(repo), {
+      signal: controller.signal,
+      onProgress: progress,
+    });
+    await isWritten;
+    const [generation, file] = write.mock.calls[0]!;
+    expect(await lib.covers.readFile(generation, file)).toEqual(COVER);
+    controller.abort();
+    release();
+    expect(await run).toEqual({
+      done: 0,
+      total: 1,
+      found: 0,
+      notFound: 0,
+      skipped: 0,
+      failed: 0,
+      aborted: true,
+    });
+    expect(await commit.mock.results[0]!.value).toBe('cancelled');
+    expect(batch).not.toHaveBeenCalled();
+    expect(row(lib, id)).toEqual(before);
+    expect(await repo.readCover(id)).toBeNull();
+    expect(await lib.covers.listFiles(generation)).not.toContain(file);
+    expect(events).toEqual([]);
+    expect(progress).not.toHaveBeenCalled();
+  });
 });

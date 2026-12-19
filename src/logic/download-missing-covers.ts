@@ -2,8 +2,9 @@
 // BookCubit.downloadCoverByISBN (lib/logic/cubit/book_cubit.dart:397-416) and the loop of
 // DownloadMissingCoversScreen; the Settings button and the post-import prompt are Phase 5.
 // Deviations: 4 requests at a time (Dart 20; the browser's per-host limit), the cover is validated
-// and stored in the storage format (contract 10), and the write is conditional: a book edited,
-// given a cover, deleted or restored meanwhile is skipped. Like Dart, `date_modified` is unchanged.
+// and stored in the storage format (contract 10), and the write is conditional: a book with a changed
+// ISBN, given a cover, deleted or restored meanwhile is skipped; same-ISBN edits stay eligible.
+// Like Dart, `date_modified` is unchanged.
 import {
   downloadCover,
   type CoverDownloadResult,

@@ -525,15 +525,22 @@ describe('offline', () => {
     expect(screen.queryByTestId('ol-offline')).toBeNull();
   });
 
-  it('Try again in the offline message asks (and fails visibly if the network is really down)', async () => {
+  it('Try again while offline preserves the held search until the online event', async () => {
     setOnLine(false);
     const search = fakeSearch();
     setup('/add/search?q=dune', search);
     fireEvent.click(
       within(await screen.findByTestId('ol-offline')).getByRole('button', { name: 'Try again' }),
     );
+    await act(async () => {});
+    expect(search.calls).toEqual([]);
+    expect(screen.getByTestId('ol-offline')).toBeTruthy();
+    expect(screen.queryByTestId('ol-loading')).toBeNull();
+    expect(screen.queryByTestId('ol-error')).toBeNull();
+    setOnLine(true);
     expect(await screen.findByText('Book 0')).toBeTruthy();
     expect(search.calls).toHaveLength(1);
+    expect(search.calls[0]!.query).toBe('dune');
   });
 
   it('keeps showing kept results while offline', async () => {
@@ -556,6 +563,21 @@ describe('offline', () => {
     fireEvent.click(within(banner).getByRole('button', { name: 'Add book manually' }));
     await waitFor(() => expect(loc(router).path).toBe('/book/new'));
     expect(loc(router).params.get('isbn')).toBe('9780306406157');
+  });
+
+  it('holds an explicit ISBN retry while offline and looks it up when online', async () => {
+    setOnLine(false);
+    lookupIsbnMock.mockResolvedValue(prefillBook('Recovered ISBN'));
+    const { router } = setup('/add/search?q=9780306406157&type=isbn');
+    fireEvent.click(
+      within(await screen.findByTestId('ol-offline')).getByRole('button', { name: 'Try again' }),
+    );
+    await act(async () => {});
+    expect(lookupIsbnMock).not.toHaveBeenCalled();
+    expect(screen.getByTestId('ol-offline')).toBeTruthy();
+    setOnLine(true);
+    await waitFor(() => expect(loc(router).path).toBe('/book/new'));
+    expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -616,12 +638,22 @@ describe('ISBN chip', () => {
     expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
   });
 
-  it('never looks up from the URL alone (a reload must not jump to the form)', async () => {
-    setup('/add/search?q=9780306406157&type=isbn');
-    await screen.findByTestId('route-ol-search');
+  it('offers an explicit lookup for the URL ISBN without jumping to the form', async () => {
+    lookupIsbnMock.mockResolvedValue(prefillBook('Found by ISBN'));
+    const { router } = setup('/add/search?q=9780306406157&type=isbn');
+    const ready = await screen.findByTestId('ol-isbn-ready');
+    expect(ready.textContent).toContain('ISBN: 9780306406157');
     await act(async () => {});
     expect(lookupIsbnMock).not.toHaveBeenCalled();
     expect(screen.queryByTestId('ol-loading')).toBeNull();
+    expect(loc(router).path).toBe('/add/search');
+    const button = within(ready).getByRole('button', { name: 'Search' });
+    button.focus();
+    expect(document.activeElement).toBe(button);
+    fireEvent.click(button);
+    await waitFor(() => expect(loc(router).path).toBe('/book/new'));
+    expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
+    expect(lookupIsbnMock.mock.calls[0]![0]).toBe('9780306406157');
   });
 
   it('not found: the empty state with the manual form, ISBN prefilled; focus on it', async () => {

@@ -282,29 +282,29 @@ test.describe('behaviour', () => {
   test('offline: a message instead of a spinner, then the search runs when back online', async ({
     page,
     context,
-    browserName,
   }) => {
     const mock = await mockOpenLibrary(page);
     await page.goto('/add/search');
     await expect(field(page)).toBeFocused();
     await setOffline(context, mock, true);
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
+    await page.evaluate(() => window.dispatchEvent(new Event('offline')));
     await search(page, 'hobbit');
-    const notice = page.getByTestId('ol-offline').or(page.getByTestId('ol-error'));
+    const notice = page.getByTestId('ol-offline');
     await expect(notice).toBeVisible();
     await expect(page.getByTestId('ol-loading')).toHaveCount(0);
     // The manual form stays available.
     await expect(notice.getByRole('button', { name: 'Add book manually' })).toBeVisible();
-    if (browserName === 'chromium') {
-      // navigator.onLine is false: nothing was requested.
-      await expect(page.getByTestId('ol-offline')).toBeVisible();
-      expect(mock.searches).toHaveLength(0);
-    }
+    expect(mock.searches).toHaveLength(0);
+    await notice.getByRole('button', { name: 'Try again' }).click();
+    await expect(notice).toBeVisible();
+    await expect(page.getByTestId('ol-error')).toHaveCount(0);
+    expect(mock.searches).toHaveLength(0);
     await setOffline(context, mock, false);
-    const retry = page.getByTestId('ol-error').getByRole('button', { name: 'Try again' });
-    if (await retry.isVisible().catch(() => false)) {
-      await retry.click({ timeout: 2000 }).catch(() => undefined);
-    }
+    await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(true);
+    await page.evaluate(() => window.dispatchEvent(new Event('online')));
     await expect(results(page)).toHaveCount(10);
+    expect(mock.searches).toHaveLength(1);
   });
 
   test('reserved characters in the query are sent literally', async ({ page }) => {
@@ -435,14 +435,27 @@ test.describe('behaviour', () => {
     expect(mock.others).toHaveLength(lookups);
   });
 
-  test('ISBN chip: an unknown ISBN shows the empty state', async ({ page }) => {
-    await mockOpenLibrary(page);
+  test('ISBN URL: direct entry and reload offer a keyboard lookup; unknown ISBN shows the empty state', async ({
+    page,
+  }) => {
+    const mock = await mockOpenLibrary(page);
     await page.goto('/add/search?q=9780306406157&type=isbn');
     // Direct entry and reload never look up by themselves.
     await expect(field(page)).toHaveValue('9780306406157');
+    const ready = page.getByTestId('ol-isbn-ready');
+    await expect(ready).toContainText('ISBN: 9780306406157');
+    expect(mock.others).toHaveLength(0);
+    await page.reload();
+    await expect(ready).toContainText('ISBN: 9780306406157');
+    await expect(page).toHaveURL(/\/add\/search\?/);
+    expect(mock.others).toHaveLength(0);
     await expect(page.getByTestId('ol-empty')).toHaveCount(0);
-    await field(page).press('Enter');
+    const lookup = ready.getByRole('button', { name: 'Search', exact: true });
+    await lookup.focus();
+    await expect(lookup).toBeFocused();
+    await page.keyboard.press('Enter');
     await expect(page.getByTestId('ol-empty')).toBeVisible();
+    expect(mock.others.some((url) => url.includes('/isbn/9780306406157.json'))).toBe(true);
     await page.getByTestId('ol-add-manually').click();
     await expect(page).toHaveURL(/\/book\/new\?/);
     expect(new URL(page.url()).searchParams.get('isbn')).toBe('9780306406157');

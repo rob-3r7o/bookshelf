@@ -434,7 +434,8 @@ export class Repository {
    * cover, its normalised ISBN is `expected.isbn`'s and the covers generation is unchanged (a
    * restore in between skips it). Writes the cover file, `has_cover` and `blur_hash`, nothing
    * else: no `date_modified` (Dart), but the revision is bumped (the cover really changed).
-   * `stillWanted` is checked once the lock is held: false writes nothing.
+   * `stillWanted` is checked once the lock is held and immediately before the database commit.
+   * Cancellation after the file write removes the uncommitted file.
    */
   setCoverIfStillMissing = async (
     id: number,
@@ -461,11 +462,18 @@ export class Repository {
       ) {
         return 'skipped' as const;
       }
-      const statements = await this.coverStatements(id, { kind: 'set', bytes });
+      const generation = await currentCoverGeneration(this.lib.db);
+      const file = newCoverFileName();
+      await this.lib.covers.writeFile(generation, file, bytes);
+      const statements = setCoverStatements(id, file);
       statements.push({
         sql: 'UPDATE booksTable SET blur_hash = ? WHERE id = ?',
         bind: [blurHash, id],
       });
+      if (opts.stillWanted?.() === false) {
+        await this.lib.covers.removeFile(generation, file);
+        return 'cancelled' as const;
+      }
       await this.lib.db.batch(statements);
       return 'written' as const;
     });

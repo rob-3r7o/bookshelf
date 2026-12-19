@@ -27,7 +27,16 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent, type RefObject } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+  type RefObject,
+} from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useLocation } from 'react-router';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
@@ -72,6 +81,7 @@ function writeIdOf(state: unknown): string | null {
 }
 
 type IsbnLookup =
+  | { query: string; status: 'held' }
   | { query: string; status: 'loading' }
   | { query: string; status: 'not-found' }
   | { query: string; status: 'error'; failure: OlFailure };
@@ -171,32 +181,53 @@ export function SearchOlScreen() {
   const footerButton = useRef<HTMLButtonElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
 
-  const startIsbnLookup = (q: string) => {
-    isbnAbort.current?.abort();
-    const abort = new AbortController();
-    isbnAbort.current = abort;
-    setIsbnLookup({ query: q, status: 'loading' });
-    lookupIsbn(q, newBookDefaults(stores, statusParam), { signal: abort.signal })
-      .then((result) => {
-        if (abort.signal.aborted) return;
-        if (result.kind === 'found') {
-          void navigate(bookNewPath(toPrefillParams(result.prefill)));
-        } else if (result.kind === 'not-found') {
-          setIsbnLookup({ query: q, status: 'not-found' });
-        } else {
-          setIsbnLookup({ query: q, status: 'error', failure: result });
-        }
-      })
-      .catch(() => {
-        if (!abort.signal.aborted) {
-          setIsbnLookup({
-            query: q,
-            status: 'error',
-            failure: { kind: 'error', reason: 'network', offline: true },
-          });
-        }
-      });
-  };
+  const startIsbnLookup = useCallback(
+    (q: string) => {
+      isbnAbort.current?.abort();
+      if (!navigator.onLine) {
+        setIsbnLookup({ query: q, status: 'held' });
+        return;
+      }
+      const abort = new AbortController();
+      isbnAbort.current = abort;
+      setIsbnLookup({ query: q, status: 'loading' });
+      lookupIsbn(q, newBookDefaults(stores, statusParam), { signal: abort.signal })
+        .then((result) => {
+          if (abort.signal.aborted) return;
+          if (result.kind === 'found') {
+            void navigate(bookNewPath(toPrefillParams(result.prefill)));
+          } else if (result.kind === 'not-found') {
+            setIsbnLookup({ query: q, status: 'not-found' });
+          } else {
+            setIsbnLookup({ query: q, status: 'error', failure: result });
+          }
+        })
+        .catch(() => {
+          if (!abort.signal.aborted) {
+            setIsbnLookup({
+              query: q,
+              status: 'error',
+              failure: { kind: 'error', reason: 'network', offline: true },
+            });
+          }
+        });
+    },
+    [navigate, stores, statusParam],
+  );
+
+  useEffect(() => {
+    const resume = () => {
+      if (
+        type === OLSearchType.isbn &&
+        isbnLookup?.status === 'held' &&
+        isbnLookup.query === query
+      ) {
+        startIsbnLookup(query);
+      }
+    };
+    window.addEventListener('online', resume);
+    return () => window.removeEventListener('online', resume);
+  }, [type, query, isbnLookup, startIsbnLookup]);
 
   /** Writes the search into the URL and starts it (also what the Search button and Enter do). */
   const submit = (raw: string, nextType: OlSearchTypeChoice, moveFocus: boolean) => {
@@ -206,7 +237,7 @@ export function SearchOlScreen() {
     writeUrl(q, nextType);
     wish.current = moveFocus ? { kind: 'first' } : null;
     if (nextType === OLSearchType.isbn) {
-      if (online) startIsbnLookup(q);
+      startIsbnLookup(q);
     } else {
       isbnAbort.current?.abort();
       if (online) store.getState().search(q, nextType);
@@ -264,6 +295,7 @@ export function SearchOlScreen() {
     | 'error'
     | 'empty'
     | 'results'
+    | 'isbn-ready'
     | 'isbn-loading'
     | 'isbn-empty'
     | 'isbn-error';
@@ -273,7 +305,7 @@ export function SearchOlScreen() {
     if (isbnShown?.status === 'not-found') view = 'isbn-empty';
     else if (isbnShown?.status === 'error') view = 'isbn-error';
     else if (!online) view = 'offline';
-    else view = isbnShown?.status === 'loading' ? 'isbn-loading' : 'idle';
+    else view = isbnShown?.status === 'loading' ? 'isbn-loading' : 'isbn-ready';
   } else if (entry === null) view = online ? 'loading' : 'offline';
   else if (entry.status === 'loading') view = online ? 'loading' : 'offline';
   else if (entry.status === 'error') view = 'error';
@@ -314,6 +346,10 @@ export function SearchOlScreen() {
     store.getState().retry();
   };
   const retryFirst = () => {
+    if (!navigator.onLine) {
+      if (type === OLSearchType.isbn) setIsbnLookup({ query, status: 'held' });
+      return;
+    }
     wish.current = { kind: 'first' };
     if (type === OLSearchType.isbn) startIsbnLookup(query);
     else if (entry?.status === 'error') store.getState().retry();
@@ -429,6 +465,15 @@ export function SearchOlScreen() {
         >
           {count}
         </Typography>
+
+        {view === 'isbn-ready' ? (
+          <Box data-testid="ol-isbn-ready" sx={{ textAlign: 'center', py: 4 }}>
+            <Typography sx={{ mb: 1 }}>ISBN: {query}</Typography>
+            <Button onClick={() => submit(query, OLSearchType.isbn, true)} sx={{ minHeight: 40 }}>
+              {t('search')}
+            </Button>
+          </Box>
+        ) : null}
 
         {view === 'loading' || view === 'isbn-loading' ? (
           <Box
