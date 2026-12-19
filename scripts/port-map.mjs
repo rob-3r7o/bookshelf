@@ -112,11 +112,11 @@ const developerFiles = new Set([
 const dataPartsOnly = new Map([
   [
     'logic/cubit/book_cubit.dart',
-    'Data operations ported in src/resources/repository.ts; state store planned for Phase 2.',
+    'Data operations ported in src/resources/repository.ts; state store ported in src/logic/cubit/book-cubit.ts.',
   ],
   [
     'logic/cubit/edit_book_cubit.dart',
-    'Cover/data operations ported in src/resources/repository.ts; state store planned for Phase 2.',
+    'Cover/data operations ported in src/resources/repository.ts; state store ported in src/logic/cubit/edit-book-cubit.ts.',
   ],
 ]);
 
@@ -189,7 +189,7 @@ export function defaults(dartPath, info) {
     return [
       'partial',
       info.files.length > 0
-        ? `Data operations ported in ${info.files.join(', ')}; state store planned for Phase 2.`
+        ? `Data operations ported in ${info.files.join(', ')}; state store ${info.targetExists ? 'ported' : 'planned for Phase 2'}${info.targetExists ? ` in ${target}` : ''}.`
         : dataPartsOnly.get(dartPath),
     ];
   if (info.files.length > 0)
@@ -238,6 +238,14 @@ export function addMentions(portedBy, tsFile, mentions, known) {
 export function isGeneratedNote(notes) {
   return (
     GENERATED_NOTE_PREFIXES.some((prefix) => notes.startsWith(prefix)) ||
+    /^Data operations ported in .*; state store (?:planned for Phase 2|ported in .+)\.(?: \(manual\))?$/.test(
+      notes,
+    ) ||
+    /^Cover\/data operations ported in .*; state store (?:planned for Phase 2|ported in .+)\.(?: \(manual\))?$/.test(
+      notes,
+    ) ||
+    /^Data operations ported in .*; state store planned for Phase 2\.$/.test(notes) ||
+    /^Cover\/data operations ported in .*; state store planned for Phase 2\.$/.test(notes) ||
     [...platformReasons.values(), ...dataPartsOnly.values()].includes(notes)
   );
 }

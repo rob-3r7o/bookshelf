@@ -11,9 +11,9 @@ form. Open Library search, edition details and ISBN cover lookup require an inte
 manual book entry and the rest of the library work offline. The barcode scanner can look up an ISBN
 or let you add it manually. Cover options include loading an image from your device, cropping and
 rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
-covers but no blurhash are backfilled in the background, and the missing-covers action downloads
-covers for books that have an ISBN and no cover. Online image search through DuckDuckGo is not
-available because DuckDuckGo blocks automated requests.
+covers but no blurhash are backfilled in the background. The logic to download covers for books
+with an ISBN and no cover is implemented; its Settings entry is planned for Phase 5. Online image
+search through DuckDuckGo is not available because DuckDuckGo blocks automated requests.
 
 ## Based on Openreads
 
