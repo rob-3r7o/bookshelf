@@ -7,6 +7,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { OLEditionResult } from '../../model/ol-edition-result';
 import { fetchEditions, type EditionsPageResult } from '../open-library/fetch-editions';
+import { firstUsableCoverId } from '../open-library/map-book';
 import { olFailure, type OlFailure } from '../open-library/types';
 
 /** Editions per request (decision 4: 20-50 per request instead of one). */
@@ -66,10 +67,9 @@ export function visibleEditions(
   return onlyWithCovers ? entry.editions.filter(hasCover) : entry.editions;
 }
 
-/** Dart: `covers[0] != null` (book_card_ol_edition.dart:53); Open Library uses -1 for "none". */
+/** Use the same cover id that choosing the edition will prefill. */
 export function hasCover(e: OLEditionResult): boolean {
-  const first = e.covers?.[0];
-  return first != null && first > 0;
+  return firstUsableCoverId(e.covers) !== null;
 }
 
 export function createOlEditionsStore(

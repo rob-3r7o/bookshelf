@@ -263,6 +263,21 @@ describe('only with covers', () => {
     expect(screen.queryByTestId('ol-editions-empty')).toBeNull();
   });
 
+  it('uses the first usable cover for the image, filter, and chosen prefill', async () => {
+    const editions = fakeEditions(2, (i) =>
+      makeEdition(i, { covers: i === 0 ? [-1, 77] : [null, 78] }),
+    );
+    const { router } = setup(withContext, editions);
+    await waitFor(() => expect(cards()).toHaveLength(2));
+    expect(cards()[0]!.querySelector('img')?.getAttribute('src')).toContain('/77-M.jpg');
+    expect(cards()[1]!.querySelector('img')?.getAttribute('src')).toContain('/78-M.jpg');
+    fireEvent.click(screen.getByRole('switch', { name: 'Show only editions with covers' }));
+    expect(cards()).toHaveLength(2);
+    fireEvent.click(cards()[0]!);
+    await waitFor(() => expect(loc(router).path).toBe('/book/new'));
+    expect(loc(router).params.get('coverId')).toBe('77');
+  });
+
   it('is kept for the session: the switch is on again when the screen is opened again', async () => {
     const { router } = setup(
       withContext,
@@ -354,6 +369,27 @@ describe('choosing an edition', () => {
     expect(params.get('status')).toBe('unfinished');
   });
 
+  it.each(['entry', 'reload'])('recovers missing context on partial URL %s', async (visit) => {
+    loadWorkContextMock.mockResolvedValue({
+      kind: 'found',
+      context: { title: 'Fetched title', author: 'Fetched author', year: 1937 },
+    } satisfies WorkContextResult);
+    const editions = fakeEditions(1, (i) => makeEdition(i, { title: null, publishDate: null }));
+    const path = '/add/work/OL1W/editions?title=Supplied%20title&status=for-later';
+    let active = setup(path, editions);
+    await waitFor(() => expect(cards()).toHaveLength(1));
+    if (visit === 'reload') {
+      active.unmount();
+      active = setup(path, editions);
+      await waitFor(() => expect(cards()).toHaveLength(1));
+    }
+    fireEvent.click(cards()[0]!);
+    await waitFor(() => expect(loc(active.router).path).toBe('/book/new'));
+    expect(loc(active.router).params.get('title')).toBe('Supplied title');
+    expect(loc(active.router).params.get('author')).toBe('Fetched author');
+    expect(loc(active.router).params.get('year')).toBe('1937');
+  });
+
   it('waits for a context fetch that is still running, then goes on', async () => {
     let resolveContext!: (r: WorkContextResult) => void;
     loadWorkContextMock.mockReturnValue(new Promise((r) => (resolveContext = r)));
@@ -406,6 +442,42 @@ describe('choosing an edition', () => {
 });
 
 describe('Load more', () => {
+  it('keeps focus on a visible card when the final filtered page adds no cards', async () => {
+    setup(
+      withContext,
+      fakeEditions(30, (i) => makeEdition(i, { covers: i < 24 ? [5000 + i] : null })),
+    );
+    await waitFor(() => expect(cards()).toHaveLength(24));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show only editions with covers' }));
+    const button = screen.getByTestId('ol-editions-load-more');
+    button.focus();
+    fireEvent.click(button);
+    await waitFor(() => expect(screen.queryByTestId('ol-editions-load-more')).toBeNull());
+    expect(cards()).toHaveLength(24);
+    expect(document.activeElement).toBe(cards()[23]);
+  });
+
+  it('restores focus after Retry finishes on a final filtered page', async () => {
+    const editions = fakeEditions(30, (i) =>
+      makeEdition(i, { covers: i < 24 ? [5000 + i] : null }),
+    );
+    setup(withContext, editions);
+    await waitFor(() => expect(cards()).toHaveLength(24));
+    fireEvent.click(screen.getByRole('switch', { name: 'Show only editions with covers' }));
+    editions.respond(() => ({ kind: 'error', reason: 'server', offline: false }));
+    fireEvent.click(screen.getByTestId('ol-editions-load-more'));
+    const banner = await screen.findByTestId('ol-editions-more-error');
+    editions.respond(
+      (offset, limit) =>
+        ({
+          ...okPage(offset, limit, 30),
+          editions: Array.from({ length: 6 }, (_, i) => makeEdition(24 + i, { covers: null })),
+        }) as EditionsPageResult,
+    );
+    fireEvent.click(within(banner).getByRole('button', { name: 'Try again' }));
+    await waitFor(() => expect(screen.queryByTestId('ol-editions-more-error')).toBeNull());
+    expect(document.activeElement).toBe(cards()[23]);
+  });
   it('has a visible button: it keeps the focus while there is more, the last page focuses its first card', async () => {
     const { editions } = setup(withContext, fakeEditions(60));
     await waitFor(() => expect(cards()).toHaveLength(PAGE));

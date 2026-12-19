@@ -92,6 +92,28 @@ describe('pending downloads of a prefilled draft', () => {
     expect(covers).toHaveLength(1);
   });
 
+  it('claiming a crop aborts the initial cover and cancellation keeps the previous bytes', async () => {
+    const previous = new Uint8Array([3, 4]);
+    const fake = fakeDownloader();
+    const store = createEditBookDraft(
+      { kind: 'new', book: prefill({ hasCover: true }), cover: previous, pending: { coverId: 12 } },
+      {
+        downloader: fake.downloader,
+        prepareDownloaded: (c) => Promise.resolve({ bytes: c.bytes, blurHash: 'new' }),
+      },
+    );
+    store.getState().start();
+    const before = store.getState().draft;
+    store.getState().beginUserCoverAction();
+    expect(fake.covers[0]!.signal.aborted).toBe(true);
+    expect(store.getState().coverJob).toBe('idle');
+    fake.covers[0]!.resolve(found());
+    await flush();
+    expect(store.getState().draft).toBe(before);
+    expect(store.getState().coverBytes).toBe(previous);
+    expect(store.getState().dirty).toBe(false);
+  });
+
   it('a failed download leaves no cover and says so; not found is idle', async () => {
     const a = draftWith({ coverId: 12 });
     a.store.getState().start();

@@ -83,11 +83,9 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
   const [rotation, setRotation] = useState<Rotation>(0);
   const [preset, setPreset] = useState<CropPreset>('free');
   const [crop, setCrop] = useState<PercentCrop>(percentCrop(centeredCrop(undefined, 1, 1)));
-  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [preview, setPreview] = useState<{ url: string; rotation: Rotation } | null>(null);
   const [applying, setApplying] = useState(false);
   const alive = useRef(true);
-  // What the next preview should do with the selection (a rotation keeps it, a new preset replaces it).
-  const nextCrop = useRef<PercentRect | null>(null);
   const failed = useRef(onError);
   useEffect(() => {
     failed.current = onError;
@@ -136,15 +134,7 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
           return;
         }
         url = made;
-        setPreviewUrl(made);
-        const size = orientedSize(image.width, image.height, rotation);
-        setCrop(
-          percentCrop(
-            nextCrop.current ??
-              centeredCrop(presetAspect(preset, size.width, size.height), size.width, size.height),
-          ),
-        );
-        nextCrop.current = null;
+        setPreview({ url: made, rotation });
       },
       (error: unknown) => {
         if (cancelled) return;
@@ -156,8 +146,6 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
       cancelled = true;
       if (url) URL.revokeObjectURL(url);
     };
-    // `preset` is read only for the first selection of a rotation; changing it never redraws.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [image, rotation]);
 
   const size = image ? orientedSize(image.width, image.height, rotation) : null;
@@ -165,7 +153,7 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
 
   function choosePreset(next: CropPreset) {
     setPreset(next);
-    if (!size) return;
+    if (!size || !ready) return;
     const wanted = presetAspect(next, size.width, size.height);
     // Free keeps the selection as it is; any ratio centres the biggest selection of that shape.
     if (wanted !== undefined) setCrop(percentCrop(centeredCrop(wanted, size.width, size.height)));
@@ -174,12 +162,24 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
   function rotate(direction: 1 | -1) {
     if (!image || applying) return;
     // Free selections turn with the picture; ratio presets (which change shape) start again.
-    nextCrop.current = preset === 'free' ? rotateRect(crop, direction) : null;
-    setRotation(rotateBy(rotation, direction));
+    const nextRotation = rotateBy(rotation, direction);
+    const nextSize = orientedSize(image.width, image.height, nextRotation);
+    setCrop(
+      percentCrop(
+        preset === 'free'
+          ? rotateRect(crop, direction)
+          : centeredCrop(
+              presetAspect(preset, nextSize.width, nextSize.height),
+              nextSize.width,
+              nextSize.height,
+            ),
+      ),
+    );
+    setRotation(nextRotation);
   }
 
   async function apply() {
-    if (!image || !size || applying || previewUrl === null) return;
+    if (!image || !size || applying || !ready) return;
     setApplying(true);
     try {
       const bytes = await renderCropToJpeg(
@@ -197,7 +197,7 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
     }
   }
 
-  const ready = image !== null && previewUrl !== null;
+  const ready = image !== null && preview?.rotation === rotation;
 
   return (
     <Dialog
@@ -273,7 +273,7 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
               }}
             >
               <img
-                src={previewUrl}
+                src={preview?.url}
                 alt=""
                 data-testid="crop-image"
                 style={{ maxHeight: 'inherit', maxWidth: '100%', display: 'block' }}
@@ -315,6 +315,7 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
                 variant={preset === id ? 'contained' : 'outlined'}
                 aria-pressed={preset === id}
                 onClick={() => !applying && choosePreset(id)}
+                aria-disabled={!ready || applying}
                 data-testid={`crop-preset-${id}`}
                 sx={{ minWidth: 48 }}
               >

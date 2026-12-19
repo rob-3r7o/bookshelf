@@ -23,6 +23,7 @@ export function OlEditionsGrid({
     <Box
       component="ul"
       ref={listRef}
+      tabIndex={-1}
       aria-label={t('bookshelf_editions_list')}
       sx={{
         listStyle: 'none',

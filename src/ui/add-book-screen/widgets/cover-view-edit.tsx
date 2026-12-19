@@ -178,6 +178,7 @@ export function CoverViewEdit({
   const openCrop = (file: Blob | undefined) => {
     if (file && !busy) {
       used.current = true;
+      store.getState().beginUserCoverAction();
       setCropSource(file);
     }
   };
@@ -189,6 +190,7 @@ export function CoverViewEdit({
 
   async function editCurrent() {
     closeMenu();
+    store.getState().beginUserCoverAction();
     setPreparing(true);
     try {
       const bytes = await store.getState().currentCoverBytes(repo);

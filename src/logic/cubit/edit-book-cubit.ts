@@ -103,6 +103,8 @@ export interface EditBookState {
    * stored cover (edit mode).
    */
   currentCoverBytes(repo: Pick<Repository, 'readCover'>): Promise<Uint8Array | null>;
+  /** Claim a user crop action without changing the cover, so Cancel preserves its bytes. */
+  beginUserCoverAction(): void;
   setTitle(v: string): void;
   setSubtitle(v: string): void;
   setAuthor(v: string): void;
@@ -390,6 +392,9 @@ export function createEditBookDraft(
         if (coverAction.kind === 'set') return coverAction.bytes;
         if (coverAction.kind === 'remove' || mode === 'new' || draft.id === null) return null;
         return repo.readCover(draft.id);
+      },
+      beginUserCoverAction: () => {
+        if (!get().saving) userCoverAction();
       },
       setCover: (bytes, blurHash) => {
         if (get().saving) return;

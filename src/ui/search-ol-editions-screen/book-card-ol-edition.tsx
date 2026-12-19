@@ -9,7 +9,7 @@ import { alpha, Box, ButtonBase, Typography } from '@mui/material';
 import type { CSSProperties } from 'react';
 import { useState } from 'react';
 import { t } from '../../core/i18n/en';
-import { hasCover } from '../../logic/cubit/ol-editions-store';
+import { firstUsableCoverId } from '../../logic/open-library/map-book';
 import type { OLEditionResult } from '../../model/ol-edition-result';
 import { OL_COVERS_BASE_URL } from '../search-ol-screen/search-cover-url';
 
@@ -38,7 +38,7 @@ const clampLines = (lines: number) => ({
 
 export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditionProps) {
   const [coverFailed, setCoverFailed] = useState(false);
-  const coverId = hasCover(edition) ? edition.covers![0]! : null;
+  const coverId = firstUsableCoverId(edition.covers);
   const showCover = coverId !== null && !coverFailed;
   const title = edition.title?.trim() ? edition.title : t('bookshelf_editions_untitled');
   const publisher = edition.publishers?.[0] ?? '';

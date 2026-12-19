@@ -369,6 +369,43 @@ describe('the crop editor', () => {
     });
   });
 
+  it('blocks Apply until the rotated preview arrives and transforms consecutive rotations', async () => {
+    let finish90!: (url: string) => void;
+    let finish180!: (url: string) => void;
+    crop.renderPreviewUrl.mockImplementation((_image: unknown, angle: number) => {
+      if (angle === 90) return new Promise((resolve) => (finish90 = resolve));
+      if (angle === 180) return new Promise((resolve) => (finish180 = resolve));
+      return Promise.resolve('blob:initial');
+    });
+    await setup([]);
+    pickFile();
+    await waitReady();
+    fireEvent.click(screen.getByTestId('crop-preset-1:1'));
+    fireEvent.click(screen.getByTestId('crop-preset-free'));
+    fireEvent.click(screen.getByTestId('crop-rotate-right'));
+    expect(screen.getByTestId('crop-apply').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(screen.getByTestId('crop-apply'));
+    expect(crop.renderCropToJpeg).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('crop-rotate-right'));
+    expect(screen.getByTestId('crop-apply').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => {
+      finish90('blob:stale');
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('crop-apply').getAttribute('aria-disabled')).toBe('true');
+    await act(async () => {
+      finish180('blob:180');
+      await Promise.resolve();
+    });
+    await apply();
+    expect(crop.renderCropToJpeg).toHaveBeenCalledWith(expect.anything(), 180, {
+      x: 0,
+      y: 100,
+      width: 400,
+      height: 400,
+    });
+  });
+
   it('Enter applies (not when it is meant for a button)', async () => {
     await setup([]);
     pickFile();
@@ -382,6 +419,35 @@ describe('the crop editor', () => {
 });
 
 describe('Edit current cover', () => {
+  it('claims the cover job before reading the current cover and keeps it on Cancel', async () => {
+    let finish: (value: unknown) => void = () => undefined;
+    let signal: AbortSignal | undefined;
+    download.downloadCover.mockImplementation((_target, deps: { signal: AbortSignal }) => {
+      signal = deps.signal;
+      return new Promise((resolve) => (finish = resolve));
+    });
+    const { repo } = await setup(
+      [{ title: 'Covered', blurHash: OLD_HASH, isbn: '9780547928227' }],
+      {
+        path: '/book/1/edit',
+        covers: { 1: COVER_A },
+      },
+    );
+    await openOptions('cover-change');
+    await pick('cover-option-open-library');
+    await screen.findByTestId('cover-downloading');
+    await openOptions('cover-change');
+    await pick('cover-option-edit');
+    await screen.findByTestId('crop-dialog');
+    expect(signal?.aborted).toBe(true);
+    finish(found());
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    fireEvent.click(screen.getByTestId('crop-cancel'));
+    expect(await blobBytes(crop.decodeImage.mock.calls[0]![0] as Blob)).toEqual(
+      Array.from(COVER_A),
+    );
+    expect(await repo.readCover(1)).toEqual(COVER_A);
+  });
   it('opens the editor on the stored bytes of an existing book; Apply replaces the cover', async () => {
     const { repo } = await setup([{ title: 'Covered', blurHash: OLD_HASH }], {
       path: '/book/1/edit',
@@ -550,21 +616,24 @@ describe('supersession (contract 4)', () => {
     expect(await repo.readCover(1)).toEqual(COVER_DEVICE);
   });
 
-  it('a crop that is cancelled does not stop the download', async () => {
+  it('opening a crop claims the initial prefill download; cancel keeps the prior cover', async () => {
     let finish: (value: unknown) => void = () => undefined;
-    download.downloadCover.mockReturnValue(new Promise((resolve) => (finish = resolve)));
-    await setup([]);
-    typeIsbn('9780547928227');
-    await openOptions('cover-add');
-    await pick('cover-option-open-library');
+    let signal: AbortSignal | undefined;
+    download.downloadCover.mockImplementation((_target, deps: { signal: AbortSignal }) => {
+      signal = deps.signal;
+      return new Promise((resolve) => (finish = resolve));
+    });
+    await setup([], { path: '/book/new?title=T&author=A&coverId=12' });
     await screen.findByTestId('cover-downloading');
     pickFile();
     await waitReady();
+    expect(signal?.aborted).toBe(true);
     fireEvent.click(screen.getByTestId('crop-cancel'));
     await waitFor(() => expect(screen.queryByTestId('crop-dialog')).toBeNull());
-    expect(screen.getByTestId('cover-downloading')).toBeTruthy();
+    expect(screen.queryByTestId('cover-downloading')).toBeNull();
     finish(found());
-    expect(await screen.findByTestId('cover-image')).toBeTruthy();
+    await act(() => new Promise((r) => setTimeout(r, 0)));
+    expect(screen.queryByTestId('cover-image')).toBeNull();
   });
 
   it('two requests: the latest one wins', async () => {

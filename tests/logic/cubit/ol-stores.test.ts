@@ -370,7 +370,8 @@ describe('ol-editions store', () => {
 
   it('hasCover: Open Library -1 and null are no cover', () => {
     expect(hasCover(new OLEditionResult({ covers: [-1] }))).toBe(false);
-    expect(hasCover(new OLEditionResult({ covers: [null, 5] }))).toBe(false);
+    expect(hasCover(new OLEditionResult({ covers: [null, 5] }))).toBe(true);
+    expect(hasCover(new OLEditionResult({ covers: [-1, 77] }))).toBe(true);
     expect(hasCover(new OLEditionResult({ covers: [5] }))).toBe(true);
     expect(hasCover(new OLEditionResult({}))).toBe(false);
   });

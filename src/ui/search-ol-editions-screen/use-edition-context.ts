@@ -1,6 +1,6 @@
 // What the editions screen maps an edition with: the title, the authors and the year of the work
 // (plans/phase-3.md decision 4, "Context for the mapping"). The search card passes them in the
-// URL (`?title=&author=&year=`); on direct entry or reload without `title` the screen fetches the
+// URL (`?title=&author=&year=`); on direct entry or reload with missing fields the screen fetches the
 // work and its authors itself. A failed or missing fetch leaves the fields empty and never blocks
 // choosing an edition.
 import { useEffect, useRef } from 'react';
@@ -25,7 +25,7 @@ function yearOf(value: string | null): number | null {
 
 /**
  * `params` are the page's search parameters. Returns `resolve()`: the context to map with, after
- * waiting (briefly) for a fetch that is still running. The fetch starts when `title` is missing
+ * waiting (briefly) for a fetch that is still running. The fetch starts when context is missing
  * from the URL and the device is online; coming back online starts the one that was held back.
  */
 export function useEditionContext(
@@ -36,7 +36,7 @@ export function useEditionContext(
   const urlTitle = params.get('title');
   const urlAuthor = params.get('author');
   const urlYear = yearOf(params.get('year'));
-  const needsFetch = work !== null && urlTitle === null;
+  const needsFetch = work !== null && (urlTitle === null || urlAuthor === null || urlYear === null);
 
   const fetched = useRef<{ work: string; context: WorkContext } | null>(null);
   const pending = useRef<Promise<unknown> | null>(null);

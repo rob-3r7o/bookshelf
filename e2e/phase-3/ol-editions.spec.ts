@@ -229,6 +229,22 @@ test.describe('behaviour', () => {
     }
   });
 
+  test('partial URL recovers author and year on entry and reload', async ({ page }) => {
+    const mock = await mockOpenLibraryEditions(page);
+    for (const visit of ['entry', 'reload']) {
+      if (visit === 'entry') await page.goto(hobbit('title=Supplied&status=for-later'));
+      else await page.reload();
+      await expect(cards(page)).toHaveCount(24);
+      await expect.poll(() => mock.others).toContain(`/works/${WORK_HOBBIT}.json`);
+      await cards(page).nth(BARE_EDITION).click();
+      await expect(page).toHaveURL(/\/book\/new\?/);
+      expect(params(page).get('title')).toBe('Supplied');
+      expect(params(page).get('author')).toBe('J.R.R. Tolkien');
+      expect(params(page).get('year')).toBe('1938');
+      if (visit === 'entry') await page.goBack();
+    }
+  });
+
   test('a lookup that fails leaves the fields empty and does not block choosing', async ({
     page,
   }) => {

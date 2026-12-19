@@ -2,8 +2,8 @@
 // work, to pick the one the new book is made from; route `/add/work/:work/editions`.
 //
 // URL (plans/phase-3.md decision 4, contracts 6 and 7): the work is in the path, the search card's
-// context in `?title=&author=&year=` and the list the book goes to in `?status=`. Without `title`
-// (direct entry, reload) the context is fetched from the work and its authors, see
+// context in `?title=&author=&year=` and the list the book goes to in `?status=`. With missing
+// context (direct entry, reload) the work and its authors are fetched, see
 // `use-edition-context.ts`. Choosing an edition maps it (contract 5), puts the mapped fields in
 // the `/book/new?…` address (decision 6) and navigates there; Back returns here, with the pages
 // and the switch kept in the app-wide store.
@@ -36,7 +36,7 @@ import { OlEditionsFooter, OlEditionsGrid } from './ol-editions-grid';
 import { useEditionContext } from './use-edition-context';
 
 /** What to focus once it exists (a card, the error, the button). */
-type FocusWish = { kind: 'first' } | { kind: 'footer' } | { kind: 'after-more'; from: number };
+type FocusWish = { kind: 'first' } | { kind: 'after-more'; from: number };
 
 export function SearchOlEditionsScreen() {
   const stores = useAppStores();
@@ -143,14 +143,12 @@ export function SearchOlEditionsScreen() {
         else if (empty) done(emptyRef.current);
       } else if (view === 'error' || view === 'offline') done(bannerRef.current);
       else if (view === 'not-found') done(emptyRef.current);
-    } else if (want.kind === 'footer') {
-      done(footerButton.current ?? bannerRef.current);
     } else if (!loadingMore) {
       // After "Load more": the button stays where it is while there is more; at the end of the
       // list focus goes to the first new card; after a failure to the error.
       if (moreFailure !== null) done(bannerRef.current);
       else if (hasMore) wish.current = null;
-      else done(card(want.from) ?? emptyRef.current);
+      else done(card(want.from) ?? card(cards.length - 1) ?? emptyRef.current ?? listRef.current);
     }
   });
 
@@ -167,7 +165,7 @@ export function SearchOlEditionsScreen() {
     store.getState().loadMore();
   };
   const retryMore = () => {
-    wish.current = { kind: 'footer' };
+    wish.current = { kind: 'after-more', from: cards.length };
     store.getState().retry();
   };
   const retryFirst = () => {
@@ -224,6 +222,7 @@ export function SearchOlEditionsScreen() {
       />
       <Box
         data-testid="route-ol-editions"
+        aria-busy={view === 'loading' || filtering || loadingMore}
         sx={{ maxWidth: 960, mx: 'auto', px: 1.5, pt: 1, pb: 4, boxSizing: 'border-box' }}
       >
         <FormControlLabel
