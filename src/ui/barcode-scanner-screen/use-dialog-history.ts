@@ -14,7 +14,7 @@
 //  - A marker entry met while the dialog is closed (a reload, Forward onto it) is stepped back over.
 //  - The component unmounting while its marker is the current entry steps back over it; one that
 //    unmounts before its push has landed undoes the push when it lands.
-import { useCallback, useContext, useEffect, useRef } from 'react';
+import { useContext, useEffect, useRef } from 'react';
 import {
   NavigationType,
   UNSAFE_DataRouterContext,
@@ -110,6 +110,7 @@ interface BlockerArgs {
  *   was still open; the owner sets `open` to false.
  */
 export function useDialogHistory(open: boolean, dismiss: () => void): void {
+  const router = useContext(UNSAFE_DataRouterContext)?.router;
   const location = useLocation();
   const navigate = useNavigate();
   const marked = hasDialogMarker(location.state);
@@ -158,13 +159,6 @@ export function useDialogHistory(open: boolean, dismiss: () => void): void {
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
 
-  const stepBack = useCallback(() => {
-    marker.current = 'popping';
-    const idx = (window.history.state as { idx?: number } | null)?.idx ?? 0;
-    if (idx > 0) void navigate(-1);
-    else void navigate({ pathname: location.pathname, search: location.search }, { replace: true });
-  }, [navigate, location.pathname, location.search]);
-
   useEffect(() => {
     if (marked && marker.current === 'pending') marker.current = 'yes';
     if (!marked && marker.current === 'popping') marker.current = 'no';
@@ -181,7 +175,8 @@ export function useDialogHistory(open: boolean, dismiss: () => void): void {
         marker.current = 'yes';
       } else {
         // A marker entry with the dialog closed (reload, Forward onto it): step back over it.
-        stepBack();
+        marker.current = 'popping';
+        if (router) dismissMarkedEntry(router);
         return;
       }
     }
@@ -218,7 +213,6 @@ export function useDialogHistory(open: boolean, dismiss: () => void): void {
   // is undone as soon as it does, so a closed dialog leaves no marker behind. The decision is
   // taken after the commit (a microtask), where React's simulated unmount in StrictMode, which
   // mounts again at once, can be told from a real one.
-  const router = useContext(UNSAFE_DataRouterContext)?.router;
   const mounted = useRef(false);
   useEffect(() => {
     mounted.current = true;

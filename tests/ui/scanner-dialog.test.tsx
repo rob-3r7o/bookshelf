@@ -13,7 +13,10 @@ vi.mock('../../src/ui/barcode-scanner-screen/create-decoder', () => ({
 }));
 
 import { HINT_AFTER_MS, ScannerDialog } from '../../src/ui/barcode-scanner-screen/scanner-dialog';
-import { hasDialogMarker } from '../../src/ui/barcode-scanner-screen/use-dialog-history';
+import {
+  hasDialogMarker,
+  useStaleDialogHistory,
+} from '../../src/ui/barcode-scanner-screen/use-dialog-history';
 import { activeTrackCount } from '../../src/ui/barcode-scanner-screen/track-registry';
 import {
   fakeDecoder,
@@ -482,6 +485,64 @@ describe('dismissal and history', () => {
     fireEvent.click(screen.getByTestId('trigger'));
     await waitFor(() => expect(marked(router)).toBe(true));
     expect(screen.getByRole('dialog')).toBeTruthy();
+  });
+
+  it('Search dismiss then Forward requests only one Back for the stale marker', async () => {
+    function SearchHost() {
+      const [open, setOpen] = useState(true);
+      useStaleDialogHistory(open);
+      return (
+        <>
+          <h1>Search</h1>
+          <ScannerDialog open={open} onScanned={() => undefined} onClose={() => setOpen(false)} />
+        </>
+      );
+    }
+    const router = createMemoryRouter(
+      [
+        { path: '/prev', element: <p>Previous page</p> },
+        { path: '/add/search', element: <SearchHost /> },
+      ],
+      { initialEntries: ['/prev', '/add/search'], initialIndex: 1 },
+    );
+    render(<RouterProvider router={router} />);
+    await waitFor(() => expect(marked(router)).toBe(true));
+    fireEvent.click(closeButton());
+    await waitFor(() => expect(marked(router)).toBe(false));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    // Keep a browser-style POP pending so both the host subscription and retained dialog effect
+    // have a chance to request cleanup for the same Forward entry.
+    const originalNavigate = router.navigate.bind(router);
+    let releaseBack: () => void = () => undefined;
+    const back = vi.spyOn(router, 'navigate').mockImplementation((to, options) => {
+      if ((to as unknown as number) !== -1) return originalNavigate(to, options);
+      return new Promise<void>((resolve) => {
+        releaseBack = () => {
+          void originalNavigate(-1).then(resolve);
+        };
+      });
+    });
+    const oldState: unknown = window.history.state;
+    window.history.replaceState({ idx: 2, usr: { bookshelfDialog: true } }, '');
+    try {
+      await act(async () => {
+        await router.navigate(1);
+      });
+      await waitFor(() =>
+        expect(back.mock.calls.filter(([to]) => (to as unknown as number) === -1)).toHaveLength(1),
+      );
+      expect(marked(router)).toBe(true);
+      expect(router.state.location.pathname).toBe('/add/search');
+      act(() => {
+        releaseBack();
+      });
+      await waitFor(() => expect(marked(router)).toBe(false));
+      expect(router.state.location.pathname).toBe('/add/search');
+      expect(back.mock.calls.filter(([to]) => (to as unknown as number) === -1)).toHaveLength(1);
+    } finally {
+      window.history.replaceState(oldState, '');
+    }
   });
 
   it('a navigation away while it is open replaces the marker entry', async () => {
