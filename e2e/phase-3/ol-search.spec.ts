@@ -435,6 +435,17 @@ test.describe('behaviour', () => {
     expect(mock.others).toHaveLength(lookups);
   });
 
+  test('ISBN chip with text then Enter opens a filled new book', async ({ page }) => {
+    await mockOpenLibrary(page);
+    await page.goto('/add/search');
+    await field(page).fill('9780547928227');
+    await page.getByRole('radio', { name: 'ISBN' }).click();
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/book\/new\?/);
+    await expect(page.getByTestId('field-title').getByRole('textbox')).toHaveValue('The Hobbit');
+    expect(new URL(page.url()).searchParams.get('isbn')).toBe('9780547928227');
+  });
+
   test('ISBN URL: direct entry and reload offer a keyboard lookup; unknown ISBN shows the empty state', async ({
     page,
   }) => {

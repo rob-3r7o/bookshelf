@@ -13,9 +13,10 @@
 // Layout: one column on phones; from 900 px the cover is a sticky left column.
 // Deviations (see also the widgets): the screen title for a duplicate is "Duplicate book"; a tag
 // that was typed but not added is added when saving (Dart lost it); the Enter key never submits.
-import { Box, Button, CircularProgress, Stack } from '@mui/material';
+import { Box, Button, CircularProgress, IconButton, InputAdornment, Stack } from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import BookIcon from '@mui/icons-material/Book';
+import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
 import DescriptionIcon from '@mui/icons-material/Description';
 import KeyboardIcon from '@mui/icons-material/Keyboard';
@@ -26,7 +27,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import PublicIcon from '@mui/icons-material/Public';
 import RateReviewIcon from '@mui/icons-material/RateReview';
 import SubtitlesIcon from '@mui/icons-material/Subtitles';
-import { useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useNavigate } from 'react-router';
 import { useStore, type StoreApi } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
@@ -51,6 +52,11 @@ import { BookTypeDropdown } from './widgets/book-type-dropdown';
 import { CoverViewEdit } from './widgets/cover-view-edit';
 import { ReadingRow } from './widgets/reading-row';
 import { TagsTextField } from './widgets/tags-text-field';
+
+// Load the camera and decoder only when the ISBN scan action is opened.
+const ScannerDialog = lazy(() =>
+  import('../barcode-scanner-screen/scanner-dialog').then((m) => ({ default: m.ScannerDialog })),
+);
 
 export type FormMode = 'new' | 'edit' | 'duplicate';
 
@@ -136,6 +142,9 @@ export function BookForm({
   const actions = store.getState();
 
   const [tagText, setTagText] = useState('');
+  const [scannerOpened, setScannerOpened] = useState(false);
+  const [scannerOpen, setScannerOpen] = useState(false);
+  const scanButton = useRef<HTMLButtonElement>(null);
   // A chosen cover file is decoded and resized asynchronously: until it is in the draft, saving
   // waits for it, and leaving counts as discarding it.
   const [coverPreparing, setCoverPreparing] = useState(false);
@@ -504,6 +513,22 @@ export function BookForm({
                 autoCapitalize="characters"
                 readOnly={locked}
                 testId="field-isbn"
+                endAdornment={
+                  <InputAdornment position="end">
+                    <IconButton
+                      ref={scanButton}
+                      aria-label={t('add_scan')}
+                      data-testid="isbn-scan-button"
+                      disabled={locked}
+                      onClick={() => {
+                        setScannerOpened(true);
+                        setScannerOpen(true);
+                      }}
+                    >
+                      <CameraAltIcon />
+                    </IconButton>
+                  </InputAdornment>
+                }
               />
               <BookTextField
                 label={t('open_library_ID')}
@@ -621,6 +646,19 @@ export function BookForm({
           void navigate(paths.home, { replace: true });
         }}
       />
+      {scannerOpened ? (
+        <Suspense fallback={null}>
+          <ScannerDialog
+            open={scannerOpen}
+            onScanned={(isbn) => {
+              if (!store.getState().saving && !locked) store.getState().setISBN(isbn);
+              setScannerOpen(false);
+            }}
+            onClose={() => setScannerOpen(false)}
+            returnFocusTo={() => scanButton.current}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

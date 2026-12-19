@@ -19,6 +19,40 @@ import { NewBookScreen } from '../../src/ui/add-book-screen/add-book-screen';
 import { memoryLibrary } from '../helpers/library';
 import { setViewportWidth } from './helpers/viewport';
 
+vi.mock('../../src/ui/barcode-scanner-screen/scanner-dialog', () => ({
+  ScannerDialog: ({
+    open,
+    onScanned,
+    onClose,
+    returnFocusTo,
+  }: {
+    open: boolean;
+    onScanned: (isbn: string) => void;
+    onClose: () => void;
+    returnFocusTo: () => HTMLElement | null;
+  }) =>
+    open ? (
+      <div role="dialog" aria-label="Scanner">
+        <button
+          onClick={() => {
+            onScanned('9780306406157');
+            queueMicrotask(() => returnFocusTo()?.focus());
+          }}
+        >
+          fake scan
+        </button>
+        <button
+          onClick={() => {
+            onClose();
+            queueMicrotask(() => returnFocusTo()?.focus());
+          }}
+        >
+          fake close
+        </button>
+      </div>
+    ) : null,
+}));
+
 const download = vi.hoisted(() => ({ downloadCover: vi.fn() }));
 vi.mock('../../src/logic/open-library/download-cover', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../../src/logic/open-library/download-cover')>()),
@@ -324,5 +358,62 @@ describe('the plain form', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: 'In progress' }).checked).toBe(true);
     expect(download.downloadCover).not.toHaveBeenCalled();
     expect(description.fetchDescription).not.toHaveBeenCalled();
+  });
+});
+
+describe('ISBN scan in the form', () => {
+  it('fills only ISBN and returns focus to the scan button', async () => {
+    await setup('/book/new');
+    const button = screen.getByRole('button', { name: t('add_scan') });
+    button.focus();
+    fireEvent.click(button);
+    fireEvent.click(await screen.findByRole('button', { name: 'fake scan' }));
+    await waitFor(() => expect(field(t('isbn')).value).toBe('9780306406157'));
+    expect(field(TITLE).value).toBe('');
+    expect(field(AUTHOR).value).toBe('');
+    expect(download.downloadCover).not.toHaveBeenCalled();
+    expect(description.fetchDescription).not.toHaveBeenCalled();
+    await waitFor(() => expect(document.activeElement).toBe(button));
+  });
+
+  it('disables the scan button while a save waits for the cover', async () => {
+    download.downloadCover.mockReturnValue(new Promise(() => undefined));
+    await setup(FROM_WORK);
+    save();
+    fireEvent.click(
+      within(await coverDialog()).getByRole('button', {
+        name: t('wait_for_downloading_to_finish'),
+      }),
+    );
+    await waitFor(() =>
+      expect(screen.getByRole('button', { name: t('add_scan') }).hasAttribute('disabled')).toBe(
+        true,
+      ),
+    );
+  });
+});
+
+describe('query replacement while mounted', () => {
+  it('remounts the form and aborts the old cover and description requests', async () => {
+    let coverSignal: AbortSignal | undefined;
+    let descriptionSignal: AbortSignal | undefined;
+    download.downloadCover.mockImplementation((_target: unknown, deps: { signal: AbortSignal }) => {
+      coverSignal = deps.signal;
+      return new Promise(() => undefined);
+    });
+    description.fetchDescription.mockImplementation(
+      (_work: unknown, deps: { signal: AbortSignal }) => {
+        descriptionSignal = deps.signal;
+        return new Promise(() => undefined);
+      },
+    );
+    const { router } = await setup(FROM_WORK);
+    await waitFor(() => expect(coverSignal && descriptionSignal).toBeTruthy());
+    const oldTitle = field(TITLE);
+    await act(() => router.navigate('/book/new?title=Replacement'));
+    await waitFor(() => expect(field(TITLE).value).toBe('Replacement'));
+    expect(field(TITLE)).not.toBe(oldTitle);
+    expect(coverSignal?.aborted).toBe(true);
+    expect(descriptionSignal?.aborted).toBe(true);
   });
 });

@@ -111,6 +111,8 @@ export function SearchOlScreen() {
   const [chip, setChip] = useState(type);
   const [isbnLookup, setIsbnLookup] = useState<IsbnLookup | null>(null);
   const isbnAbort = useRef<AbortController | null>(null);
+  const pendingIsbn = useRef<string | null>(null);
+  const actionId = useRef(0);
   const [scannerOpened, setScannerOpened] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const cameraButton = useRef<HTMLButtonElement>(null);
@@ -184,6 +186,7 @@ export function SearchOlScreen() {
   const startIsbnLookup = useCallback(
     (q: string) => {
       isbnAbort.current?.abort();
+      const id = actionId.current;
       if (!navigator.onLine) {
         setIsbnLookup({ query: q, status: 'held' });
         return;
@@ -193,17 +196,20 @@ export function SearchOlScreen() {
       setIsbnLookup({ query: q, status: 'loading' });
       lookupIsbn(q, newBookDefaults(stores, statusParam), { signal: abort.signal })
         .then((result) => {
-          if (abort.signal.aborted) return;
+          if (abort.signal.aborted || id !== actionId.current) return;
           if (result.kind === 'found') {
             void navigate(bookNewPath(toPrefillParams(result.prefill)));
           } else if (result.kind === 'not-found') {
+            pendingIsbn.current = null;
             setIsbnLookup({ query: q, status: 'not-found' });
           } else {
+            pendingIsbn.current = null;
             setIsbnLookup({ query: q, status: 'error', failure: result });
           }
         })
         .catch(() => {
-          if (!abort.signal.aborted) {
+          if (!abort.signal.aborted && id === actionId.current) {
+            pendingIsbn.current = null;
             setIsbnLookup({
               query: q,
               status: 'error',
@@ -233,13 +239,16 @@ export function SearchOlScreen() {
   const submit = (raw: string, nextType: OlSearchTypeChoice, moveFocus: boolean) => {
     const q = raw.trim();
     if (q === '') return;
+    if (nextType === OLSearchType.isbn && pendingIsbn.current === q) return;
+    actionId.current++;
+    isbnAbort.current?.abort();
+    pendingIsbn.current = nextType === OLSearchType.isbn ? q : null;
     setChip(nextType);
     writeUrl(q, nextType);
     wish.current = moveFocus ? { kind: 'first' } : null;
     if (nextType === OLSearchType.isbn) {
       startIsbnLookup(q);
     } else {
-      isbnAbort.current?.abort();
       if (online) store.getState().search(q, nextType);
     }
   };
@@ -253,8 +262,12 @@ export function SearchOlScreen() {
     if (next === chip) return;
     // The chip keeps the focus: a keyboard user is moving along the radio group.
     setChip(next);
-    if (text.trim() === '') writeUrl('', next);
-    else submit(text, next, false);
+    if (text.trim() === '') {
+      actionId.current++;
+      isbnAbort.current?.abort();
+      pendingIsbn.current = null;
+      writeUrl('', next);
+    } else submit(text, next, false);
   };
 
   const onScanned = (isbn: string) => {
@@ -264,15 +277,21 @@ export function SearchOlScreen() {
   };
 
   const addManually = () => {
+    actionId.current++;
+    isbnAbort.current?.abort();
     void navigate(
       bookNewPath(manualPrefillParams(type, query, resolveNewBookStatus(stores, statusParam))),
     );
   };
   const addBook = (doc: OLSearchResultDoc) => {
+    actionId.current++;
+    isbnAbort.current?.abort();
     const prefill = bookFromWorkDoc(doc, newBookDefaults(stores, statusParam));
     void navigate(bookNewPath(toPrefillParams(prefill)));
   };
   const chooseEdition = (doc: OLSearchResultDoc) => {
+    actionId.current++;
+    isbnAbort.current?.abort();
     const work = workIdFromKey(doc.key);
     if (work === null) return;
     void navigate(

@@ -611,6 +611,48 @@ describe('empty state', () => {
 });
 
 describe('ISBN chip', () => {
+  it('ignores Enter while the chip lookup is pending and keeps the prefilled navigation', async () => {
+    let resolveLookup: (value: LookupIsbnResult) => void = () => undefined;
+    lookupIsbnMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLookup = resolve;
+      }),
+    );
+    const { router } = setup('/add/search');
+    fireEvent.change(field(), { target: { value: '9780306406157' } });
+    fireEvent.click(radio('ISBN'));
+    expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(radio('ISBN'), { key: 'Enter' });
+    fireEvent.submit(field().closest('form')!);
+    expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
+    await act(async () => {
+      resolveLookup(prefillBook('Chip result'));
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(loc(router).path).toBe('/book/new'));
+    expect(loc(router).params.get('title')).toBe('Chip result');
+  });
+
+  it('a newer search prevents the old ISBN result from navigating', async () => {
+    let resolveLookup: (value: LookupIsbnResult) => void = () => undefined;
+    lookupIsbnMock.mockReturnValue(
+      new Promise((resolve) => {
+        resolveLookup = resolve;
+      }),
+    );
+    const { router } = setup('/add/search');
+    fireEvent.change(field(), { target: { value: '9780306406157' } });
+    fireEvent.click(radio('ISBN'));
+    fireEvent.change(field(), { target: { value: 'new title' } });
+    fireEvent.click(radio('Title'));
+    await act(async () => {
+      resolveLookup(prefillBook('Stale result'));
+      await Promise.resolve();
+    });
+    expect(loc(router).path).toBe('/add/search');
+    expect(loc(router).params.get('q')).toBe('new title');
+  });
+
   it('finds the book and opens the form with the prefill, as a new history entry', async () => {
     lookupIsbnMock.mockResolvedValue(prefillBook('Found by ISBN'));
     const { router } = setup('/add/search?status=for-later');
