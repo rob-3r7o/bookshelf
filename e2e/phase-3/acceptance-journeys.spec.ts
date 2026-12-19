@@ -18,12 +18,15 @@ async function mockOpenLibrary(page: Page) {
   const requests: string[] = [];
   // Later routes win over the editions helper's routes. Every OL URL is handled by one of them.
   await page.route('https://covers.openlibrary.org/**', (route) => {
-    requests.push(new URL(route.request().url()).pathname);
+    const path = new URL(route.request().url()).pathname;
+    requests.push(path);
     return route.fulfill({
       status: 200,
       contentType: 'image/jpeg',
       headers: CORS,
-      body: sampleCover(1),
+      body: sampleCover(
+        path === `/b/isbn/${ISBN}-L.jpg` ? 3 : path === '/b/id/8100003-L.jpg' ? 4 : 1,
+      ),
     });
   });
   await page.route('https://openlibrary.org/**', (route) => {
@@ -162,45 +165,24 @@ for (const viewport of [
       await expect(page).toHaveURL(/\/book\/\d+$/);
       await expect(page.getByRole('heading', { name: 'Edition 0 of the work' })).toBeVisible();
     });
-
-    test('scan from home → ISBN lookup → prefilled form → book', async ({ page }) => {
-      await mockOpenLibrary(page);
-      await page.addInitScript(() => {
-        Object.defineProperty(navigator, 'mediaDevices', {
-          configurable: true,
-          value: {
-            getUserMedia: () => Promise.reject(new DOMException('No camera', 'NotFoundError')),
-          },
-        });
-      });
-      await page.goto('/');
-      await page.getByRole('button', { name: 'Add book', exact: true }).click();
-      await page.getByRole('menuitem', { name: 'Scan a barcode' }).click();
-      const scanner = page.getByRole('dialog', { name: 'Scan a barcode' });
-      await expect(scanner).toBeVisible();
-      await expect(page.getByTestId('manual-isbn')).toBeFocused();
-      await page.keyboard.type(ISBN);
-      await page.keyboard.press('Enter');
-      await expect(page).toHaveURL(/\/book\/new\?/);
-      await expect(field(page, 'field-title')).toHaveValue('The Hobbit');
-      await expect(field(page, 'field-isbn')).toHaveValue(ISBN);
-      await expect(page.getByTestId('cover-image')).toBeVisible();
-      await noHorizontalScroll(page);
-      await page.getByTestId('save-button').click();
-      await expect(page).toHaveURL(/\/book\/\d+$/);
-      expect(await savedRow(page, 'The Hobbit')).toMatchObject({
-        isbn: ISBN,
-        has_cover: 1,
-        blur_hash: expect.any(String),
-      });
-    });
   });
 }
+
+const displayedCoverB64 = (page: Page) =>
+  page.getByTestId('cover-image').evaluate(async (image: HTMLImageElement) => {
+    const bytes = new Uint8Array(await (await fetch(image.src)).arrayBuffer());
+    let binary = '';
+    for (let i = 0; i < bytes.length; i += 0x8000)
+      binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+    return btoa(binary);
+  });
 
 test('cover choices across a form and its saved book: device crop, ISBN, and other editions', async ({
   page,
 }) => {
   const ol = await mockOpenLibrary(page);
+  const isbnCover = sampleCover(3).toString('base64');
+  const editionCover = sampleCover(4).toString('base64');
   await page.goto(
     `/book/new?title=Cover%20journey&author=Synthetic%20Author&isbn=${ISBN}&olid=${WORK_HOBBIT}`,
   );
@@ -213,23 +195,37 @@ test('cover choices across a form and its saved book: device crop, ISBN, and oth
   await page.getByTestId('crop-preset-1:1').click();
   await page.getByTestId('crop-apply').click();
   await expect(page.getByTestId('cover-image')).toBeVisible();
+  const deviceCover = await displayedCoverB64(page);
+  expect(
+    await page
+      .getByTestId('cover-image')
+      .evaluate((image: HTMLImageElement) => [image.naturalWidth, image.naturalHeight]),
+  ).toEqual([683, 683]);
+  expect(deviceCover).not.toBe(isbnCover);
+  expect(deviceCover).not.toBe(editionCover);
   await page.getByTestId('cover-change').click();
   await page.getByRole('menuitem', { name: "Get cover from Open Library by book's ISBN" }).click();
-  await expect(page.getByTestId('cover-image')).toBeVisible();
+  await expect.poll(() => displayedCoverB64(page)).toBe(isbnCover);
   expect(ol.requests).toContain(`/b/isbn/${ISBN}-L.jpg`);
   await page.getByTestId('cover-change').click();
   await page.getByRole('menuitem', { name: 'Covers from other editions' }).click();
   await expect(page.getByRole('dialog', { name: 'Covers from other editions' })).toBeVisible();
   await expect.poll(() => page.getByTestId('ol-edition').count()).toBeGreaterThanOrEqual(12);
   await page.getByTestId('ol-edition').nth(1).click();
-  await expect(page.getByTestId('cover-image')).toBeVisible();
+  await expect.poll(() => displayedCoverB64(page)).toBe(editionCover);
   expect(ol.requests).toContain('/b/id/8100003-L.jpg');
   await page.getByTestId('save-button').click();
   await expect(page).toHaveURL(/\/book\/\d+$/);
-  expect(await savedRow(page, 'Cover journey')).toMatchObject({
+  const book = await savedRow(page, 'Cover journey');
+  expect(book).toMatchObject({
     has_cover: 1,
     blur_hash: expect.any(String),
   });
+  expect(
+    await page.evaluate((id) => window.__bookshelf!.readCoverBase64(id), book!.id as number),
+  ).toBe(editionCover);
+  await page.reload();
+  await expect.poll(() => displayedCoverB64(page)).toBe(editionCover);
 });
 
 test('offline Open Library search says so; manual add and later editing still work', async ({

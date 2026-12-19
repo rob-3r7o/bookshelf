@@ -1,6 +1,7 @@
 // Runs only in the 'chromium-camera' project: Chromium with a fake camera filming an ISBN barcode.
 import { expect, test, type Page } from './fixtures';
 import { FAKE_CAMERA_ISBN } from './helpers/fake-camera';
+import { sampleCover } from './helpers/library';
 
 // The fake camera films a valid ISBN. To keep the scanner running without a result, the bitmap
 // grab fails and the canvas fallback draws nothing from the video, so every frame is blank (no
@@ -243,4 +244,84 @@ test('a result is announced and the scan is delivered once', async ({ page }) =>
   await expect(page.getByTestId('scanned-isbn')).toHaveText(FAKE_CAMERA_ISBN, { timeout: 20_000 });
   await expect(page.getByTestId('scanner-status')).toHaveText(`Scanned ISBN ${FAKE_CAMERA_ISBN}`);
   await expect.poll(() => trackCount(page)).toBe(0);
+});
+
+test.describe('home scan acceptance', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('fake camera decodes an ISBN, looks it up, and opens a prefilled form', async ({ page }) => {
+    await page.addInitScript(() => {
+      const mediaDevices = navigator.mediaDevices;
+      const originalGetUserMedia = mediaDevices.getUserMedia.bind(mediaDevices);
+      (window as Window & { __cameraTracks?: MediaStreamTrack[] }).__cameraTracks = [];
+      mediaDevices.getUserMedia = async (...args) => {
+        const stream = await originalGetUserMedia(...args);
+        (window as Window & { __cameraTracks?: MediaStreamTrack[] }).__cameraTracks!.push(
+          ...stream.getTracks(),
+        );
+        return stream;
+      };
+    });
+    const requests: string[] = [];
+    const cors = { 'access-control-allow-origin': '*' };
+    await page.route('https://openlibrary.org/**', (route) => {
+      const path = new URL(route.request().url()).pathname;
+      requests.push(path);
+      if (path === `/isbn/${FAKE_CAMERA_ISBN}.json`)
+        return route.fulfill({
+          status: 200,
+          headers: cors,
+          json: {
+            key: '/books/OL99999001M',
+            title: 'Synthetic camera book',
+            authors: [{ key: '/authors/OL99999001A' }],
+            isbn_13: [FAKE_CAMERA_ISBN],
+            publish_date: '2024',
+            covers: [99999001],
+          },
+        });
+      if (path === '/authors/OL99999001A.json')
+        return route.fulfill({
+          status: 200,
+          headers: cors,
+          json: { key: '/authors/OL99999001A', name: 'Synthetic Author' },
+        });
+      return route.fulfill({ status: 404, headers: cors, json: {} });
+    });
+    await page.route('https://covers.openlibrary.org/**', (route) => {
+      requests.push(new URL(route.request().url()).pathname);
+      return route.fulfill({
+        status: 200,
+        contentType: 'image/jpeg',
+        headers: cors,
+        body: sampleCover(1),
+      });
+    });
+
+    await page.goto('/?list=for-later');
+    await page.getByRole('button', { name: 'Add book', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Scan a barcode' }).click();
+    await expect(page).toHaveURL(/\/book\/new\?/, { timeout: 20_000 });
+    expect(requests).toContain(`/isbn/${FAKE_CAMERA_ISBN}.json`);
+    expect(requests).toContain('/authors/OL99999001A.json');
+    await expect(page.getByLabel('Enter the title', { exact: true })).toHaveValue(
+      'Synthetic camera book',
+    );
+    await expect(page.getByLabel('Enter the author', { exact: true })).toHaveValue(
+      'Synthetic Author',
+    );
+    await expect(page.getByTestId('field-isbn').locator('input')).toHaveValue(FAKE_CAMERA_ISBN);
+    await expect(page.getByRole('radio', { name: 'For later' })).toBeChecked();
+    await expect(page.getByTestId('cover-image')).toBeVisible();
+    expect(requests).toContain('/b/id/99999001-L.jpg');
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const tracks = (window as Window & { __cameraTracks?: MediaStreamTrack[] })
+            .__cameraTracks;
+          return !!tracks?.length && tracks.every((track) => track.readyState === 'ended');
+        }),
+      )
+      .toBe(true);
+  });
 });
