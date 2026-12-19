@@ -4,6 +4,17 @@ A web app to keep track of the books you read. Works offline and can be installe
 
 Early development.
 
+## Phase 3
+
+Search Open Library by text, title, author or ISBN, then choose an edition to prefill a new-book
+form. Open Library search, edition details and ISBN cover lookup require an internet connection;
+manual book entry and the rest of the library work offline. The barcode scanner can look up an ISBN
+or let you add it manually. Cover options include loading an image from your device, cropping and
+rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
+covers but no blurhash are backfilled in the background, and the missing-covers action downloads
+covers for books that have an ISBN and no cover. Online image search through DuckDuckGo is not
+available because DuckDuckGo blocks automated requests.
+
 ## Based on Openreads
 
 Bookshelf is a web port of [Openreads](https://github.com/mateusz-bak/openreads) by Mateusz Bąk and contributors, version 2.13.0, licensed GPL-2.0. Bookshelf is also licensed GPL-2.0.

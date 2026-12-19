@@ -1,5 +1,5 @@
 // "Download missing covers" (plans/phase-3.md contract 11, decision 3). Port of
-// BookCubit.downloadCoverByISBN (lib/logic/cubit/book_cubit.dart:397-416) and the loop of
+// lib/logic/cubit/book_cubit.dart: BookCubit.downloadCoverByISBN, and the loop of
 // DownloadMissingCoversScreen; the Settings button and the post-import prompt are Phase 5.
 // Deviations: 4 requests at a time (Dart 20; the browser's per-host limit), the cover is validated
 // and stored in the storage format (contract 10), and the write is conditional: a book with a changed

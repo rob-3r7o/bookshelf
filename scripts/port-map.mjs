@@ -185,7 +185,13 @@ export function defaults(dartPath, info) {
   const target = tsPath(dartPath);
   if (platformReasons.has(dartPath)) return ['not needed on web', platformReasons.get(dartPath)];
   // Ported (or partially ported) code always wins over the plan labels below.
-  if (dataPartsOnly.has(dartPath)) return ['partial', dataPartsOnly.get(dartPath)];
+  if (dataPartsOnly.has(dartPath))
+    return [
+      'partial',
+      info.files.length > 0
+        ? `Data operations ported in ${info.files.join(', ')}; state store planned for Phase 2.`
+        : dataPartsOnly.get(dartPath),
+    ];
   if (info.files.length > 0)
     return [
       info.partial ? 'partial' : 'ported',
