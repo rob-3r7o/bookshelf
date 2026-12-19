@@ -1,0 +1,51 @@
+// Renders the route table (or parts of it) with real stores over a stub database.
+import { render } from '@testing-library/react';
+import type { ReactNode } from 'react';
+import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
+import type { Library } from '../../../src/core/helpers/backup/backup-general';
+import { LibraryEvents } from '../../../src/resources/library-events';
+import {
+  AppLibraryContext,
+  AppStoresContext,
+  createAppStores,
+  type AppStores,
+} from '../../../src/ui/app-shell/app-stores';
+import { appRoutes } from '../../../src/ui/app-shell/app-routes';
+import { ShortcutsProvider } from '../../../src/ui/app-shell/shortcuts-provider';
+import { SnackbarProvider } from '../../../src/ui/app-shell/snackbar-provider';
+
+/** Library whose database always returns no rows. Preferences stay in memory. */
+export function stubLibrary() {
+  return {
+    db: { select: () => Promise.resolve([]) },
+    covers: {},
+    events: new LibraryEvents(),
+  } as unknown as Library;
+}
+
+export function stubStores(lib: Pick<Library, 'db' | 'covers' | 'events'> = stubLibrary()) {
+  return createAppStores(lib, { storage: null, warn: () => undefined });
+}
+
+export function renderRoutes(
+  initialEntries: string[],
+  routes: RouteObject[] = appRoutes,
+  wrap = (n: ReactNode) => n,
+  makeStores: (lib: Library) => AppStores = stubStores,
+) {
+  const lib = stubLibrary();
+  const stores = makeStores(lib);
+  const router = createMemoryRouter(routes, { initialEntries });
+  const utils = render(
+    <SnackbarProvider>
+      <ShortcutsProvider isMac={false}>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            {wrap(<RouterProvider router={router} />)}
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
+      </ShortcutsProvider>
+    </SnackbarProvider>,
+  );
+  return { router, stores, ...utils };
+}

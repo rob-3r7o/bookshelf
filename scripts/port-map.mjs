@@ -112,11 +112,11 @@ const developerFiles = new Set([
 const dataPartsOnly = new Map([
   [
     'logic/cubit/book_cubit.dart',
-    'Data operations ported in src/resources/repository.ts; state store planned for Phase 2.',
+    'Data operations ported in src/resources/repository.ts; state store ported in src/logic/cubit/book-cubit.ts.',
   ],
   [
     'logic/cubit/edit_book_cubit.dart',
-    'Cover/data operations ported in src/resources/repository.ts; state store planned for Phase 2.',
+    'Cover/data operations ported in src/resources/repository.ts; state store ported in src/logic/cubit/edit-book-cubit.ts.',
   ],
 ]);
 
@@ -185,7 +185,13 @@ export function defaults(dartPath, info) {
   const target = tsPath(dartPath);
   if (platformReasons.has(dartPath)) return ['not needed on web', platformReasons.get(dartPath)];
   // Ported (or partially ported) code always wins over the plan labels below.
-  if (dataPartsOnly.has(dartPath)) return ['partial', dataPartsOnly.get(dartPath)];
+  if (dataPartsOnly.has(dartPath))
+    return [
+      'partial',
+      info.files.length > 0
+        ? `Data operations ported in ${info.files.join(', ')}; state store ${info.targetExists ? 'ported' : 'planned for Phase 2'}${info.targetExists ? ` in ${target}` : ''}.`
+        : dataPartsOnly.get(dartPath),
+    ];
   if (info.files.length > 0)
     return [
       info.partial ? 'partial' : 'ported',
@@ -232,6 +238,14 @@ export function addMentions(portedBy, tsFile, mentions, known) {
 export function isGeneratedNote(notes) {
   return (
     GENERATED_NOTE_PREFIXES.some((prefix) => notes.startsWith(prefix)) ||
+    /^Data operations ported in .*; state store (?:planned for Phase 2|ported in .+)\.(?: \(manual\))?$/.test(
+      notes,
+    ) ||
+    /^Cover\/data operations ported in .*; state store (?:planned for Phase 2|ported in .+)\.(?: \(manual\))?$/.test(
+      notes,
+    ) ||
+    /^Data operations ported in .*; state store planned for Phase 2\.$/.test(notes) ||
+    /^Cover\/data operations ported in .*; state store planned for Phase 2\.$/.test(notes) ||
     [...platformReasons.values(), ...dataPartsOnly.values()].includes(notes)
   );
 }

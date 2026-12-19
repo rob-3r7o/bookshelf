@@ -1,0 +1,65 @@
+// Port of lib/ui/book_screen/widgets/book_title_detail.dart: title, subtitle, author link and tag
+// chips (real links to the similar-books screens, so middle click and Ctrl+click work).
+import { Box, Chip, Divider, Link as MuiLink, Typography } from '@mui/material';
+import { Link } from 'react-router';
+import { t } from '../../core/i18n/en';
+import type { Book } from '../../model/book';
+import { paths } from '../app-shell/routes';
+import { sortedTagChips } from './sorted-tags';
+
+const wrapAnywhere = { overflowWrap: 'anywhere' } as const;
+
+export function BookTitleDetail({ book }: { book: Book }) {
+  const tags = sortedTagChips(book);
+  return (
+    <Box sx={{ px: { xs: 0.5, md: 0 } }}>
+      <Typography variant="h5" component="h1" sx={{ fontWeight: 'bold', ...wrapAnywhere }}>
+        {book.title}
+      </Typography>
+      {book.subtitle !== null ? (
+        <Typography sx={{ color: 'text.secondary', ...wrapAnywhere }}>{book.subtitle}</Typography>
+      ) : null}
+      <Divider sx={{ my: 1 }} />
+      <MuiLink
+        component={Link}
+        to={paths.similar('author', book.author)}
+        underline="hover"
+        sx={{ fontSize: 18, ...wrapAnywhere }}
+        data-testid="author-link"
+      >
+        {book.author}
+      </MuiLink>
+      {tags.length > 0 ? (
+        <Box
+          component="ul"
+          aria-label={t('enter_tags')}
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 0.75,
+            listStyle: 'none',
+            m: 0,
+            mt: 1.5,
+            p: 0,
+          }}
+        >
+          {tags.map((tag, i) => (
+            <li key={`${i}:${tag}`} style={{ maxWidth: '100%' }}>
+              <Chip
+                component={Link}
+                to={paths.similar('tag', tag)}
+                label={tag}
+                clickable
+                size="small"
+                color="secondary"
+                variant="outlined"
+                data-testid="tag-chip"
+                sx={{ maxWidth: '100%' }}
+              />
+            </li>
+          ))}
+        </Box>
+      ) : null}
+    </Box>
+  );
+}

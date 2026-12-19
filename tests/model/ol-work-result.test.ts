@@ -21,6 +21,25 @@ describe('OLWorkResult recorded fixtures', () => {
   });
 });
 
+describe('OLWorkResult title and first_publish_date (Bookshelf additions)', () => {
+  it('reads them from the recorded fixtures', () => {
+    const hobbit = openLibraryWorkResultFromJson(fixture('work-hobbit'));
+    expect(hobbit.title).toBe('The Hobbit');
+    expect(hobbit.firstPublishDate).toBe('January 1938');
+    const fox = openLibraryWorkResultFromJson(fixture('work-fantastic-mr-fox'));
+    expect(fox.title).toBe('Fantastic Mr Fox');
+  });
+
+  it('missing or null gives null; wrong types throw', () => {
+    const w = OLWorkResult.fromJSON({});
+    expect(w.title).toBeNull();
+    expect(w.firstPublishDate).toBeNull();
+    expect(OLWorkResult.fromJSON({ title: null, first_publish_date: null }).title).toBeNull();
+    expect(() => OLWorkResult.fromJSON({ title: 5 })).toThrow(/title/);
+    expect(() => OLWorkResult.fromJSON({ first_publish_date: {} })).toThrow(/first_publish_date/);
+  });
+});
+
 describe('OLWorkResult description', () => {
   it('string, {type, value}, missing and null', () => {
     expect(OLWorkResult.fromJSON({ description: 'plain' }).description).toBe('plain');

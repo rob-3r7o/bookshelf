@@ -27,12 +27,18 @@ export function insertBookStatement(book: Book): SqlStatement {
 /**
  * UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`),
  * except `has_cover` (only cover actions change it, contract 3) and `uuid` (a book's identity
- * never changes once stored, contract 1).
+ * never changes once stored, contract 1). `keepBlurHash` leaves `blur_hash` out too: the hash
+ * follows the cover, so a write that keeps the stored cover keeps its stored hash (Phase 3
+ * contract 1), whatever the caller's copy carries.
  */
-export function updateBookStatement(book: Book): SqlStatement {
+export function updateBookStatement(
+  book: Book,
+  { keepBlurHash = false }: { keepBlurHash?: boolean } = {},
+): SqlStatement {
   if (book.id === null) throw new Error('updateBook needs a book id');
   const entries = Object.entries(book.toJSON()).filter(
-    ([k]) => k !== 'id' && k !== 'has_cover' && k !== 'uuid',
+    ([k]) =>
+      k !== 'id' && k !== 'has_cover' && k !== 'uuid' && !(keepBlurHash && k === 'blur_hash'),
   );
   return {
     sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
@@ -115,8 +121,9 @@ export class DatabaseController {
     return Number(rows[0]?.n ?? 0);
   }
 
-  async updateBook(book: Book): Promise<number> {
-    return (await this.db.batch([updateBookStatement(book)])).changes[0]!;
+  /** `keepBlurHash`: see `updateBookStatement` (the repository's plain update keeps the cover). */
+  async updateBook(book: Book, opts: { keepBlurHash?: boolean } = {}): Promise<number> {
+    return (await this.db.batch([updateBookStatement(book, opts)])).changes[0]!;
   }
 
   async deleteBook(id: number): Promise<number> {
@@ -127,6 +134,26 @@ export class DatabaseController {
   async getBook(id: number): Promise<Book | null> {
     const rows = await this.select('SELECT * FROM booksTable WHERE id = ? LIMIT 1', [id]);
     return rows[0] ? Book.fromJSON(rows[0]) : null;
+  }
+
+  /**
+   * Bookshelf addition (contract 3): the book and its revision from ONE query, so they always
+   * belong together.
+   */
+  async getBookSnapshot(id: number): Promise<{ book: Book; rev: number } | null> {
+    const rows = await this.select(
+      'SELECT b.*, r.rev AS web_rev FROM booksTable b JOIN web_book_rev r ON r.book_id = b.id ' +
+        'WHERE b.id = ? LIMIT 1',
+      [id],
+    );
+    const row = rows[0];
+    return row ? { book: Book.fromJSON(row), rev: Number(row.web_rev) } : null;
+  }
+
+  /** Current revision of a book, or null when it doesn't exist. */
+  async getBookRev(id: number): Promise<number | null> {
+    const row = (await this.select('SELECT rev FROM web_book_rev WHERE book_id = ?', [id]))[0];
+    return row ? Number(row.rev) : null;
   }
 
   async getDeletedBooks(): Promise<Book[]> {
@@ -178,6 +205,35 @@ export class DatabaseController {
         [...ids].map((id) => ({
           sql: 'UPDATE booksTable SET author = ? WHERE id = ?',
           bind: [author, id],
+        })),
+      )
+    ).changes;
+  }
+
+  /**
+   * Bookshelf addition (Dart's multi_select_fab.dart updates books one by one): set the publisher
+   * of every id in one transaction. date_modified is untouched, like Dart.
+   */
+  async bulkUpdateBookPublisher(ids: Set<number>, publisher: string): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET publisher = ? WHERE id = ?',
+          bind: [publisher, id],
+        })),
+      )
+    ).changes;
+  }
+
+  /** Bookshelf addition: soft delete / restore (Dart: `copyWith(deleted:)` + update per book). */
+  async bulkSetDeleted(ids: Set<number>, deleted: boolean): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET deleted = ? WHERE id = ?',
+          bind: [deleted ? 1 : 0, id],
         })),
       )
     ).changes;

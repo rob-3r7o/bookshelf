@@ -1,5 +1,6 @@
 // Handles for Playwright tests, exposed on window only in dev-tools builds.
 import { createBackup } from '../core/helpers/backup/backup-export';
+import { encodeBlurHash } from '../core/helpers/blur-hash-encode';
 import { currentCoverGeneration, type Library } from '../core/helpers/backup/backup-general';
 import {
   restoreBackup,
@@ -22,6 +23,8 @@ export interface BookshelfTestHooks {
   restoreBase64(b64: string): Promise<RestoreReport>;
   /** Restore a named file (routing by name, like the dev screen) without a safety copy. */
   restoreFileBase64(name: string, b64: string): Promise<RestoreReport>;
+  /** Same from raw bytes (large backups: no base64 copy of the whole file). */
+  restoreFileBytes(name: string, bytes: Uint8Array): Promise<RestoreReport>;
   /**
    * Start a restore that stalls forever after writing `afterCovers` covers, before its commit.
    * Resolves once the stall is reached, so a test can kill the page mid-restore.
@@ -38,6 +41,8 @@ export interface BookshelfTestHooks {
   readCoverBase64(bookId: number): Promise<string | null>;
   /** Consistency check: every book with has_cover = 1 has a file in the current generation. */
   checkCovers(): Promise<{ generation: string; generations: string[]; missing: number[] }>;
+  /** `encodeBlurHash` of a base64 image (null when it can't be decoded). */
+  encodeBlurHashBase64(b64: string): Promise<string | null>;
 }
 
 declare global {
@@ -63,6 +68,8 @@ export function installTestHooks(db: DbClient): void {
     restoreBase64: (b64) => restoreBackup(library, fromB64(b64), { skipSafetyCopy: true }),
     restoreFileBase64: (name, b64) =>
       restoreBackupFile(library, { name, bytes: fromB64(b64) }, { skipSafetyCopy: true }),
+    restoreFileBytes: (name, bytes) =>
+      restoreBackupFile(library, { name, bytes }, { skipSafetyCopy: true }),
     startStalledRestore(b64, afterCovers) {
       return new Promise<void>((stalled) => {
         let written = 0;
@@ -112,6 +119,7 @@ export function installTestHooks(db: DbClient): void {
       const bytes = await new Repository(library).readCover(bookId);
       return bytes ? toB64(bytes) : null;
     },
+    encodeBlurHashBase64: (b64) => encodeBlurHash(fromB64(b64)),
     exportBase64: async () => toB64((await createBackup(library)).bytes),
     async checkCovers() {
       const generation = await currentCoverGeneration(db);

@@ -1,0 +1,393 @@
+// Port of assets/translations/en-US.json (Openreads 2.13.0): the English strings Phase 2 needs.
+//
+// Key names and values are the upstream ones, copied verbatim (the test compares them against
+// ../openreads when it is present), so Phase 5 can swap in i18next and the 45 translations
+// without touching screens. Plural keys keep upstream's nesting: `day` has `one`/`other` and
+// `set_custom_time_title` (Dart's generated `day_set_custom_time_title` is `day.set_custom_time_title`).
+// Keys that are not needed yet (Open Library, scanner, statistics, settings, ...) are added with
+// their screens.
+//
+// Keys starting with `bookshelf_` exist only in Bookshelf (no upstream equivalent).
+
+export const en = {
+  // Home shell
+  books_settings: 'Books',
+  sort_filter: 'Sort / filter',
+  display: 'Display',
+  settings: 'Settings',
+  statistics: 'Statistics',
+  search: 'Search',
+  add_book: 'Add book',
+  selected: 'Selected',
+  add_manually: 'Add book manually',
+  // Books lists
+  books_finished: 'Finished',
+  books_in_progress: 'In progress',
+  books_for_later: 'For later',
+  books_unfinished: 'Unfinished',
+  this_list_is_empty_1: 'This list is currently empty.',
+  this_list_is_empty_2: 'Click the + button below to add a new book',
+  select_all: 'Select all',
+  pages_lowercase: 'pages',
+  started_on_date: 'Started',
+  finished_on_date: 'Finished',
+  added_on: 'Added on',
+  modified_on: 'Modified on',
+  // Open Library, scanner, covers (Phase 3)
+  add_search: 'Search in Open Library',
+  add_scan: 'Scan a barcode',
+  get_cover_from_open_library: "Get cover from Open Library by book's ISBN",
+  cover_not_found_in_ol: 'Cover not found in Open Library',
+  isbn_cannot_be_empty: 'ISBN cannot be empty',
+  cover_still_downloaded: 'Cover is still being downloaded',
+  wait_for_downloading_to_finish: 'Wait for downloading to finish',
+  save_without_cover: 'Save without the cover',
+  edit_current_cover: 'Edit current cover',
+  edit_cover: 'Edit cover',
+  choose_edition: 'Choose edition',
+  click_to_add_book_manually: 'Click here to add the book manually',
+  no_search_results: 'No results found',
+  general_search: 'General',
+  editions_lowercase: 'editions',
+  published_lowercase: 'published',
+  results_lowercase: 'results',
+  no_cover: 'No cover',
+  only_editions_with_covers: 'Show only editions with covers',
+  try_again: 'Try again',
+  // Scanner-only strings
+  bookshelf_scanner_torch_on: 'Torch on',
+  bookshelf_scanner_torch_off: 'Torch off',
+  bookshelf_scanner_close: 'Close scanner',
+  bookshelf_scanner_manual_label: 'Type the ISBN instead',
+  bookshelf_scanner_invalid_isbn: 'Enter a valid 13-digit ISBN starting with 978 or 979',
+  bookshelf_scanner_use: 'Use',
+  bookshelf_scanner_scanning: 'Scanning…',
+  bookshelf_scanner_scanned: 'Scanned ISBN {}',
+  bookshelf_scanner_hint:
+    'Not reading yet? Hold the barcode steady inside the frame, turn on the torch if you have one, or type the ISBN below.',
+  bookshelf_scanner_preview: 'Camera preview',
+  bookshelf_scanner_permission_denied:
+    'Camera permission was denied. Allow camera access for this site in your browser settings, or type the ISBN below.',
+  bookshelf_scanner_no_camera:
+    'No usable camera was found on this device. Type the ISBN below instead.',
+  bookshelf_scanner_unsupported:
+    'Camera access is not available here (it needs HTTPS). Type the ISBN below instead.',
+  bookshelf_scanner_failed: 'The camera could not be started. Type the ISBN below instead.',
+  bookshelf_scanner_decoder_failed:
+    'The barcode reader could not be loaded. Check your connection and reload, or type the ISBN below.',
+  bookshelf_scanner_capture_failed:
+    'The camera picture could not be read by the barcode reader on this device. Type the ISBN below instead.',
+  enter_publication_year: 'Publication year',
+  // Sort and filter sheet
+  sort_by: 'Sort by',
+  title: 'Title',
+  author: 'Author',
+  rating: 'Rating',
+  pages_uppercase: 'Pages',
+  start_date: 'Start date',
+  finish_date: 'Finish date',
+  publisher: 'Publisher',
+  date_added: 'Date added',
+  date_modified: 'Date modified',
+  ignore_leading_articles: 'Ignore leading articles (The, Der, Le…)',
+  only_favourite: 'Only favourite',
+  filter_by_book_format: 'Filter by book format',
+  book_format_all: 'All book formats',
+  book_format_paperback_plural: 'Paperback books',
+  book_format_hardcover_plural: 'Hardcover books',
+  book_format_ebook_plural: 'E-books',
+  book_format_audiobook_plural: 'Audiobooks',
+  filter_by_finish_year: 'Filter by finish year',
+  filter_by_tags: 'Filter by tags',
+  only_books_with_all_tags: 'Only books with all selected tags',
+  filter_out_selected_tags: 'Filter out selected tags',
+  // Bulk edit
+  change_book_format: 'Change books format',
+  change_books_publisher: 'Change books publisher',
+  change_books_author: 'Change books author',
+  delete_books: 'Delete books',
+  delete_books_question: 'Delete selected books?',
+  enter_author: 'Enter the author',
+  enter_publisher: 'Enter the publisher',
+  book_format_paperback: 'Paperback',
+  book_format_hardcover: 'Hardcover',
+  book_format_ebook: 'E-book',
+  book_format_audiobook: 'Audiobook',
+  update_successful_message: 'Updated successfully!',
+  bulk_update_unsuccessful_message: 'Could not update books details',
+  save: 'Save',
+  yes: 'Yes',
+  no: 'No',
+  // Search and trash
+  search_in_books: 'Search in your books',
+  deleted_books: 'Deleted books',
+  no_deleted_books: "You don't have any deleted books",
+  // Display screen
+  list: 'List',
+  compact_list: 'Compact list',
+  grid: 'Grid',
+  detailed_grid: 'Detailed grid',
+  grid_size: 'Grid size',
+  show_book_format: 'Show book format',
+  show_sort_attributes: 'Show sort attributes',
+  show_number_of_books: 'Show number of books on top of the list',
+  show_title_over_cover: 'Show title over cover',
+  display_tags: 'Show tags',
+  // Book screen
+  book_status_finished: 'Finished',
+  book_status_in_progress: 'In progress',
+  book_status_for_later: 'For later',
+  book_status_unfinished: 'Unfinished',
+  start_reading: 'Start',
+  finish_reading: 'Finish',
+  your_rating: 'Your rating',
+  rate_book: 'Rate this book',
+  skip: 'Skip',
+  book_format: 'Book format',
+  isbn: 'ISBN',
+  open_library_ID: 'Open Library ID',
+  description: 'Description',
+  my_review: 'My review',
+  notes: 'Notes',
+  read_x_times: 'Read {} times',
+  day: {
+    set_custom_time_title: 'Days',
+    one: '{} day',
+    other: '{} days',
+  },
+  edit_book: 'Edit book',
+  duplicate_book: 'Duplicate book',
+  copy_book: 'copy',
+  delete_book: 'Delete book',
+  delete_book_question: 'Delete this book?',
+  restore_book: 'Restore book',
+  restore_book_question: 'Restore this book?',
+  delete_permanently: 'Delete book permanently',
+  delete_perm_question: 'Delete this book permanently?',
+  // Add / edit book
+  add_new_book: 'Add new book',
+  enter_title: 'Enter the title',
+  enter_subtitle: 'Enter the subtitle',
+  add_additional_reading_time: 'Capture reading',
+  select_start_date: 'Select reading start date',
+  select_finish_date: 'Select reading finish date',
+  set_custom_reading_time: 'Set custom reading time',
+  hour: {
+    set_custom_time_title: 'Hours',
+    one: '{} hour',
+    other: '{} hours',
+  },
+  minute: {
+    set_custom_time_title: 'Minutes',
+    one: '{} minute',
+    other: '{} minutes',
+  },
+  ok: 'OK',
+  cancel: 'Cancel',
+  enter_pages: 'Number of pages',
+  enter_description: 'Enter the description',
+  enter_tags: 'Tags',
+  title_cannot_be_empty: 'Title cannot be empty',
+  author_cannot_be_empty: 'Author cannot be empty',
+  finish_date_before_start: 'Finish date cannot be before start date',
+  click_to_add_cover: 'Click to add cover',
+  load_cover_from_phone: 'Load cover from your device',
+  // Bookshelf only (no Dart equivalent)
+  bookshelf_filtered_empty: 'No books match the current filters.',
+  bookshelf_clear_filters: 'Clear filters',
+  bookshelf_select_range_hint: 'Shift+click to select a range of books',
+  bookshelf_unsaved_changes_title: 'Discard changes?',
+  bookshelf_unsaved_changes_body:
+    'You have unsaved changes to this book. Leaving now will lose them.',
+  bookshelf_unsaved_discard: 'Discard',
+  bookshelf_unsaved_keep: 'Keep editing',
+  bookshelf_cover_from_device: 'Choose cover from your device',
+  bookshelf_remove_cover: 'Remove cover',
+  bookshelf_not_found: 'This book does not exist (it may have been deleted).',
+  bookshelf_go_home: 'Back to your books',
+  bookshelf_aria_sort_direction: 'Sort direction',
+  bookshelf_aria_clear_field: 'Clear field',
+  bookshelf_aria_remove_tag: 'Remove tag {}',
+  bookshelf_aria_favourite: 'Favourite',
+  bookshelf_app_name: 'Bookshelf',
+  bookshelf_trash: 'Trash',
+  bookshelf_more_actions: 'More actions',
+  bookshelf_main_navigation: 'Main navigation',
+  bookshelf_coming_later: 'This section comes in a later phase.',
+  bookshelf_screen_pending: 'This screen has not been built yet.',
+  bookshelf_page_not_found: 'This page does not exist.',
+  bookshelf_back: 'Back',
+  bookshelf_close: 'Close',
+  bookshelf_shortcuts_title: 'Keyboard shortcuts',
+  bookshelf_book_count: '{} books',
+  bookshelf_selected_count: '{} selected',
+  bookshelf_selected_hidden: '({} not visible)',
+  bookshelf_clear_selection: 'Clear selection',
+  bookshelf_select_book: 'Select {}',
+  bookshelf_aria_book_list: 'Books in this list',
+  bookshelf_sort_ascending: 'Ascending',
+  bookshelf_sort_descending: 'Descending',
+  bookshelf_filters_active: 'Filters are active',
+  bookshelf_bulk_hidden_note:
+    'This also applies to {} selected books that are not visible with the current list and filters.',
+  bookshelf_publisher_cannot_be_empty: 'Publisher cannot be empty',
+  bookshelf_shortcut_help: 'Show keyboard shortcuts',
+  bookshelf_show_full_text: 'Show full text',
+  bookshelf_loading_book: 'Loading book',
+  bookshelf_action_failed: 'Could not save the change. Please try again.',
+  bookshelf_load_failed: 'Could not load this book.',
+  bookshelf_no_books_found: 'No books found.',
+  bookshelf_search_results: 'Search results',
+  bookshelf_loading_deleted_books: 'Loading deleted books',
+  bookshelf_deleted_books_load_failed: 'Could not load the deleted books.',
+  bookshelf_loading_books: 'Loading books',
+  bookshelf_books_load_failed: 'Could not load these books.',
+  /** Snackbar when the draft could not be written; the draft is kept. */
+  bookshelf_save_failed: 'Could not save the book. Your changes are kept; please try again.',
+  /** Accessible name of the busy indicator on the Save button. */
+  bookshelf_saving: 'Saving',
+  /** Conflict dialog (contract 3): the stored book changed after the form was opened. */
+  bookshelf_conflict_title: 'This book was changed meanwhile',
+  bookshelf_conflict_body:
+    'The stored book changed after you opened it. Overwrite it with your edits, or reload it and discard your edits.',
+  bookshelf_conflict_reload: 'Reload book',
+  bookshelf_conflict_overwrite: 'Overwrite',
+  /** The book vanished (deleted for good) while it was being edited. */
+  bookshelf_missing_title: 'This book no longer exists',
+  bookshelf_missing_body:
+    'It was deleted while you were editing it. Your edits are still on this page, so you can copy what you need.',
+  /** Label of the status radio group. */
+  bookshelf_status_label: 'Status',
+  bookshelf_clear_rating: 'Clear rating',
+  /** Heading of one captured reading, "Reading 2". */
+  bookshelf_reading_heading: 'Reading {}',
+  bookshelf_remove_reading: 'Remove reading {}',
+  /** "Clear Title", "Clear Start date": the clear button of a field. */
+  bookshelf_clear_named: 'Clear {}',
+  bookshelf_clear_reading_time: 'Clear custom reading time',
+  bookshelf_add_tag: 'Add tag',
+  bookshelf_tags_selected: 'Selected tags',
+  bookshelf_change_cover: 'Change cover',
+  bookshelf_cover_preparing: 'Preparing the cover',
+  bookshelf_cover_unreadable: 'This file could not be used as a cover. Please choose an image.',
+  bookshelf_cover_preview: 'Cover preview',
+  /** Cover section heading for screen readers. */
+  bookshelf_cover_section: 'Cover',
+  // P3-5 search
+  bookshelf_ol_search_label: 'Search Open Library',
+  bookshelf_ol_search_type: 'Search by',
+  bookshelf_ol_searching: 'Searching Open Library',
+  bookshelf_ol_load_more: 'Load more',
+  bookshelf_ol_loading_more: 'Loading more results',
+  /** Offline: shown instead of a spinner, the manual form stays available. */
+  bookshelf_ol_offline: 'You are offline. Open Library needs an internet connection.',
+  bookshelf_ol_unreachable:
+    'Could not reach Open Library. Check your internet connection and try again.',
+  bookshelf_ol_busy: 'Open Library is busy right now. Please try again later.',
+  bookshelf_ol_error: 'Open Library did not answer as expected. Please try again.',
+  // P3-9 covers
+  bookshelf_cover_options: 'Cover options',
+  bookshelf_cover_downloading: 'Downloading the cover',
+  bookshelf_cover_load_failed: 'The current cover could not be read.',
+  bookshelf_crop_loading: 'Loading the image',
+  bookshelf_crop_rotate_left: 'Rotate left',
+  bookshelf_crop_rotate_right: 'Rotate right',
+  bookshelf_crop_shape: 'Crop shape',
+  bookshelf_crop_free: 'Free',
+  bookshelf_crop_original: 'Original',
+  bookshelf_crop_ratio_1_1: '1:1',
+  bookshelf_crop_ratio_2_3: '2:3',
+  bookshelf_crop_ratio_3_4: '3:4',
+  bookshelf_crop_apply: 'Apply',
+  bookshelf_crop_area: 'Crop area. Arrow keys move it; Shift moves it further.',
+  bookshelf_crop_handle_nw: 'Resize from the top left corner',
+  bookshelf_crop_handle_n: 'Resize from the top edge',
+  bookshelf_crop_handle_ne: 'Resize from the top right corner',
+  bookshelf_crop_handle_e: 'Resize from the right edge',
+  bookshelf_crop_handle_se: 'Resize from the bottom right corner',
+  bookshelf_crop_handle_s: 'Resize from the bottom edge',
+  bookshelf_crop_handle_sw: 'Resize from the bottom left corner',
+  bookshelf_crop_handle_w: 'Resize from the left edge',
+  // P3-6 editions
+  bookshelf_editions_list: 'Editions',
+  bookshelf_editions_loading: 'Loading editions',
+  bookshelf_editions_untitled: 'Untitled edition',
+  bookshelf_editions_count: '{} editions shown',
+  bookshelf_editions_count_of: '{} of {} editions shown',
+  bookshelf_editions_empty: 'Open Library lists no editions of this book.',
+  bookshelf_editions_no_covers: 'No edition of this book has a cover.',
+  bookshelf_editions_no_covers_yet: 'None of the editions loaded so far has a cover.',
+  bookshelf_editions_not_found: 'Open Library does not know this book.',
+  // P3-7 form
+  bookshelf_form_cover_failed: 'The cover could not be downloaded. You can still add one yourself.',
+  // P3-15 editions covers
+  bookshelf_cover_editions: 'Covers from other editions',
+  bookshelf_cover_editions_no_id:
+    'To find other editions, enter an ISBN or an Open Library ID for this book first.',
+  bookshelf_cover_editions_finding: 'Looking for the book',
+} as const;
+
+export type Dictionary = typeof en;
+/** Top-level keys, as in upstream's LocaleKeys. */
+export type MessageKey = keyof Dictionary;
+
+type Paths<T> = {
+  [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;
+}[keyof T & string];
+type PluralForm = `${string}.one` | `${string}.other`;
+/** Keys `t` accepts: plain strings and nested sub-keys such as `day.set_custom_time_title`. */
+export type StringKey = Exclude<Paths<Dictionary>, PluralForm>;
+/** Keys whose value has `one`/`other` forms. */
+export type PluralKey = {
+  [K in MessageKey]: Dictionary[K] extends { one: string; other: string } ? K : never;
+}[MessageKey];
+
+/** Every key `t` can resolve, in a flat `a.b` form (used by tests). */
+export function allStringKeys(): StringKey[] {
+  const keys: string[] = [];
+  for (const [k, v] of Object.entries(en)) {
+    if (typeof v === 'string') keys.push(k);
+    else
+      for (const sub of Object.keys(v))
+        if (sub !== 'one' && sub !== 'other') keys.push(`${k}.${sub}`);
+  }
+  return keys as StringKey[];
+}
+
+function lookup(key: string): string | Record<string, string> {
+  const [head, sub] = key.split('.');
+  const entry = (en as Record<string, string | Record<string, string> | undefined>)[head ?? ''];
+  if (entry === undefined) throw new Error(`Unknown string key ${key}`);
+  if (sub === undefined) return entry;
+  const nested = typeof entry === 'string' ? undefined : entry[sub];
+  if (nested === undefined) throw new Error(`Unknown string key ${key}`);
+  return nested;
+}
+
+/** easy_localization's `{}` substitution: each `{}` takes the next argument; missing ones stay. */
+function replaceArgs(text: string, args: readonly (string | number)[]): string {
+  let i = 0;
+  return text.replace(/\{\}/g, (m) => (i < args.length ? String(args[i++]) : m));
+}
+
+/** Dart `LocaleKeys.x.tr(args: [...])`. */
+export function t(key: StringKey, args: readonly (string | number)[] = []): string {
+  const value = lookup(key);
+  if (typeof value !== 'string')
+    throw new Error(`String key ${key} has plural forms; use plural()`);
+  return replaceArgs(value, args);
+}
+
+const pluralRules = new Intl.PluralRules('en');
+
+/**
+ * Dart `LocaleKeys.x.plural(n)`: picks `one` or `other` for English (`Intl.PluralRules`) and puts
+ * `n` into the first `{}`. A key without plural forms (`read_x_times`) is used as it is.
+ */
+export function plural(key: PluralKey | 'read_x_times', n: number): string {
+  const value = lookup(key);
+  if (typeof value === 'string') return replaceArgs(value, [n]);
+  const form = value[pluralRules.select(n)] ?? value['other'];
+  if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
+  return replaceArgs(form, [n]);
+}

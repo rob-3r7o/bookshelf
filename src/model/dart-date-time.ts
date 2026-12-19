@@ -266,6 +266,22 @@ export class DartDateTime {
     return Math.sign(this.microsecondsSinceEpoch - other.microsecondsSinceEpoch);
   }
 
+  /** Dart `isAfter`: strictly later instant (microsecond precision). */
+  isAfter(other: DartDateTime): boolean {
+    return this.compareTo(other) > 0;
+  }
+
+  /** Dart `isBefore`. */
+  isBefore(other: DartDateTime): boolean {
+    return this.compareTo(other) < 0;
+  }
+
+  /** Dart `difference(other)` as a Duration subset: microseconds, and days truncated toward zero. */
+  difference(other: DartDateTime): { inMicroseconds: number; inDays: number } {
+    const us = this.microsecondsSinceEpoch - other.microsecondsSinceEpoch;
+    return { inMicroseconds: us, inDays: Math.trunc(us / 86_400_000_000) };
+  }
+
   equals(other: DartDateTime): boolean {
     return this.isUtc === other.isUtc && this.compareTo(other) === 0;
   }

@@ -6,7 +6,11 @@
 // number throws; we throw as well, with a message naming the field.
 // `authors` must be an array of objects; entries whose `author` is not an object or has no `key`
 // are skipped, a non-string `author.key` throws. An entry that is not an object throws.
-import { asObject, type JsonObject } from './ol-json';
+//
+// Bookshelf additions (Dart does not parse them; plans/phase-3.md decision 4): `title` and
+// `first_publish_date`, used as the fallback context of the editions screen when it is opened
+// without the search card's parameters. Both are optional strings (a wrong type throws).
+import { asObject, optStr, type JsonObject } from './ol-json';
 
 /** Dart `openLibraryWorkResultFromJson`. Throws SyntaxError on invalid JSON. */
 export function openLibraryWorkResultFromJson(text: string): OLWorkResult {
@@ -20,10 +24,16 @@ function isObject(v: unknown): v is JsonObject {
 export class OLWorkResult {
   readonly description: string | null;
   readonly authorKeys: string[] | null;
+  /** Bookshelf addition: the work's `title`. */
+  readonly title: string | null;
+  /** Bookshelf addition: `first_publish_date`, free text such as "January 1938". */
+  readonly firstPublishDate: string | null;
 
   constructor(init: Partial<OLWorkResult> = {}) {
     this.description = init.description ?? null;
     this.authorKeys = init.authorKeys ?? null;
+    this.title = init.title ?? null;
+    this.firstPublishDate = init.firstPublishDate ?? null;
   }
 
   static fromJSON(value: unknown): OLWorkResult {
@@ -32,6 +42,8 @@ export class OLWorkResult {
     return new OLWorkResult({
       description: parseDescription(json.description),
       authorKeys: parseAuthorKeys(json.authors),
+      title: optStr(json, 'title', ctx),
+      firstPublishDate: optStr(json, 'first_publish_date', ctx),
     });
   }
 }

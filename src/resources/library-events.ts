@@ -2,8 +2,16 @@
 // (`getAllBooksByStatus()`, `getAllBooks()` after each write in book_cubit.dart): stores in later
 // phases re-query when they receive an event.
 export type LibraryEventKind = 'books' | 'covers' | 'challenges' | 'all';
-/** `revision` increases by one per event: a request started at an older revision is stale. */
-export type LibraryEvent = { kind: LibraryEventKind; revision: number };
+/**
+ * `revision` increases by one per event: a request started at an older revision may be stale.
+ * `ids` lists the books a write touched; absent means "anything may have changed" (restore,
+ * removeAllBooks, imports of unknown size, challenges).
+ */
+export type LibraryEvent = { kind: LibraryEventKind; revision: number; ids?: readonly number[] };
+
+/** True when `event` may affect book `id` (it lists it, or lists nothing = global). */
+export const eventAffects = (event: LibraryEvent, id: number): boolean =>
+  event.ids === undefined || event.ids.includes(id);
 /** May be async; a returned promise's rejection is logged. */
 export type LibraryListener = (event: LibraryEvent) => unknown;
 
@@ -22,8 +30,11 @@ export class LibraryEvents {
   }
 
   /** Called after a write has committed. Listener errors are logged, never rethrown. */
-  emit(change: { kind: LibraryEventKind }): void {
-    const event: LibraryEvent = { kind: change.kind, revision: ++this.rev };
+  emit(change: { kind: LibraryEventKind; ids?: readonly number[] }): void {
+    const event: LibraryEvent =
+      change.ids === undefined
+        ? { kind: change.kind, revision: ++this.rev }
+        : { kind: change.kind, revision: ++this.rev, ids: Object.freeze([...change.ids]) };
     for (const listener of [...this.listeners]) {
       try {
         const result: unknown = listener(event);

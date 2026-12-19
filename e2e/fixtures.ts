@@ -9,16 +9,64 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
-export { expect, type Page } from '@playwright/test';
+export { expect, type Locator, type Page } from '@playwright/test';
 
 export const test = base.extend({
-  context: async ({ context, browserName, playwright, baseURL }, use) => {
+  context: async (
+    {
+      context,
+      browserName,
+      playwright,
+      baseURL,
+      viewport,
+      screen,
+      deviceScaleFactor,
+      isMobile,
+      hasTouch,
+      userAgent,
+      locale,
+      timezoneId,
+      colorScheme,
+      reducedMotion,
+      permissions,
+      geolocation,
+      extraHTTPHeaders,
+      ignoreHTTPSErrors,
+      javaScriptEnabled,
+      bypassCSP,
+      acceptDownloads,
+      serviceWorkers,
+    },
+    use,
+  ) => {
     if (browserName !== 'webkit') {
       await use(context);
       return;
     }
     const dir = await mkdtemp(join(tmpdir(), 'bookshelf-webkit-'));
-    const persistent = await playwright.webkit.launchPersistentContext(dir, { baseURL });
+    // The project's `use` options (device emulation, `test.use({ viewport })`) must reach the
+    // persistent context too; it is created by hand, so Playwright does not apply them itself.
+    const persistent = await playwright.webkit.launchPersistentContext(dir, {
+      baseURL,
+      viewport,
+      screen,
+      deviceScaleFactor,
+      isMobile,
+      hasTouch,
+      userAgent,
+      locale,
+      timezoneId,
+      colorScheme,
+      reducedMotion,
+      permissions,
+      geolocation,
+      extraHTTPHeaders,
+      ignoreHTTPSErrors,
+      javaScriptEnabled,
+      bypassCSP,
+      acceptDownloads,
+      serviceWorkers,
+    });
     try {
       await use(persistent);
     } finally {

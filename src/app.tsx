@@ -1,8 +1,13 @@
 import { Stack, Typography } from '@mui/material';
 import { Suspense, lazy, useEffect, useState } from 'react';
+import { RouterProvider } from 'react-router/dom';
 import { devToolsEnabled } from './core/helpers/dev-tools';
 import { useDatabase } from './database/database-context';
+import { AppStoresProvider } from './ui/app-shell/app-stores-provider';
+import { getBrowserRouter } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
+import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
+import { SnackbarProvider } from './ui/app-shell/snackbar-provider';
 import { installTestHooks } from './dev/test-hooks';
 
 const CorsProbeScreen = devToolsEnabled
@@ -12,24 +17,13 @@ const ScannerPage = devToolsEnabled ? lazy(() => import('./dev/scanner-page')) :
 const BackupTools = devToolsEnabled ? lazy(() => import('./dev/backup-tools')) : null;
 const StorageStatus = devToolsEnabled ? lazy(() => import('./dev/storage-status')) : null;
 
-function Home() {
+/** Test hooks for Playwright (dev-tools builds only), then the routed app. */
+function RoutedApp() {
   const db = useDatabase();
-  const [count, setCount] = useState<number | null>(null);
-
   useEffect(() => {
     if (devToolsEnabled) installTestHooks(db);
-    void db
-      .select('SELECT COUNT(*) AS n FROM booksTable WHERE deleted = 0')
-      .then((rows) => setCount(Number(rows[0]?.n ?? 0)));
   }, [db]);
-
-  return (
-    <Stack component="main" spacing={1} sx={{ p: 3 }}>
-      <Typography variant="h4">Bookshelf</Typography>
-      {count !== null && <Typography data-testid="book-count">{count} books</Typography>}
-      {devToolsEnabled && <Typography>Dev tools enabled</Typography>}
-    </Stack>
-  );
+  return <RouterProvider router={getBrowserRouter()} />;
 }
 
 export function App() {
@@ -85,8 +79,14 @@ export function App() {
   }
 
   return (
-    <DatabaseGate>
-      <Home />
-    </DatabaseGate>
+    <SnackbarProvider>
+      <ShortcutsProvider>
+        <DatabaseGate>
+          <AppStoresProvider>
+            <RoutedApp />
+          </AppStoresProvider>
+        </DatabaseGate>
+      </ShortcutsProvider>
+    </SnackbarProvider>
   );
 }
