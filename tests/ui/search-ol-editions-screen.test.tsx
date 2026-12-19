@@ -516,9 +516,12 @@ describe('Load more', () => {
     await act(() => Promise.resolve());
     expect(fake.calls).toHaveLength(2);
     fake.respond((offset, limit) => okPage(offset, limit));
-    fireEvent.click(within(banner).getByRole('button', { name: 'Try again' }));
+    const retry = within(banner).getByRole('button', { name: 'Try again' });
+    retry.focus();
+    fireEvent.click(retry);
     await waitFor(() => expect(cards()).toHaveLength(48));
     expect(screen.queryByTestId('ol-editions-more-error')).toBeNull();
+    expect(document.activeElement).toBe(screen.getByTestId('ol-editions-load-more'));
     expect(fake.calls).toHaveLength(3);
   });
 });

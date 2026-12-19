@@ -36,7 +36,7 @@ import { OlEditionsFooter, OlEditionsGrid } from './ol-editions-grid';
 import { useEditionContext } from './use-edition-context';
 
 /** What to focus once it exists (a card, the error, the button). */
-type FocusWish = { kind: 'first' } | { kind: 'after-more'; from: number };
+type FocusWish = { kind: 'first' } | { kind: 'after-more' | 'after-retry'; from: number };
 
 export function SearchOlEditionsScreen() {
   const stores = useAppStores();
@@ -147,8 +147,11 @@ export function SearchOlEditionsScreen() {
       // After "Load more": the button stays where it is while there is more; at the end of the
       // list focus goes to the first new card; after a failure to the error.
       if (moreFailure !== null) done(bannerRef.current);
-      else if (hasMore) wish.current = null;
-      else done(card(want.from) ?? card(cards.length - 1) ?? emptyRef.current ?? listRef.current);
+      else if (hasMore) {
+        // Retry removes the focused error button, so its replacement needs focus explicitly.
+        if (want.kind === 'after-retry') done(footerButton.current);
+        else wish.current = null;
+      } else done(card(want.from) ?? card(cards.length - 1) ?? emptyRef.current ?? listRef.current);
     }
   });
 
@@ -165,7 +168,7 @@ export function SearchOlEditionsScreen() {
     store.getState().loadMore();
   };
   const retryMore = () => {
-    wish.current = { kind: 'after-more', from: cards.length };
+    wish.current = { kind: 'after-retry', from: cards.length };
     store.getState().retry();
   };
   const retryFirst = () => {

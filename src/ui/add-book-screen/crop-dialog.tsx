@@ -152,8 +152,8 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
   const aspect = size ? presetAspect(preset, size.width, size.height) : undefined;
 
   function choosePreset(next: CropPreset) {
-    setPreset(next);
     if (!size || !ready) return;
+    setPreset(next);
     const wanted = presetAspect(next, size.width, size.height);
     // Free keeps the selection as it is; any ratio centres the biggest selection of that shape.
     if (wanted !== undefined) setCrop(percentCrop(centeredCrop(wanted, size.width, size.height)));

@@ -406,6 +406,33 @@ describe('the crop editor', () => {
     });
   });
 
+  it('ignores a preset change while the rotated preview is pending', async () => {
+    let finishPreview!: (url: string) => void;
+    await setup([]);
+    pickFile();
+    await waitReady();
+    crop.renderPreviewUrl.mockReturnValueOnce(
+      new Promise<string>((resolve) => (finishPreview = resolve)),
+    );
+    fireEvent.click(screen.getByTestId('crop-rotate-right'));
+    const square = screen.getByTestId('crop-preset-1:1');
+    expect(square.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(square);
+    expect(square.getAttribute('aria-pressed')).toBe('false');
+    expect(screen.getByTestId('crop-preset-free').getAttribute('aria-pressed')).toBe('true');
+    await act(async () => {
+      finishPreview('blob:rotated');
+      await Promise.resolve();
+    });
+    await apply();
+    expect(crop.renderCropToJpeg).toHaveBeenCalledWith(expect.anything(), 90, {
+      x: 0,
+      y: 0,
+      width: 600,
+      height: 400,
+    });
+  });
+
   it('Enter applies (not when it is meant for a button)', async () => {
     await setup([]);
     pickFile();
