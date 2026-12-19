@@ -231,7 +231,14 @@ const challenges = [
 ];
 
 const files = {};
-const mtime = new Date('2026-12-15T10:00:00Z');
+const mtime = new Date(
+  2026,
+  11,
+  15,
+  10,
+  0,
+  0,
+); /* local: zip stores local DOS time, so this is TZ-independent */
 const add = (name, data) => {
   files[name] = [data, { mtime }];
 };

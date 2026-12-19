@@ -1,4 +1,5 @@
-// Port of lib/model/reading_time.dart (toString/i18n comes with the UI in a later phase).
+// Port of lib/model/reading_time.dart.
+import { plural } from '../core/i18n/en';
 export class ReadingTime {
   constructor(
     readonly milliSeconds: number,
@@ -20,5 +21,14 @@ export class ReadingTime {
   static toMilliSeconds(days: number, hours: number, minutes: number): ReadingTime {
     const seconds = days * 86400 + hours * 3600 + minutes * 60;
     return new ReadingTime(seconds * 1000, days, hours, minutes);
+  }
+
+  /** Dart `toString()`: non-zero days, hours, minutes with plural labels, space-separated. */
+  format(): string {
+    const parts: string[] = [];
+    if (this.days !== 0) parts.push(plural('day', this.days));
+    if (this.hours !== 0) parts.push(plural('hour', this.hours));
+    if (this.minutes !== 0) parts.push(plural('minute', this.minutes));
+    return parts.join(' ');
   }
 }

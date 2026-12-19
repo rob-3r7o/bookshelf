@@ -4,13 +4,33 @@ import { writeFakeCameraVideo } from './e2e/helpers/fake-camera';
 
 const CAMERA_SPEC = /scanner-camera\.spec\.ts/;
 
+// Two runs at once (another checkout of the work, an agent) would fight over the ports, the build
+// folders and the result folders. E2E_PORT=4180 gives a run its own: servers on 4180 and 4181,
+// builds in dist-e2e-4180 / dist-e2e-4181, results in test-results-4180.
+const customPort = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : null;
+const PORT = customPort ?? 4173;
+const PROD_PORT = PORT + 1;
+const devOut = customPort ? `dist-e2e-${PORT}` : 'dist';
+const prodOut = customPort ? `dist-e2e-${PROD_PORT}` : 'dist-prod';
+process.env.E2E_PROD_URL = `http://localhost:${PROD_PORT}`;
+
 export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   testDir: './e2e',
-  grepInvert: process.env.PLAYWRIGHT_LIVE === '1' ? undefined : /@live/,
+  outputDir: customPort ? `test-results-${PORT}` : 'test-results',
+  // @live: tests against real services; @perf: the 3,000-book performance procedure (e2e/perf).
+  // Both are opt-in: PLAYWRIGHT_LIVE=1, PLAYWRIGHT_PERF=1.
+  grepInvert: new RegExp(
+    [
+      process.env.PLAYWRIGHT_LIVE === '1' ? null : '@live',
+      process.env.PLAYWRIGHT_PERF === '1' ? null : '@perf',
+    ]
+      .filter(Boolean)
+      .join('|') || '^$a',
+  ),
   reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
-  use: { baseURL: 'http://localhost:4173' },
+  use: { baseURL: `http://localhost:${PORT}` },
   projects: [
     { name: 'chromium', testIgnore: CAMERA_SPEC, use: { ...devices['Desktop Chrome'] } },
     { name: 'webkit', testIgnore: CAMERA_SPEC, use: { ...devices['Desktop Safari'] } },
@@ -32,11 +52,22 @@ export default defineConfig({
       },
     },
   ],
-  webServer: {
-    command: 'npm run build && npm run preview -- --port 4173 --strictPort',
-    url: 'http://localhost:4173',
-    // E2E runs against the dev-tools build: it exposes test hooks and the /dev screens.
-    env: { VITE_DEV_TOOLS: '1' },
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {
+      command: customPort
+        ? `npx vite build --outDir ${devOut} --emptyOutDir && npx vite preview --outDir ${devOut} --port ${PORT} --strictPort --bypass-lock`
+        : 'npm run build && npm run preview -- --port 4173 --strictPort',
+      url: `http://localhost:${PORT}`,
+      // E2E runs against the dev-tools build: it exposes test hooks and the /dev screens.
+      env: { VITE_DEV_TOOLS: '1' },
+      reuseExistingServer: !process.env.CI,
+    },
+    {
+      // A production build (no dev tools), for specs that check what a real deployment serves.
+      command: `npx vite build --outDir ${prodOut} --emptyOutDir && npx vite preview --outDir ${prodOut} --port ${PROD_PORT} --strictPort --bypass-lock`,
+      url: `http://localhost:${PROD_PORT}`,
+      env: { VITE_DEV_TOOLS: '' },
+      reuseExistingServer: !process.env.CI,
+    },
+  ],
 });

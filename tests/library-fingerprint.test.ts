@@ -5,12 +5,19 @@ type Row = { id: number; title: string; has_cover: number };
 
 function fixture(books: Row[], challenge: string, coverBytes: Record<number, number[]>) {
   const db = {
-    select: (sql: string) =>
-      Promise.resolve(sql.includes('booksTable') ? books : [{ value: challenge }]),
+    select: (sql: string, bind?: unknown[]) => {
+      if (sql.includes('web_covers')) {
+        const id = Number(bind?.[0]);
+        return Promise.resolve(coverBytes[id] ? [{ file: `${id}.jpg` }] : []);
+      }
+      return Promise.resolve(sql.includes('booksTable') ? books : [{ value: challenge }]);
+    },
   };
   const covers = {
-    read: (_generation: number, id: number) =>
-      Promise.resolve(coverBytes[id] ? new Uint8Array(coverBytes[id]) : null),
+    readFile: (_generation: string, name: string) => {
+      const bytes = coverBytes[Number.parseInt(name, 10)];
+      return Promise.resolve(bytes ? new Uint8Array(bytes) : null);
+    },
   };
   return libraryFingerprint(db as never, covers as never);
 }

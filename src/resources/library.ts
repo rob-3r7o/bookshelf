@@ -3,14 +3,25 @@ import type { Library } from '../core/helpers/backup/backup-general';
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
 import { OpfsCoverStore } from './cover-store';
+import { LibraryEvents } from './library-events';
 
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '0.1.0';
 
+const libraries = new WeakMap<DbClient, Library>();
+
+/** The Library of an open database: one per DbClient, so every user shares one event source. */
 export function browserLibrary(db: DbClient): Library {
-  return {
-    db,
-    covers: new OpfsCoverStore(),
-    challenges: new ChallengeStorage(db),
-    appVersion: `${APP_VERSION} (Bookshelf)`,
-  };
+  let lib = libraries.get(db);
+  if (!lib) {
+    const events = new LibraryEvents();
+    lib = {
+      db,
+      covers: new OpfsCoverStore(),
+      challenges: new ChallengeStorage(db, events),
+      events,
+      appVersion: `${APP_VERSION} (Bookshelf)`,
+    };
+    libraries.set(db, lib);
+  }
+  return lib;
 }

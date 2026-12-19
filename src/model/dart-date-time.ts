@@ -42,7 +42,142 @@ export class DartDateTime {
     return DartDateTime.fromEpochMs(clock(), false);
   }
 
+  /** Dart `DateTime(year, [month, day, hour, minute, second, millisecond, microsecond])`. */
+  static local(
+    year: number,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    millisecond = 0,
+    microsecond = 0,
+  ): DartDateTime {
+    return DartDateTime.fromComponents(
+      { year, month, day, hour, minute, second, ms: millisecond, micro: microsecond },
+      false,
+    );
+  }
+
+  /** Dart `DateTime.utc(...)`. */
+  static utc(
+    year: number,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    millisecond = 0,
+    microsecond = 0,
+  ): DartDateTime {
+    return DartDateTime.fromComponents(
+      { year, month, day, hour, minute, second, ms: millisecond, micro: microsecond },
+      true,
+    );
+  }
+
+  /**
+   * Dart `DateTime(...)` / `DateTime.utc(...)`: every component is normalized arithmetically first
+   * (month 13 → January next year, day 0 → last day of the previous month, hour -1 → 23:00 the
+   * day before, milliseconds/microseconds carried), then a local value is resolved to an instant
+   * once — so a time in a DST gap moves forward like Dart (unlike `parse`, which keeps backup
+   * strings as written). Values outside Dart's range (±8.64e15 ms) throw.
+   */
+  private static fromComponents(f: Fields, isUtc: boolean): DartDateTime {
+    for (const v of Object.values(f)) {
+      if (!Number.isInteger(v)) throw new Error(`DateTime components must be integers: ${v}`);
+    }
+    const micro = ((f.micro % 1000) + 1000) % 1000;
+    const carryMs = (f.micro - micro) / 1000;
+    // Normalize with exact integer calendar arithmetic (proleptic Gregorian, like Dart), so no
+    // intermediate value can overflow JS Date; only the final instant is range-checked.
+    const year = f.year + Math.floor((f.month - 1) / 12);
+    const month = ((((f.month - 1) % 12) + 12) % 12) + 1;
+    // Sum in BigInt: components may be huge and cancel each other (e.g. +3e13 h and -1.8e15 min);
+    // Number arithmetic would lose precision before the result is back in range.
+    const big =
+      BigInt(daysFromCivil(year, month, 1)) * 86_400_000n +
+      BigInt(f.day - 1) * 86_400_000n +
+      BigInt(f.hour) * 3_600_000n +
+      BigInt(f.minute) * 60_000n +
+      BigInt(f.second) * 1000n +
+      BigInt(f.ms) +
+      BigInt(carryMs);
+    if (big > BigInt(2 * MAX_EPOCH_MS) || big < -BigInt(2 * MAX_EPOCH_MS)) {
+      throw new Error('Date out of range');
+    }
+    const naiveMs = Number(big);
+    const fields = fieldsFromNaiveMs(naiveMs, micro);
+    const epoch = isUtc ? naiveMs : localEpoch(fields);
+    if (
+      Number.isNaN(epoch) ||
+      Math.abs(epoch) > MAX_EPOCH_MS ||
+      (epoch === MAX_EPOCH_MS && micro > 0)
+    ) {
+      throw new Error('Date out of range');
+    }
+    if (isUtc) return new DartDateTime(fields, true);
+    return new DartDateTime({ ...DartDateTime.fromEpochMs(epoch, false).f, micro }, false);
+  }
+
+  /**
+   * Like `local`, but null when any component rolled over (e.g. 08/27/2023 read as day/month):
+   * the check Openreads' StoryGraph import does after `DateTime(y, m, d)`.
+   */
+  static localStrict(
+    year: number,
+    month = 1,
+    day = 1,
+    hour = 0,
+    minute = 0,
+    second = 0,
+    millisecond = 0,
+    microsecond = 0,
+  ): DartDateTime | null {
+    const d = DartDateTime.local(year, month, day, hour, minute, second, millisecond, microsecond);
+    return d.year === year &&
+      d.month === month &&
+      d.day === day &&
+      d.hour === hour &&
+      d.minute === minute &&
+      d.second === second &&
+      d.millisecond === millisecond &&
+      d.microsecond === microsecond
+      ? d
+      : null;
+  }
+
+  get year(): number {
+    return this.f.year;
+  }
+  get month(): number {
+    return this.f.month;
+  }
+  get day(): number {
+    return this.f.day;
+  }
+  get hour(): number {
+    return this.f.hour;
+  }
+  get minute(): number {
+    return this.f.minute;
+  }
+  get second(): number {
+    return this.f.second;
+  }
+  get millisecond(): number {
+    return this.f.ms;
+  }
+  /** Dart `microsecond` (0–999, on top of `millisecond`). */
+  get microsecond(): number {
+    return this.f.micro;
+  }
+
+  /** Dart `fromMillisecondsSinceEpoch`: throws outside ±8.64e15 ms, like Dart's RangeError. */
   static fromEpochMs(ms: number, isUtc = false): DartDateTime {
+    if (!Number.isFinite(ms) || Math.abs(ms) > MAX_EPOCH_MS) {
+      throw new RangeError(`Date out of range: ${ms} ms since epoch`);
+    }
     const d = new Date(ms);
     return new DartDateTime(
       isUtc
@@ -131,6 +266,22 @@ export class DartDateTime {
     return Math.sign(this.microsecondsSinceEpoch - other.microsecondsSinceEpoch);
   }
 
+  /** Dart `isAfter`: strictly later instant (microsecond precision). */
+  isAfter(other: DartDateTime): boolean {
+    return this.compareTo(other) > 0;
+  }
+
+  /** Dart `isBefore`. */
+  isBefore(other: DartDateTime): boolean {
+    return this.compareTo(other) < 0;
+  }
+
+  /** Dart `difference(other)` as a Duration subset: microseconds, and days truncated toward zero. */
+  difference(other: DartDateTime): { inMicroseconds: number; inDays: number } {
+    const us = this.microsecondsSinceEpoch - other.microsecondsSinceEpoch;
+    return { inMicroseconds: us, inDays: Math.trunc(us / 86_400_000_000) };
+  }
+
   equals(other: DartDateTime): boolean {
     return this.isUtc === other.isUtc && this.compareTo(other) === 0;
   }
@@ -153,6 +304,46 @@ export class DartDateTime {
   }
 }
 
+/** Days since 1970-01-01 for a proleptic Gregorian date (H. Hinnant's days_from_civil). */
+function daysFromCivil(y: number, m: number, d: number): number {
+  const yy = m <= 2 ? y - 1 : y;
+  const era = Math.floor(yy / 400);
+  const yoe = yy - era * 400;
+  const doy = Math.floor((153 * (m + (m > 2 ? -3 : 9)) + 2) / 5) + d - 1;
+  const doe = yoe * 365 + Math.floor(yoe / 4) - Math.floor(yoe / 100) + doy;
+  return era * 146097 + doe - 719468;
+}
+
+/** Inverse of daysFromCivil. */
+function civilFromDays(z: number): { year: number; month: number; day: number } {
+  const zz = z + 719468;
+  const era = Math.floor(zz / 146097);
+  const doe = zz - era * 146097;
+  const yoe = Math.floor(
+    (doe - Math.floor(doe / 1460) + Math.floor(doe / 36524) - Math.floor(doe / 146096)) / 365,
+  );
+  const doy = doe - (365 * yoe + Math.floor(yoe / 4) - Math.floor(yoe / 100));
+  const mp = Math.floor((5 * doy + 2) / 153);
+  const day = doy - Math.floor((153 * mp + 2) / 5) + 1;
+  const month = mp + (mp < 10 ? 3 : -9);
+  return { year: yoe + era * 400 + (month <= 2 ? 1 : 0), month, day };
+}
+
+/** Calendar fields of a millisecond count since 1970 in a zone-less (UTC-like) calendar. */
+function fieldsFromNaiveMs(ms: number, micro: number): Fields {
+  const days = Math.floor(ms / 86_400_000);
+  let rem = ms - days * 86_400_000;
+  const hour = Math.floor(rem / 3_600_000);
+  rem -= hour * 3_600_000;
+  const minute = Math.floor(rem / 60_000);
+  rem -= minute * 60_000;
+  const second = Math.floor(rem / 1000);
+  return { ...civilFromDays(days), hour, minute, second, ms: rem - second * 1000, micro };
+}
+
+/** Dart's DateTime range: ±100,000,000 days from the epoch. */
+const MAX_EPOCH_MS = 8.64e15;
+
 function localEpoch(f: Fields): number {
   const d = new Date(0);
   d.setFullYear(f.year, f.month - 1, f.day);
@@ -166,8 +357,11 @@ function isValidWallClock(f: Fields): boolean {
   return (
     f.day >= 1 &&
     f.day <= maxDay &&
+    f.hour >= 0 &&
     f.hour <= 23 &&
+    f.minute >= 0 &&
     f.minute <= 59 &&
+    f.second >= 0 &&
     f.second <= 59 &&
     Math.abs(f.year) <= 275759
   );

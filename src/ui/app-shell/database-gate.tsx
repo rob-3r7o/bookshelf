@@ -3,7 +3,12 @@
 import { Alert, Button, CircularProgress, Stack, Typography } from '@mui/material';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { DatabaseContext } from '../../database/database-context';
-import { DbInUseError, DbUnavailableError, type DbClient } from '../../database/db-client';
+import {
+  DbInUseError,
+  DbUnavailableError,
+  mapDatabaseOpenError,
+  type DbClient,
+} from '../../database/db-client';
 import { openDatabase } from '../../database/open-database';
 
 type State =
@@ -21,6 +26,8 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
     void openDatabase().then(
       (db) => setState({ kind: 'ready', db }),
       (e: unknown) => {
+        // openDatabase can also fail in its own setup steps after DbClient.open succeeds.
+        e = mapDatabaseOpenError(e);
         if (e instanceof DbInUseError) setState({ kind: 'in-use' });
         else if (e instanceof DbUnavailableError)
           setState({ kind: 'unavailable', message: e.message });

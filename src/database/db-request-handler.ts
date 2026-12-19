@@ -36,6 +36,8 @@ export function handleDbRequest(db: SqlDb, info: DbInfo, req: DbRequest): DbResp
       }
       case 'info':
         return { id: req.id, ok: true, result: info };
+      case 'readDetached':
+        throw new Error('readDetached is handled by the worker, which owns the sqlite3 module');
     }
   } catch (e) {
     return { id: req.id, ok: false, error: serializeError(e) };

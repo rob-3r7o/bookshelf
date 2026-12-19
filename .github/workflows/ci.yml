@@ -16,8 +16,8 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
@@ -28,9 +28,23 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:prod
-      - run: npx playwright install --with-deps
-      - run: npm run e2e
-      - uses: actions/upload-artifact@v4
+      # WebKit is slow on the runners (most of an hour), so it runs only for main: pushes to main
+      # and pull requests into main. Other branches run it locally (Playwright Docker image).
+      - name: Choose browsers
+        id: browsers
+        env:
+          WEBKIT: ${{ github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
+        run: |
+          if [ "$WEBKIT" = "true" ]; then
+            echo "install=" >> "$GITHUB_OUTPUT"
+            echo "projects=" >> "$GITHUB_OUTPUT"
+          else
+            echo "install=chromium firefox" >> "$GITHUB_OUTPUT"
+            echo "projects=--project=chromium --project=firefox --project=chromium-camera" >> "$GITHUB_OUTPUT"
+          fi
+      - run: npx playwright install --with-deps ${{ steps.browsers.outputs.install }}
+      - run: npx playwright test ${{ steps.browsers.outputs.projects }}
+      - uses: actions/upload-artifact@v7
         if: failure()
         with:
           name: playwright-report

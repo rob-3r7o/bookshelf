@@ -1,4 +1,7 @@
 dist
+dist-prod
+dist-e2e-*
+test-results-*
 node_modules
 plans
 test_data

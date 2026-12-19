@@ -133,7 +133,7 @@ describe('restoreBackup — synthetic', () => {
     ]);
     expect(rows.every((r) => typeof r.uuid === 'string')).toBe(true);
     const gen = await currentCoverGeneration(lib.db);
-    expect(lib.covers.files.get(gen)?.get(1)).toEqual(jpeg(1));
+    expect(lib.covers.files.get(gen)?.get('1.jpg')).toEqual(jpeg(1));
     expect((await lib.challenges.list()).map((c) => c.year)).toEqual([2026]);
   });
 
@@ -275,7 +275,7 @@ describe('restoreBackup — failures leave the library untouched', () => {
 describe('createBackup', () => {
   it('writes has_cover = 0 when the cover file is gone', async () => {
     const lib = await seeded();
-    await lib.covers.remove(await currentCoverGeneration(lib.db), 1);
+    await lib.covers.removeFile(await currentCoverGeneration(lib.db), '1.jpg');
     const { bytes, report } = await createBackup(lib);
     expect(report.missingCovers).toEqual([1]);
     const entry = parseBackup(bytes).books.find((b) => b.id === 1);
@@ -303,14 +303,15 @@ describe('concurrency and interruption', () => {
     await Promise.all([restoreBackup(lib, a), restoreBackup(lib, b)]);
     const gen = await currentCoverGeneration(lib.db);
     const rows = lib.sql.select('SELECT id FROM booksTable WHERE has_cover = 1');
-    for (const r of rows) expect(lib.covers.files.get(gen)?.get(Number(r.id))).toBeDefined();
+    for (const r of rows)
+      expect(lib.covers.files.get(gen)?.get(`${Number(r.id)}.jpg`)).toBeDefined();
     expect([...lib.covers.files.keys()]).toEqual([gen]);
   });
 
   it('startup cleanup removes covers left by an interrupted restore', async () => {
     const lib = await seeded();
     const gen = await currentCoverGeneration(lib.db);
-    await lib.covers.write('g-orphan', 7, jpeg(7)); // as if the tab closed mid-restore
+    await lib.covers.writeFile('g-orphan', '7.jpg', jpeg(7)); // as if the tab closed mid-restore
     await cleanupCoverGenerations(lib);
     expect([...lib.covers.files.keys()]).toEqual([gen]);
   });

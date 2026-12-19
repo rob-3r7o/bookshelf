@@ -3,15 +3,18 @@ export type CameraProblem = 'permission-denied' | 'no-camera' | 'unsupported' | 
 export function classifyCameraError(error: unknown): CameraProblem {
   const name = error instanceof DOMException || error instanceof Error ? error.name : '';
   if (name === 'NotAllowedError' || name === 'SecurityError') return 'permission-denied';
+  if (name === 'NotSupportedError') return 'unsupported';
   if (name === 'NotFoundError' || name === 'OverconstrainedError') return 'no-camera';
   return 'failed';
 }
 
 export async function openRearCamera(): Promise<MediaStream> {
-  if (!('mediaDevices' in navigator) || typeof navigator.mediaDevices.getUserMedia !== 'function') {
+  // In an insecure context `navigator.mediaDevices` exists as a property but is undefined.
+  const devices = (navigator as { mediaDevices?: MediaDevices }).mediaDevices;
+  if (typeof devices?.getUserMedia !== 'function') {
     throw new DOMException('Camera access is not available', 'NotSupportedError');
   }
-  return navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' } });
+  return devices.getUserMedia({ video: { facingMode: 'environment' } });
 }
 
 // `torch` is not in lib.dom yet.

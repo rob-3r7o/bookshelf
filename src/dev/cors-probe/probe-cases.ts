@@ -23,6 +23,12 @@ export const probeCases: ProbeCase[] = [
     url: 'https://openlibrary.org/works/OL27482W.json',
   },
   {
+    id: 'work-editions',
+    label: 'Work editions JSON',
+    kind: 'json',
+    url: 'https://openlibrary.org/works/OL27482W/editions.json?limit=24&offset=0',
+  },
+  {
     id: 'edition-work-quirk',
     label: 'Edition via /works (Dart quirk)',
     kind: 'json',

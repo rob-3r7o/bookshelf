@@ -24,6 +24,22 @@ export class Reading {
     );
   }
 
+  /**
+   * Dart `copyWith`, with TS semantics: `undefined` keeps a field, `null` clears it. (Dart's `??`
+   * cannot clear; call sites ported from Dart must pass `undefined`, not `null`, to mean "keep".)
+   */
+  copyWith(changes: {
+    startDate?: DartDateTime | null;
+    finishDate?: DartDateTime | null;
+    customReadingTime?: ReadingTime | null;
+  }): Reading {
+    return new Reading(
+      changes.startDate === undefined ? this.startDate : changes.startDate,
+      changes.finishDate === undefined ? this.finishDate : changes.finishDate,
+      changes.customReadingTime === undefined ? this.customReadingTime : changes.customReadingTime,
+    );
+  }
+
   isEmpty(): boolean {
     return this.startDate === null && this.finishDate === null && this.customReadingTime === null;
   }
@@ -36,8 +52,15 @@ export class Reading {
   }
 }
 
-/** Dart `int.parse` for decimal input (optional sign, no surrounding spaces). */
+/**
+ * Dart `int.parse` for decimal input (optional sign, no surrounding spaces). Deviation: values
+ * outside the safe-integer range throw instead of being rounded (see dartIntTryParse).
+ */
 export function parseDartInt(s: string): number {
   if (!/^[+-]?\d+$/.test(s)) throw new Error(`Invalid radix-10 number: ${s}`);
-  return Number(s);
+  const n = Number(s);
+  if (!Number.isSafeInteger(n)) {
+    throw new Error(`Number out of the exactly representable range: ${s}`);
+  }
+  return n;
 }

@@ -1,0 +1,140 @@
+// Book actions that live in Dart widgets (plans/phase-2-inventory.md §2.3): new-book defaults
+// (home_screen.dart:89-101, Book.empty), duplicate (book_screen_app_bar.dart:204-226),
+// start/finish (book_screen.dart:77-116), favourite, soft delete / restore / permanent delete
+// (book_screen_app_bar.dart:106-139).
+//
+// Small actions act on the CURRENT stored row (contract 3): they read a snapshot and save it
+// with updateBookIfUnchanged, retrying a few times on conflict, so a stale screen copy can never
+// undo a concurrent change.
+import type { BookFormat } from '../../core/constants/enums/book-format';
+import { BookStatus } from '../../core/constants/enums/book-status';
+import { Book } from '../../model/book';
+import { DartDateTime } from '../../model/dart-date-time';
+import { Reading } from '../../model/reading';
+import type { Repository } from '../../resources/repository';
+
+export type Clock = () => number;
+
+/** `Book.empty(status, bookFormat)`: dates are "now" when the new book is created (Dart). */
+export function newBookDraftSource(status: BookStatus, bookFormat: BookFormat, clock: Clock): Book {
+  const now = DartDateTime.now(clock);
+  return new Book({
+    id: null,
+    title: '',
+    author: '',
+    status,
+    favourite: false,
+    deleted: false,
+    bookFormat,
+    hasCover: false,
+    readings: [],
+    tags: null,
+    dateAdded: now,
+    dateModified: now,
+  });
+}
+
+/**
+ * Duplicate (decision 5): title + " copy" (Dart `copy_book` key), readings emptied, rating null
+ * (Dart stored 0), not deleted (duplicating from Trash gives a normal book), new uuid, dates now;
+ * status, favourite and tags kept. The cover is copied by the caller with a `set` action.
+ */
+export function duplicateDraftSource(source: Book, clock: Clock): Book {
+  const now = DartDateTime.now(clock);
+  return source.copyWith({
+    id: null,
+    uuid: null,
+    title: `${source.title} copy`,
+    readings: [],
+    rating: null,
+    deleted: false,
+    hasCover: false,
+    dateAdded: now,
+    dateModified: now,
+  });
+}
+
+/** Today at 00:00 local, like Dart `DateTime(now.year, now.month, now.day)`. */
+function today(clock: Clock): DartDateTime {
+  const now = DartDateTime.now(clock);
+  return DartDateTime.local(now.year, now.month, now.day);
+}
+
+/**
+ * Re-read → change → guarded save, retried on conflict. Returns false if the book is gone or
+ * `change` returned null (the stored row no longer fits the action: nothing is written). The
+ * revision check at write time makes that decision hold when the write happens.
+ */
+async function applyToCurrent(
+  repo: Repository,
+  id: number,
+  change: (b: Book) => Book | null,
+): Promise<boolean> {
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const snap = await repo.getBookSnapshot(id);
+    if (!snap) return false;
+    const next = change(snap.book);
+    if (next === null) return false;
+    const res = await repo.updateBookIfUnchanged(next, snap.rev, { kind: 'keep' });
+    if (res.kind === 'saved') return true;
+    if (res.kind === 'missing') return false;
+  }
+  throw new Error('The book kept changing; please try again.');
+}
+
+/** Replace reading 0's field, or add a first reading (Dart `_changeStatusAction`). */
+function withFirstReading(
+  book: Book,
+  patch: { startDate?: DartDateTime; finishDate?: DartDateTime },
+): Reading[] {
+  const [first, ...rest] = book.readings;
+  if (!first) return [new Reading(patch.startDate ?? null, patch.finishDate ?? null)];
+  return [first.copyWith(patch), ...rest];
+}
+
+/**
+ * "Start reading" from for later / unfinished. Does nothing (false) when the stored book has
+ * another status meanwhile, so a stale screen never overwrites a newer status.
+ */
+export const startReading = (repo: Repository, id: number, clock: Clock) =>
+  applyToCurrent(repo, id, (b) =>
+    b.status !== BookStatus.forLater && b.status !== BookStatus.unfinished
+      ? null
+      : b.copyWith({
+          status: BookStatus.inProgress,
+          readings: withFirstReading(b, { startDate: today(clock) }),
+        }),
+  );
+
+/**
+ * "Finish reading" from in progress. `rating` from the quick-rating dialog: null = Skip, which
+ * keeps the previous rating (Dart `copyWith(rating: null)` keeps it; decision 5). Does nothing
+ * (false) when the stored book is not in progress any more.
+ */
+export const finishReading = (repo: Repository, id: number, rating: number | null, clock: Clock) =>
+  applyToCurrent(repo, id, (b) =>
+    b.status !== BookStatus.inProgress
+      ? null
+      : b.copyWith({
+          status: BookStatus.read,
+          ...(rating === null ? {} : { rating }),
+          readings: withFirstReading(b, { finishDate: today(clock) }),
+        }),
+  );
+
+export const toggleFavourite = (repo: Repository, id: number) =>
+  applyToCurrent(repo, id, (b) => b.copyWith({ favourite: !b.favourite }));
+
+export const softDeleteBook = (repo: Repository, id: number) =>
+  repo.bulkSetDeleted(new Set([id]), true);
+export const restoreBook = (repo: Repository, id: number) =>
+  repo.bulkSetDeleted(new Set([id]), false);
+export const deleteBookPermanently = (repo: Repository, id: number) =>
+  repo.deleteBooksAndCovers(new Set([id]));
+
+/**
+ * Permanent delete after a confirmation: re-reads the book under the library lock and deletes
+ * it only if it is still in the trash (it may have been restored while the question was open).
+ */
+export const deleteBookPermanentlyIfStillDeleted = (repo: Repository, id: number) =>
+  repo.deleteBookIfStillDeleted(id);
