@@ -86,6 +86,8 @@ async function noHorizontalScroll(page: Page) {
     const width = doc.clientWidth;
     const outside: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('main *')) {
+      // The ripple animation is clipped by its overflow-hidden parent and can't scroll the page.
+      if (el.closest('.MuiTouchRipple-root')) continue;
       // The indeterminate progress bar slides inside its clipping track.
       if (el.closest('.MuiLinearProgress-root')) continue;
       const r = el.getBoundingClientRect();

@@ -34,6 +34,8 @@ async function noHorizontalScroll(page: Page) {
     const width = doc.clientWidth;
     const outside: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('main *')) {
+      // The ripple animation is clipped by its overflow-hidden parent and can't scroll the page.
+      if (el.closest('.MuiTouchRipple-root')) continue;
       // The switch's invisible input is wider than the switch on purpose (a bigger touch target).
       if (el.tagName === 'INPUT' && el.getAttribute('role') === 'switch') continue;
       const r = el.getBoundingClientRect();

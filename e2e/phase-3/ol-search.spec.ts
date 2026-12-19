@@ -131,6 +131,8 @@ async function noHorizontalScroll(page: Page) {
     const width = doc.clientWidth;
     const outside: string[] = [];
     for (const el of document.querySelectorAll<HTMLElement>('main *')) {
+      // The ripple animation is clipped by its overflow-hidden parent and can't scroll the page.
+      if (el.closest('.MuiTouchRipple-root')) continue;
       const r = el.getBoundingClientRect();
       if (r.width > 0 && (r.right > width + 1 || r.left < -1)) {
         outside.push(`${el.tagName}.${el.className.toString().slice(0, 30)}`);
