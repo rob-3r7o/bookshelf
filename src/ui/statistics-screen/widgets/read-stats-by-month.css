@@ -1,0 +1,98 @@
+.monthly-chart {
+  --chart-paper: #8251b5;
+  --chart-ebook: #007f76;
+  --chart-audio: #ae4c00;
+  min-width: 0;
+  max-width: 100%;
+}
+.monthly-chart-plot {
+  width: 100%;
+  max-width: 100%;
+  min-width: 0;
+  border-radius: 4px;
+}
+.monthly-chart-plot svg {
+  display: block;
+}
+.monthly-chart-plot:focus-visible {
+  outline: 3px solid currentColor;
+  outline-offset: 3px;
+}
+/* Let the full month hit area receive pointer events through stacked bars. */
+.monthly-chart-plot .recharts-bar {
+  pointer-events: none;
+}
+.monthly-chart-zero {
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+.monthly-chart-month {
+  fill: currentColor;
+  font-size: 12px;
+}
+.monthly-chart-value {
+  fill: currentColor;
+  font: 12px monospace;
+  font-weight: 700;
+}
+.monthly-chart-selection {
+  min-height: 1.5em;
+  overflow-wrap: anywhere;
+}
+.monthly-chart-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 1rem;
+  padding: 0;
+  list-style: none;
+}
+.monthly-chart-legend li {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  overflow-wrap: anywhere;
+}
+.monthly-chart-swatch {
+  display: inline-block;
+  flex: none;
+  width: 0.8em;
+  height: 0.8em;
+  border: 1px solid currentColor;
+}
+.monthly-chart-swatch--paper {
+  background: var(--chart-paper);
+}
+.monthly-chart-swatch--ebook {
+  background: var(--chart-ebook);
+}
+.monthly-chart-swatch--audio {
+  background: var(--chart-audio);
+}
+.monthly-chart-table {
+  width: 100%;
+  table-layout: fixed;
+  border-collapse: collapse;
+}
+.monthly-chart-table th,
+.monthly-chart-table td {
+  padding: 0.3rem 0.1rem;
+  border-bottom: 1px solid currentColor;
+  text-align: right;
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.monthly-chart-table th:first-child {
+  text-align: left;
+}
+@media (max-width: 420px) {
+  .monthly-chart-table {
+    font-size: 0.75rem;
+  }
+}
+@media (prefers-color-scheme: dark) {
+  .monthly-chart {
+    --chart-paper: #ba8ee8;
+    --chart-ebook: #5fcfc2;
+    --chart-audio: #f2ad62;
+  }
+}

@@ -386,6 +386,22 @@ export const en = {
   bookshelf_stats_chart_month: 'Month',
   bookshelf_stats_chart_format: 'Format',
   bookshelf_stats_chart_total: 'Total',
+  bookshelf_month_january: 'January',
+  bookshelf_month_february: 'February',
+  bookshelf_month_march: 'March',
+  bookshelf_month_april: 'April',
+  bookshelf_month_may: 'May',
+  bookshelf_month_june: 'June',
+  bookshelf_month_july: 'July',
+  bookshelf_month_august: 'August',
+  bookshelf_month_september: 'September',
+  bookshelf_month_october: 'October',
+  bookshelf_month_november: 'November',
+  bookshelf_month_december: 'December',
+  bookshelf_stats_chart_inspect: '{}: Paper books {}, E-books {}, Audiobooks {}, total {}.',
+  bookshelf_stats_chart_pages_empty:
+    'Monthly page totals are zero for every format. Books without a page count add no pages.',
+  bookshelf_stats_chart_empty: 'No finished readings are recorded in these months.',
   bookshelf_stats_chart_accessible_summary:
     '{} monthly chart. Use the arrow keys to inspect months, or open the data table for all values.',
   bookshelf_stats_chart_books_explanation:

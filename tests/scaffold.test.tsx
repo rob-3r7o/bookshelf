@@ -14,7 +14,7 @@ describe('App without browser storage (jsdom)', () => {
 });
 
 describe('dev routes in a build without dev tools', () => {
-  it.each(['#/dev/cors-probe', '#/dev/scanner', '#/dev/backup', '#/dev'])(
+  it.each(['#/dev/cors-probe', '#/dev/scanner', '#/dev/monthly-charts', '#/dev/backup', '#/dev'])(
     'treats %s as an ordinary URL (no dev screen is rendered)',
     async (hash) => {
       window.location.hash = hash;
