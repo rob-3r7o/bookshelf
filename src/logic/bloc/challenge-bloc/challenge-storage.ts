@@ -5,12 +5,21 @@
 // verbatim to `challenges.backup`. We keep that exact string, but store it in the database
 // (web_meta) so a restore replaces books, covers and challenges in one transaction.
 import type { SqlStatement } from '../../../database/sql-db';
-import { withLibraryLock, type AsyncDb } from '../../../core/helpers/backup/backup-general';
+import {
+  currentCoverGeneration,
+  withLibraryLock,
+  type AsyncDb,
+} from '../../../core/helpers/backup/backup-general';
 import { YearlyChallenge } from '../../../model/yearly-challenge';
 import type { LibraryEvents } from '../../../resources/library-events';
 
 export const CHALLENGES_META_KEY = 'reading_challenges';
 export const CHALLENGE_SEPARATOR = '|||||';
+export interface ChallengeSnapshot {
+  readonly raw: string | null;
+  readonly challenges: readonly YearlyChallenge[];
+  readonly coversGeneration: string;
+}
 
 /** Statement that sets (or clears, with null) the stored challenges string. */
 export function saveChallengesStatement(raw: string | null): SqlStatement {
@@ -47,6 +56,47 @@ export class ChallengeStorage {
 
   async list(): Promise<YearlyChallenge[]> {
     return parseChallenges(await this.load());
+  }
+
+  /** One locked view of goals and the restore token. */
+  async getSnapshot(): Promise<ChallengeSnapshot> {
+    return withLibraryLock(
+      async () => {
+        const raw = await this.load();
+        const coversGeneration = await currentCoverGeneration(this.db);
+        return { raw, challenges: parseChallenges(raw), coversGeneration };
+      },
+      { mode: 'shared' },
+    );
+  }
+
+  /** Reject an editor based on old raw goals or a restore, even if raw goals match. */
+  async changeIfUnchanged(
+    year: number,
+    books: number | null,
+    pages: number | null,
+    expected: Pick<ChallengeSnapshot, 'raw' | 'coversGeneration'>,
+  ): Promise<'saved' | 'conflict'> {
+    const entry = JSON.stringify(new YearlyChallenge(year, books, pages));
+    parseChallenges(entry);
+    const result = await withLibraryLock(async () => {
+      const raw = await this.load();
+      if (
+        raw !== expected.raw ||
+        (await currentCoverGeneration(this.db)) !== expected.coversGeneration
+      )
+        return 'conflict' as const;
+      const kept =
+        raw === null
+          ? []
+          : raw
+              .split(CHALLENGE_SEPARATOR)
+              .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
+      await this.saveUnlocked([...kept, entry].join(CHALLENGE_SEPARATOR));
+      return 'saved' as const;
+    });
+    if (result === 'saved') this.events.emit({ kind: 'challenges' });
+    return result;
   }
 
   /** `ChangeChallengeEvent`: replace the entry for `year` (moved to the end), or add it. */

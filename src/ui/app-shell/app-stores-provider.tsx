@@ -20,11 +20,16 @@ export function AppStoresProvider({ children }: { children: ReactNode }) {
   const lib = useMemo(() => browserLibrary(db), [db]);
   const stores = useMemo(() => createAppStores(lib), [lib]);
 
-  // StrictMode runs effects twice: start/stop must be repeatable; `load()` is latest-wins.
+  // The coordinator observes both streams before their one initial load per start.
   useEffect(() => {
-    const stop = stores.library.getState().start();
-    void stores.library.getState().load();
-    return stop;
+    const stopStatistics = stores.statistics.getState().start();
+    const stopLibrary = stores.library.getState().start();
+    const stopChallenges = stores.challenges.getState().start();
+    return () => {
+      stopStatistics();
+      stopLibrary();
+      stopChallenges();
+    };
   }, [stores]);
 
   useEffect(() => reconcileSelectionWithLibrary(stores), [stores]);
@@ -50,14 +55,17 @@ export function AppStoresProvider({ children }: { children: ReactNode }) {
   );
 
   // The cover cache follows library events while mounted. StrictMode runs effects twice, and a
-  // disposed cache stays disposed, so the dispose waits a tick and is cancelled by a re-run.
-  const disposeTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // disposed cache stays disposed, so defer disposal only for a restart of the same cache.
+  const activeCache = useRef<typeof stores.covers | null>(null);
   useEffect(() => {
-    clearTimeout(disposeTimer.current);
+    activeCache.current = stores.covers;
     const stop = stores.covers.start();
     return () => {
       stop();
-      disposeTimer.current = setTimeout(() => stores.covers.dispose(), 0);
+      activeCache.current = null;
+      setTimeout(() => {
+        if (activeCache.current !== stores.covers) stores.covers.dispose();
+      }, 0);
     };
   }, [stores]);
 

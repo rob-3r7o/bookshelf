@@ -32,6 +32,8 @@ export interface LibraryState {
   finishedYears: readonly number[];
   /** LibraryEvents revision the current data was loaded at. */
   revision: number;
+  requestedLoadId: number;
+  committedLoadId: number;
   load(): Promise<void>;
   /** Subscribe to library events (reload on each); returns the unsubscribe function. */
   start(): () => void;
@@ -74,6 +76,8 @@ const emptyLists = (): Record<BookStatus, readonly Book[]> => ({
 export function createLibraryStore(lib: LibraryLike): StoreApi<LibraryState> {
   const repo = new Repository(lib);
   let latest = 0;
+  let active = true;
+  let stopActive: (() => void) | null = null;
   return createStore<LibraryState>((set, get) => ({
     status: 'idle',
     error: null,
@@ -84,13 +88,19 @@ export function createLibraryStore(lib: LibraryLike): StoreApi<LibraryState> {
     publishers: frozen([]),
     finishedYears: frozen([]),
     revision: 0,
+    requestedLoadId: 0,
+    committedLoadId: 0,
     async load() {
       const token = ++latest;
       const revision = lib.events.revision;
-      set((s) => (s.status === 'ready' ? {} : { status: 'loading' }));
+      set((s) => ({
+        requestedLoadId: token,
+        error: null,
+        ...(s.status === 'ready' ? {} : { status: 'loading' as const }),
+      }));
       try {
         const books = await repo.getAllNotDeletedBooks();
-        if (token !== latest) return; // a newer load started: its result wins
+        if (token !== latest || !active) return; // a newer load or stop wins
         const lists = emptyLists();
         const groups = new Map<BookStatus, Book[]>();
         for (const b of books) {
@@ -109,19 +119,31 @@ export function createLibraryStore(lib: LibraryLike): StoreApi<LibraryState> {
           publishers: frozen(derivePublishers(books)),
           finishedYears: frozen(deriveFinishedYears(lists[BookStatus.read])),
           revision,
+          committedLoadId: token,
         });
       } catch (e) {
-        if (token !== latest) return;
+        if (token !== latest || !active) return;
         // Previous data stays visible; the screen shows the error.
         set({ status: 'error', error: e instanceof Error ? e : new Error(String(e)) });
       }
     },
     start() {
+      if (stopActive) return stopActive;
+      active = true;
       // Subscribe first, then load: nothing that happens in between can be missed (contract 1).
-      const stop = lib.events.subscribe((event) => {
+      const unsubscribe = lib.events.subscribe((event) => {
         if (event.kind !== 'challenges') void get().load();
       });
       void get().load();
+      const stop = () => {
+        if (stopActive !== stop) return;
+        unsubscribe();
+        stopActive = null;
+        active = false;
+        ++latest;
+        set({ requestedLoadId: latest });
+      };
+      stopActive = stop;
       return stop;
     },
   }));
