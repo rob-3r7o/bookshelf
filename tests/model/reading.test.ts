@@ -10,6 +10,19 @@ describe('ReadingTime', () => {
   it('builds milliseconds from parts', () => {
     expect(ReadingTime.toMilliSeconds(1, 2, 3).milliSeconds).toBe(93_780_000);
   });
+  it.each([
+    [0, 0, 0, 0, ''],
+    [60_000, 0, 0, 1, '1 minute'],
+    [-60_000, 0, 23, 59, '23 hours 59 minutes'],
+    [86_400_000, 1, 0, 0, '1 day'],
+    [-86_400_000, -1, 0, 0, '-1 day'],
+    [-86_400_001, -1, 0, 0, '-1 day'],
+  ])('decomposes signed %i ms', (ms, days, hours, minutes, label) => {
+    const time = ReadingTime.fromMilliSeconds(ms);
+    expect(time.milliSeconds).toBe(ms);
+    expect([time.days, time.hours, time.minutes]).toEqual([days, hours, minutes]);
+    expect(time.format()).toBe(label);
+  });
 });
 
 describe('Reading', () => {
@@ -18,6 +31,7 @@ describe('Reading', () => {
     '2025-12-01T00:00:00.000|2026-01-27T00:00:00.000|',
     '2025-12-01T00:00:00.000||3600000',
     '||7200000',
+    '||-60000',
     '||',
   ])('round-trips %j', (s) => {
     expect(Reading.fromString(s).toString()).toBe(s);
