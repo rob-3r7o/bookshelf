@@ -106,7 +106,7 @@ for (const vp of VIEWPORTS) {
       await tabTo(page, nav.getByRole('link', { name: 'Statistics' }));
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/statistics$/);
-      await expect(page.getByTestId('route-statistics')).toContainText('later phase');
+      await expect(page.getByTestId('route-statistics')).toContainText('Statistics year');
       await expect(nav.getByRole('link', { name: 'Statistics' })).toHaveAttribute(
         'aria-current',
         'page',

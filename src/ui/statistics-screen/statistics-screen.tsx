@@ -1,0 +1,307 @@
+// Port of StatisticsScreen, Statistics, BooksByStatus and ReadStats.
+import {
+  Box,
+  Button,
+  Card,
+  CardContent,
+  Container,
+  FormControl,
+  InputLabel,
+  MenuItem,
+  Select,
+  Typography,
+} from '@mui/material';
+import { useEffect, useMemo, useState } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { BookStatus } from '../../core/constants/enums/book-status';
+import { t, type StringKey } from '../../core/i18n/en';
+import {
+  statisticsForYear,
+  type StatisticsPeriod,
+} from '../../logic/statistics/compute-statistics';
+import type { BookRecordStat, SampleAverage } from '../../model/book-yearly-stat';
+import { ReadingTime } from '../../model/reading-time';
+import { useAppStores, useStatistics } from '../app-shell/app-stores';
+import { paths } from '../app-shell/routes';
+import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
+import { LazyReadStatsByMonth } from './widgets/lazy-read-stats-by-month';
+import { BookCover } from '../books-screen/book-cover';
+import {
+  parseStatisticsYear,
+  selectableYears,
+  statisticsPath,
+  type StatisticsYear,
+} from './statistics-projection';
+
+const statusLabels: readonly [BookStatus, StringKey][] = [
+  [BookStatus.read, 'books_finished'],
+  [BookStatus.inProgress, 'books_in_progress'],
+  [BookStatus.forLater, 'books_for_later'],
+  [BookStatus.unfinished, 'books_unfinished'],
+];
+
+/** Injected in tests; called on entry, visibility, and local midnight. */
+function useCurrentLocalYear(clock: () => Date = () => new Date()): number {
+  const [year, setYear] = useState(() => clock().getFullYear());
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const refresh = () => {
+      clearTimeout(timer);
+      const now = clock();
+      setYear(now.getFullYear());
+      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
+      timer = setTimeout(refresh, next.getTime() - now.getTime());
+    };
+    const visible = () => {
+      if (!document.hidden) refresh();
+    };
+    refresh();
+    document.addEventListener('visibilitychange', visible);
+    return () => {
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', visible);
+    };
+  }, [clock]);
+  return year;
+}
+
+const browserClock = () => new Date();
+
+function StatCard({ label, value }: { label: StringKey; value: string | number }) {
+  return (
+    <Card variant="outlined">
+      <CardContent>
+        <Typography component="h2" variant="h6">
+          {t(label)}
+        </Typography>
+        <Typography variant="h5">{value}</Typography>
+      </CardContent>
+    </Card>
+  );
+}
+
+function RecordCard({
+  label,
+  record,
+  time = false,
+  hasCover,
+}: {
+  label: StringKey;
+  record: BookRecordStat | null;
+  time?: boolean;
+  hasCover: boolean;
+}) {
+  if (!record) return null;
+  const value = time
+    ? ReadingTime.fromMilliSeconds(record.value).format() || '0'
+    : `${record.value} ${t('pages_lowercase')}`;
+  return (
+    <Card variant="outlined">
+      <CardContent>
+        <Typography component="h2" variant="h6">
+          {t(label)}
+        </Typography>
+        <Box sx={{ display: 'flex', alignItems: 'start', gap: 2, minWidth: 0 }}>
+          <BookCover id={record.bookId!} hasCover={hasCover} width={48} height={72} />
+          <Typography sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>
+            <Link to={paths.book(record.bookId!)}>
+              {record.title} — {record.author}
+            </Link>
+          </Typography>
+        </Box>
+        <Typography>{value}</Typography>
+      </CardContent>
+    </Card>
+  );
+}
+
+function averageValue(average: SampleAverage, kind: 'rating' | 'pages' | 'time'): string {
+  if (average.value === null) return '0';
+  if (kind === 'time') return ReadingTime.fromMilliSeconds(average.value).format() || '0';
+  if (kind === 'pages') return `${average.value} ${t('pages_lowercase')}`;
+  return average.value.toFixed(1);
+}
+
+function PeriodCards({
+  period,
+  coverById,
+}: {
+  period: StatisticsPeriod;
+  coverById: ReadonlyMap<number, boolean>;
+}) {
+  const m = period.metrics;
+  return (
+    <Box
+      sx={{
+        display: 'grid',
+        gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'repeat(2, minmax(0, 1fr))' },
+        gap: 2,
+        '& > *': { minWidth: 0 },
+      }}
+    >
+      <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+        <LazyReadStatsByMonth series={period.booksByMonth} kind="books" />
+      </Box>
+      <Box sx={{ gridColumn: '1 / -1', minWidth: 0 }}>
+        <LazyReadStatsByMonth series={period.pagesByMonth} kind="pages" />
+      </Box>
+      <StatCard label="finished_books" value={m.finishedBooks} />
+      <StatCard label="finished_pages" value={m.finishedPages} />
+      <StatCard label="average_rating" value={averageValue(m.averageRating, 'rating')} />
+      <StatCard label="average_pages" value={averageValue(m.averagePages, 'pages')} />
+      <StatCard label="average_reading_time" value={averageValue(m.averageReadingTime, 'time')} />
+      <RecordCard
+        label="longest_book"
+        record={m.longestBook}
+        hasCover={coverById.get(m.longestBook?.bookId ?? -1) ?? false}
+      />
+      <RecordCard
+        label="shortest_book"
+        record={m.shortestBook}
+        hasCover={coverById.get(m.shortestBook?.bookId ?? -1) ?? false}
+      />
+      <RecordCard
+        label="fastest_book"
+        record={m.fastestBook}
+        hasCover={coverById.get(m.fastestBook?.bookId ?? -1) ?? false}
+        time
+      />
+      <RecordCard
+        label="slowest_book"
+        record={m.slowestBook}
+        hasCover={coverById.get(m.slowestBook?.bookId ?? -1) ?? false}
+        time
+      />
+    </Box>
+  );
+}
+
+export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date }) {
+  const state = useStatistics((s) => s);
+  const { statistics: statisticsStore } = useAppStores();
+  const [params] = useSearchParams();
+  const navigate = useNavigate();
+  const location = useLocation();
+  const currentYear = useCurrentLocalYear(clock);
+  const years = useMemo(
+    () =>
+      state.statistics && state.goals
+        ? selectableYears(state.statistics, state.goals.challenges, currentYear)
+        : null,
+    [state.statistics, state.goals, currentYear],
+  );
+  const rawYear = params.get('year');
+  const year = years ? parseStatisticsYear(rawYear, years) : null;
+  const invalid = years !== null && year === null;
+  useEffect(() => {
+    if (invalid)
+      void navigate(statisticsPath('all'), {
+        replace: true,
+        state: { statisticsInvalidYear: true },
+      });
+  }, [invalid, navigate]);
+  const selected: StatisticsYear = year ?? 'all';
+  const period =
+    state.statistics &&
+    (selected === 'all' ? state.statistics.all : statisticsForYear(state.statistics, selected));
+  return (
+    <>
+      <ScreenAppBar title={t('statistics')} actions={<SettingsOverflowMenu />} />
+      <Container data-testid="route-statistics" maxWidth="lg" sx={{ py: 3, minWidth: 0 }}>
+        {(invalid ||
+          (location.state as { statisticsInvalidYear?: boolean } | null)
+            ?.statisticsInvalidYear) && (
+          <Typography role="status">{t('bookshelf_stats_invalid_year')}</Typography>
+        )}
+        {state.status === 'loading' && (
+          <Typography role="status">
+            {t(state.statistics ? 'bookshelf_stats_updating' : 'bookshelf_stats_loading')}
+          </Typography>
+        )}
+        {state.status === 'error' && (
+          <Box role="alert">
+            <Typography>{t('bookshelf_stats_error')}</Typography>
+            <Button onClick={() => void statisticsStore.getState().retry()}>
+              {t('bookshelf_stats_retry')}
+            </Button>
+          </Box>
+        )}
+        {state.status === 'ready-empty' && <Typography>{t('add_books_and_come_back')}</Typography>}
+        {period && years && (
+          <>
+            <FormControl sx={{ minWidth: 180, maxWidth: '100%', mb: 3 }}>
+              <InputLabel id="statistics-year-label">{t('bookshelf_stats_select_year')}</InputLabel>
+              <Select
+                labelId="statistics-year-label"
+                value={selected}
+                label={t('bookshelf_stats_select_year')}
+                onChange={(event) => {
+                  void navigate(statisticsPath(event.target.value));
+                }}
+              >
+                {years.map((option) => (
+                  <MenuItem key={option} value={option}>
+                    {option === 'all' ? t('all_years') : option}
+                  </MenuItem>
+                ))}
+              </Select>
+            </FormControl>
+            <Typography sx={{ mb: 2 }}>{t('bookshelf_stats_all_explanation')}</Typography>
+            {selected !== 'all' && period.metrics.finishedBooks === 0 && (
+              <Typography>{t('bookshelf_stats_no_dated_readings')}</Typography>
+            )}
+            <Box key={selected}>
+              <Card variant="outlined" sx={{ mb: 2 }}>
+                <CardContent>
+                  <Typography component="h2" variant="h6">
+                    {t('reading_goal')} — {selected === 'all' ? currentYear : selected}
+                  </Typography>
+                  {(() => {
+                    const goal = state.goals!.challenges.find(
+                      (entry) => entry.year === (selected === 'all' ? currentYear : selected),
+                    );
+                    return goal && ((goal.books ?? 0) > 0 || (goal.pages ?? 0) > 0) ? (
+                      <>
+                        {(goal.books ?? 0) > 0 && (
+                          <Typography>
+                            {t('books_challenge')}: {goal.books}
+                          </Typography>
+                        )}
+                        {(goal.pages ?? 0) > 0 && (
+                          <Typography>
+                            {t('pages_challenge')}: {goal.pages}
+                          </Typography>
+                        )}
+                      </>
+                    ) : null;
+                  })()}
+                </CardContent>
+              </Card>
+              {selected === 'all' && (
+                <Card variant="outlined" sx={{ mb: 2 }}>
+                  <CardContent>
+                    <Typography component="h2" variant="h6">
+                      {t('all_books_by_status')}
+                    </Typography>
+                    <Typography>{t('bookshelf_stats_status_explanation')}</Typography>
+                    {statusLabels.map(([status, label]) => (
+                      <Box
+                        key={status}
+                        sx={{ display: 'flex', justifyContent: 'space-between', gap: 2 }}
+                      >
+                        <span>{t(label)}</span>
+                        <span>{state.statistics!.statusCounts[status]}</span>
+                      </Box>
+                    ))}
+                  </CardContent>
+                </Card>
+              )}
+              <PeriodCards period={period} coverById={state.statistics!.coverById} />
+            </Box>
+          </>
+        )}
+      </Container>
+    </>
+  );
+}

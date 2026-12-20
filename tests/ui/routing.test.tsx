@@ -55,9 +55,10 @@ describe('route table', () => {
     expect(await screen.findByTestId('book-not-found')).toBeTruthy();
   });
 
-  it('says "comes in a later phase" on the statistics and settings placeholders', async () => {
+  it('renders statistics and keeps the settings placeholder', async () => {
     renderRoutes(['/statistics']);
-    expect((await screen.findByTestId('route-statistics')).textContent).toContain('later phase');
+    expect(await screen.findByTestId('route-statistics')).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Statistics' })).toBeTruthy();
     cleanup();
     renderRoutes(['/settings']);
     expect((await screen.findByTestId('route-settings')).textContent).toContain('later phase');

@@ -177,6 +177,8 @@ export function computeStatistics(books: readonly Book[]): StatisticsResult {
     if (book.deleted) continue;
     counts[book.status]++;
     if (book.status !== BookStatus.read) continue;
+    // Lifetime length and duration records can come from books without a dated finish.
+    if (book.id !== null) covers.set(book.id, book.hasCover);
     if (book.readings.length === 0) {
       all.metrics.finishedBooks++;
       if (book.pages !== null) all.metrics.finishedPages += book.pages;
@@ -210,7 +212,6 @@ export function computeStatistics(books: readonly Book[]): StatisticsResult {
             originalIndex,
           }),
         );
-        covers.set(book.id, book.hasCover);
         originalIndex++;
       }
       // All averages and length records include undated reading entries as well.

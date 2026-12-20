@@ -374,6 +374,7 @@ export const en = {
   theme_mode_light: 'Light mode',
   // Bookshelf-only Phase 4 copy.
   bookshelf_stats_loading: 'Loading statistics',
+  bookshelf_stats_updating: 'Updating statistics…',
   bookshelf_stats_retry: 'Retry loading statistics',
   bookshelf_stats_error: 'Statistics could not be loaded.',
   bookshelf_stats_no_dated_readings: 'There are no finished readings for this year.',

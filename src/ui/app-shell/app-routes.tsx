@@ -18,6 +18,7 @@ import {
   NewBookScreen,
 } from '../add-book-screen/add-book-screen';
 import { NotFoundScreen } from './route-placeholders';
+import { StatisticsScreen } from '../statistics-screen/statistics-screen';
 
 export const appRoutes: RouteObject[] = [
   {
@@ -36,16 +37,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
       { path: 'similar/publisher/:value', element: <SimilarBooksScreen kind="publisher" /> },
       { path: 'display', element: <DisplayScreen /> },
-      {
-        path: 'statistics',
-        element: (
-          <PlaceholderScreen
-            title={t('statistics')}
-            message="bookshelf_coming_later"
-            testId="route-statistics"
-          />
-        ),
-      },
+      { path: 'statistics', element: <StatisticsScreen /> },
       {
         path: 'settings',
         element: (
