@@ -79,7 +79,9 @@ export function YearSummaryImage({
           boxSizing: 'border-box',
           display: 'grid',
           gridTemplateRows: `${unit(layout.header)} minmax(0,1fr) ${unit(layout.footer)}`,
-          lineHeight: 1.35,
+          lineHeight: layout.lineHeight,
+          fontFamily: layout.font,
+          letterSpacing: 'normal',
           fontSize: unit(layout.metricSize),
         }}
       >
@@ -115,8 +117,8 @@ export function YearSummaryImage({
                 key={item.originalIndex}
                 style={{
                   overflow: 'hidden',
-                  borderRadius: unit(3),
-                  background: 'rgba(128,128,128,.25)',
+                  borderRadius: unit(layout.tileRadius),
+                  background: layout.tileBackground,
                   display: 'grid',
                   placeItems: 'center',
                   minWidth: 0,
@@ -133,11 +135,13 @@ export function YearSummaryImage({
                 ) : (
                   <span
                     style={{
-                      paddingInline: unit(2),
+                      paddingInline: unit(layout.tilePadding),
+                      minWidth: 0,
+                      overflowWrap: 'anywhere',
                       fontSize: unit(layout.tileSize),
                       textAlign: 'center',
                       display: '-webkit-box',
-                      WebkitLineClamp: 4,
+                      WebkitLineClamp: layout.tileLines,
                       WebkitBoxOrient: 'vertical',
                       overflow: 'hidden',
                       maxHeight: '100%',

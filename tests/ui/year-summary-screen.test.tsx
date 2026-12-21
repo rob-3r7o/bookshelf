@@ -14,6 +14,7 @@ import { DartDateTime } from '../../src/model/dart-date-time';
 import { Reading } from '../../src/model/reading';
 import { YearlyChallenge } from '../../src/model/yearly-challenge';
 import { YearSummaryScreen } from '../../src/ui/year-summary-screen/year-summary-screen';
+import { mockSummaryCanvas } from './helpers/summary-canvas';
 import { renderRoutes, stubStores } from './helpers/app-harness';
 
 const repo = vi.hoisted(() => ({ readCover: vi.fn<(id: number) => Promise<Uint8Array | null>>() }));
@@ -84,6 +85,8 @@ function mockImages() {
   vi.stubGlobal(
     'Image',
     class {
+      naturalWidth = 100;
+      naturalHeight = 150;
       src = '';
       removeAttribute() {
         this.src = '';
@@ -123,6 +126,7 @@ it.each(['midnight', 'visibility'])('expires an empty current year on %s', async
   expect(screen.getByText(/This year is unavailable/)).toBeTruthy();
 });
 it('matches without image I/O, then retains a corrupt first tile and never requests 53', async () => {
+  const { context, encode } = mockSummaryCanvas();
   const { decode, revoke } = mockImages();
   const data = snapshot(53);
   const stats = data.statistics;
@@ -142,7 +146,11 @@ it('matches without image I/O, then retains a corrupt first tile and never reque
   const store = mount();
   act(() => store.setState(data));
   expect(screen.getByText('Preparing poster image')).toBeTruthy();
-  await waitFor(() => expect(screen.queryByText('Preparing poster image')).toBeNull());
+  await screen.findByText('Poster image is ready');
+  expect(context.drawImage).toHaveBeenCalledTimes(50);
+  expect(context.roundRect).toHaveBeenCalledTimes(52);
+  expect(context.fillText).toHaveBeenCalledWith('Book 1', expect.any(Number), expect.any(Number));
+  expect(encode).toHaveBeenCalledOnce();
   const figure = within(screen.getByRole('figure', { name: 'Year summary poster preview' }));
   expect(figure.getByText('Book 1')).toBeTruthy();
   expect(figure.getByText('Book 2')).toBeTruthy();
@@ -158,14 +166,17 @@ it('matches without image I/O, then retains a corrupt first tile and never reque
   expect(revoke).toHaveBeenCalledTimes(51);
 });
 it('bounds reads and decodes across invalidation, drops stale replies and shares repeated IDs', async () => {
+  const { context, encode } = mockSummaryCanvas();
   const { decode, revoke } = mockImages();
+  vi.useFakeTimers();
   const store = mount();
   const reads = deferred<Uint8Array>();
   const decodes = deferred<void>();
   repo.readCover.mockReturnValue(reads.promise);
   decode.mockReturnValue(decodes.promise);
   act(() => store.setState(snapshot(9, true)));
-  await waitFor(() => expect(repo.readCover).toHaveBeenCalledTimes(4));
+  await act(() => vi.advanceTimersByTimeAsync(0));
+  expect(repo.readCover).toHaveBeenCalledTimes(4);
   act(() => store.setState(snapshot(6, true)));
   await act(async () => {
     reads.resolve(new Uint8Array([1]));
@@ -174,12 +185,21 @@ it('bounds reads and decodes across invalidation, drops stale replies and shares
   expect(repo.readCover).toHaveBeenCalledTimes(8);
   expect(decode).toHaveBeenCalledTimes(4);
   act(() => store.setState(snapshot(5, true)));
+  await act(() => vi.advanceTimersByTimeAsync(250));
+  expect(encode).not.toHaveBeenCalled();
   expect(revoke).toHaveBeenCalledTimes(4);
   expect(repo.readCover).toHaveBeenCalledTimes(8);
   await act(async () => {
     decodes.resolve();
     await decodes.promise;
   });
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(screen.getByText('Poster image is ready')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Prepare image' }));
+  await act(() => vi.advanceTimersByTimeAsync(100));
+  expect(screen.getByText('Poster image is ready')).toBeTruthy();
+  expect(encode).toHaveBeenCalledTimes(2);
+  expect(context.drawImage).toHaveBeenCalledTimes(20);
   expect(repo.readCover).toHaveBeenCalledTimes(13);
   expect(decode).toHaveBeenCalledTimes(9);
   expect(screen.getAllByRole('img', { name: /Book / })).toHaveLength(10);
@@ -211,4 +231,28 @@ it('commits checkbox state and URL at click time with the app DOM router', () =>
   expect(router.state.location.search).toContain('covers=1');
   expect(screen.getByText('Matching readings: 0')).toBeTruthy();
   expect(screen.getByRole('figure').textContent).toContain('Finished books: 1 / 1');
+});
+
+it('ignores a pending encode across restore and only enables the replacement poster', async () => {
+  const { encode } = mockSummaryCanvas();
+  const pending: BlobCallback[] = [];
+  encode.mockImplementation((callback) => pending.push(callback));
+  const store = mount();
+  act(() => store.setState(snapshot(0)));
+  await waitFor(() => expect(pending).toHaveLength(1));
+  act(() => store.setState({ status: 'loading', statistics: null, goals: null }));
+  expect(screen.queryByRole('button', { name: 'Download PNG' })).toBeNull();
+  act(() => store.setState(snapshot(0)));
+  await waitFor(() => expect(pending).toHaveLength(2));
+  const download = screen.getByRole('button', { name: 'Download PNG' });
+  await act(async () => {
+    pending[0]!(new Blob(['old'], { type: 'image/png' }));
+    await Promise.resolve();
+  });
+  expect(download).toHaveProperty('disabled', true);
+  await act(async () => {
+    pending[1]!(new Blob(['new'], { type: 'image/png' }));
+    await Promise.resolve();
+  });
+  expect(download).toHaveProperty('disabled', false);
 });

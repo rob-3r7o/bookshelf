@@ -27,6 +27,7 @@ import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { selectableYears, statisticsPath } from '../statistics-screen/statistics-projection';
 import { YearSummaryImage } from './widgets/year-summary-image';
 import { useSummaryCovers } from './use-summary-covers';
+import { SummaryExportControls } from './summary-export-controls';
 
 export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
   const { year: rawYear } = useParams();
@@ -65,6 +66,10 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
     state.statistics?.coverById,
   );
   const goal = state.goals?.challenges.find((entry) => entry.year === year) ?? null;
+  const exportInput = useMemo(
+    () => selection && { year, selection, options, goal, images },
+    [year, selection, options, goal, images],
+  );
   const backPath = Number.isSafeInteger(year) ? statisticsPath(year) : statisticsPath('all');
   return (
     <>
@@ -248,7 +253,6 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
                 )}
               </Typography>
             )}
-            {preparing && <Typography role="status">{t('bookshelf_summary_preparing')}</Typography>}
             <YearSummaryImage
               year={year}
               selection={selection}
@@ -256,6 +260,9 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
               goal={goal}
               images={images}
             />
+            {state.status === 'ready' && exportInput && (
+              <SummaryExportControls input={exportInput} preparing={preparing} />
+            )}
             <Typography>{t('bookshelf_summary_english_image_note')}</Typography>
             <Typography component="h2" variant="h6">
               {t('finished_books')}
