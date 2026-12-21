@@ -21,6 +21,7 @@ export const paths = {
   similar: (kind: SimilarKind, value: string) => `/similar/${kind}/${encodeURIComponent(value)}`,
   display: '/display',
   statistics: '/statistics',
+  yearSummary: (year: number) => `/statistics/year/${year}`,
   settings: '/settings',
 } as const;
 

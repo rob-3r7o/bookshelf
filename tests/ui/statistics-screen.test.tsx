@@ -225,7 +225,9 @@ describe('statistics screen', () => {
     expect(screen.getByText('Finished books challenge: 0 of 3')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'All books by status' })).toBeNull();
     expect(scalar('Average rating')).toBe('0');
-    expect(screen.queryByRole('link')).toBeNull();
+    expect(
+      screen.getByRole('link', { name: 'Share your year in books' }).getAttribute('href'),
+    ).toBe('/statistics/year/2040');
   });
 
   it.each([

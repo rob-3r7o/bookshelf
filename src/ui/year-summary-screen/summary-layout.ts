@@ -1,0 +1,39 @@
+/** Shared poster geometry; Canvas export in P4-7 consumes these logical coordinates. */
+export const SUMMARY_LAYOUT = Object.freeze({
+  width: 360,
+  height: 640,
+  margin: 20,
+  gap: 4,
+  header: 136,
+  footer: 32,
+  titleSize: 22,
+  yearSize: 18,
+  metricSize: 13,
+  tileSize: 9,
+  footerSize: 13,
+  maxTiles: 52,
+  ratio: 2 / 3,
+});
+
+export function summaryTileLayout(
+  count: number,
+  availableWidth = SUMMARY_LAYOUT.width - 2 * SUMMARY_LAYOUT.margin,
+  availableHeight = SUMMARY_LAYOUT.height -
+    2 * SUMMARY_LAYOUT.margin -
+    SUMMARY_LAYOUT.header -
+    SUMMARY_LAYOUT.footer,
+) {
+  if (count <= 0) return { columns: 0, rows: 0, width: 0, height: 0 };
+  let best = { columns: 1, rows: count, width: 0, height: 0 };
+  for (let columns = 1; columns <= count; columns++) {
+    const rows = Math.ceil(count / columns);
+    const width = Math.floor(
+      Math.min(
+        (availableWidth - SUMMARY_LAYOUT.gap * (columns - 1)) / columns,
+        ((availableHeight - SUMMARY_LAYOUT.gap * (rows - 1)) / rows) * SUMMARY_LAYOUT.ratio,
+      ),
+    );
+    if (width > best.width) best = { columns, rows, width, height: width / SUMMARY_LAYOUT.ratio };
+  }
+  return best;
+}

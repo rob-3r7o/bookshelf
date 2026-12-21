@@ -13,6 +13,7 @@ import {
 } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
+import { useCurrentLocalYear } from './use-current-local-year';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import {
@@ -41,33 +42,6 @@ const statusLabels: readonly [BookStatus, StringKey][] = [
   [BookStatus.forLater, 'books_for_later'],
   [BookStatus.unfinished, 'books_unfinished'],
 ];
-
-/** Injected in tests; called on entry, visibility, and local midnight. */
-function useCurrentLocalYear(clock: () => Date = () => new Date()): number {
-  const [year, setYear] = useState(() => clock().getFullYear());
-  useEffect(() => {
-    let timer: ReturnType<typeof setTimeout>;
-    const refresh = () => {
-      clearTimeout(timer);
-      const now = clock();
-      setYear(now.getFullYear());
-      const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
-      timer = setTimeout(refresh, next.getTime() - now.getTime());
-    };
-    const visible = () => {
-      if (!document.hidden) refresh();
-    };
-    refresh();
-    document.addEventListener('visibilitychange', visible);
-    return () => {
-      clearTimeout(timer);
-      document.removeEventListener('visibilitychange', visible);
-    };
-  }, [clock]);
-  return year;
-}
-
-const browserClock = () => new Date();
 
 function StatCard({ label, value }: { label: StringKey; value: string | number }) {
   return (
@@ -178,7 +152,7 @@ function PeriodCards({
   );
 }
 
-export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date }) {
+export function StatisticsScreen({ clock }: { clock?: () => Date }) {
   const state = useStatistics((s) => s);
   const { statistics: statisticsStore } = useAppStores();
   const [params] = useSearchParams();
@@ -302,6 +276,11 @@ export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date 
                     ))}
                   </CardContent>
                 </Card>
+              )}
+              {selected !== 'all' && (
+                <Button component={Link} to={paths.yearSummary(selected)}>
+                  {t('share_year_in_books')}
+                </Button>
               )}
               <PeriodCards period={period} coverById={state.statistics!.coverById} />
             </Box>

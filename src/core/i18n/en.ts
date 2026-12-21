@@ -425,6 +425,7 @@ export const en = {
   bookshelf_goal_percentage: '{}%',
   bookshelf_goal_attained: 'Goal attained',
   bookshelf_summary_filtered_count: 'Matching readings: {}',
+  bookshelf_summary_shown_count: 'Poster tiles: {} of {} matching readings',
   bookshelf_summary_tile_limit:
     'The poster shows up to 52 matching readings. Totals include the full year.',
   bookshelf_summary_cover_filter_help:
@@ -443,6 +444,12 @@ export const en = {
   bookshelf_summary_back_to_statistics: 'Back to statistics for {}',
   bookshelf_summary_preview: 'Year summary poster preview',
   bookshelf_summary_english_image_note: 'Poster text is currently available in English only.',
+  bookshelf_summary_year_unavailable:
+    'This year is unavailable. Return to statistics to select a year.',
+  bookshelf_summary_no_matches: 'No finished readings match these options.',
+  bookshelf_summary_sort_direction: 'Sort direction',
+  bookshelf_summary_image_theme: 'Poster theme',
+  bookshelf_summary_brand: 'Bookshelf',
 } as const;
 
 export type Dictionary = typeof en;

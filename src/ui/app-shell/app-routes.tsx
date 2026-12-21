@@ -19,6 +19,7 @@ import {
 } from '../add-book-screen/add-book-screen';
 import { NotFoundScreen } from './route-placeholders';
 import { StatisticsScreen } from '../statistics-screen/statistics-screen';
+import { YearSummaryScreen } from '../year-summary-screen/year-summary-screen';
 
 export const appRoutes: RouteObject[] = [
   {
@@ -38,6 +39,7 @@ export const appRoutes: RouteObject[] = [
       { path: 'similar/publisher/:value', element: <SimilarBooksScreen kind="publisher" /> },
       { path: 'display', element: <DisplayScreen /> },
       { path: 'statistics', element: <StatisticsScreen /> },
+      { path: 'statistics/year/:year', element: <YearSummaryScreen /> },
       {
         path: 'settings',
         element: (
