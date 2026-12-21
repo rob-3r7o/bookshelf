@@ -222,20 +222,158 @@ describe('statistics screen', () => {
     const { stores } = mount('2040');
     act(() => stores.statistics.setState(ready));
     expect(screen.getByText('There are no finished readings for this year.')).toBeTruthy();
-    expect(screen.getByText('Finished books challenge: 3')).toBeTruthy();
+    expect(screen.getByText('Finished books challenge: 0 of 3')).toBeTruthy();
     expect(screen.queryByRole('heading', { name: 'All books by status' })).toBeNull();
     expect(scalar('Average rating')).toBe('0');
     expect(screen.queryByRole('link')).toBeNull();
   });
 
-  it('refreshes the current goal year on visibility after local New Year', () => {
+  it.each([
+    ['zero books', null, 600, 'pages', '180 of 600', '30'],
+    ['zero pages', 4, null, 'books', '2 of 4', '50'],
+    ['disable pages', 4, null, 'books', '2 of 4', '50'],
+  ] as const)(
+    'removes just one combined target via %s',
+    async (action, books, pages, remaining, progress, percent) => {
+      const initial = JSON.stringify(new YearlyChallenge(2030, 4, 600));
+      let raw = initial;
+      let storage!: ReturnType<typeof stubLibrary>['challenges'];
+      const { stores } = renderRoutes(['/statistics?year=2030'], undefined, undefined, (lib) => {
+        storage = lib.challenges;
+        // Exercise the guarded write and event-driven reload against a synthetic DB.
+        lib.db.select = (sql, bind) => {
+          if (sql.includes('deleted = 0'))
+            return Promise.resolve([
+              {
+                ...book(1, 'One', 90, 40, [
+                  dated('2030-01-01', '2030-01-03'),
+                  dated('2030-02-01', '2030-02-03'),
+                ]).toJSON(),
+              },
+            ]);
+          return Promise.resolve(
+            Array.isArray(bind) && bind[0] === 'reading_challenges' ? [{ value: raw }] : [],
+          );
+        };
+        lib.db.batch = ([statement]) => {
+          const bind = statement?.bind;
+          if (!Array.isArray(bind) || typeof bind[1] !== 'string')
+            throw new Error('Expected challenge write');
+          raw = bind[1];
+          return Promise.resolve({ changes: [1], lastInsertRowids: [0], rows: [[]] });
+        };
+        return stubStores(lib);
+      });
+      const write = vi.spyOn(storage, 'changeIfUnchanged');
+      const stopStats = stores.statistics.getState().start();
+      const stopGoals = stores.challenges.getState().start();
+      try {
+        await act(() => stores.library.getState().load());
+        fireEvent.click(await screen.findByRole('button', { name: 'Edit goal' }));
+        expect(screen.getAllByRole('progressbar')).toHaveLength(2);
+        if (action === 'disable pages')
+          fireEvent.click(screen.getByRole('checkbox', { name: 'Add pages goal?' }));
+        else
+          fireEvent.change(
+            screen.getByRole('textbox', {
+              name:
+                action === 'zero books' ? 'Finished books challenge' : 'Finished pages challenge',
+            }),
+            { target: { value: '0' } },
+          );
+        fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+        expect(raw).toBe(initial);
+        fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+        await screen.findByRole('button', { name: 'Edit goal' });
+        expect(write).toHaveBeenCalledExactlyOnceWith(
+          2030,
+          books,
+          pages,
+          expect.objectContaining({ raw: initial }),
+        );
+        expect(raw).toBe(JSON.stringify({ year: 2030, books, pages }));
+        const bar = screen.getByRole('progressbar');
+        expect(bar.getAttribute('aria-label')).toBe(`Finished ${remaining} challenge`);
+        expect(bar.getAttribute('aria-valuetext')).toBe(progress);
+        expect(bar.getAttribute('aria-valuenow')).toBe(percent);
+      } finally {
+        act(stopStats);
+        stopGoals();
+      }
+    },
+  );
+
+  it('announces a restore that invalidates an open goal draft', () => {
+    const { stores } = mount('2026');
+    act(() => stores.statistics.setState({ ...ready, generation: 1 }));
+    fireEvent.click(screen.getByRole('button', { name: 'Set goal' }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Finished books challenge' }), {
+      target: { value: '9' },
+    });
+    act(() =>
+      stores.statistics.setState({
+        status: 'loading',
+        statistics: null,
+        goals: null,
+        generation: 2,
+      }),
+    );
+    act(() => stores.statistics.setState({ ...ready, generation: 2 }));
+    expect(screen.getByRole('alert').textContent).toContain(
+      'The library changed while you were editing this goal',
+    );
+    expect(screen.queryByRole('textbox', { name: 'Finished books challenge' })).toBeNull();
+  });
+
+  it('discards an All draft when visibility reveals a new local year', () => {
     let now = new Date(2026, 11, 31, 23, 59);
     const { stores } = mount('all', () => now);
     act(() => stores.statistics.setState(ready));
     expect(heading('Reading goal — 2026')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: 'Set goal' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '12' } });
     now = new Date(2027, 0, 1);
     fireEvent(document, new Event('visibilitychange'));
     expect(heading('Reading goal — 2027')).toBeTruthy();
+    expect(screen.queryByRole('textbox')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Save' })).toBeNull();
+    act(() => stores.statistics.setState({ generation: 2 }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Set goal' }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '');
+  });
+
+  it('closes confirmation and reloads the intervening goal without overwriting it', async () => {
+    const write = vi.fn().mockResolvedValue('saved');
+    const { stores } = renderRoutes(
+      ['/statistics?year=2040'],
+      [{ path: '/statistics', element: <StatisticsScreen /> }],
+      undefined,
+      (lib) => {
+        lib.challenges.changeIfUnchanged = write;
+        return stubStores(lib);
+      },
+    );
+    const load = vi.spyOn(stores.challenges.getState(), 'load');
+    act(() => stores.statistics.setState(ready));
+    fireEvent.click(screen.getByRole('button', { name: 'Edit goal' }));
+    fireEvent.change(screen.getByRole('textbox'), { target: { value: '12' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    const replacement = new YearlyChallenge(2040, 8, null);
+    act(() =>
+      stores.statistics.setState({
+        goals: { ...goals, raw: JSON.stringify(replacement), challenges: [replacement] },
+      }),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(screen.getByRole('alert').textContent).toContain('The library changed');
+    fireEvent.click(screen.getByRole('button', { name: 'Retry loading statistics' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Edit goal' }));
+    expect(screen.getByRole('textbox')).toHaveProperty('value', '8');
+    expect(load).toHaveBeenCalledOnce();
+    expect(write).not.toHaveBeenCalled();
   });
 
   it('switches the current goal at local midnight without a visibility event', async () => {

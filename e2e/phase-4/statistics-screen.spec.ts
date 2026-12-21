@@ -115,7 +115,7 @@ for (const viewport of [
       await restoreLibrary(page, []);
       await page.goto('/statistics?year=2026');
       await expect(page.getByText('There are no finished readings for this year.')).toBeVisible();
-      await expect(page.getByText('Finished books challenge: 3')).toBeVisible();
+      await expect(page.getByText('Finished books challenge: 0 of 3')).toBeVisible();
       await noOverflow(page);
       await page.goto('/statistics?year=wat');
       await expect(page).toHaveURL(/year=all/);

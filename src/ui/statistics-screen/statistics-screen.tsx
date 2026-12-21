@@ -26,6 +26,7 @@ import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { LazyReadStatsByMonth } from './widgets/lazy-read-stats-by-month';
+import { ReadingGoalCard } from './widgets/reading-goal-card';
 import { BookCover } from '../books-screen/book-cover';
 import {
   parseStatisticsYear,
@@ -184,6 +185,7 @@ export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date 
   const navigate = useNavigate();
   const location = useLocation();
   const currentYear = useCurrentLocalYear(clock);
+  const [editing, setEditing] = useState<{ generation: number; key: string } | null>(null);
   const years = useMemo(
     () =>
       state.statistics && state.goals
@@ -202,6 +204,11 @@ export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date 
       });
   }, [invalid, navigate]);
   const selected: StatisticsYear = year ?? 'all';
+  const goalYear = selected === 'all' ? currentYear : selected;
+  const goalKey = `${selected}/${goalYear}`;
+  const goalRestored = editing !== null && editing.generation !== state.generation;
+  // Keep the notice across a restore's loading gap, but forget edits on navigation or rollover.
+  if (editing && !goalRestored && years && editing.key !== goalKey) setEditing(null);
   const period =
     state.statistics &&
     (selected === 'all' ? state.statistics.all : statisticsForYear(state.statistics, selected));
@@ -209,6 +216,19 @@ export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date 
     <>
       <ScreenAppBar title={t('statistics')} actions={<SettingsOverflowMenu />} />
       <Container data-testid="route-statistics" maxWidth="lg" sx={{ py: 3, minWidth: 0 }}>
+        {goalRestored && (
+          <Box role="alert">
+            <Typography>{t('bookshelf_goal_restored_conflict')}</Typography>
+            <Button
+              onClick={() => {
+                setEditing(null);
+                void statisticsStore.getState().retry();
+              }}
+            >
+              {t('bookshelf_stats_retry')}
+            </Button>
+          </Box>
+        )}
         {(invalid ||
           (location.state as { statisticsInvalidYear?: boolean } | null)
             ?.statisticsInvalidYear) && (
@@ -237,6 +257,7 @@ export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date 
                 value={selected}
                 label={t('bookshelf_stats_select_year')}
                 onChange={(event) => {
+                  setEditing(null);
                   void navigate(statisticsPath(event.target.value));
                 }}
               >
@@ -252,32 +273,17 @@ export function StatisticsScreen({ clock = browserClock }: { clock?: () => Date 
               <Typography>{t('bookshelf_stats_no_dated_readings')}</Typography>
             )}
             <Box key={selected}>
-              <Card variant="outlined" sx={{ mb: 2 }}>
-                <CardContent>
-                  <Typography component="h2" variant="h6">
-                    {t('reading_goal')} — {selected === 'all' ? currentYear : selected}
-                  </Typography>
-                  {(() => {
-                    const goal = state.goals!.challenges.find(
-                      (entry) => entry.year === (selected === 'all' ? currentYear : selected),
-                    );
-                    return goal && ((goal.books ?? 0) > 0 || (goal.pages ?? 0) > 0) ? (
-                      <>
-                        {(goal.books ?? 0) > 0 && (
-                          <Typography>
-                            {t('books_challenge')}: {goal.books}
-                          </Typography>
-                        )}
-                        {(goal.pages ?? 0) > 0 && (
-                          <Typography>
-                            {t('pages_challenge')}: {goal.pages}
-                          </Typography>
-                        )}
-                      </>
-                    ) : null;
-                  })()}
-                </CardContent>
-              </Card>
+              <ReadingGoalCard
+                key={`${goalKey}/${state.generation}`}
+                year={goalYear}
+                period={
+                  selected === 'all' ? statisticsForYear(state.statistics!, currentYear) : period
+                }
+                snapshot={state.goals!}
+                generation={state.generation}
+                onEditStart={() => setEditing({ generation: state.generation, key: goalKey })}
+                onEditEnd={() => setEditing(null)}
+              />
               {selected === 'all' && (
                 <Card variant="outlined" sx={{ mb: 2 }}>
                   <CardContent>

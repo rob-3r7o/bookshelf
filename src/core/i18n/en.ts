@@ -422,6 +422,7 @@ export const en = {
   bookshelf_goal_restored_conflict:
     'The library changed while you were editing this goal. Reload the current goals before trying again.',
   bookshelf_goal_progress: '{} of {}',
+  bookshelf_goal_percentage: '{}%',
   bookshelf_goal_attained: 'Goal attained',
   bookshelf_summary_filtered_count: 'Matching readings: {}',
   bookshelf_summary_tile_limit:
