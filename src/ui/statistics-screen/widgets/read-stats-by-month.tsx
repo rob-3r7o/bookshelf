@@ -1,3 +1,4 @@
+// Port of lib/ui/statistics_screen/widgets/read_stats_by_month.dart
 import { Bar, BarChart, ResponsiveContainer, YAxis, usePlotArea, useYAxisScale } from 'recharts';
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { BookReadStat } from '../../../model/book-read-stat';

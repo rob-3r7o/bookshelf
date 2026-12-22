@@ -1,4 +1,4 @@
-// Storage half of lib/logic/bloc/challenge_bloc/challenge_bloc.dart.
+// Port of lib/logic/bloc/challenge_bloc/challenge_bloc.dart: its storage (store: ./challenge-store.ts).
 //
 // Openreads keeps reading challenges in HydratedBloc state under `reading_challenges`:
 // YearlyChallenge JSON objects joined by `|||||`, or null when none; the same string is written

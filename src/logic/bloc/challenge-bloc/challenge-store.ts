@@ -1,3 +1,7 @@
+// Port of lib/logic/bloc/challenge_bloc/challenge_bloc.dart,
+// lib/logic/bloc/challenge_bloc/challenge_event.dart and
+// lib/logic/bloc/challenge_bloc/challenge_state.dart as a store; persistence is in
+// ./challenge-storage.ts.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../../core/helpers/backup/backup-general';
 import type { YearlyChallenge } from '../../../model/yearly-challenge';

@@ -1,3 +1,6 @@
+// Port of lib/logic/bloc/stats_bloc/stats_bloc.dart, lib/logic/bloc/stats_bloc/stats_event.dart and
+// lib/logic/bloc/stats_bloc/stats_state.dart as a store; the calculations are in
+// ../../statistics/compute-statistics.ts.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../../core/helpers/backup/backup-general';
 import type { ChallengeState } from '../challenge-bloc/challenge-store';

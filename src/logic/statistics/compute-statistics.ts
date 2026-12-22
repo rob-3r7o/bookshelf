@@ -1,3 +1,5 @@
+// Port of lib/logic/bloc/stats_bloc/stats_bloc.dart: its calculations, as one pure pass over the
+// library. The store is ../bloc/stats-bloc/stats-bloc.ts.
 import { BookStatus, type BookFormat } from '../../core/constants/enums/enums';
 import type { Book } from '../../model/book';
 import type { BookReadStat } from '../../model/book-read-stat';

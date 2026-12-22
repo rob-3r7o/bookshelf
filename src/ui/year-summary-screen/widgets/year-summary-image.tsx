@@ -1,4 +1,5 @@
-// Port of lib/ui/year_summary_screen/widgets/year_summary_image.dart
+// Port of lib/ui/year_summary_screen/widgets/year_summary_image.dart and
+// lib/ui/year_summary_screen/widgets/widgets.dart (exports).
 import { Box } from '@mui/material';
 import { t } from '../../../core/i18n/en';
 import type { YearSummarySelection, SummaryOptions } from '../../../logic/statistics/year-summary';

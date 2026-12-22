@@ -179,10 +179,11 @@ export function portMentions(comment) {
 /**
  * Status and notes of one Dart file.
  * `info`: `{ files: string[] (TS files whose header ports it), partial: boolean,
- * targetExists: boolean (the computed TS target exists) }`.
+ * targetExists: boolean (the computed TS target exists), target?: string (that target, when it is
+ * not the plain `.ts` path) }`.
  */
 export function defaults(dartPath, info) {
-  const target = tsPath(dartPath);
+  const target = info.target ?? tsPath(dartPath);
   if (platformReasons.has(dartPath)) return ['not needed on web', platformReasons.get(dartPath)];
   // Ported (or partially ported) code always wins over the plan labels below.
   if (dataPartsOnly.has(dartPath))
@@ -323,12 +324,21 @@ export async function generate({
 
   const rows = [];
   for (const relativePath of dartPaths) {
-    const computed = tsPath(relativePath);
-    const computedTsx = computed.replace(/\.ts$/, '.tsx');
-    const targetExists =
-      (await exists(path.join(root, computed))) || (await exists(path.join(root, computedTsx)));
+    const plain = tsPath(relativePath);
+    const plainTsx = plain.replace(/\.ts$/, '.tsx');
+    // A component may be the .tsx variant of the computed path: show the file that exists.
+    const computed =
+      !(await exists(path.join(root, plain))) && (await exists(path.join(root, plainTsx)))
+        ? plainTsx
+        : plain;
+    const targetExists = await exists(path.join(root, computed));
     const mapped = portedBy.get(relativePath);
-    const info = { files: mapped?.files ?? [], partial: mapped?.partial ?? false, targetExists };
+    const info = {
+      files: mapped?.files ?? [],
+      partial: mapped?.partial ?? false,
+      targetExists,
+      target: computed,
+    };
     const dartCell = `lib/${relativePath}`;
     const { status, notes } = resolveRow(
       defaults(relativePath, info),

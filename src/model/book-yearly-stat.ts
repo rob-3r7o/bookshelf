@@ -1,3 +1,4 @@
+// Port of lib/model/book_yearly_stat.dart
 /** One period's scalar metrics and first-in-input record winners. */
 export interface BookRecordStat {
   readonly bookId: number | null;

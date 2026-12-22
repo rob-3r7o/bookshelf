@@ -1,3 +1,4 @@
+// Port of lib/ui/statistics_screen/widgets/chart_legend_element.dart
 import type { MonthlyChartData } from './monthly-chart-data';
 import { t } from '../../../core/i18n/en';
 

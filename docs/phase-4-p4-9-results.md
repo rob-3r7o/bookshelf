@@ -58,4 +58,4 @@ The changed Firefox harness serves the same production build through a private l
 
 After the full Firefox journey passes, a diagnostic repeats the same Statistics navigation with the origin still down and `forceOffline` enabled. The attachment `firefox-offline-control.txt` records whether the override reproduces `NS_ERROR_OFFLINE`. A failure in the required journey stops the test before this comparison.
 
-Firefox acceptance awaits an orchestrator run of `npx playwright test e2e/phase-4/statistics-gates.spec.ts --project=firefox --grep "installed service worker"`. The Phase 4 WebKit image is `mcr.microsoft.com/playwright:v1.66.0-noble`.
+The required Firefox journey passed on 2026-12-22 in the P4-10 acceptance run (`e2e/phase-4/acceptance-list.txt`). The Phase 4 WebKit image is `mcr.microsoft.com/playwright:v1.66.0-noble`.

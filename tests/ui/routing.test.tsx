@@ -26,6 +26,7 @@ describe('route table', () => {
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],
     ['/statistics', 'route-statistics'],
+    ['/statistics/year/2026', 'route-year-summary'],
     ['/settings', 'route-settings'],
     ['/similar/tag/x', 'route-similar-tag'],
     ['/similar/author/x', 'route-similar-author'],

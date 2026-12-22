@@ -233,6 +233,7 @@ test.describe('direct links and reload', () => {
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],
     ['/statistics', 'route-statistics'],
+    ['/statistics/year/2026', 'route-year-summary'],
     ['/settings', 'route-settings'],
     ['/no/such/page', 'route-not-found'],
   ];

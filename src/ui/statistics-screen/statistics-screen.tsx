@@ -1,4 +1,10 @@
-// Port of StatisticsScreen, Statistics, BooksByStatus and ReadStats.
+// Port of lib/ui/statistics_screen/statistics_screen.dart,
+// lib/ui/statistics_screen/widgets/statistics.dart,
+// lib/ui/statistics_screen/widgets/books_by_status.dart,
+// lib/ui/statistics_screen/widgets/read_stats.dart,
+// lib/ui/statistics_screen/widgets/share_year_box.dart,
+// lib/ui/statistics_screen/widgets/share_year_button.dart and
+// lib/ui/statistics_screen/widgets/widgets.dart (exports).
 import {
   Box,
   Button,

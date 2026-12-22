@@ -1,4 +1,5 @@
-// Port of ReadingGoalCard and Statistics._buildReadingGoal/_setChallenge.
+// Port of lib/ui/statistics_screen/widgets/reading_goal_card.dart, with
+// Statistics._buildReadingGoal/_setChallenge.
 import { Add, Remove } from '@mui/icons-material';
 import {
   Alert,
