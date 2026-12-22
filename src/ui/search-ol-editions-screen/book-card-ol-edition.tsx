@@ -3,8 +3,8 @@
 // publisher and the publish date under it. Without: a tinted box with the title, the pages and
 // the publish date, and the publisher under it.
 // Deviations: the card is a real button (focus ring, Enter/Space), its name is the title plus the
-// visible details, a cover that fails to load turns the card into the no-cover form, and an
-// edition without a title says so (Dart crashed on it, plans/phase-3.md decision 9).
+// visible details, a cover that fails to load turns the card into the no-cover form (the date
+// stays under it, so the card keeps its height), and an edition without a title says so (Dart crashed on it, plans/phase-3.md decision 9).
 import { alpha, Box, ButtonBase, Typography } from '@mui/material';
 import type { CSSProperties } from 'react';
 import { useState } from 'react';
@@ -44,6 +44,9 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
   const publisher = edition.publishers?.[0] ?? '';
   const date = edition.publishDate ?? '';
   const pages = edition.numberOfPages;
+  // By the cover id, not by `showCover`: a cover that fails to load must not change the card's
+  // height, or everything below moves (a click on "Load more" in that moment was lost).
+  const dateBelow = coverId !== null && date !== '';
 
   return (
     <ButtonBase
@@ -115,7 +118,7 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
                   {`${pages} ${t('pages_lowercase')}`}
                 </Typography>
               ) : null}
-              {date !== '' ? (
+              {date !== '' && !dateBelow ? (
                 <Typography component="span" sx={{ display: 'block', fontSize: 14 }}>
                   {date}
                 </Typography>
@@ -138,10 +141,16 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
           {publisher}
         </Typography>
       ) : null}
-      {showCover && date !== '' ? (
+      {dateBelow ? (
         <Typography
           component="span"
-          sx={{ fontSize: 13, px: 0.5, textAlign: 'center', pb: 0.25, ...clampLines(1) }}
+          sx={{
+            fontSize: 13,
+            px: 0.5,
+            textAlign: showCover ? 'center' : 'start',
+            pb: 0.25,
+            ...clampLines(1),
+          }}
         >
           {date}
         </Typography>
