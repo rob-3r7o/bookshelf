@@ -36,6 +36,89 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
   });
 });
 
+describe('Phase 4 strings', () => {
+  it('includes the upstream keys from inventory §7, including shared duration plurals', () => {
+    // O4 defers the upstream language selector while poster text is English only.
+    const required = [
+      'add_books_and_come_back',
+      'add_pages_goal',
+      'all_books_by_status',
+      'all_ratings',
+      'all_years',
+      'april_short',
+      'are_you_sure',
+      'august_short',
+      'average_pages',
+      'average_rating',
+      'average_reading_time',
+      'book_format_audiobook_plural',
+      'book_format_ebook_plural',
+      'book_format_paper_plural',
+      'books_challenge',
+      'books_finished',
+      'books_for_later',
+      'books_in_progress',
+      'books_lowercase',
+      'cancel',
+      'click_here_to_set_challenge',
+      'customize',
+      'day',
+      'december_short',
+      'export_successful',
+      'fastest_book',
+      'february_short',
+      'finish_date',
+      'finished_books',
+      'finished_books_by_month',
+      'finished_pages',
+      'finished_pages_by_month',
+      'hide_rereads',
+      'hour',
+      'internal_error',
+      'january_short',
+      'july_short',
+      'june_short',
+      'longest_book',
+      'march_short',
+      'may_short',
+      'minute',
+      'my_year_in_books',
+      'no',
+      'november_short',
+      'october_short',
+      'only_books_with_covers',
+      'pages_challenge',
+      'pages_lowercase',
+      'rating',
+      'reading_goal',
+      'reading_goal_change_warning',
+      'save',
+      'september_short',
+      'share',
+      'share_year_in_books',
+      'shortest_book',
+      'slowest_book',
+      'sort_by',
+      'theme_mode_dark',
+      'theme_mode_light',
+      'title',
+      'yes',
+    ];
+    expect(Object.keys(en)).toEqual(expect.arrayContaining(required));
+  });
+
+  it('distinguishes reading counts from signed page totals and the All fallback', () => {
+    expect(t('bookshelf_stats_chart_books_explanation')).toContain(
+      'Each finished reading counts once',
+    );
+    expect(t('bookshelf_stats_chart_pages_explanation')).toContain('negative totals below zero');
+    expect(t('bookshelf_stats_all_explanation')).toContain('one for a book with no readings');
+    expect(t('bookshelf_stats_all_explanation')).toContain('Unfinished readings add nothing');
+    expect(t('bookshelf_summary_filtered_count', [1])).toBe('Matching readings: 1');
+    expect(t('bookshelf_summary_filtered_count', [2])).toBe('Matching readings: 2');
+  });
+});
+
 describe('t', () => {
   it('returns values and nested sub-keys', () => {
     expect(t('save')).toBe('Save');
@@ -60,7 +143,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(128);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(196);
   });
 });
 

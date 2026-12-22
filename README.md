@@ -15,6 +15,28 @@ covers but no blurhash are backfilled in the background. The logic to download c
 with an ISBN and no cover is implemented; its Settings entry is planned for Phase 5. Online image
 search through DuckDuckGo is not available because DuckDuckGo blocks automated requests.
 
+## Phase 4
+
+Statistics and yearly reading goals, computed on your device and available offline once the app is
+installed.
+
+- **What counts.** Each finished reading of a book that is currently marked Finished counts, so a
+  book read twice counts twice. A Finished book with no readings at all counts once in the All
+  totals and in no year. A reading without a finish date adds nothing to the totals, only to the
+  All averages and records.
+  Pages come from the book as it is now. These are the rules of Openreads.
+- **Charts.** Finished books and pages by month, stacked by paper, e-book and audiobook, each with a
+  data table. Negative page counts from imported data are drawn below zero, not hidden.
+- **Goals.** A books goal, a pages goal or both for each year. Changing or removing a goal asks for
+  confirmation.
+- **Year summary.** A 1080×1920 PNG poster to download, or to share where the browser supports
+  sharing files. It shows up to 52 books; its totals cover the whole year. "Show only books with
+  covers" goes by the book's cover flag, so a cover file that cannot be read shows a title tile and
+  the counts stay the same. The poster text is in English; other languages are planned.
+
+Performance and bundle measurements: [docs/phase-4-p4-9-results.md](docs/phase-4-p4-9-results.md).
+Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).
+
 ## Based on Openreads
 
 Bookshelf is a web port of [Openreads](https://github.com/mateusz-bak/openreads) by Mateusz Bąk and contributors, version 2.13.0, licensed GPL-2.0. Bookshelf is also licensed GPL-2.0.

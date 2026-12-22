@@ -6,19 +6,19 @@ const CAMERA_SPEC = /scanner-camera\.spec\.ts/;
 
 // Two runs at once (another checkout of the work, an agent) would fight over the ports, the build
 // folders and the result folders. E2E_PORT=4180 gives a run its own: servers on 4180 and 4181,
-// builds in dist-e2e-4180 / dist-e2e-4181, results in test-results-4180.
+// builds in build/e2e-4180 / build/e2e-4181, results in test-output/results-4180.
 const customPort = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : null;
 const PORT = customPort ?? 4173;
 const PROD_PORT = PORT + 1;
-const devOut = customPort ? `dist-e2e-${PORT}` : 'dist';
-const prodOut = customPort ? `dist-e2e-${PROD_PORT}` : 'dist-prod';
+const devOut = customPort ? `build/e2e-${PORT}` : 'dist';
+const prodOut = customPort ? `build/e2e-${PROD_PORT}` : 'build/prod';
 process.env.E2E_PROD_URL = `http://localhost:${PROD_PORT}`;
 
 export default defineConfig({
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
   testDir: './e2e',
-  outputDir: customPort ? `test-results-${PORT}` : 'test-results',
+  outputDir: customPort ? `test-output/results-${PORT}` : 'test-output/results',
   // @live: tests against real services; @perf: the 3,000-book performance procedure (e2e/perf).
   // Both are opt-in: PLAYWRIGHT_LIVE=1, PLAYWRIGHT_PERF=1.
   grepInvert: new RegExp(
@@ -29,7 +29,9 @@ export default defineConfig({
       .filter(Boolean)
       .join('|') || '^$a',
   ),
-  reporter: process.env.CI ? [['list'], ['html', { open: 'never' }]] : 'html',
+  reporter: process.env.CI
+    ? [['list'], ['html', { open: 'never', outputFolder: 'test-output/report' }]]
+    : [['html', { outputFolder: 'test-output/report' }]],
   use: { baseURL: `http://localhost:${PORT}` },
   projects: [
     { name: 'chromium', testIgnore: CAMERA_SPEC, use: { ...devices['Desktop Chrome'] } },

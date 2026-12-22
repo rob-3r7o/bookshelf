@@ -106,7 +106,7 @@ for (const vp of VIEWPORTS) {
       await tabTo(page, nav.getByRole('link', { name: 'Statistics' }));
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/statistics$/);
-      await expect(page.getByTestId('route-statistics')).toContainText('later phase');
+      await expect(page.getByTestId('route-statistics')).toContainText('Statistics year');
       await expect(nav.getByRole('link', { name: 'Statistics' })).toHaveAttribute(
         'aria-current',
         'page',
@@ -233,6 +233,7 @@ test.describe('direct links and reload', () => {
     ['/trash', 'route-trash'],
     ['/display', 'route-display'],
     ['/statistics', 'route-statistics'],
+    ['/statistics/year/2026', 'route-year-summary'],
     ['/settings', 'route-settings'],
     ['/no/such/page', 'route-not-found'],
   ];

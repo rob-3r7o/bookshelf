@@ -10,11 +10,11 @@ export class ReadingTime {
 
   static fromMilliSeconds(milliSeconds: number): ReadingTime {
     let seconds = Math.trunc(milliSeconds / 1000);
-    const days = Math.trunc(seconds / 86400);
-    seconds = seconds % 86400;
-    const hours = Math.trunc(seconds / 3600);
-    seconds %= 3600;
-    const minutes = Math.trunc(seconds / 60);
+    const days = Math.trunc(seconds / 86400) || 0;
+    seconds = ((seconds % 86400) + 86400) % 86400;
+    const hours = Math.trunc(seconds / 3600) || 0;
+    seconds = ((seconds % 3600) + 3600) % 3600;
+    const minutes = Math.trunc(seconds / 60) || 0;
     return new ReadingTime(milliSeconds, days, hours, minutes);
   }
 

@@ -116,8 +116,8 @@ for (const viewport of [
       const edition = page.getByTestId('ol-edition').first();
       await tabTo(page, edition);
       await page.keyboard.press('Enter');
-      const formUrl = page.url();
       await expect(page).toHaveURL(/\/book\/new\?/);
+      const formUrl = page.url();
       await expect(field(page, 'field-title')).toHaveValue('Edition 0 of the work');
       await expect(field(page, 'field-author')).toHaveValue('J.R.R. Tolkien');
       await expect(page.getByRole('radio', { name: 'For later' })).toBeChecked();
@@ -168,9 +168,12 @@ for (const viewport of [
   });
 }
 
+/** The shown cover's bytes; null when its object URL was replaced meanwhile (read it again). */
 const displayedCoverB64 = (page: Page) =>
   page.getByTestId('cover-image').evaluate(async (image: HTMLImageElement) => {
-    const bytes = new Uint8Array(await (await fetch(image.src)).arrayBuffer());
+    const response = await fetch(image.src).catch(() => null);
+    if (response === null) return null;
+    const bytes = new Uint8Array(await response.arrayBuffer());
     let binary = '';
     for (let i = 0; i < bytes.length; i += 0x8000)
       binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
@@ -196,6 +199,7 @@ test('cover choices across a form and its saved book: device crop, ISBN, and oth
   await page.getByTestId('crop-apply').click();
   await expect(page.getByTestId('cover-image')).toBeVisible();
   const deviceCover = await displayedCoverB64(page);
+  expect(deviceCover).not.toBeNull();
   expect(
     await page
       .getByTestId('cover-image')

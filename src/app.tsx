@@ -13,6 +13,7 @@ import { installTestHooks } from './dev/test-hooks';
 const CorsProbeScreen = devToolsEnabled
   ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
   : null;
+const MonthlyChartsPage = devToolsEnabled ? lazy(() => import('./dev/monthly-charts-page')) : null;
 const ScannerPage = devToolsEnabled ? lazy(() => import('./dev/scanner-page')) : null;
 const BackupTools = devToolsEnabled ? lazy(() => import('./dev/backup-tools')) : null;
 const StorageStatus = devToolsEnabled ? lazy(() => import('./dev/storage-status')) : null;
@@ -39,6 +40,14 @@ export function App() {
     return (
       <Suspense fallback={<Typography sx={{ p: 3 }}>Loading probe…</Typography>}>
         <CorsProbeScreen />
+      </Suspense>
+    );
+  }
+
+  if (devToolsEnabled && MonthlyChartsPage && hash === '#/dev/monthly-charts') {
+    return (
+      <Suspense>
+        <MonthlyChartsPage />
       </Suspense>
     );
   }

@@ -1,0 +1,22 @@
+# Paths are relative to Playwright's testDir (e2e).
+# npx playwright test --test-list=e2e/phase-4/acceptance-list.txt --project=chromium --project=firefox --reporter=line
+# In mcr.microsoft.com/playwright:v1.66.0-noble
+# npx playwright test --test-list=e2e/phase-4/acceptance-list.txt --project=webkit --reporter=line
+phase-4/acceptance-journey.spec.ts
+phase-4/monthly-charts.spec.ts
+phase-4/performance-production.spec.ts
+phase-4/reading-goal.spec.ts
+phase-4/statistics-gates.spec.ts
+phase-4/statistics-screen.spec.ts
+phase-4/summary-export.spec.ts
+phase-4/year-summary.spec.ts
+
+# Navigation, book editing and local cover persistence
+phase-2/shell.spec.ts
+phase-2/acceptance-keyboard-journey.spec.ts
+phase-2/acceptance-edit-covers.spec.ts
+
+# Open Library navigation, editing and cover selection with committed mocks
+phase-3/acceptance-journeys.spec.ts
+phase-3/cover-options.spec.ts
+phase-3/cover-editions.spec.ts

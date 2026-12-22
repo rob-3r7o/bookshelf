@@ -410,6 +410,33 @@ test.describe('behaviour', () => {
     await expect(cards(page)).toHaveCount(48);
   });
 
+  test('covers that fail to load do not move "Load more"', async ({ page }) => {
+    await withoutIntersectionObserver(page);
+    await mockOpenLibraryEditions(page);
+    let fail = () => {};
+    const failing = new Promise<void>((resolve) => (fail = resolve));
+    await page.route('https://covers.openlibrary.org/**', async (route) => {
+      await failing;
+      await route.abort();
+    });
+    await page.goto(hobbit());
+    await expect(cards(page)).toHaveCount(24);
+    const covers = cards(page).locator('img');
+    // Covers load lazily: ask for all of them, so every card goes through the failure.
+    await covers.evaluateAll((images) =>
+      images.forEach((image) => ((image as HTMLImageElement).loading = 'eager')),
+    );
+    expect(await covers.count()).toBeGreaterThan(0);
+    const top = () =>
+      loadMore(page).evaluate((el) => el.getBoundingClientRect().top + window.scrollY);
+    const before = await top();
+    fail();
+    await expect(covers).toHaveCount(0);
+    expect(await top()).toBeCloseTo(before, 0);
+    await loadMore(page).click();
+    await expect(cards(page)).toHaveCount(48);
+  });
+
   test('long edition titles and publishers stay inside the screen', async ({ page }) => {
     await mockOpenLibraryEditions(page, { longTitles: true });
     await page.goto(hobbit());

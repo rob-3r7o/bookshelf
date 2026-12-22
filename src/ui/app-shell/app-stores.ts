@@ -3,6 +3,14 @@
 // (`useLibrary(selector)`, `useDisplay(selector)`, ...); code that needs actions outside render
 // gets the store objects from `useAppStores()` and calls `store.getState().action()`.
 import { createContext, useContext } from 'react';
+import {
+  createChallengeStore,
+  type ChallengeState,
+} from '../../logic/bloc/challenge-bloc/challenge-store';
+import {
+  createStatisticsStore,
+  type StatisticsState,
+} from '../../logic/bloc/stats-bloc/stats-bloc';
 import { useStore, type StoreApi } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import type { Library } from '../../core/helpers/backup/backup-general';
@@ -54,6 +62,8 @@ import type { ListKind } from '../../logic/sort/sort-state';
 
 export interface AppStores {
   library: StoreApi<LibraryState>;
+  challenges: StoreApi<ChallengeState>;
+  statistics: StoreApi<StatisticsState>;
   trash: StoreApi<TrashState>;
   display: StoreApi<DisplayState>;
   listsOrder: StoreApi<BookListsOrderState>;
@@ -73,7 +83,7 @@ export interface AppStores {
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
 
-type StoreLibrary = Pick<Library, 'db' | 'covers' | 'events'>;
+type StoreLibrary = Pick<Library, 'db' | 'covers' | 'events' | 'challenges'>;
 
 /** `olSearchFetch` / `olEditionsFetch` replace the network requests of the Open Library screens (tests). */
 export function createAppStores(
@@ -82,8 +92,12 @@ export function createAppStores(
   olSearchFetch?: SearchFetch,
   olEditionsFetch?: EditionsFetch,
 ): AppStores {
+  const library = createLibraryStore(lib);
+  const challenges = createChallengeStore(lib);
   return {
-    library: createLibraryStore(lib),
+    library,
+    challenges,
+    statistics: createStatisticsStore(lib, library, challenges),
     trash: createTrashStore(lib),
     display: createDisplayCubit(prefs),
     listsOrder: createBookListsOrderCubit(prefs),
@@ -130,6 +144,10 @@ export function useAppLibrary(): Library {
 
 export const useLibrary = <T>(selector: (state: LibraryState) => T): T =>
   useStore(useAppStores().library, selector);
+export const useChallenges = <T>(selector: (state: ChallengeState) => T): T =>
+  useStore(useAppStores().challenges, selector);
+export const useStatistics = <T>(selector: (state: StatisticsState) => T): T =>
+  useStore(useAppStores().statistics, selector);
 export const useTrash = <T>(selector: (state: TrashState) => T): T =>
   useStore(useAppStores().trash, selector);
 export const useDisplay = <T>(selector: (state: DisplayState) => T): T =>

@@ -10,7 +10,7 @@ interface PortMap {
   portMentions(comment: string): { dartPath: string; partial: boolean }[];
   defaults(
     dartPath: string,
-    info: { files: string[]; partial: boolean; targetExists: boolean },
+    info: { files: string[]; partial: boolean; targetExists: boolean; target?: string },
   ): [string, string];
   resolveRow(
     generated: [string, string],
@@ -126,6 +126,13 @@ describe('port-map: status derivation', () => {
     expect(pm.defaults('main.dart', { ...none, targetExists: true })[0]).toBe(
       'Phase 2 (app shell)',
     );
+  });
+
+  it('names the .tsx file when that is the target that exists', () => {
+    const target = 'src/ui/trash-screen/trash-screen.tsx';
+    expect(
+      pm.defaults('ui/trash_screen/trash_screen.dart', { ...none, targetExists: true, target }),
+    ).toEqual(['ported', `Computed TypeScript target exists: ${target}.`]);
   });
 
   it('plan labels apply only to files that are not ported', () => {

@@ -4,6 +4,7 @@ import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import type { Library } from '../../../src/core/helpers/backup/backup-general';
 import { LibraryEvents } from '../../../src/resources/library-events';
+import { ChallengeStorage } from '../../../src/logic/bloc/challenge-bloc/challenge-storage';
 import {
   AppLibraryContext,
   AppStoresContext,
@@ -16,14 +17,22 @@ import { SnackbarProvider } from '../../../src/ui/app-shell/snackbar-provider';
 
 /** Library whose database always returns no rows. Preferences stay in memory. */
 export function stubLibrary() {
+  const events = new LibraryEvents();
+  const db = {
+    select: () => Promise.resolve([]),
+    batch: () => Promise.resolve({ changes: [], lastInsertRowids: [], rows: [] }),
+  };
   return {
-    db: { select: () => Promise.resolve([]) },
+    db,
     covers: {},
-    events: new LibraryEvents(),
+    events,
+    challenges: new ChallengeStorage(db, events),
   } as unknown as Library;
 }
 
-export function stubStores(lib: Pick<Library, 'db' | 'covers' | 'events'> = stubLibrary()) {
+export function stubStores(
+  lib: Pick<Library, 'db' | 'covers' | 'events' | 'challenges'> = stubLibrary(),
+) {
   return createAppStores(lib, { storage: null, warn: () => undefined });
 }
 
