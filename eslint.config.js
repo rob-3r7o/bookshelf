@@ -9,6 +9,8 @@ export default tseslint.config(
     ignores: [
       'dist/**',
       'dist-prod/**',
+      'build/**',
+      'test-output/**',
       'dist-e2e-*/**',
       'test-results-*/**',
       'dev-dist/**',
