@@ -56,13 +56,14 @@ describe('route table', () => {
     expect(await screen.findByTestId('book-not-found')).toBeTruthy();
   });
 
-  it('renders statistics and keeps the settings placeholder', async () => {
+  it('renders statistics and settings', async () => {
     renderRoutes(['/statistics']);
     expect(await screen.findByTestId('route-statistics')).toBeTruthy();
     expect(screen.getByRole('heading', { name: 'Statistics' })).toBeTruthy();
     cleanup();
     renderRoutes(['/settings']);
-    expect((await screen.findByTestId('route-settings')).textContent).toContain('later phase');
+    expect(await screen.findByTestId('route-settings')).toBeTruthy();
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeTruthy();
   });
 });
 

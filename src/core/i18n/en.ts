@@ -212,7 +212,6 @@ export const en = {
   bookshelf_trash: 'Trash',
   bookshelf_more_actions: 'More actions',
   bookshelf_main_navigation: 'Main navigation',
-  bookshelf_coming_later: 'This section comes in a later phase.',
   bookshelf_screen_pending: 'This screen has not been built yet.',
   bookshelf_page_not_found: 'This page does not exist.',
   bookshelf_back: 'Back',
@@ -233,6 +232,9 @@ export const en = {
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
   bookshelf_show_full_text: 'Show full text',
   bookshelf_loading: 'Loading…',
+  bookshelf_screen_load_failed:
+    'This page could not be loaded. Check your connection and try again.',
+  bookshelf_screen_crashed: 'Something went wrong on this page.',
   bookshelf_loading_book: 'Loading book',
   bookshelf_action_failed: 'Could not save the change. Please try again.',
   bookshelf_load_failed: 'Could not load this book.',

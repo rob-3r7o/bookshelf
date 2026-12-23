@@ -5,7 +5,7 @@ import { devToolsEnabled } from './core/helpers/dev-tools';
 import type { DbClient } from './database/db-client';
 import { useDatabase } from './database/database-context';
 import { AppStoresProvider } from './ui/app-shell/app-stores-provider';
-import { getBrowserRouter } from './ui/app-shell/app-routes';
+import { getBrowserRouter, preloadBookForm } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from './ui/app-shell/snackbar-provider';
@@ -28,6 +28,7 @@ function RoutedApp({ installTestHooks }: AppProps) {
   useEffect(() => {
     installTestHooks?.(db);
   }, [db, installTestHooks]);
+  useEffect(preloadBookForm, []);
   return <RouterProvider router={getBrowserRouter()} />;
 }
 

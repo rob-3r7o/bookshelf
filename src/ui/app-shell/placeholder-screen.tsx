@@ -12,12 +12,14 @@ export function PlaceholderScreen({
   title,
   message = 'bookshelf_screen_pending',
   back,
+  backFallback,
   testId,
   children,
 }: {
   title: string;
   message?: StringKey;
   back?: 'always' | 'phone';
+  backFallback?: string;
   testId?: string;
   children?: ReactNode;
 }) {
@@ -29,6 +31,7 @@ export function PlaceholderScreen({
       <ScreenAppBar
         title={title}
         back={back}
+        backFallback={backFallback}
         actions={onStatistics ? <SettingsOverflowMenu /> : undefined}
       />
       <Box data-testid={testId} sx={{ p: 3 }}>
