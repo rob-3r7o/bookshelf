@@ -54,10 +54,11 @@ export default defineConfig({
       },
     },
   ],
+  // 127.0.0.1: in Docker, Node's `localhost` does not find a server that listens on ::1 only.
   webServer: [
     {
       command: customPort
-        ? `npx vite build --outDir ${devOut} --emptyOutDir && npx vite preview --outDir ${devOut} --port ${PORT} --strictPort --bypass-lock`
+        ? `npx vite build --outDir ${devOut} --emptyOutDir && npx vite preview --outDir ${devOut} --port ${PORT} --strictPort --bypass-lock --host 127.0.0.1`
         : 'npm run build && npm run preview -- --port 4173 --strictPort',
       url: `http://localhost:${PORT}`,
       // E2E runs against the dev-tools build: it exposes test hooks and the /dev screens.
@@ -66,7 +67,7 @@ export default defineConfig({
     },
     {
       // A production build (no dev tools), for specs that check what a real deployment serves.
-      command: `npx vite build --outDir ${prodOut} --emptyOutDir && npx vite preview --outDir ${prodOut} --port ${PROD_PORT} --strictPort --bypass-lock`,
+      command: `npx vite build --outDir ${prodOut} --emptyOutDir && npx vite preview --outDir ${prodOut} --port ${PROD_PORT} --strictPort --bypass-lock --host 127.0.0.1`,
       url: `http://localhost:${PROD_PORT}`,
       env: { VITE_DEV_TOOLS: '' },
       reuseExistingServer: !process.env.CI,

@@ -28,8 +28,9 @@ export default defineConfig({
             options: {
               cacheName: 'bookshelf-fonts',
               matchOptions: { ignoreVary: true },
-              // A removed file is answered with the app's HTML page: never keep that.
-              cacheableResponse: { statuses: [200], headers: { 'content-type': 'font/woff2' } },
+              // Only the page stores fonts: with the server's `Vary`, a copy kept by the worker
+              // could be a second entry for the same file (seen in WebKit).
+              plugins: [{ cacheWillUpdate: () => Promise.resolve(null) }],
             },
           },
         ],

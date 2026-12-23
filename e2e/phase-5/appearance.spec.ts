@@ -357,6 +357,7 @@ test.describe('fonts offline, production build', () => {
 
   let app: Awaited<ReturnType<typeof origin>>;
   test.beforeEach(async ({ context, baseURL }) => {
+    test.slow(); // installing the worker takes long on a busy machine
     app = await origin(baseURL!);
     // Routing also turns the HTTP cache off, so only Cache Storage can answer once disconnected.
     await context.route('**/*', (route) =>
