@@ -515,6 +515,7 @@ export const en = {
   bookshelf_licence_name: 'GNU General Public Licence v2.0',
   bookshelf_third_party_licences: 'Third-party licences',
   bookshelf_licences_load_failed: 'Could not load the licences.',
+  bookshelf_licences_notice: 'Notice',
   bookshelf_based_on_openreads: 'Based on Openreads',
   bookshelf_openreads_repository: 'Openreads source code',
   bookshelf_openreads_sponsor: 'Sponsor the author of Openreads',

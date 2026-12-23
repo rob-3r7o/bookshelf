@@ -67,7 +67,8 @@ export default defineConfig({
     },
     {
       // A production build (no dev tools), for specs that check what a real deployment serves.
-      command: `npx vite build --outDir ${prodOut} --emptyOutDir && npx vite preview --outDir ${prodOut} --port ${PROD_PORT} --strictPort --bypass-lock --host 127.0.0.1`,
+      // Its source maps name what is in it (the licences spec); the code does not point to them.
+      command: `npx vite build --outDir ${prodOut} --emptyOutDir --sourcemap hidden && npx vite preview --outDir ${prodOut} --port ${PROD_PORT} --strictPort --bypass-lock --host 127.0.0.1`,
       url: `http://localhost:${PROD_PORT}`,
       env: { VITE_DEV_TOOLS: '' },
       reuseExistingServer: !process.env.CI,
