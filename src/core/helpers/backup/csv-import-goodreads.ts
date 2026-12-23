@@ -71,23 +71,25 @@ export interface GoodreadsParseResult extends CsvParseResult {
 /** `utf8.decode` + `Csv(autoDetect: false).decode`. Throws `CsvImportError` for an empty file. */
 export function decodeGoodreadsCsv(csvBytes: Uint8Array): string[][] {
   const csv = decodeCsv(decodeCsvBytes(csvBytes));
-  if (csv.length === 0) throw new CsvImportError('The file is empty.');
+  if (csv.length === 0) throw new CsvImportError('empty', 'The file is empty.');
   return csv;
 }
 
 /** Dart `_getNotFinishedShelfPropositions`. Throws `CsvImportError` where Dart's pre-scan throws. */
 export function goodreadsNotFinishedShelfPropositions(csv: string[][]): string[] {
   const headers = csv[0];
-  if (headers === undefined) throw new CsvImportError('The file is empty.');
+  if (headers === undefined) throw new CsvImportError('empty', 'The file is empty.');
   const propositions: string[] = [];
   const index = headers.indexOf('Exclusive Shelf');
   for (let i = 1; i < csv.length; i++) {
     const row = csv[i] as string[];
     if (index < 0 || index >= row.length) {
       throw new CsvImportError(
+        index < 0 ? 'wrong-format' : 'short-row',
         index < 0
           ? 'The file has no "Exclusive Shelf" column.'
           : `Row ${i} has no "Exclusive Shelf" value.`,
+        index < 0 ? [] : [i],
       );
     }
     const exclusiveShelf = row[index] as string;

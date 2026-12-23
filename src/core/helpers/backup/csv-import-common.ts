@@ -4,6 +4,15 @@ import type { Book } from '../../../model/book';
 /** A file-level failure: Dart shows a snackbar and imports nothing. Thrown before any write. */
 export class CsvImportError extends Error {
   override readonly name = 'CsvImportError';
+  constructor(
+    /** For a translated message; `message` is English, for logs. */
+    readonly code: 'not-text' | 'empty' | 'wrong-format' | 'short-row',
+    message: string,
+    /** Values for the translated message (the row number of `short-row`). */
+    readonly params: readonly (string | number)[] = [],
+  ) {
+    super(message);
+  }
 }
 
 /** A row Dart's per-row `try`/`catch` (or an explicit `return null`) leaves out. */
@@ -31,7 +40,7 @@ export function decodeCsvBytes(bytes: Uint8Array): string {
   try {
     return new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(bytes);
   } catch {
-    throw new CsvImportError('The file is not valid UTF-8 text.');
+    throw new CsvImportError('not-text', 'The file is not valid UTF-8 text.');
   }
 }
 

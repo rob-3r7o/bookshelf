@@ -22,7 +22,7 @@ function unzip(bytes: Uint8Array): Record<string, Uint8Array> {
   try {
     return unzipSync(bytes);
   } catch {
-    throw new BackupError('This file is not a valid backup (not a zip archive).');
+    throw new BackupError('not-a-zip', 'This file is not a valid backup (not a zip archive).');
   }
 }
 
@@ -51,7 +51,7 @@ function embeddedCover(value: unknown): Uint8Array | null {
 export function parseBackupV4(bytes: Uint8Array): ParsedBackup {
   const files = unzip(bytes);
   const booksBytes = files[BOOKS_FILE];
-  if (!booksBytes) throw new BackupError('This backup has no books.backup file.');
+  if (!booksBytes) throw new BackupError('books-missing', 'This backup has no books.backup file.');
   // Dart: a non-null `cover` makes hasCover true; has_cover in the JSON is otherwise kept, but a
   // flag without bytes would point at no file, so we store has_cover = 0 then (contract 3).
   const parsed = parseBookEntries(strFromU8(booksBytes), (_book, json) => {
@@ -76,15 +76,16 @@ export async function parseBackupV3(
 ): Promise<ParsedBackup> {
   const files = unzip(bytes);
   const booksSql = files['books.sql'];
-  if (!booksSql) throw new BackupError('This backup has no books.sql file.');
+  if (!booksSql) throw new BackupError('books-missing', 'This backup has no books.sql file.');
   const read = lib.db.readDetachedDatabase?.bind(lib.db);
-  if (!read) throw new BackupError('This browser cannot read Openreads 1.x backups.');
+  if (!read)
+    throw new BackupError('v3-unsupported', 'This browser cannot read Openreads 1.x backups.');
 
   let bookRows: Record<string, unknown>[];
   try {
     [bookRows = []] = await read(booksSql, ['SELECT * FROM Book']);
   } catch {
-    throw new BackupError("This backup's books.sql can't be read.");
+    throw new BackupError('books-unreadable', "This backup's books.sql can't be read.");
   }
 
   const parsed: ParsedBackup = {
@@ -122,7 +123,7 @@ export async function parseBackupV3(
   try {
     [yearRows = []] = await read(yearsSql, ['SELECT * FROM Year']);
   } catch {
-    throw new BackupError("This backup's years.sql can't be read.");
+    throw new BackupError('challenges-damaged', "This backup's years.sql can't be read.");
   }
   parsed.challenges = challengesFromYears(yearRows);
   return parsed;
@@ -148,6 +149,7 @@ function challengesFromYears(rows: Record<string, unknown>[]): string | null {
     }
   } catch (e) {
     throw new BackupError(
+      'challenges-damaged',
       `The reading challenges in this backup are damaged: ${e instanceof Error ? e.message : String(e)}`,
     );
   }

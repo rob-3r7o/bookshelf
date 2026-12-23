@@ -36,9 +36,31 @@ test('a restore interrupted by closing the page leaves a consistent library', as
   await page.reload();
   await expect(page.getByTestId('book-count')).toHaveText('1 books');
 
+  // A safety copy to keep. (The pointer first: the startup cleanup may still be running.)
+  const copies = () =>
+    page.evaluate(async () => {
+      const { db, library } = window.__bookshelf!;
+      const rows = await db.select("SELECT value FROM web_meta WHERE key = 'safety_copy'");
+      return { current: rows[0]?.value, files: await library.safetyCopies.list() };
+    });
+  await page.evaluate(
+    async (b64) => {
+      const { library } = window.__bookshelf!;
+      await window.__bookshelf!.db.exec(
+        "INSERT INTO web_meta (key, value) VALUES ('safety_copy', 'kept.backup')",
+      );
+      await library.safetyCopies.write(
+        'kept.backup',
+        Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+      );
+    },
+    backup(2, 10),
+  );
+
   // Start a restore that is provably still running (covers written, not committed), then kill
   // the page by reloading.
   await page.evaluate((b64) => window.__bookshelf!.startStalledRestore(b64, 20), backup(50, 5_000));
+  expect((await copies()).files).toHaveLength(2);
   await page.reload();
 
   // Nothing was committed: the old library is intact.
@@ -49,6 +71,8 @@ test('a restore interrupted by closing the page leaves a consistent library', as
       async () => (await page.evaluate(() => window.__bookshelf!.checkCovers())).generations.length,
     )
     .toBe(1);
+  // The previous safety copy is still the current one; the interrupted restore's is gone.
+  await expect.poll(copies).toEqual({ current: 'kept.backup', files: ['kept.backup'] });
   const check = await page.evaluate(() => window.__bookshelf!.checkCovers());
   expect(check.missing).toEqual([]);
   expect(check.generations).toEqual([check.generation]);

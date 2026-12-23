@@ -13,6 +13,11 @@ import {
   saveChallengesStatement,
 } from '../../../logic/bloc/challenge-bloc/challenge-storage';
 import { newGenerationName } from '../../../resources/cover-store';
+import {
+  newSafetyCopyName,
+  removeOldSafetyCopies,
+  setSafetyCopyStatement,
+} from '../../../resources/safety-copy';
 import type { SqlStatement } from '../../../database/sql-db';
 import { createBackupUnlocked } from './backup-export';
 import {
@@ -65,22 +70,37 @@ export interface RestoreReport {
 
 /**
  * A copy of the current library is saved before anything is replaced (contract 7). Skipping it
- * must be explicit, e.g. when the user chose to continue although the current library can't be
- * exported.
+ * must be explicit: after `SafetyCopyError`, when the user chose to continue without one.
  */
-export type RestoreOptions =
-  { saveSafetyCopy: (bytes: Uint8Array) => Promise<void> } | { skipSafetyCopy: true };
+export interface RestoreOptions {
+  skipSafetyCopy?: boolean;
+}
+
+/** The current library could not be exported or its copy not saved. Nothing was replaced. */
+export class SafetyCopyError extends BackupError {
+  constructor(cause: unknown) {
+    super(
+      'safety-copy-failed',
+      `The copy of the current library could not be saved: ${cause instanceof Error ? cause.message : String(cause)}`,
+      [],
+      { cause },
+    );
+    this.name = 'SafetyCopyError';
+  }
+}
 
 /** Thrown when entries of books.backup can't be read; nothing is restored in that case. */
 export class UnreadableEntriesError extends BackupError {
   constructor(readonly skipped: SkippedEntry[]) {
     super(
+      'entries-unreadable',
       `${skipped.length} book(s) in this backup can't be read, so nothing was restored: ` +
         skipped
           .slice(0, 5)
           .map((s) => `#${s.index + 1}: ${s.reason}`)
           .join('; ') +
         (skipped.length > 5 ? '; …' : ''),
+      [skipped.length],
     );
     this.name = 'UnreadableEntriesError';
   }
@@ -164,7 +184,10 @@ export function parseChallengesFile(files: Record<string, Uint8Array>): string |
   try {
     parseChallenges(raw);
   } catch {
-    throw new BackupError('The reading challenges in this backup are damaged.');
+    throw new BackupError(
+      'challenges-damaged',
+      'The reading challenges in this backup are damaged.',
+    );
   }
   return raw;
 }
@@ -175,21 +198,23 @@ export function parseBackup(bytes: Uint8Array): ParsedBackup {
   try {
     files = unzipSync(bytes);
   } catch {
-    throw new BackupError('This file is not a valid backup (not a zip archive).');
+    throw new BackupError('not-a-zip', 'This file is not a valid backup (not a zip archive).');
   }
 
   const infoBytes = files[INFO_FILE];
   const version = parseInfoVersion(infoBytes ? strFromU8(infoBytes) : undefined);
   if (version !== BACKUP_VERSION) {
     throw new BackupError(
+      version === null ? 'info-missing' : 'version-unsupported',
       version === null
         ? 'This file is not a valid backup (info.txt missing or unreadable).'
         : `Backup version ${version} is not supported (expected ${BACKUP_VERSION}).`,
+      version === null ? [] : [version],
     );
   }
 
   const booksBytes = files[BOOKS_FILE];
-  if (!booksBytes) throw new BackupError('This backup has no books.backup file.');
+  if (!booksBytes) throw new BackupError('books-missing', 'This backup has no books.backup file.');
 
   const parsed = parseBookEntries(strFromU8(booksBytes), (book) => {
     if (!book.hasCover) return null;
@@ -205,7 +230,7 @@ export function parseBackup(bytes: Uint8Array): ParsedBackup {
 export async function restoreBackup(
   lib: Library,
   bytes: Uint8Array,
-  opts: RestoreOptions,
+  opts: RestoreOptions = {},
 ): Promise<RestoreReport> {
   // async: parse errors reject the promise rather than throw synchronously.
   return applyParsedBackup(lib, parseBackup(bytes), opts);
@@ -218,7 +243,7 @@ export async function restoreBackup(
 export async function restoreBackupFile(
   lib: Library,
   file: { name: string; bytes: Uint8Array },
-  opts: RestoreOptions,
+  opts: RestoreOptions = {},
 ): Promise<RestoreReport> {
   const legacy = await import('./backup-import-legacy');
   if (file.name.includes('Openreads-4-')) {
@@ -254,49 +279,81 @@ async function allocateMissingIds(lib: Library, parsed: ParsedBackup): Promise<v
 export async function applyParsedBackup(
   lib: Library,
   parsed: ParsedBackup,
-  opts: RestoreOptions,
+  opts: RestoreOptions = {},
 ): Promise<RestoreReport> {
   const report = await withLibraryLock(async (): Promise<RestoreReport> => {
-    if ('saveSafetyCopy' in opts) {
-      const { bytes: current } = await createBackupUnlocked(lib);
-      await opts.saveSafetyCopy(current);
-    }
-
     await allocateMissingIds(lib, parsed);
     const oldGeneration = await currentCoverGeneration(lib.db);
     const generation = newGenerationName(lib.now?.());
+    const copyName = opts.skipSafetyCopy ? null : newSafetyCopyName(lib.now?.());
+    /** Undo our own file writes; anything left is removed at the next startup. */
+    const discard = async () => {
+      await lib.covers.removeGeneration(generation).catch(() => undefined);
+      if (copyName !== null) await lib.safetyCopies.remove(copyName).catch(() => undefined);
+    };
+
+    if (copyName !== null) {
+      try {
+        const { bytes: current } = await createBackupUnlocked(lib);
+        await lib.safetyCopies.write(copyName, current);
+      } catch (e) {
+        await discard();
+        throw new SafetyCopyError(e);
+      }
+    }
+    // Books, the covers pointer, the challenges and the safety copy pointer change in one transaction.
+    const statements: SqlStatement[] = [
+      { sql: 'DELETE FROM booksTable' },
+      { sql: 'DELETE FROM web_covers' },
+    ];
     try {
       for (const [id, cover] of parsed.covers) {
         await lib.covers.writeFile(generation, coverFileName(id), cover);
       }
-
-      // Books, the covers pointer and the challenges change in one transaction.
-      const statements: SqlStatement[] = [
-        { sql: 'DELETE FROM booksTable' },
-        { sql: 'DELETE FROM web_covers' },
-      ];
       for (const book of parsed.books) statements.push(insertBookStatement(book));
-      // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
-      for (const book of parsed.books) {
-        if (book.hasCover && book.id !== null && parsed.covers.has(book.id)) {
-          statements.push({
-            sql: 'INSERT INTO web_covers (book_id, file) VALUES (?, ?)',
-            bind: [book.id, coverFileName(book.id)],
-          });
-        }
+    } catch (e) {
+      await discard();
+      throw e;
+    }
+    // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
+    for (const book of parsed.books) {
+      if (book.hasCover && book.id !== null && parsed.covers.has(book.id)) {
+        statements.push({
+          sql: 'INSERT INTO web_covers (book_id, file) VALUES (?, ?)',
+          bind: [book.id, coverFileName(book.id)],
+        });
       }
-      statements.push(setCoverGenerationStatement(generation));
-      if (!parsed.keepChallenges) statements.push(saveChallengesStatement(parsed.challenges));
+    }
+    statements.push(setCoverGenerationStatement(generation));
+    if (copyName !== null) statements.push(setSafetyCopyStatement(copyName));
+    if (!parsed.keepChallenges) statements.push(saveChallengesStatement(parsed.challenges));
+    try {
       await lib.db.batch(statements);
     } catch (e) {
-      await lib.covers.removeGeneration(generation).catch(() => undefined);
-      throw e;
+      // A rejected call does not prove that nothing was committed: the worker can die after the
+      // commit, before its reply. Delete only what the database says it does not use.
+      const now = await currentCoverGeneration(lib.db).catch(() => null);
+      if (now === null) {
+        throw new BackupError(
+          'result-unknown',
+          `The database stopped during the restore: ${e instanceof Error ? e.message : String(e)}`,
+          [],
+          { cause: e },
+        );
+      }
+      if (now !== generation) {
+        await discard();
+        throw e;
+      }
     }
 
     // Committed: from here on the restore has succeeded. Leftover files are harmless and are
     // removed again at the next startup, so a cleanup failure is only logged.
     await removeOtherCoverGenerations(lib, generation, oldGeneration).catch((e: unknown) =>
       console.warn('Cover cleanup after restore failed; will retry at startup', e),
+    );
+    await removeOldSafetyCopies(lib).catch((e: unknown) =>
+      console.warn('Safety copy cleanup failed; will retry at startup', e),
     );
 
     return {
@@ -326,6 +383,7 @@ export function cleanupCoverGenerations(lib: Library): Promise<void> {
     await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
     await reconcileCoverMappings(lib);
     await collectCoverGarbage(lib);
+    await removeOldSafetyCopies(lib);
   });
 }
 

@@ -66,7 +66,7 @@ export function parseStoryGraphCsvText(
   const csv = decodeCsv(csvString);
   const header = csv[0];
   if (header === undefined || !header.includes('Title') || !header.includes('Read Status')) {
-    throw new CsvImportError('The file is not a StoryGraph export.');
+    throw new CsvImportError('wrong-format', 'The file is not a StoryGraph export.');
   }
 
   const books: Book[] = [];
@@ -77,7 +77,11 @@ export function parseStoryGraphCsvText(
     try {
       title = getTitle(i, csv);
     } catch (e) {
-      throw new CsvImportError(`Row ${i} is too short to hold a title: ${errorMessage(e)}`);
+      throw new CsvImportError(
+        'short-row',
+        `Row ${i} is too short to hold a title: ${errorMessage(e)}`,
+        [i],
+      );
     }
     if (title === '') continue; // empty lines
 

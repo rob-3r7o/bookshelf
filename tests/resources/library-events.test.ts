@@ -6,7 +6,7 @@ import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { LibraryEvents, type LibraryEvent } from '../../src/resources/library-events';
 import { Repository } from '../../src/resources/repository';
-import { asyncDb, memoryLibrary } from '../helpers/library';
+import { asyncDb, memoryLibrary, onSafetyCopy } from '../helpers/library';
 import { bookEntry, makeBackup } from '../helpers/synthetic-backup';
 
 const d = DartDateTime.parse('2026-01-01T00:00:00.000');
@@ -106,9 +106,10 @@ describe('review follow-ups (P1-1c)', () => {
     await lib.challenges.save('{"year":2026,"books":1,"pages":null}');
     await expect(lib.challenges.save('not json')).rejects.toThrow();
     await expect(
-      restoreBackup(lib, makeBackup({ books: [bookEntry(1)] }), {
-        saveSafetyCopy: () => Promise.reject(new Error('disk full')),
-      }),
+      restoreBackup(
+        onSafetyCopy(lib, () => Promise.reject(new Error('disk full'))),
+        makeBackup({ books: [bookEntry(1)] }),
+      ),
     ).rejects.toThrow();
     expect(seen.map((e) => e.kind)).toEqual(['books', 'books', 'books', 'books', 'challenges']);
   });

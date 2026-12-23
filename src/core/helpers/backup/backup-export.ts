@@ -36,8 +36,10 @@ export async function createBackupUnlocked(
   const broken = books.filter((b) => JSON.stringify(b.toJSON()).includes(BOOK_SEPARATOR));
   if (broken.length > 0) {
     throw new BackupError(
+      'separator-in-book',
       `These books contain "${BOOK_SEPARATOR}", which the backup format cannot store: ` +
         broken.map((b) => `"${b.title}" (id ${b.id})`).join(', '),
+      [broken.map((b) => b.title).join(', ')],
     );
   }
 

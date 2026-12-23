@@ -6,7 +6,7 @@ import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { Repository } from '../../src/resources/repository';
-import { memoryLibrary } from '../helpers/library';
+import { memoryLibrary, onSafetyCopy } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
 const d = DartDateTime.parse('2026-01-01T00:00:00.000');
@@ -133,14 +133,11 @@ describe('readCover never overlaps a replacement or a restore', () => {
     const g = gate();
     const entered = gate();
     const restoring = restoreBackup(
-      lib,
+      onSafetyCopy(lib, async () => {
+        entered.open();
+        await g.opened;
+      }),
       makeBackup({ books: [bookEntry(1, { has_cover: 1 })], covers: { 1: jpeg(1) } }),
-      {
-        saveSafetyCopy: async () => {
-          entered.open();
-          await g.opened;
-        },
-      },
     );
     await entered.opened;
     let result: Uint8Array | null | undefined;
@@ -208,12 +205,13 @@ describe('reads that start first hold off replacement, GC and restore', () => {
   it('a restore waits until the read finished', async () => {
     const { lib, release, result } = await pausedRead();
     let started = false;
-    const restoring = restoreBackup(lib, makeBackup({ books: [bookEntry(1)] }), {
-      saveSafetyCopy: () => {
+    const restoring = restoreBackup(
+      onSafetyCopy(lib, () => {
         started = true;
         return Promise.resolve();
-      },
-    });
+      }),
+      makeBackup({ books: [bookEntry(1)] }),
+    );
     await tick();
     expect(started).toBe(false);
     release();
