@@ -141,6 +141,8 @@ export function buildTheme(look: ThemeLook) {
             o.multiline || o.hiddenLabel ? {} : { paddingTop: 'calc(7px + 1.125rem)' },
         },
       },
+      // The arrow grows with the text, so its room does too (MUI: 32px).
+      MuiSelect: { styleOverrides: { select: { '&&&&': { paddingRight: 'calc(8px + 1.5rem)' } } } },
       MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
       MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
       MuiBottomNavigation: { styleOverrides: { root: navigation } },

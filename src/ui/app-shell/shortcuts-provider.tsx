@@ -1,6 +1,6 @@
 // One keydown listener for the whole app; screens register shortcuts with `useShortcut`.
 // Also owns the "?" help dialog.
-import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
   isMacPlatform,
   isModalOpen,
@@ -33,7 +33,8 @@ export function ShortcutsProvider({
     };
   }, []);
 
-  useEffect(() => {
+  // With the page, not after it is painted: a key pressed at once counts too.
+  useLayoutEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;
       const modalOpen = isModalOpen();

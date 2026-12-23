@@ -66,6 +66,25 @@ test('large text: the labels of the book form are above the text', async ({ page
   await expect.poll(async () => Math.max(...(await overlaps()))).toBeLessThanOrEqual(1);
 });
 
+test('large text: the chosen year does not lie under the arrow', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await restoreLibrary(page, [...books, { id: 3, title: 'Tides', status: 0, finishYear: 2025 }]);
+  await page.goto('/statistics?year=2026');
+  const field = page.getByRole('combobox', { name: 'Compare with' });
+  await expect(field).toBeVisible();
+  const room = () =>
+    field.evaluate((el) => {
+      const text = document.createRange();
+      text.selectNodeContents(el);
+      const arrow = el.parentElement!.querySelector('.MuiSelect-icon')!;
+      return arrow.getBoundingClientRect().left - text.getBoundingClientRect().right;
+    });
+  const before = await field.evaluate((el) => getComputedStyle(el).paddingRight);
+  expect(before).toBe('32px');
+  await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  await expect.poll(room).toBeGreaterThanOrEqual(0);
+});
+
 test('high contrast mode shows what is selected', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'Safari has no such mode');
   await page.emulateMedia({ forcedColors: 'active' });
