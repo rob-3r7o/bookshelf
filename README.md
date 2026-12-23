@@ -1,10 +1,10 @@
 # Bookshelf
 
-A web app to keep track of the books you read. Works offline and can be installed as a PWA.
+A web app to keep track of the books you read: finished, in progress, for later and unfinished, with
+ratings, notes, tags and reading dates. It works offline, on phones and computers, and can be
+installed. There is no account and no server: the library is stored in your browser, so make backups.
 
-Early development.
-
-## Phase 3
+## Adding books
 
 Search Open Library by text, title, author or ISBN, then choose an edition to prefill a new-book
 form. Open Library search, edition details and ISBN cover lookup require an internet connection;
@@ -15,7 +15,7 @@ covers but no blurhash are backfilled in the background. Covers missing from boo
 can be downloaded from Settings. Online image search through DuckDuckGo is not available because
 DuckDuckGo blocks automated requests.
 
-## Phase 4
+## Statistics and goals
 
 Statistics and yearly reading goals, computed on your device and available offline once the app is
 installed.
@@ -41,15 +41,15 @@ installed.
 Performance and bundle measurements: [docs/phase-4-p4-9-results.md](docs/phase-4-p4-9-results.md).
 Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).
 
-## Phase 5
+## Settings and your data
 
-Settings: the default format and tags of new books, the order of the book lists, missing covers,
-backup and restore, appearance, language, diagnostics, and third-party licences.
+The default format and tags of new books, the order of the book lists, missing covers,
+backup and restore, appearance, language, diagnostics, and third-party licences are in Settings.
 
 - **Backup and restore.** A backup is a `.backup` file in the Openreads format, with the books,
   their covers, the reading goals and the app's settings (theme, rating style, lists, sort order,
-  display, default format and tags; not filters or the language). Openreads ignores the settings. Download it, or share it where the
-  browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
+  display, default format and tags; not filters or the language). Openreads ignores the settings.
+  Download it, or share it where the browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
   first a safety copy of the current one is kept in the browser, which you can download or restore.
   Backups are not automatic: a reminder on Home asks for one when the library has changed and the
   last backup is over 30 days old or was never made. It can be turned off.
@@ -59,8 +59,8 @@ backup and restore, appearance, language, diagnostics, and third-party licences.
 - **Appearance.** Light, dark or system theme, AMOLED black, an accent colour, 15 fonts and the
   rating as stars or a number. A font is downloaded when you choose it, then works offline.
 - **Missing covers.** Downloaded from Open Library, by edition when the book has one, else by ISBN.
-  Open Library allows about 100 requests by ISBN every 5 minutes, so a large library takes a while: the app waits and continues by
-  itself while it is open.
+  Open Library allows about 100 requests by ISBN every 5 minutes, so a large library takes a while:
+  the app waits and continues by itself while it is open.
 - **Languages.** English and 35 more, with Openreads' translations; the app follows the browser
   until you choose one. What a language lacks is shown in English. Bookshelf's own texts are
   translated into Italian, German, French and Spanish; the last three have not been read by a native
