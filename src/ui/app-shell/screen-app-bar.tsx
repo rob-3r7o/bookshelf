@@ -3,6 +3,8 @@ import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import { AppBar, IconButton, Toolbar, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { t } from '../../core/i18n/en';
+import { mirrorInRtl } from '../common/rtl';
+import { barTitleSx } from './bar-title-sx';
 import { useGoBack } from './use-go-back';
 import { useLayout } from './use-layout';
 
@@ -28,10 +30,10 @@ export function ScreenAppBar({
       <Toolbar>
         {showBack ? (
           <IconButton edge="start" aria-label={t('bookshelf_back')} onClick={goBack} sx={{ mr: 1 }}>
-            <ArrowBackIcon />
+            <ArrowBackIcon sx={mirrorInRtl} />
           </IconButton>
         ) : null}
-        <Typography variant="h6" component="h1" noWrap sx={{ flex: 1 }}>
+        <Typography variant="h6" component="h1" sx={[{ flex: 1, minWidth: 0 }, barTitleSx]}>
           {title}
         </Typography>
         {actions}

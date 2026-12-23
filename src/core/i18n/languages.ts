@@ -1,7 +1,7 @@
 // Port of lib/core/constants/locale.dart and lib/model/app_language.dart: the languages the app
 // offers, in Openreads' order. Left out: those with almost no texts upstream (bo, fa, fil-PH, hu,
 // ml, my, ne, pa-PK, zh-Hant), which would show the app in English.
-import type { Texts } from './en';
+import { isRtl, type Texts } from './en';
 
 export interface AppLanguage {
   /** BCP 47 tag, also the file name in `languages/`. */
@@ -51,8 +51,7 @@ export const LANGUAGES: readonly AppLanguage[] = [
   { tag: 'zh-CN', name: '中文' },
 ];
 
-/** Written right to left: Arabic and Hebrew (Dart `Bidi.isRtlLanguage`). */
-export const isRtl = (tag: string): boolean => /^(ar|he)(-|$)/.test(tag);
+export { isRtl };
 export const directionOf = (tag: string): 'ltr' | 'rtl' => (isRtl(tag) ? 'rtl' : 'ltr');
 
 const files = import.meta.glob<Texts>('./languages/*.json', { import: 'default' });

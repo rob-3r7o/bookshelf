@@ -69,7 +69,7 @@ function Facts({ rows }: { rows: [label: string, value: string][] }) {
             {label}
           </Typography>
           <Typography component="dd" sx={{ m: 0, overflowWrap: 'anywhere' }}>
-            {value}
+            <bdi>{value}</bdi>
           </Typography>
         </Box>
       ))}

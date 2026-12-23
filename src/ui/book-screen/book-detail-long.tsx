@@ -17,6 +17,8 @@ const textSx = {
   overflowWrap: 'anywhere',
   lineHeight: LINE_HEIGHT,
   userSelect: 'text',
+  // Each paragraph in its own direction.
+  unicodeBidi: 'plaintext',
 } as const;
 
 /** True when the text does not fit in its box (the box is limited to 10 lines). */

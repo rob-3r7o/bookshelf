@@ -83,6 +83,16 @@ export function buildTheme(look: ThemeLook) {
     shape: { borderRadius: 12 },
     typography: { fontFamily: font ? `"${font.css}", ${SYSTEM_FONT}` : SYSTEM_FONT },
     components: {
+      // Titles, notes and tags read in their own direction, whichever the app's is. Codes and
+      // numbers are fields with dir="ltr": those stay left to right, next to the field's label.
+      MuiCssBaseline: {
+        styleOverrides: {
+          'input:not([dir]), textarea:not([dir])': { unicodeBidi: 'plaintext' },
+          'html[dir="rtl"] input[dir="ltr"]': { textAlign: 'end' },
+        },
+      },
+      MuiChip: { styleOverrides: { label: { unicodeBidi: 'plaintext' } } },
+      MuiAutocomplete: { styleOverrides: { option: { unicodeBidi: 'plaintext' } } },
       MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
       MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
       MuiBottomNavigation: { styleOverrides: { root: navigation } },

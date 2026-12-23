@@ -115,7 +115,7 @@ export function HomeScreen() {
   };
 
   return (
-    <Box sx={{ pr: `${panelWidth}px`, transition: 'padding-right 150ms' }}>
+    <Box sx={{ paddingInlineEnd: `${panelWidth}px`, transition: 'padding-inline-end 150ms' }}>
       {selecting ? (
         <SelectionAppBar
           count={selectedIds.size}

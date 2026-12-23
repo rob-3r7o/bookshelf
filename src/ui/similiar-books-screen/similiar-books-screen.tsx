@@ -29,7 +29,7 @@ function SimilarTitle({ kind, value }: { kind: SimilarKind; value: string }) {
     <>
       {label}
       <Box component="span" data-testid="route-param" sx={valueSx}>
-        {value}
+        <bdi>{value}</bdi>
       </Box>
     </>
   );

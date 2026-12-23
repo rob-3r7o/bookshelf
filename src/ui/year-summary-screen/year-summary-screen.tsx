@@ -295,8 +295,10 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
             <Box component="ol" sx={{ pl: 3, minWidth: 0 }}>
               {selection.matches.map((item) => (
                 <li key={item.originalIndex}>
-                  <Link to={`/book/${item.bookId}`}>{item.title}</Link> — {item.author} —{' '}
-                  {item.finishDate.toIso8601String()}
+                  <Link to={`/book/${item.bookId}`}>
+                    <bdi>{item.title}</bdi>
+                  </Link>{' '}
+                  — <bdi>{item.author}</bdi> — <bdi>{item.finishDate.toIso8601String()}</bdi>
                 </li>
               ))}
             </Box>

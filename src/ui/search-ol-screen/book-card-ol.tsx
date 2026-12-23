@@ -95,13 +95,17 @@ export function BookCardOl({ doc, onChooseEdition, onAddBook, index }: BookCardO
           data-result-index={index}
           sx={{ fontSize: 15, fontWeight: 'bold', overflowWrap: 'anywhere', outline: 'none' }}
         >
-          {title}
+          <bdi>{title}</bdi>
         </Typography>
         {doc.subtitle ? (
-          <Typography sx={{ fontSize: 13, overflowWrap: 'anywhere' }}>{doc.subtitle}</Typography>
+          <Typography sx={{ fontSize: 13, overflowWrap: 'anywhere' }}>
+            <bdi>{doc.subtitle}</bdi>
+          </Typography>
         ) : null}
         {authors !== '' ? (
-          <Typography sx={{ fontSize: 14, overflowWrap: 'anywhere' }}>{authors}</Typography>
+          <Typography sx={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+            <bdi>{authors}</bdi>
+          </Typography>
         ) : null}
         {editions > 0 || doc.medianPages !== null || doc.firstPublishYear !== null ? (
           <Box sx={{ display: 'flex', flexWrap: 'wrap', columnGap: 2, rowGap: 0.5, mt: 0.5 }}>

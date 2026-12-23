@@ -796,22 +796,37 @@ export interface Translator {
   plural(key: PluralKey | 'read_x_times', n: number): string;
 }
 
+/** Written right to left: Arabic and Hebrew (Dart `Bidi.isRtlLanguage`). */
+export const isRtl = (tag: string): boolean => /^(ar|he)(-|$)/.test(tag);
+
+/**
+ * An English text among right-to-left ones: a mark or a number at its start or end would move to the
+ * other side ("No books." as ".No books"), so it is isolated as left to right (LRI … PDI).
+ */
+const isolated = (text: string): string =>
+  /^[^\p{L}]|[^\p{L}]$/u.test(text) ? `\u2066${text}\u2069` : text;
+
 /** Looks texts up in `texts`, without changing the app's language. */
 export function translator(tag: string, texts: Texts): Translator {
   const pluralRules = new Intl.PluralRules(tag);
+  const rtl = isRtl(tag);
+  const fill = (text: string, own: boolean, args: readonly (string | number)[]) => {
+    const filled = replaceArgs(text, args);
+    return rtl && !own ? isolated(filled) : filled;
+  };
   return {
     t(key, args = []) {
-      const value = lookup(texts, key);
+      const { value, own } = lookup(texts, key);
       if (typeof value !== 'string')
         throw new Error(`String key ${key} has plural forms; use plural()`);
-      return replaceArgs(value, args);
+      return fill(value, own, args);
     },
     plural(key, n) {
-      const value = lookup(texts, key);
-      if (typeof value === 'string') return replaceArgs(value, [n]);
+      const { value, own } = lookup(texts, key);
+      if (typeof value === 'string') return fill(value, own, [n]);
       const form = value[pluralRules.select(n)] ?? value['other'];
       if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
-      return replaceArgs(form, [n]);
+      return fill(form, own, [n]);
     },
   };
 }
@@ -829,16 +844,17 @@ function translated(texts: Texts, head: string, sub: string | undefined): Entry 
   return typeof entry === 'string' ? undefined : entry[sub];
 }
 
-function lookup(texts: Texts, key: string): Entry {
+/** `own`: the language has the text; otherwise it is the English one. */
+function lookup(texts: Texts, key: string): { value: Entry; own: boolean } {
   const [head, sub] = key.split('.');
   const entry = (en as Record<string, Entry | undefined>)[head ?? ''];
   if (entry === undefined) throw new Error(`Unknown string key ${key}`);
   const own = translated(texts, head ?? '', sub);
-  if (own !== undefined) return own;
-  if (sub === undefined) return entry;
+  if (own !== undefined) return { value: own, own: true };
+  if (sub === undefined) return { value: entry, own: false };
   const nested = typeof entry === 'string' ? undefined : entry[sub];
   if (nested === undefined) throw new Error(`Unknown string key ${key}`);
-  return nested;
+  return { value: nested, own: false };
 }
 
 /** easy_localization's `{}` substitution: each `{}` takes the next argument; missing ones stay. */

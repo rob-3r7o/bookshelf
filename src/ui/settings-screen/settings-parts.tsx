@@ -16,6 +16,7 @@ import {
 } from '@mui/material';
 import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
+import { mirrorInRtl } from '../common/rtl';
 import { focusSx, waitingSx } from './waiting-sx';
 
 /** What a tile does: go to a screen, open an outside page in a new tab, or act on the spot. */
@@ -63,7 +64,7 @@ export function Tile({
           sx={focusSx}
         >
           {content}
-          <OpenInNewIcon fontSize="small" color="action" sx={{ ml: 1 }} />
+          <OpenInNewIcon fontSize="small" color="action" sx={[{ ml: 1 }, mirrorInRtl]} />
         </ListItemButton>
       ) : (
         <ListItemButton

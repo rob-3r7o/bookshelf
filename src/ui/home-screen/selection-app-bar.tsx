@@ -5,6 +5,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { AppBar, Box, IconButton, Toolbar, Typography } from '@mui/material';
 import type { ReactNode } from 'react';
 import { t } from '../../core/i18n/en';
+import { barTitleSx } from '../app-shell/bar-title-sx';
 
 export function SelectionAppBar({
   count,
@@ -30,7 +31,13 @@ export function SelectionAppBar({
         >
           <CloseIcon />
         </IconButton>
-        <Typography variant="h6" component="h1" noWrap role="status" data-testid="selection-count">
+        <Typography
+          variant="h6"
+          component="h1"
+          role="status"
+          data-testid="selection-count"
+          sx={[barTitleSx, { minWidth: 0 }]}
+        >
           {t('bookshelf_selected_count', [count])}
           {hidden > 0 ? ` ${t('bookshelf_selected_hidden', [hidden])}` : ''}
         </Typography>

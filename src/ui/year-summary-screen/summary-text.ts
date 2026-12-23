@@ -144,12 +144,26 @@ export function tileTitleLines(
   measure: Measure,
 ): string[] {
   const width = tileWidth - 2 * layout.tilePadding;
-  return wrap(
+  const { lines } = wrap(
     title.split(/\s+/u),
     tag,
     layout.tileLines,
     (line) => measure(line, layout.tileSize) <= width,
-  ).lines;
+  );
+  return isolateTitle(lines, title, tag);
+}
+
+const RTL_LETTER = /[\p{Script=Hebrew}\p{Script=Arabic}\p{Script=Syriac}\p{Script=Thaana}]/u;
+
+/**
+ * A title in the other direction keeps its marks at its own ends. Every line takes the direction
+ * of the title's first letter (RLI or LRI … PDI), also a line that has no letter of its own.
+ */
+function isolateTitle(lines: string[], title: string, tag: string): string[] {
+  const first = title.match(/\p{L}/u)?.[0] ?? '';
+  if (!isRtl(tag) && !RTL_LETTER.test(title)) return lines;
+  const open = RTL_LETTER.test(first) ? '\u2067' : '\u2066';
+  return lines.map((line) => `${open}${line}\u2069`);
 }
 
 export interface PosterBlock {

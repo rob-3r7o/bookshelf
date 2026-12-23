@@ -77,7 +77,7 @@ export function SettingsScreen() {
             <ListItemIcon>
               <RocketLaunchIcon />
             </ListItemIcon>
-            <ListItemText primary={t('version')} secondary={appVersion} />
+            <ListItemText primary={t('version')} secondary={<bdi>{appVersion}</bdi>} />
           </ListItem>
           <Tile
             icon={<CopyrightIcon />}

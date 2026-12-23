@@ -56,7 +56,10 @@ function StatCard({ label, value }: { label: StringKey; value: string | number }
         <Typography component="h2" variant="h6">
           {t(label)}
         </Typography>
-        <Typography variant="h5">{value}</Typography>
+        <Typography variant="h5">
+          {/* A number and its word keep their order in a right-to-left language. */}
+          <bdi>{value}</bdi>
+        </Typography>
       </CardContent>
     </Card>
   );
@@ -87,11 +90,13 @@ function RecordCard({
           <BookCover id={record.bookId!} hasCover={hasCover} width={48} height={72} />
           <Typography sx={{ overflowWrap: 'anywhere', minWidth: 0 }}>
             <Link to={paths.book(record.bookId!)}>
-              {record.title} — {record.author}
+              <bdi>{record.title}</bdi> — <bdi>{record.author}</bdi>
             </Link>
           </Typography>
         </Box>
-        <Typography>{value}</Typography>
+        <Typography>
+          <bdi>{value}</bdi>
+        </Typography>
       </CardContent>
     </Card>
   );

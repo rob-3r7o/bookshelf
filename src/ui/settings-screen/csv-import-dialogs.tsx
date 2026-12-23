@@ -186,7 +186,11 @@ function Summary({
         </DialogContentText>
         {present.length > 0 && (
           <Lines>
-            <DialogContentText variant="body2" sx={{ whiteSpace: 'pre-line' }}>
+            <DialogContentText
+              variant="body2"
+              // One title to a line, each in its own direction.
+              sx={{ whiteSpace: 'pre-line', unicodeBidi: 'plaintext' }}
+            >
               {present.map((b) => b.title || b.isbn).join('\n')}
             </DialogContentText>
           </Lines>

@@ -34,3 +34,16 @@ it("leaves the app's language alone", async () => {
 it('knows which languages are written right to left', () => {
   expect(LANGUAGES.filter(({ tag }) => isRtl(tag)).map(({ tag }) => tag)).toEqual(['ar-SA', 'he']);
 });
+
+it('isolates an English text that would turn around among right-to-left ones', () => {
+  const hebrew = translator('he', { settings: 'הגדרות.' });
+  // Its own texts are left as they are.
+  expect(hebrew.t('settings')).toBe('הגדרות.');
+  // English with letters at both ends reads right by itself (and `copy` goes into a book's title).
+  expect(hebrew.t('copy_book')).toBe('copy');
+  expect(hebrew.t('finished_books')).toBe('Finished books');
+  // A number or a mark at an end would move to the other side.
+  expect(hebrew.plural('hour', 2)).toBe('\u20662 hours\u2069');
+  expect(translator('en-US', {}).plural('hour', 2)).toBe('2 hours');
+  expect(translator('de-DE', {}).plural('hour', 2)).toBe('2 hours');
+});

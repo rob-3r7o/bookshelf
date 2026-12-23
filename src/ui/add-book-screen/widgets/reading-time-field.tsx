@@ -106,19 +106,19 @@ export function ReadingTimeField({
             label={t('day.set_custom_time_title')}
             value={days}
             onChange={(e) => setDays(digits(e.target.value, 5))}
-            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 5 } }}
+            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 5, dir: 'ltr' } }}
           />
           <TextField
             label={t('hour.set_custom_time_title')}
             value={hours}
             onChange={(e) => setHours(digits(e.target.value, 2))}
-            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 2 } }}
+            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 2, dir: 'ltr' } }}
           />
           <TextField
             label={t('minute.set_custom_time_title')}
             value={minutes}
             onChange={(e) => setMinutes(digits(e.target.value, 2))}
-            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 2 } }}
+            slotProps={{ htmlInput: { inputMode: 'numeric', maxLength: 2, dir: 'ltr' } }}
           />
         </Box>
       </ResponsiveSheet>

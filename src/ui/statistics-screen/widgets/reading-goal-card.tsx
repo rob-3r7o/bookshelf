@@ -197,6 +197,7 @@ export function ReadingGoalCard({
                 slotProps={{
                   htmlInput: {
                     inputMode: 'numeric',
+                    dir: 'ltr',
                     'aria-describedby': attempted && booksInvalid ? 'goal-books-error' : undefined,
                   },
                 }}
@@ -243,6 +244,7 @@ export function ReadingGoalCard({
                   slotProps={{
                     htmlInput: {
                       inputMode: 'numeric',
+                      dir: 'ltr',
                       'aria-describedby':
                         attempted && pagesInvalid ? 'goal-pages-error' : undefined,
                     },

@@ -96,3 +96,14 @@ it('cuts a tile title after four lines, never inside a letter', () => {
   for (const line of hindi) expect(line).not.toMatch(/^\p{M}/u);
   expect(tileTitleLines('  Short   one ', 100, 'en-US', measure)).toEqual(['Short one']);
 });
+
+it('keeps the marks of a title in the other direction at its own ends', () => {
+  const lines = (title: string, tag: string) => tileTitleLines(title, 100, tag, measure);
+  // Every line takes the title's direction, also one with no letter of its own.
+  const english = lines('Stop! 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11.', 'he');
+  expect(english.length).toBeGreaterThan(1);
+  for (const line of english) expect(line).toMatch(/^\u2066.*\u2069$/);
+  expect(lines('אבן.', 'en-US')).toEqual(['\u2067אבן.\u2069']);
+  expect(lines('אבן.', 'ar-SA')).toEqual(['\u2067אבן.\u2069']);
+  expect(lines('Stone.', 'en-US')).toEqual(['Stone.']);
+});
