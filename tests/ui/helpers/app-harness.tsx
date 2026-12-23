@@ -3,6 +3,8 @@ import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { createMemoryRouter, RouterProvider, type RouteObject } from 'react-router';
 import type { Library } from '../../../src/core/helpers/backup/backup-general';
+import { createThemeBloc } from '../../../src/logic/bloc/theme-bloc/theme-bloc';
+import { ThemeStoreContext } from '../../../src/ui/theme-context';
 import { LibraryEvents } from '../../../src/resources/library-events';
 import { ChallengeStorage } from '../../../src/logic/bloc/challenge-bloc/challenge-storage';
 import {
@@ -45,17 +47,20 @@ export function renderRoutes(
 ) {
   const lib = stubLibrary();
   const stores = makeStores(lib);
+  const theme = createThemeBloc({ storage: null, warn: () => undefined });
   const router = createMemoryRouter(routes, { initialEntries });
   const utils = render(
     <SnackbarProvider>
       <ShortcutsProvider isMac={false}>
         <AppLibraryContext.Provider value={lib}>
           <AppStoresContext.Provider value={stores}>
-            {wrap(<RouterProvider router={router} />)}
+            <ThemeStoreContext.Provider value={theme}>
+              {wrap(<RouterProvider router={router} />)}
+            </ThemeStoreContext.Provider>
           </AppStoresContext.Provider>
         </AppLibraryContext.Provider>
       </ShortcutsProvider>
     </SnackbarProvider>,
   );
-  return { router, stores, ...utils };
+  return { router, stores, theme, ...utils };
 }

@@ -3,8 +3,9 @@
 // bar colour here; index.html's inline script has set a first version of them before the first paint.
 import { CssBaseline, ThemeProvider } from '@mui/material';
 import { useColorScheme } from '@mui/material/styles';
-import { useLayoutEffect, useMemo, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useMemo, type ReactNode } from 'react';
 import { useStore, type StoreApi } from 'zustand';
+import { applyFont } from '../core/themes/font-status';
 import type { ThemeState } from '../logic/bloc/theme-bloc/theme-bloc';
 import { applyToDocument, buildTheme } from './theme';
 import { ThemeStoreContext, useThemePrefs } from './theme-context';
@@ -38,6 +39,15 @@ export function AppThemeProvider({
   const primaryColor = useStore(store, (s) => s.primaryColor);
   const fontFamily = useStore(store, (s) => s.fontFamily);
   const amoledDark = useStore(store, (s) => s.amoledDark);
+  // In the background: the app shows at once, in the system font until the chosen one arrives.
+  // Back online, what is still missing is fetched.
+  useEffect(() => {
+    if (fontFamily === null) return;
+    const load = () => void applyFont(fontFamily);
+    load();
+    window.addEventListener('online', load);
+    return () => window.removeEventListener('online', load);
+  }, [fontFamily]);
   const theme = useMemo(
     () => buildTheme({ primaryColor, fontFamily, amoledDark }),
     [primaryColor, fontFamily, amoledDark],

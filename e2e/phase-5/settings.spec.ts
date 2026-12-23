@@ -142,7 +142,7 @@ for (const vp of VIEWPORTS) {
     });
 
     for (const [, url, id, screenTitle] of ROUTES) {
-      test(`${url}: direct entry, reload, and Back to Settings`, async ({ page }) => {
+      test(`${url}: direct entry, reload, and Back to its parent`, async ({ page }) => {
         await page.goto(url);
         for (const visit of ['entry', 'reload']) {
           if (visit === 'reload') await page.reload();
@@ -152,8 +152,8 @@ for (const vp of VIEWPORTS) {
           await noHorizontalScroll(page);
         }
         await back(page).click();
-        await expect(root(page)).toBeVisible();
-        expect(path(page)).toBe('/settings');
+        const parent = url === '/settings/accent' ? '/settings/appearance' : '/settings';
+        await expect.poll(() => path(page)).toBe(parent);
       });
     }
 

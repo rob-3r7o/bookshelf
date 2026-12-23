@@ -67,13 +67,14 @@ describe('Settings screen', () => {
     expect(document.activeElement).toBe(tile);
   });
 
-  it.each(SUBSCREENS)('%s: title, and Back on direct entry goes to Settings', async (...c) => {
+  it.each(SUBSCREENS)('%s: title, and Back on direct entry goes to the parent', async (...c) => {
     const [path, testId, title] = c;
     const { router } = renderRoutes([path]);
     expect(await screen.findByTestId(testId)).toBeTruthy();
     expect(screen.getByRole('heading', { level: 1, name: title })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/settings'));
+    const parent = path === paths.settingsAccent ? paths.settingsAppearance : paths.settings;
+    await waitFor(() => expect(router.state.location.pathname).toBe(parent));
     expect(router.state.historyAction).toBe('REPLACE');
   });
 
