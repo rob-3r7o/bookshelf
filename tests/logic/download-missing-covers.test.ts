@@ -9,7 +9,7 @@ import {
   type MissingCoversProgress,
   type MissingCoversDeps,
 } from '../../src/logic/download-missing-covers';
-import type { CoverDownloadResult } from '../../src/logic/open-library/download-cover';
+import type { CoverDownloadResult, CoverTarget } from '../../src/logic/open-library/download-cover';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import type { LibraryEvent } from '../../src/resources/library-events';
@@ -44,6 +44,8 @@ const found = (bytes = COVER): CoverDownloadResult => ({
   width: 300,
   height: 450,
 });
+
+const isbnIn = (target: CoverTarget) => ('isbn' in target ? (target.isbn ?? '') : '');
 
 async function setup() {
   const lib = await memoryLibrary();
@@ -101,7 +103,8 @@ describe('downloadMissingCovers', () => {
     const seen: string[] = [];
     const progress = vi.fn();
     const res = await downloadMissingCovers(
-      deps(repo, (isbn) => {
+      deps(repo, (target) => {
+        const isbn = isbnIn(target);
         seen.push(isbn);
         if (isbn === '9780306406157') return Promise.resolve({ kind: 'not-found' });
         if (isbn === '0306406152')
@@ -370,7 +373,8 @@ describe('throttling, network errors and appending', () => {
     const run = startMissingCovers(
       deps(
         repo,
-        async (isbn) => {
+        async (target) => {
+          const isbn = isbnIn(target);
           const n = Number(isbn) - 1_000_000_000;
           requests.push(n);
           return answer(n, requests.length);
@@ -657,4 +661,60 @@ it('40,000 ids fit in one list query', async () => {
   const ids = Array.from({ length: 40_000 }, (_, i) => i + 1);
   expect((await repo.listBooksMissingCovers(ids)).map((b) => b.id)).toEqual([id]);
   expect(await repo.listBooksMissingCovers([])).toEqual([]);
+});
+
+describe('covers by Open Library edition', () => {
+  const EDITION = 'OL7353617M';
+  const asked = (answers: (target: CoverTarget) => CoverDownloadResult) => {
+    const targets: CoverTarget[] = [];
+    const download: MissingCoversDeps['download'] = (target) => {
+      targets.push(target);
+      return Promise.resolve(answers(target));
+    };
+    return { targets, download };
+  };
+
+  it('asks by edition and not by ISBN, which the limit counts', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a', ISBN_A, { olid: EDITION }), { kind: 'keep' });
+    const { targets, download } = asked(() => found());
+    const res = await downloadMissingCovers(deps(repo, download));
+    expect(targets).toEqual([{ edition: EDITION }]);
+    expect(res).toMatchObject({ found: 1, lookups: 0, ended: 'finished' });
+    expect(row(lib, id).has_cover).toBe(1);
+  });
+
+  it('falls back to the ISBN when the edition has no cover', async () => {
+    const { repo } = await setup();
+    await repo.addBook(book('a', ISBN_A, { olid: EDITION }), { kind: 'keep' });
+    await repo.addBook(book('b', null, { olid: 'OL5M' }), { kind: 'keep' });
+    const { targets, download } = asked((t) => ('edition' in t ? { kind: 'not-found' } : found()));
+    const res = await downloadMissingCovers(deps(repo, download, { concurrency: 1 }));
+    expect(targets).toEqual([{ edition: EDITION }, { isbn: ISBN_A }, { edition: 'OL5M' }]);
+    expect(res).toMatchObject({ found: 1, notFound: 1, lookups: 1 });
+  });
+
+  it('a work id is no edition: the ISBN is asked, and such books come last', async () => {
+    const { repo } = await setup();
+    await repo.addBook(book('a', ISBN_A, { olid: 'OL1W' }), { kind: 'keep' });
+    await repo.addBook(book('b', ISBN_B, { olid: EDITION }), { kind: 'keep' });
+    await repo.addBook(book('c', null, { olid: 'OL2W' }), { kind: 'keep' });
+    const { targets, download } = asked(() => found());
+    const res = await downloadMissingCovers(deps(repo, download, { concurrency: 1 }));
+    expect(targets).toEqual([{ edition: EDITION }, { isbn: ISBN_A }]);
+    expect(res).toMatchObject({ found: 2, skipped: 1, lookups: 1 });
+  });
+
+  it('a book given another edition meanwhile is skipped', async () => {
+    const { lib, repo } = await setup();
+    const id = await repo.addBook(book('a', null, { olid: EDITION }), { kind: 'keep' });
+    const res = await downloadMissingCovers(
+      deps(repo, async () => {
+        await repo.updateBook((await repo.getBook(id))!.copyWith({ olid: 'OL9M' }));
+        return found();
+      }),
+    );
+    expect(res).toMatchObject({ found: 0, skipped: 1 });
+    expect(row(lib, id).has_cover).toBe(0);
+  });
 });

@@ -199,6 +199,7 @@ export function RestoreDone({ report, onClose }: { report: RestoreReport; onClos
           <div>{t('bookshelf_restore_regenerated_ids', [report.uuidsRegenerated])}</div>
         )}
         <div>{t(GOALS[report.challenges])}</div>
+        {report.settings && <div>{t('bookshelf_restore_settings_restored')}</div>}
       </Lines>
     </Alert>
   );

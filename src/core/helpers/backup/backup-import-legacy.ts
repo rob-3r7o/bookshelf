@@ -85,6 +85,7 @@ export async function parseBackupV3Files(
     coversWithoutId: new Map(),
     challenges: null,
     keepChallenges: false,
+    settings: null,
     skipped: [],
     coversMissing: [],
     uuidsRegenerated: 0,

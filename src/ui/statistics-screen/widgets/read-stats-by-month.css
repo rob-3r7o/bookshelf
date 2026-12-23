@@ -94,3 +94,49 @@
   --chart-ebook: #5fcfc2;
   --chart-audio: #f2ad62;
 }
+/* Two years side by side (year-comparison-card.tsx). */
+.year-comparison-0 {
+  background: var(--chart-paper);
+}
+.year-comparison-1 {
+  background: var(--chart-ebook);
+}
+.year-comparison-table th:first-child,
+.year-comparison-table td:first-child {
+  width: 34%;
+  text-align: start;
+}
+.year-comparison-plot {
+  display: grid;
+  grid-template-columns: repeat(12, minmax(0, 1fr));
+  gap: 4px;
+  margin-block: 0.75rem;
+}
+.year-comparison-bars {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+  gap: 1px;
+  height: 120px;
+  border-bottom: 1.5px solid currentColor;
+}
+.year-comparison-bars span {
+  flex: 1;
+  max-width: 14px;
+  border-radius: 2px 2px 0 0;
+}
+.year-comparison-label {
+  display: block;
+  overflow: hidden;
+  font-size: 0.7rem;
+  text-align: center;
+  white-space: nowrap;
+}
+@media (max-width: 600px) {
+  .year-comparison-month:nth-child(even) .year-comparison-label {
+    visibility: hidden;
+  }
+  .year-comparison-label {
+    overflow: visible;
+  }
+}

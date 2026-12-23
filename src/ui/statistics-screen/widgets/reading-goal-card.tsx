@@ -22,6 +22,7 @@ import { useEffect, useRef, useState } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { ChallengeSnapshot } from '../../../logic/bloc/challenge-bloc/challenge-storage';
 import type { StatisticsPeriod } from '../../../logic/statistics/compute-statistics';
+import { goalPace } from '../../../logic/statistics/goal-pace';
 import { useAppLibrary, useAppStores } from '../../app-shell/app-stores';
 import { displayGoal, parseGoalInput, stepGoalInput } from './goal-editor';
 
@@ -36,6 +37,7 @@ interface Draft {
 export function ReadingGoalCard({
   year,
   period,
+  today = null,
   snapshot,
   generation,
   onEditStart,
@@ -43,6 +45,8 @@ export function ReadingGoalCard({
 }: {
   year: number;
   period: StatisticsPeriod;
+  /** For the pace; null when `year` is not the current one. */
+  today?: Date | null;
   snapshot: ChallengeSnapshot;
   generation: number;
   onEditStart?: () => void;
@@ -135,6 +139,15 @@ export function ReadingGoalCard({
     await stores.challenges.getState().load();
     if (stores.challenges.getState().status === 'ready') close();
   };
+  const paceText = (actual: number, target: number): string | null => {
+    if (today === null || actual >= target) return null;
+    const pace = goalPace(actual, target, today);
+    if (pace === 0) return t('bookshelf_goal_on_schedule');
+    return t(pace > 0 ? 'bookshelf_goal_ahead' : 'bookshelf_goal_behind', [
+      Math.abs(pace),
+      actual - pace,
+    ]);
+  };
   const progress = (actual: number, target: number, label: string) => (
     <Box sx={{ minWidth: 0, mt: 1 }}>
       <Typography sx={{ overflowWrap: 'anywhere' }}>
@@ -152,6 +165,11 @@ export function ReadingGoalCard({
         aria-label={label}
         aria-valuetext={t('bookshelf_goal_progress', [actual, target])}
       />
+      {paceText(actual, target) && (
+        <Typography variant="body2" color="text.secondary" sx={{ mt: 0.5 }}>
+          {paceText(actual, target)}
+        </Typography>
+      )}
     </Box>
   );
   return (

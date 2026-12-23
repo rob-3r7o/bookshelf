@@ -19,23 +19,27 @@ import {
 } from '@mui/material';
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
-import { useCurrentLocalYear } from './use-current-local-year';
+import { useToday } from './use-current-local-year';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import {
   statisticsForYear,
   type StatisticsPeriod,
 } from '../../logic/statistics/compute-statistics';
-import type { BookRecordStat, SampleAverage } from '../../model/book-yearly-stat';
+import type { BookRecordStat } from '../../model/book-yearly-stat';
 import { ReadingTime } from '../../model/reading-time';
+import { compareYears } from '../../logic/statistics/compare-years';
 import { useAppStores, useStatistics } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { LazyReadStatsByMonth } from './widgets/lazy-read-stats-by-month';
+import { averageValue } from './widgets/average-value';
+import { YearComparisonCard } from './widgets/year-comparison-card';
 import { ReadingGoalCard } from './widgets/reading-goal-card';
 import { BookCover } from '../books-screen/book-cover';
 import {
+  parseCompareYear,
   parseStatisticsYear,
   selectableYears,
   statisticsPath,
@@ -102,13 +106,6 @@ function RecordCard({
   );
 }
 
-function averageValue(average: SampleAverage, kind: 'rating' | 'pages' | 'time'): string {
-  if (average.value === null) return '0';
-  if (kind === 'time') return ReadingTime.fromMilliSeconds(average.value).format() || '0';
-  if (kind === 'pages') return `${average.value} ${t('pages_lowercase')}`;
-  return average.value.toFixed(1);
-}
-
 function PeriodCards({
   period,
   coverById,
@@ -169,7 +166,8 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const location = useLocation();
-  const currentYear = useCurrentLocalYear(clock);
+  const today = useToday(clock);
+  const currentYear = today.getFullYear();
   const [editing, setEditing] = useState<{ generation: number; key: string } | null>(null);
   const years = useMemo(
     () =>
@@ -189,6 +187,16 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
       });
   }, [invalid, navigate]);
   const selected: StatisticsYear = year ?? 'all';
+  const finishedYears = state.statistics?.years ?? [];
+  const compare = parseCompareYear(params.get('compare'), selected, finishedYears);
+  const comparison = useMemo(
+    () =>
+      state.statistics && selected !== 'all' && compare !== null
+        ? compareYears(state.statistics, selected, compare, today)
+        : null,
+    [state.statistics, selected, compare, today],
+  );
+  const others = finishedYears.filter((y) => y !== selected);
   const goalYear = selected === 'all' ? currentYear : selected;
   const goalKey = `${selected}/${goalYear}`;
   const goalRestored = editing !== null && editing.generation !== state.generation;
@@ -243,7 +251,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 label={t('bookshelf_stats_select_year')}
                 onChange={(event) => {
                   setEditing(null);
-                  void navigate(statisticsPath(event.target.value));
+                  void navigate(statisticsPath(event.target.value, compare));
                 }}
               >
                 {years.map((option) => (
@@ -253,6 +261,36 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 ))}
               </Select>
             </FormControl>
+            {selected !== 'all' && others.length > 0 && (
+              <FormControl sx={{ minWidth: 180, maxWidth: '100%', mb: 3, ml: { sm: 2 } }}>
+                <InputLabel id="statistics-compare-label" shrink>
+                  {t('bookshelf_compare_with')}
+                </InputLabel>
+                <Select<number | ''>
+                  labelId="statistics-compare-label"
+                  displayEmpty
+                  notched
+                  value={compare ?? ''}
+                  label={t('bookshelf_compare_with')}
+                  onChange={(event) => {
+                    const other = event.target.value;
+                    // The same page: Back does not step through every choice.
+                    void navigate(statisticsPath(selected, other === '' ? null : other), {
+                      replace: true,
+                    });
+                  }}
+                >
+                  <MenuItem value="">{t('bookshelf_compare_none')}</MenuItem>
+                  {[...others]
+                    .sort((x, y) => y - x)
+                    .map((y) => (
+                      <MenuItem key={y} value={y}>
+                        {y}
+                      </MenuItem>
+                    ))}
+                </Select>
+              </FormControl>
+            )}
             <Typography sx={{ mb: 2 }}>{t('bookshelf_stats_all_explanation')}</Typography>
             {selected !== 'all' && period.metrics.finishedBooks === 0 && (
               <Typography>{t('bookshelf_stats_no_dated_readings')}</Typography>
@@ -264,6 +302,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 period={
                   selected === 'all' ? statisticsForYear(state.statistics!, currentYear) : period
                 }
+                today={goalYear === currentYear ? today : null}
                 snapshot={state.goals!}
                 generation={state.generation}
                 onEditStart={() => setEditing({ generation: state.generation, key: goalKey })}
@@ -293,6 +332,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                   {t('share_year_in_books')}
                 </Button>
               )}
+              {comparison && <YearComparisonCard comparison={comparison} />}
               <PeriodCards period={period} coverById={state.statistics!.coverById} />
             </Box>
           </>

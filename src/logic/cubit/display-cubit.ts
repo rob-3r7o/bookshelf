@@ -75,7 +75,7 @@ export function createDisplayCubit(opts?: PrefOptions): StoreApi<DisplayState> {
     { fromJson: displayFromJson, toJson: displayToJson },
     opts,
   );
-  return createStore<DisplayState>((set, get) => {
+  const store = createStore<DisplayState>((set, get) => {
     const update = (patch: Partial<DisplaySettings>) => {
       set(patch);
       persist.save(get());
@@ -96,4 +96,6 @@ export function createDisplayCubit(opts?: PrefOptions): StoreApi<DisplayState> {
       },
     };
   });
+  persist.backUp(store.getState, store.setState);
+  return store;
 }

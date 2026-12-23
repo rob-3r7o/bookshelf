@@ -439,3 +439,82 @@ describe('statistics screen', () => {
     expect(screen.getByRole('combobox', { name: 'Statistics year' }).textContent).toBe('All');
   });
 });
+
+describe('comparing two years', () => {
+  const show = (path: string, today: Date) => {
+    const app = renderRoutes(
+      [path],
+      [{ path: '/statistics', element: <StatisticsScreen clock={() => today} /> }],
+    );
+    act(() => app.stores.statistics.setState(ready));
+    return app;
+  };
+
+  it('offers the other years with books, and keeps the choice in the address', async () => {
+    const { router } = show('/statistics?year=2030', new Date(2035, 0, 1));
+    expect(screen.queryByTestId('year-comparison')).toBeNull();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Compare with' }));
+    expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
+      'No other year',
+      '2029',
+    ]);
+    fireEvent.click(screen.getByRole('option', { name: '2029' }));
+    await waitFor(() => expect(router.state.location.search).toBe('?year=2030&compare=2029'));
+    const card = within(screen.getByTestId('year-comparison'));
+    expect(card.getByRole('heading', { name: '2030 compared with 2029' })).toBeTruthy();
+    const cells = (name: string) =>
+      within(card.getByRole('row', { name: new RegExp(`^${name}`) }))
+        .getAllByRole('cell')
+        .map((c) => c.textContent);
+    expect(cells('Finished books')).toEqual(['2', '1', '+1']);
+    expect(cells('Finished pages')).toEqual(['180', '300', '−120']);
+    expect(card.queryByText('Finished books up to this day of the year')).toBeNull();
+    fireEvent.click(card.getByRole('button', { name: /show/i }));
+    expect(cells('January')).toEqual(['1', '1', '0']);
+  });
+
+  it('a year of its own or an unknown one compares nothing', () => {
+    show('/statistics?year=2030&compare=2030', new Date(2035, 0, 1));
+    expect(screen.queryByTestId('year-comparison')).toBeNull();
+    cleanup();
+    show('/statistics?year=2030&compare=1999', new Date(2035, 0, 1));
+    expect(screen.queryByTestId('year-comparison')).toBeNull();
+    cleanup();
+    show('/statistics?year=all&compare=2029', new Date(2035, 0, 1));
+    expect(screen.queryByRole('combobox', { name: 'Compare with' })).toBeNull();
+  });
+
+  it('the year that is not over is also counted up to today', () => {
+    show('/statistics?year=2030&compare=2029', new Date(2030, 0, 5));
+    const row = within(screen.getByTestId('year-comparison')).getByRole('row', {
+      name: /^Finished books up to this day/,
+    });
+    expect(row.textContent).toContain('10+1'); // one by January 5, 2030; none by then in 2029
+  });
+});
+
+describe('goal pace', () => {
+  const withGoal = (today: Date) => {
+    const app = renderRoutes(
+      ['/statistics?year=2030'],
+      [{ path: '/statistics', element: <StatisticsScreen clock={() => today} /> }],
+    );
+    act(() =>
+      app.stores.statistics.setState({
+        ...ready,
+        goals: { ...goals, challenges: [new YearlyChallenge(2030, 12, null)] },
+      }),
+    );
+  };
+
+  it('says how far the current year is ahead or behind, and nothing for other years', () => {
+    withGoal(new Date(2030, 1, 3));
+    expect(screen.getByText('On schedule')).toBeTruthy();
+    cleanup();
+    withGoal(new Date(2030, 6, 2));
+    expect(screen.getByText('3 behind schedule (expected by today: 5)')).toBeTruthy();
+    cleanup();
+    withGoal(new Date(2031, 6, 2));
+    expect(screen.queryByText(/schedule/)).toBeNull();
+  });
+});

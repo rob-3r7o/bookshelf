@@ -27,11 +27,16 @@ export function createDefaultBooksFormatCubit(
     },
     opts,
   );
-  return createStore<DefaultBooksFormatState>((set) => ({
+  const store = createStore<DefaultBooksFormatState>((set) => ({
     bookFormat: persist.load() ?? BookFormat.paperback,
     setBookFormat(bookFormat) {
       set({ bookFormat });
       persist.save(bookFormat);
     },
   }));
+  persist.backUp(
+    () => store.getState().bookFormat,
+    (bookFormat) => store.setState({ bookFormat }),
+  );
+  return store;
 }

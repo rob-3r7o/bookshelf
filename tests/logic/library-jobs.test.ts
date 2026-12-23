@@ -434,10 +434,7 @@ describe('missing covers store', () => {
   };
   const throttled: CoverDownloadResult = { kind: 'error', reason: 'throttled', offline: false };
 
-  async function covers(
-    download: (isbn: string, signal: AbortSignal) => Promise<CoverDownloadResult>,
-    count = 1,
-  ) {
+  async function covers(download: MissingCoversDeps['download'], count = 1) {
     const { lib, repo, jobs } = await setup();
     const ids = await repo.importAdditionalBooks(
       Array.from({ length: count }, (_, i) => book(`c${i}`, String(1_000_000_000 + i))),

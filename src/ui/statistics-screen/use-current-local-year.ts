@@ -1,14 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 const browserClock = () => new Date();
-/** Injected in tests; called on entry, visibility, and local midnight. */
-export function useCurrentLocalYear(clock: () => Date = browserClock): number {
-  const [year, setYear] = useState(() => clock().getFullYear());
+
+/** Today's local midnight. The clock (injected in tests) is read on entry, visibility and midnight. */
+export function useToday(clock: () => Date = browserClock): Date {
+  const [day, setDay] = useState(() => midnight(clock()));
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout>;
     const refresh = () => {
       clearTimeout(timer);
       const now = clock();
-      setYear(now.getFullYear());
+      setDay(midnight(now));
       const next = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
       timer = setTimeout(refresh, next.getTime() - now.getTime());
     };
@@ -22,5 +23,9 @@ export function useCurrentLocalYear(clock: () => Date = browserClock): number {
       document.removeEventListener('visibilitychange', visible);
     };
   }, [clock]);
-  return year;
+  return useMemo(() => new Date(day), [day]);
 }
+
+const midnight = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+
+export const useCurrentLocalYear = (clock?: () => Date): number => useToday(clock).getFullYear();

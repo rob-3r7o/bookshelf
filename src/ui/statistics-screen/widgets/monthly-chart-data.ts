@@ -21,6 +21,25 @@ export function monthName(index: number): string {
   return t(monthKeys[index]!);
 }
 
+const shortMonths = [
+  'january_short',
+  'february_short',
+  'march_short',
+  'april_short',
+  'may_short',
+  'june_short',
+  'july_short',
+  'august_short',
+  'september_short',
+  'october_short',
+  'november_short',
+  'december_short',
+] as const;
+
+export function shortMonthName(index: number): string {
+  return t(shortMonths[index]!);
+}
+
 export interface MonthlyChartRow {
   readonly paper: number;
   readonly ebook: number;

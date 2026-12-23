@@ -444,18 +444,19 @@ export class Repository {
    */
   listBooksMissingCovers = async (
     ids?: readonly number[],
-  ): Promise<{ id: number; isbn: string | null; generation: string }[]> =>
+  ): Promise<{ id: number; isbn: string | null; olid: string | null; generation: string }[]> =>
     withLibraryLock(
       async () => {
         const only = ids ? ' AND id IN (SELECT value FROM json_each(?))' : '';
         const rows = await this.lib.db.select(
-          `SELECT id, isbn, ${GENERATION_SQL} AS generation FROM booksTable ` +
+          `SELECT id, isbn, olid, ${GENERATION_SQL} AS generation FROM booksTable ` +
             `WHERE deleted = 0 AND has_cover = 0${only} ORDER BY id`,
           ids ? [JSON.stringify(ids)] : [], // one value: no variable limit
         );
         return rows.map((r) => ({
           id: Number(r.id),
           isbn: typeof r.isbn === 'string' ? r.isbn : null,
+          olid: typeof r.olid === 'string' ? r.olid : null,
           generation: String(r.generation),
         }));
       },
@@ -464,7 +465,7 @@ export class Repository {
 
   /**
    * Sets a downloaded cover only if, under the lock, the book still exists, is not deleted, has no
-   * cover, its normalised ISBN is `expected.isbn`'s and the covers generation is unchanged (a
+   * cover, its normalised ISBN is `expected.isbn`'s (or its Open Library id `expected.olid`) and the covers generation is unchanged (a
    * restore in between skips it). Writes the cover file, `has_cover` and `blur_hash`, nothing
    * else: no `date_modified` (Dart), but the revision is bumped (the cover really changed).
    * `stillWanted` is checked once the lock is held and immediately before the database commit.
@@ -472,7 +473,7 @@ export class Repository {
    */
   setCoverIfStillMissing = async (
     id: number,
-    expected: { isbn: string; coversGeneration: string },
+    expected: ({ isbn: string } | { olid: string }) & { coversGeneration: string },
     bytes: Uint8Array,
     blurHash: string | null,
     opts: { stillWanted?: () => boolean } = {},
@@ -481,7 +482,7 @@ export class Repository {
     const result = await withLibraryLock(async () => {
       if (opts.stillWanted?.() === false) return 'cancelled' as const;
       const rows = await this.lib.db.select(
-        `SELECT isbn, deleted, has_cover, ${GENERATION_SQL} AS generation FROM booksTable WHERE id = ?`,
+        `SELECT isbn, olid, deleted, has_cover, ${GENERATION_SQL} AS generation FROM booksTable WHERE id = ?`,
         [id],
       );
       const row = rows[0];
@@ -489,8 +490,9 @@ export class Repository {
         !row ||
         Number(row.deleted) !== 0 ||
         Number(row.has_cover) !== 0 ||
-        typeof row.isbn !== 'string' ||
-        normalizeIsbn(row.isbn) !== normalizeIsbn(want.isbn) ||
+        ('isbn' in want
+          ? typeof row.isbn !== 'string' || normalizeIsbn(row.isbn) !== normalizeIsbn(want.isbn)
+          : row.olid !== want.olid) ||
         String(row.generation) !== want.coversGeneration
       ) {
         return 'skipped' as const;

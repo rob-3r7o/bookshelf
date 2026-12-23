@@ -1,8 +1,13 @@
 // Shown inside the app shell when a screen cannot be loaded (e.g. offline before its code was
 // fetched) or crashes, in place of React Router's developer page. No Dart counterpart.
+// A screen missing after an update of the app: the page is loaded again by itself, once, unless a
+// job (a restore, an import, covers) would be cut off.
 import { Box, Button, Typography } from '@mui/material';
+import { useContext, useEffect } from 'react';
 import { useLocation, useNavigate, useRouteError } from 'react-router';
 import { t } from '../../core/i18n/en';
+import { AppStoresContext } from './app-stores';
+import { reloadOnce } from './reload-once';
 import { ScreenAppBar } from './screen-app-bar';
 import { ScreenLoadError } from './screen-load-error';
 
@@ -10,6 +15,17 @@ export function ScreenError() {
   const notLoaded = useRouteError() instanceof ScreenLoadError;
   const location = useLocation();
   const navigate = useNavigate();
+  const stores = useContext(AppStoresContext);
+  useEffect(() => {
+    if (!notLoaded) return;
+    const covers = stores?.missingCovers.getState().phase;
+    const busy =
+      stores?.jobs.getState().job != null ||
+      covers === 'running' ||
+      covers === 'waiting' ||
+      covers === 'rate-limited';
+    if (!busy) reloadOnce();
+  }, [notLoaded, stores]);
   const retry = () => {
     // The router asks for the code again; the rest of the app stays as it is. After a crash only
     // a fresh start is safe.

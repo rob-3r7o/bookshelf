@@ -1,13 +1,14 @@
 // Port of lib/core/helpers/backup/csv_export.dart
 //
 // Same columns, order and values as Dart's `_prepareCSVExport`, encoded with `Csv().encode` and
-// `utf8.encode` (no BOM). Like Dart it exports `getAllNotDeletedBooks`: books in the trash are NOT
+// `utf8.encode`, after a byte order mark (deviation: without it Excel shows accents as
+// wrong letters; Openreads and every importer here drop it). Like Dart it exports `getAllNotDeletedBooks`: books in the trash are NOT
 // exported, although the `deleted` column exists (it is always `false`). Ratings are written as
 // `rating / 10` (a Dart double: `4.5`, `5.0`), null text fields as empty strings, and the readings
 // as `reading.toString()` joined with `;`.
 //
 // Decided (P5A-9), as in Dart: text starting with `=`, `+`, `-` or `@` is written as it is, though
-// a spreadsheet may read such a cell as a formula, and there is no byte order mark.
+// a spreadsheet may read such a cell as a formula.
 //
 // File name: Dart uses `Openreads-<y>_<m>_<d>-<h>_<m>_<s>.csv` (local time, no zero padding);
 // ours uses the `Bookshelf-` prefix like backupFileName in backup-general.ts.
@@ -106,9 +107,11 @@ export function csvExportRows(books: readonly Book[]): string[][] {
   return rows;
 }
 
-/** `Csv().encode(rows)` then `utf8.encode`. */
+const BOM = String.fromCharCode(0xfeff); // U+FEFF
+
+/** The mark, then `Csv().encode(rows)`, as UTF-8. */
 export function buildCsvExport(books: readonly Book[]): Uint8Array {
-  return utf8Bytes(encodeCsv(csvExportRows(books)));
+  return utf8Bytes(BOM + encodeCsv(csvExportRows(books)));
 }
 
 export interface CsvExportOptions {

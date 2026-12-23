@@ -1,14 +1,52 @@
 // Persistence for UI preferences (plans/phase-2.md contract 5), replacing hydrated_bloc.
 // Values are stored as the Dart store's own toJson shape under a versioned key; anything that
 // fails to load gives the store's defaults (hydrated_bloc falls back to the initial state when
-// fromJson throws). Preferences are not part of backups, like in Openreads.
+// fromJson throws). Unlike in Openreads, those registered with a `SettingsBackup` go into backups.
 
 export interface PrefStorage {
   getItem(key: string): string | null;
   setItem(key: string, value: string): void;
 }
 
+/** One store's preferences as a backup keeps them, in the store's own JSON shape. */
+export interface BackedUpPref {
+  toJson(): unknown;
+  /** Shows and stores these values. False, or a throw, when it cannot accept them. */
+  replace(json: unknown): boolean;
+}
+
+/** The settings that go into a backup (P6-3), by the name of their store. */
+export class SettingsBackup {
+  private readonly prefs = new Map<string, BackedUpPref>();
+
+  /** The first store of a name stays: React's StrictMode creates every store twice, and keeps it. */
+  register(name: string, pref: BackedUpPref): void {
+    if (!this.prefs.has(name)) this.prefs.set(name, pref);
+  }
+
+  toJson(): Record<string, unknown> {
+    return Object.fromEntries([...this.prefs].map(([name, pref]) => [name, pref.toJson()]));
+  }
+
+  /** Settings the backup lacks, or that are not valid, stay as they are. Returns how many changed hands. */
+  replace(json: Readonly<Record<string, unknown>>): number {
+    let replaced = 0;
+    for (const [name, pref] of this.prefs) {
+      if (!Object.hasOwn(json, name)) continue;
+      try {
+        if (pref.replace(json[name])) replaced++;
+        else console.warn(`${name}: the settings in the backup are not valid`);
+      } catch (e) {
+        console.warn(`${name}: the settings in the backup are not valid`, e);
+      }
+    }
+    return replaced;
+  }
+}
+
 export interface PrefOptions {
+  /** Where the store's preferences are registered to be part of backups. */
+  backup?: SettingsBackup | undefined;
   /** Defaults to `localStorage` when available; `null` keeps everything in memory. */
   storage?: PrefStorage | null;
   /** Receives load/write problems (default: console.warn). Each store warns at most once. */
@@ -35,7 +73,12 @@ export function prefPersistence<T>(
   dartStoreName: string,
   codec: { fromJson(json: unknown): T | null; toJson(value: T): unknown },
   opts: PrefOptions = {},
-): { load(): T | null; save(value: T): void } {
+): {
+  load(): T | null;
+  save(value: T): void;
+  /** Makes the preferences part of backups: `get` for a backup, `set` to show restored ones. */
+  backUp(get: () => T, set: (value: T) => void): void;
+} {
   let storage = opts.storage === undefined ? defaultStorage() : opts.storage;
   const warn = opts.warn ?? ((m: string, e?: unknown) => console.warn(m, e));
   const key = prefKey(dartStoreName);
@@ -48,6 +91,16 @@ export function prefPersistence<T>(
   if (!storage) {
     warnOnce('preferences cannot be stored in this browser; they last until the page is closed');
   }
+  const save = (value: T) => {
+    if (!storage) return;
+    try {
+      storage.setItem(key, JSON.stringify(codec.toJson(value)));
+    } catch (e) {
+      // Memory only for the rest of the session (contract 5): no half-persisted state.
+      storage = null;
+      warnOnce('could not save preferences; they last until the page is closed', e);
+    }
+  };
   return {
     load() {
       if (!storage) return null;
@@ -71,15 +124,18 @@ export function prefPersistence<T>(
         return null;
       }
     },
-    save(value) {
-      if (!storage) return;
-      try {
-        storage.setItem(key, JSON.stringify(codec.toJson(value)));
-      } catch (e) {
-        // Memory only for the rest of the session (contract 5): no half-persisted state.
-        storage = null;
-        warnOnce('could not save preferences; they last until the page is closed', e);
-      }
+    save,
+    backUp(get, set) {
+      opts.backup?.register(dartStoreName, {
+        toJson: () => codec.toJson(get()),
+        replace(json) {
+          const value = codec.fromJson(json);
+          if (value === null) return false;
+          set(value);
+          save(value);
+          return true;
+        },
+      });
     },
   };
 }

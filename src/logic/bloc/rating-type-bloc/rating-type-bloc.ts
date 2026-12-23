@@ -24,11 +24,16 @@ export function createRatingTypeBloc(opts?: PrefOptions): StoreApi<RatingTypeSta
     },
     opts,
   );
-  return createStore<RatingTypeState>((set) => ({
+  const store = createStore<RatingTypeState>((set) => ({
     ratingType: persist.load() ?? RatingType.bar,
     change(ratingType) {
       set({ ratingType });
       persist.save(ratingType);
     },
   }));
+  persist.backUp(
+    () => store.getState().ratingType,
+    (ratingType) => store.setState({ ratingType }),
+  );
+  return store;
 }

@@ -7,9 +7,12 @@ import { Box, Button, LinearProgress, Stack, Typography } from '@mui/material';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { plural, t } from '../../core/i18n/en';
-import { THROTTLE_WAIT_MS, type MissingCoversProgress } from '../../logic/download-missing-covers';
+import {
+  THROTTLE_WAIT_MS,
+  coverLookups,
+  type MissingCoversProgress,
+} from '../../logic/download-missing-covers';
 import { expectedMinutes, type MissingCoversState } from '../../logic/missing-covers-store';
-import { isPlausibleIsbn, normalizeIsbn } from '../../resources/open-library-ids';
 import { Repository } from '../../resources/repository';
 import {
   useAppLibrary,
@@ -31,9 +34,9 @@ type Phase = MissingCoversState['phase'];
  * How many books without a cover a new run would ask Open Library about. Undefined while it is
  * read, null when it could not be (Start stays possible: the run then says what is wrong).
  */
-function useLookups(idle: boolean): number | null | undefined {
+function useLookups(idle: boolean): { books: number; byIsbn: number } | null | undefined {
   const lib = useAppLibrary();
-  const [count, setCount] = useState<number | null>();
+  const [count, setCount] = useState<{ books: number; byIsbn: number } | null>();
   useEffect(() => {
     if (!idle) return undefined;
     const repo = new Repository(lib);
@@ -43,9 +46,11 @@ function useLookups(idle: boolean): number | null | undefined {
       repo.listBooksMissingCovers().then(
         (books) => {
           if (mine !== latest) return;
-          setCount(
-            books.filter((b) => b.isbn !== null && isPlausibleIsbn(normalizeIsbn(b.isbn))).length,
-          );
+          const lookups = books.map(coverLookups);
+          setCount({
+            books: lookups.filter((l) => l.edition !== null || l.isbn !== null).length,
+            byIsbn: lookups.filter((l) => l.edition === null && l.isbn !== null).length,
+          });
         },
         (error: unknown) => {
           console.warn('Books without a cover not counted', error);
@@ -173,7 +178,7 @@ export function DownloadMissingCoversScreen() {
   const active = phase === 'running' || phase === 'waiting' || phase === 'rate-limited';
   const ended = !active && phase !== 'idle';
   const lookups = useLookups(!active);
-  const canStart = online && !restoring && lookups !== undefined && lookups !== 0;
+  const canStart = online && !restoring && lookups !== undefined && lookups?.books !== 0;
   const canContinue =
     phase === 'rate-limited' || (phase === 'waiting' && progress?.wait?.reason === 'throttled');
   const explanationId = useId();
@@ -183,10 +188,10 @@ export function DownloadMissingCoversScreen() {
     : [
         online ? null : t('bookshelf_covers_offline'),
         restoring ? t('bookshelf_restoring') : null,
-        lookups === 0 ? t('bookshelf_covers_nothing') : null,
+        lookups?.books === 0 ? t('bookshelf_covers_nothing') : null,
       ].filter((reason) => reason !== null);
   /** How many lookups the time given up front is about: the run's, or a new one's. */
-  const many = active ? (progress?.lookups ?? 0) : (lookups ?? 0);
+  const many = active ? (progress?.lookups ?? 0) : (lookups?.byIsbn ?? 0);
 
   // Phase changes and the result are announced; not every book, nor every second of the countdown.
   const [shownAt] = useState(Date.now);

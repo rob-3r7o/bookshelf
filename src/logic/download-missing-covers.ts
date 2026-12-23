@@ -5,17 +5,19 @@
 // and stored in the storage format (contract 10), and the write is conditional: a book with a changed
 // ISBN, given a cover, deleted or restored meanwhile is skipped; same-ISBN edits stay eligible.
 // Open Library's limit (100 covers by ISBN every 5 minutes) pauses the run instead of failing the
-// rest of the books. Like Dart, `date_modified` is unchanged.
+// rest of the books. A book added from Open Library is asked for by its edition id first, which the
+// limit does not count, and by ISBN only when that has no cover. Like Dart, `date_modified` is unchanged.
 import {
   downloadCover,
   type CoverDownloadResult,
+  type CoverTarget,
   type DownloadedCover,
 } from './open-library/download-cover';
 import { prepareDownloadedCover, type PreparedCover } from './open-library/prepare-cover';
 import { ConnectivityService } from '../resources/connectivity-service';
 import type { LibraryEvents } from '../resources/library-events';
 import type { Repository } from '../resources/repository';
-import { isPlausibleIsbn, normalizeIsbn } from '../resources/open-library-ids';
+import { editionIdFromKey, isPlausibleIsbn, normalizeIsbn } from '../resources/open-library-ids';
 
 export const MISSING_COVERS_CONCURRENCY = 4;
 /** Open Library counts requests over 5 minutes. */
@@ -33,13 +35,13 @@ export interface MissingCoversProgress {
   /** Books with a final outcome (every one below), out of `total`. */
   done: number;
   total: number;
-  /** Books of the run with a usable ISBN, each needing a request: what the limit counts. */
+  /** Books of the run asked for by ISBN: what the limit counts. */
   lookups: number;
   /** Covers written. */
   found: number;
-  /** Open Library has no cover for the ISBN. */
+  /** Open Library has no cover for the edition or the ISBN. */
   notFound: number;
-  /** No usable ISBN, or the book changed meanwhile. */
+  /** No usable ISBN or edition id, or the book changed meanwhile. */
   skipped: number;
   /** Network, server or image errors. */
   failed: number;
@@ -55,7 +57,7 @@ export interface MissingCoversDeps {
   repo: Pick<Repository, 'listBooksMissingCovers' | 'setCoverIfStillMissing'>;
   events: Pick<LibraryEvents, 'subscribe'>;
   connectivity: Pick<ConnectivityService, 'isOnline' | 'subscribe'>;
-  download: (isbn: string, signal: AbortSignal) => Promise<CoverDownloadResult>;
+  download: (target: CoverTarget, signal: AbortSignal) => Promise<CoverDownloadResult>;
   prepare: (cover: DownloadedCover) => Promise<PreparedCover>;
   concurrency?: number;
 }
@@ -75,7 +77,14 @@ type Outcome = 'found' | 'notFound' | 'skipped' | 'failed';
 /** `network`: maybe blocked or offline, so not final yet. */
 type Attempt = Outcome | 'throttled' | 'network' | 'ended';
 
-const usableIsbn = (isbn: string | null): string => (isbn === null ? '' : normalizeIsbn(isbn));
+/** What to ask for a book's cover with, in order; each is null when the book has none. */
+export function coverLookups(book: { isbn: string | null; olid: string | null }): {
+  edition: string | null;
+  isbn: string | null;
+} {
+  const isbn = book.isbn === null ? '' : normalizeIsbn(book.isbn);
+  return { edition: editionIdFromKey(book.olid), isbn: isPlausibleIsbn(isbn) ? isbn : null };
+}
 
 /**
  * One run over the books without a cover (all of them, or `ids`). Every book stays pending until
@@ -119,8 +128,16 @@ export function startMissingCovers(
   });
 
   const pending: Item[] = [];
+  /** Books whose edition has no cover: they are not asked for by edition again after a pause. */
+  const editionTried = new Set<number>();
+  const needsIsbn = (item: Item) => {
+    const { edition, isbn } = coverLookups(item);
+    return isbn !== null && (edition === null || editionTried.has(item.id));
+  };
   /** Every book of this run: one appended twice is not tried twice. */
   const known = new Set<number>();
+  /** By edition first: what the limit does not count must not wait for it. */
+  const inOrder = (a: Item, b: Item) => Number(needsIsbn(a)) - Number(needsIsbn(b)) || a.id - b.id;
   const list = async (ids: readonly number[] | undefined) => {
     const items = await deps.repo.listBooksMissingCovers(ids);
     for (const item of items) {
@@ -128,8 +145,9 @@ export function startMissingCovers(
       known.add(item.id);
       pending.push(item);
       progress.total++;
-      if (isPlausibleIsbn(usableIsbn(item.isbn))) progress.lookups++;
+      if (needsIsbn(item)) progress.lookups++;
     }
+    pending.sort(inOrder);
     report();
   };
   // A cancelled run ends normally, also when its listing fails.
@@ -144,10 +162,30 @@ export function startMissingCovers(
     report();
   };
 
-  const attempt = async (item: Item, isbn: string): Promise<Attempt> => {
+  const attempt = async (item: Item): Promise<Attempt> => {
+    const { edition, isbn } = coverLookups(item);
     try {
-      const res = await deps.download(isbn, abort.signal);
+      const byEdition = edition !== null && !editionTried.has(item.id);
+      let res = byEdition ? await deps.download({ edition }, abort.signal) : null;
       if (ended !== null) return 'ended';
+      let wanted: { olid: string } | { isbn: string } | null = byEdition
+        ? { olid: item.olid! }
+        : null;
+      // No cover, or an unusable one, for the edition: the ISBN may still have one.
+      const unusable =
+        res === null ||
+        res.kind === 'not-found' ||
+        (res.kind === 'error' && (res.reason === 'bad-data' || res.reason === 'server'));
+      if (unusable && isbn !== null) {
+        if (byEdition) {
+          editionTried.add(item.id);
+          progress.lookups++;
+        }
+        wanted = { isbn };
+        res = await deps.download({ isbn }, abort.signal);
+        if (ended !== null) return 'ended';
+      }
+      if (res === null || wanted === null) return 'skipped';
       if (res.kind === 'not-found') return 'notFound';
       if (res.kind === 'error') {
         if (res.reason === 'throttled') return 'throttled';
@@ -157,7 +195,7 @@ export function startMissingCovers(
       if (ended !== null) return 'ended';
       const written = await deps.repo.setCoverIfStillMissing(
         item.id,
-        { isbn, coversGeneration: item.generation },
+        { ...wanted, coversGeneration: item.generation },
         prepared.bytes,
         prepared.blurHash,
         { stillWanted: () => ended === null },
@@ -185,13 +223,13 @@ export function startMissingCovers(
       while (ended === null && pause === null) {
         const item = pending.shift();
         if (!item) return;
-        const isbn = usableIsbn(item.isbn);
-        if (!isPlausibleIsbn(isbn)) {
+        const lookups = coverLookups(item);
+        if (lookups.edition === null && lookups.isbn === null) {
           finish(item, 'skipped');
           continue;
         }
         const startedAt = ++step;
-        const outcome = await attempt(item, isbn);
+        const outcome = await attempt(item);
         // `end` may have been called while waiting; a cover already committed still counts.
         if (outcome === 'ended') return;
         if (outcome === 'throttled') {
@@ -217,7 +255,8 @@ export function startMissingCovers(
     await Promise.all(Array.from({ length: n }, worker));
     if (pause === null) for (const u of unsure) finish(u.item, 'failed');
     else again.push(...unsure.map((u) => u.item));
-    pending.unshift(...again.sort((a, b) => a.id - b.id));
+    pending.push(...again);
+    pending.sort(inOrder);
     return { pause: pause as MissingCoversWait['reason'] | null, answered };
   };
 
@@ -299,7 +338,7 @@ export function startMissingCovers(
   };
 }
 
-/** The browser's dependencies: Open Library by ISBN, storage format and blurhash. */
+/** The browser's dependencies: Open Library, storage format and blurhash. */
 export function browserMissingCoversDeps(
   repo: MissingCoversDeps['repo'],
   events: MissingCoversDeps['events'],
@@ -308,7 +347,7 @@ export function browserMissingCoversDeps(
     repo,
     events,
     connectivity: new ConnectivityService(),
-    download: (isbn, signal) => downloadCover({ isbn }, { signal }),
+    download: (target, signal) => downloadCover(target, { signal }),
     prepare: prepareDownloadedCover,
   };
 }

@@ -4,6 +4,7 @@
 //   books.backup       Book.toJSON() entries joined by `@@@@@` (very old ones by `|||||`)
 //   challenges.backup  optional: the raw `reading_challenges` string
 //   <id>.jpg           one cover per book with has_cover = 1
+//   bookshelf-settings.json  optional, ours only: Openreads never looks at it
 //   info.txt           "App version: X\nBackup version: 5"
 import type { SqlBind, SqlRow, SqlStatement } from '../../../database/sql-db';
 import type { BatchResult } from '../../../database/rpc-protocol';
@@ -11,6 +12,7 @@ import type { CoverStore } from '../../../resources/cover-store';
 import type { ChallengeStorage } from '../../../logic/bloc/challenge-bloc/challenge-storage';
 import type { LibraryEvents } from '../../../resources/library-events';
 import type { SafetyCopyStore } from '../../../resources/safety-copy';
+import type { SettingsBackup } from '../../../logic/persist';
 
 export const BACKUP_VERSION = 5;
 export const BOOK_SEPARATOR = '@@@@@';
@@ -18,6 +20,7 @@ export const LEGACY_BOOK_SEPARATOR = '}|||||{';
 export const BOOKS_FILE = 'books.backup';
 export const CHALLENGES_FILE = 'challenges.backup';
 export const INFO_FILE = 'info.txt';
+export const SETTINGS_FILE = 'bookshelf-settings.json';
 
 /** Async DB surface (DbClient in the app, an adapter over a memory DB in tests). */
 export interface AsyncDb {
@@ -35,6 +38,8 @@ export interface Library {
   /** The one event source of this library (shared by repository, restore and challenges). */
   events: LibraryEvents;
   appVersion: string;
+  /** The app's settings that go into a backup; without it backups hold none. */
+  settings?: SettingsBackup;
   now?: () => number;
 }
 

@@ -108,10 +108,12 @@ describe('the missing covers screen', () => {
 
   it('says so instead of a run that does nothing', async () => {
     const { actions } = show({}, [null, '', 'no number']);
-    await screen.findByText('There is no book with an ISBN and without a cover.');
+    await screen.findByText(
+      'No book without a cover has an ISBN or an Open Library edition to look it up by.',
+    );
     expect(startButton().getAttribute('aria-disabled')).toBe('true');
     const described = startButton().getAttribute('aria-describedby')!;
-    expect(document.getElementById(described)!.textContent).toContain('There is no book');
+    expect(document.getElementById(described)!.textContent).toContain('No book without a cover');
     fireEvent.click(startButton());
     expect(actions.start).not.toHaveBeenCalled();
   });
