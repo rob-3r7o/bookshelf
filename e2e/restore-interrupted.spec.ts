@@ -36,7 +36,7 @@ test('a restore interrupted by closing the page leaves a consistent library', as
   await page.reload();
   await expect(page.getByTestId('book-count')).toHaveText('1 books');
 
-  // A safety copy to keep. (The pointer first: the startup cleanup may still be running.)
+  // A safety copy to keep.
   const copies = () =>
     page.evaluate(async () => {
       const { db, library } = window.__bookshelf!;
@@ -46,13 +46,16 @@ test('a restore interrupted by closing the page leaves a consistent library', as
   await page.evaluate(
     async (b64) => {
       const { library } = window.__bookshelf!;
-      await window.__bookshelf!.db.exec(
-        "INSERT INTO web_meta (key, value) VALUES ('safety_copy', 'kept.backup')",
-      );
-      await library.safetyCopies.write(
-        'kept.backup',
-        Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
-      );
+      // Under the library lock: the startup cleanup may still be running.
+      await navigator.locks.request('bookshelf:library', async () => {
+        await window.__bookshelf!.db.exec(
+          "INSERT INTO web_meta (key, value) VALUES ('safety_copy', 'kept.backup')",
+        );
+        await library.safetyCopies.write(
+          'kept.backup',
+          Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)),
+        );
+      });
     },
     backup(2, 10),
   );

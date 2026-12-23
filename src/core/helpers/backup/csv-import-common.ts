@@ -19,7 +19,32 @@ export class CsvImportError extends Error {
 export interface SkippedRow {
   /** 1-based index of the data row; the header is row 0 (the Dart loop variable `i`). */
   row: number;
+  /** For a translated message; `reason` is English, for logs. */
+  code: 'missing-column' | 'missing-value' | 'unreadable';
   reason: string;
+  /** The column of `missing-column` and `missing-value`. */
+  column?: string;
+}
+
+/** A row without the column `column`, or too short to have a value for it. */
+export class CsvColumnError extends RangeError {
+  constructor(
+    readonly code: 'missing-column' | 'missing-value',
+    readonly column: string,
+    row: number,
+  ) {
+    super(
+      code === 'missing-column'
+        ? `Missing column "${column}"`
+        : `Row ${row} has no value for "${column}"`,
+    );
+  }
+}
+
+export function skippedRow(row: number, e: unknown): SkippedRow {
+  return e instanceof CsvColumnError
+    ? { row, code: e.code, reason: e.message, column: e.column }
+    : { row, code: 'unreadable', reason: errorMessage(e) };
 }
 
 export interface CsvParseResult {

@@ -2,7 +2,7 @@
 // Each copy is a new file; `web_meta.safety_copy` names the current one and changes in the restore's
 // own transaction. So until a restore has committed, the previous copy stays the current one.
 // Copies made before this scheme are one file, `last-before-restore.backup`, with no pointer.
-import type { AsyncDb, Library } from '../core/helpers/backup/backup-general';
+import { withLibraryLock, type AsyncDb, type Library } from '../core/helpers/backup/backup-general';
 import type { SqlStatement } from '../database/sql-db';
 import { OPFS_ROOT } from '../database/storage-names';
 
@@ -44,15 +44,21 @@ async function currentName(db: AsyncDb): Promise<string> {
 type SafetyLibrary = Pick<Library, 'db' | 'safetyCopies'>;
 
 /** The library as it was before the last restore that took a copy; null if there is none. */
-export async function loadSafetyCopy(lib: SafetyLibrary): Promise<SafetyCopy | null> {
-  return lib.safetyCopies.read(await currentName(lib.db));
+export function loadSafetyCopy(lib: SafetyLibrary): Promise<SafetyCopy | null> {
+  // The lock: a restore finishing between the two reads would delete the file.
+  return withLibraryLock(async () => lib.safetyCopies.read(await currentName(lib.db)), {
+    mode: 'shared',
+  });
 }
 
 /** Remove every copy but the current one. Caller holds the library lock. */
 export async function removeOldSafetyCopies(lib: SafetyLibrary): Promise<void> {
   const current = await currentName(lib.db);
   for (const name of await lib.safetyCopies.list())
-    if (name !== current) await lib.safetyCopies.remove(name);
+    if (name !== current)
+      await lib.safetyCopies
+        .remove(name)
+        .catch((e: unknown) => console.warn('Old safety copy not removed', e));
 }
 
 const isNotFound = (e: unknown) => e instanceof DOMException && e.name === 'NotFoundError';

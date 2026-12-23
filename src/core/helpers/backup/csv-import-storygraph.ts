@@ -36,6 +36,8 @@ import { htmlFragmentText } from '../html-text';
 import {
   CsvImportError,
   decodeCsvBytes,
+  CsvColumnError,
+  skippedRow,
   errorMessage,
   type CsvParseOptions,
   type CsvParseResult,
@@ -88,7 +90,7 @@ export function parseStoryGraphCsvText(
     try {
       books.push(parseBook(i, csv, title, clock));
     } catch (e) {
-      skipped.push({ row: i, reason: errorMessage(e) });
+      skipped.push(skippedRow(i, e));
     }
   }
   return { books, skipped };
@@ -137,7 +139,7 @@ function getField(i: number, csv: string[][], header: string): string {
   if (index === -1) return '';
   const row = csv[i] as string[];
   if (index >= row.length) {
-    throw new RangeError(`Row ${i} has no value for "${header}"`);
+    throw new CsvColumnError('missing-value', header, i);
   }
   return dartTrim(row[index] as string);
 }

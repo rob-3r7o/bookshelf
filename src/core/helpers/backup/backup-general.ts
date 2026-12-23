@@ -41,6 +41,8 @@ export interface Library {
 /** What went wrong, for a translated message; `message` is English, for logs and the dev tool. */
 export type BackupErrorCode =
   | 'not-a-zip'
+  | 'too-large'
+  | 'zip-failed'
   | 'info-missing'
   | 'version-unsupported'
   | 'books-missing'
@@ -50,6 +52,7 @@ export type BackupErrorCode =
   | 'separator-in-book'
   | 'v3-unsupported'
   | 'safety-copy-failed'
+  | 'storage-full'
   | 'result-unknown';
 
 export class BackupError extends Error {

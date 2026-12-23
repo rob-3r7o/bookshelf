@@ -1,6 +1,6 @@
 // P5A-3a: the safety copy changes hands in the restore's own transaction, and a database that stops
 // during the commit never costs a library, its covers or its safety copy.
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { AsyncDb } from '../../src/core/helpers/backup/backup-general';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import {
@@ -9,13 +9,9 @@ import {
   restoreBackup,
   SafetyCopyError,
 } from '../../src/core/helpers/backup/backup-import';
+import { interruptedRestore } from '../../src/resources/restore-marker';
 import { LEGACY_SAFETY_COPY, loadSafetyCopy } from '../../src/resources/safety-copy';
-import {
-  memoryLibrary,
-  onSafetyCopy,
-  reopenableLibrary,
-  type TestLibrary,
-} from '../helpers/library';
+import { memoryLibrary, reopenableLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
 const library = (id: number) =>
@@ -54,6 +50,9 @@ function dying(db: AsyncDb, when: 'before commit' | 'after commit', readable = f
   return {
     select: (sql, bind) => (dead && !readable ? gone() : db.select(sql, bind)),
     batch: async (statements) => {
+      if (dead) return gone();
+      // The restore's own transaction, not the marker's.
+      if (!statements.some((s) => s.sql === 'DELETE FROM booksTable')) return db.batch(statements);
       if (when === 'after commit') await db.batch(statements);
       dead = true;
       return gone();
@@ -98,8 +97,11 @@ describe('safety copy', () => {
     const lib = await memoryLibrary();
     await seed(lib);
     const start = await contents(lib);
-    const full = onSafetyCopy(lib, () => Promise.reject(new Error('disk full')));
-    await expect(restoreBackup(full, library(3))).rejects.toThrow(SafetyCopyError);
+    lib.safetyCopies.beforeWrite = () => Promise.reject(new Error('disk full'));
+    await expect(restoreBackup(lib, library(3))).rejects.toThrow(SafetyCopyError);
+    lib.safetyCopies.beforeWrite = null;
+    expect(await copyTitles(lib)).toEqual(['Book 1']);
+    expect(filesOf(lib)).toEqual({ generations: 1, copies: 1 });
     const readFile = lib.covers.readFile.bind(lib.covers);
     lib.covers.readFile = () => Promise.reject(new Error('unreadable cover'));
     await expect(restoreBackup(lib, library(3))).rejects.toMatchObject({
@@ -162,5 +164,97 @@ describe('the database stops during the commit', () => {
     expect(report.books).toBe(1);
     expect((await contents(lib)).covers).toEqual([[3, jpeg(3)]]);
     expect(await copyTitles(lib)).toEqual(['Book 2']);
+  });
+});
+
+/**
+ * The page is killed at the `at`-th storage operation (file or database), before or after that
+ * operation takes effect; nothing works from then on, so nothing is cleaned up either.
+ */
+function killedAt(lib: TestLibrary, at: number, when: 'before' | 'after') {
+  let count = 0;
+  const wrap = <T extends object>(target: T): T =>
+    new Proxy(target, {
+      get(t, key) {
+        const value: unknown = Reflect.get(t, key);
+        if (typeof value !== 'function') return value;
+        return async (...args: unknown[]) => {
+          count++;
+          if (count < at) return value.apply(t, args) as unknown;
+          if (count === at && when === 'after') await (value.apply(t, args) as Promise<unknown>);
+          throw new Error('page killed');
+        };
+      },
+    });
+  const killed = {
+    ...lib,
+    db: wrap(lib.db),
+    covers: wrap(lib.covers),
+    safetyCopies: wrap(lib.safetyCopies),
+  };
+  return { killed, reached: () => count >= at };
+}
+
+describe('the page is killed at any point of a restore', () => {
+  for (const source of ['another backup', 'the safety copy'] as const)
+    for (const when of ['before', 'after'] as const)
+      it(`${source}, killed ${when} each storage operation: all old or all new`, async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+        const outcomes: string[] = [];
+        for (let at = 1; ; at++) {
+          const { lib, reopen } = await reopenableLibrary();
+          await seed(lib);
+          const old = await contents(lib);
+          const bytes = source === 'another backup' ? library(3) : library(1);
+          const wanted = source === 'another backup' ? 'Book 3' : 'Book 1';
+          const { killed, reached } = killedAt(lib, at, when);
+          await restoreBackup(killed, bytes).catch(() => undefined);
+          if (!reached()) break;
+
+          const after = await reopen();
+          const now = await contents(after);
+          const id = Number(wanted.slice(-1));
+          const isNew = now.titles[0] === wanted;
+          expect(now).toEqual(
+            isNew
+              ? {
+                  titles: [wanted],
+                  covers: [[id, jpeg(id)]],
+                  challenges: `{"year":${2000 + id},"books":${id},"pages":null}`,
+                }
+              : old,
+          );
+          expect(await copyTitles(after)).toEqual([isNew ? 'Book 2' : 'Book 1']);
+          expect(filesOf(after)).toEqual({ generations: 1, copies: 1 });
+          const marker = await interruptedRestore(after.db);
+          if (marker !== null) expect(marker).toBe(isNew ? 'completed' : 'not-completed');
+          outcomes.push(`${isNew ? 'new' : 'old'} ${marker}`);
+        }
+        expect(outcomes).toContain('old not-completed');
+        expect(outcomes).toContain('new completed');
+        warn.mockRestore();
+      });
+
+  it('a full disk at any file: unchanged, no leftovers, and the space is free again', async () => {
+    const many = makeBackup({
+      books: [1, 2, 3].map((id) => bookEntry(id, { has_cover: 1 })),
+      covers: { 1: jpeg(1), 2: jpeg(2), 3: jpeg(3) },
+    });
+    for (let ok = 0; ok < 3; ok++) {
+      const lib = await memoryLibrary();
+      await seed(lib);
+      const start = await contents(lib);
+      let left = ok;
+      const write = lib.covers.writeFile.bind(lib.covers);
+      lib.covers.writeFile = (...args) =>
+        left-- > 0
+          ? write(...args)
+          : Promise.reject(new DOMException('Quota exceeded', 'QuotaExceededError'));
+      await expect(restoreBackup(lib, many)).rejects.toMatchObject({ code: 'storage-full' });
+      expect(await contents(lib)).toEqual(start);
+      expect(await copyTitles(lib)).toEqual(['Book 1']);
+      expect(filesOf(lib)).toEqual({ generations: 1, copies: 1 });
+      expect(await interruptedRestore(lib.db)).toBeNull();
+    }
   });
 });

@@ -10,13 +10,17 @@ import {
   restoreBackupFile,
   UnreadableEntriesError,
 } from '../../src/core/helpers/backup/backup-import';
-import { parseBackupV4 } from '../../src/core/helpers/backup/backup-import-legacy';
+import { parseBackupV4Files } from '../../src/core/helpers/backup/backup-import-legacy';
+import { ARCHIVE_LIMITS, unzipWithin } from '../../src/core/helpers/backup/zip-core';
+import { runAtOnce } from '../../src/core/helpers/in-slices';
 import { Repository } from '../../src/resources/repository';
 import { memoryLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
 const V4_FIXTURE = resolve(import.meta.dirname, '../fixtures/Openreads-4-synthetic.backup');
 const skip = { skipSafetyCopy: true } as const;
+const parseBackupV4 = (bytes: Uint8Array) =>
+  runAtOnce(parseBackupV4Files(unzipWithin(bytes, ARCHIVE_LIMITS)));
 
 function v4(
   entries: Record<string, unknown>[],

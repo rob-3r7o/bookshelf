@@ -28,7 +28,8 @@ import { decodeCsv } from '../csv/csv';
 import { dartDoubleTryParse, dartRound } from '../csv/dart-number';
 import {
   decodeCsvBytes,
-  errorMessage,
+  CsvColumnError,
+  skippedRow,
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
@@ -49,7 +50,7 @@ export function parseBookwyrmCsv(
     try {
       books.push(parseBook(i, csv, clock));
     } catch (e) {
-      skipped.push({ row: i, reason: errorMessage(e) });
+      skipped.push(skippedRow(i, e));
     }
   }
   return { books, skipped };
@@ -76,13 +77,13 @@ function optionalCell(i: number, csv: string[][], name: string): string | null {
 /** `csv[i][csv[0].indexOf(name)].toString()`; throws like Dart's RangeError when it can't. */
 function requiredCell(i: number, csv: string[][], name: string): string {
   const index = (csv[0] as string[]).indexOf(name);
-  if (index === -1) throw new RangeError(`Missing column "${name}"`);
+  if (index === -1) throw new CsvColumnError('missing-column', name, i);
   return cell(i, csv, name, index);
 }
 
 function cell(i: number, csv: string[][], name: string, index: number): string {
   const row = csv[i] as string[];
-  if (index >= row.length) throw new RangeError(`Row ${i} has no value for "${name}"`);
+  if (index >= row.length) throw new CsvColumnError('missing-value', name, i);
   return row[index] as string;
 }
 

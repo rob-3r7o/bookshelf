@@ -89,6 +89,7 @@ for (const viewport of [
     test('keyboard journey stays coherent through edit, trash, restore and reload', async ({
       page,
     }) => {
+      test.slow(); // The longest journey: about 10 s alone, over 30 s beside other test runs.
       await restoreLibrary(page, [
         { id: 1, title: 'Journey cover', status: 0, finishYear: 2026, pages: 100, cover: 1 },
         { id: 2, title: 'Journey paper', status: 0, finishYear: 2026, pages: 200 },

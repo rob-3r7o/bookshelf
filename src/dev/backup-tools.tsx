@@ -16,7 +16,7 @@ import {
   UnreadableEntriesError,
   type RestoreReport,
 } from '../core/helpers/backup/backup-import';
-import { backupFileName } from '../core/helpers/backup/backup-general';
+import { BackupError, backupFileName } from '../core/helpers/backup/backup-general';
 import { useDatabase } from '../database/database-context';
 import { browserLibrary } from '../resources/library';
 import { loadSafetyCopy } from '../resources/safety-copy';
@@ -63,17 +63,15 @@ export default function BackupTools() {
     if (!picked) return;
     try {
       setError('');
-      const bytes = new Uint8Array(await picked.arrayBuffer());
       const result = await restoreBackupFile(
         browserLibrary(db),
-        { name: picked.name, bytes },
+        { name: picked.name, bytes: picked },
         { skipSafetyCopy: skip },
       );
       setReport(result);
       setPicked(null);
       setConfirm(false);
       setSkipConfirm(false);
-      await refresh();
     } catch (e) {
       if (e instanceof SafetyCopyError) {
         setError(`Could not save the safety copy; the library is unchanged. ${message(e)}`);
@@ -84,11 +82,15 @@ export default function BackupTools() {
         setError(
           e instanceof UnreadableEntriesError
             ? `${message(e)} Entries: ${e.skipped.map((s) => `#${s.index + 1}: ${s.reason}`).join('; ')}`
-            : `Restore failed; the library is unchanged. ${message(e)}`,
+            : e instanceof BackupError && e.code === 'result-unknown'
+              ? `The restore may or may not have gone through. Reload the page to see. ${message(e)}`
+              : `Restore failed; the library is unchanged. ${message(e)}`,
         );
       }
       setConfirm(false);
+      return;
     }
+    await refresh().catch((e: unknown) => setError(message(e)));
   }
 
   async function exportBackup() {

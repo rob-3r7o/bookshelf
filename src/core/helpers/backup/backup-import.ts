@@ -5,7 +5,7 @@
 // swap leaves the previous library exactly as it was.
 import { coverFileName } from '../../../resources/cover-store';
 import { collectCoverGarbage, reconcileCoverMappings } from '../../../resources/covers';
-import { strFromU8, unzipSync } from 'fflate';
+import { strFromU8 } from 'fflate';
 import { insertBookStatement } from '../../../database/database-controler';
 import { Book } from '../../../model/book';
 import {
@@ -18,8 +18,12 @@ import {
   removeOldSafetyCopies,
   setSafetyCopyStatement,
 } from '../../../resources/safety-copy';
+import { clearRestoreMarker, markRestoreRunning } from '../../../resources/restore-marker';
 import type { SqlStatement } from '../../../database/sql-db';
+import { runAtOnce, runInSlices } from '../in-slices';
 import { createBackupUnlocked } from './backup-export';
+import { backupErrorOfZip, unzipArchive } from './zip';
+import { ARCHIVE_LIMITS, unzipWithin, type ArchiveLimits, type ZipFiles } from './zip-core';
 import {
   BACKUP_VERSION,
   BOOKS_FILE,
@@ -27,7 +31,6 @@ import {
   BackupError,
   CHALLENGES_FILE,
   INFO_FILE,
-  LEGACY_BOOK_SEPARATOR,
   currentCoverGeneration,
   parseInfoVersion,
   setCoverGenerationStatement,
@@ -40,6 +43,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export interface SkippedEntry {
   /** 0-based position in books.backup. */
   index: number;
+  /** For a translated message; `reason` is English, for logs and the dev tool. */
+  code: 'unreadable' | 'duplicate-id';
   reason: string;
 }
 
@@ -106,17 +111,48 @@ export class UnreadableEntriesError extends BackupError {
   }
 }
 
+export function unreadableEntry(index: number, e: unknown): SkippedEntry {
+  return { index, code: 'unreadable', reason: e instanceof Error ? e.message : String(e) };
+}
+
 /**
- * The book entries of a `books.backup` text (v4 and v5), validated as a whole: any unreadable
+ * The entries of a books.backup file, decoded one at a time: a v4 file holds the covers as number
+ * lists and can be larger than the longest string a browser allows. The first v2 backups' `|||||`
+ * separates entries only between braces.
+ */
+export function* splitBookEntries(bytes: Uint8Array): Generator<string> {
+  if (bytes.length === 0) return;
+  const AT = 0x40;
+  const BAR = 0x7c;
+  const isRun = (at: number, byte: number) => {
+    for (let i = 0; i < BOOK_SEPARATOR.length; i++) if (bytes[at + i] !== byte) return false;
+    return true;
+  };
+  // The byte order mark is dropped at the start of the file only, as when decoding it whole.
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+  let start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  for (let i = start; i < bytes.length; i++) {
+    const byte = bytes[i];
+    if (byte !== AT && byte !== BAR) continue;
+    const between = byte === BAR && i > start && bytes[i - 1] === 0x7d && bytes[i + 5] === 0x7b;
+    if (!isRun(i, byte) || (byte === BAR && !between)) continue;
+    yield decoder.decode(bytes.subarray(start, i));
+    start = i + BOOK_SEPARATOR.length;
+    i = start - 1;
+  }
+  yield decoder.decode(bytes.subarray(start));
+}
+
+/**
+ * The book entries of a `books.backup` file (v4 and v5), validated as a whole: any unreadable
  * entry throws `UnreadableEntriesError` (contract 7). `coverOf` returns the entry's cover bytes,
  * `null` for no cover, or `'missing'` when the entry claims a cover the archive lacks; it may
- * throw to mark the entry unreadable.
+ * throw to mark the entry unreadable. Yields between entries (see in-slices.ts).
  */
-export function parseBookEntries(
-  text: string,
+export function* parseBookEntries(
+  bytes: Uint8Array,
   coverOf: (book: Book, json: Record<string, unknown>) => Uint8Array | null | 'missing',
-): ParsedBackup {
-  const normalized = text.replaceAll(LEGACY_BOOK_SEPARATOR, `}${BOOK_SEPARATOR}{`);
+): Generator<void, ParsedBackup> {
   const parsed: ParsedBackup = {
     books: [],
     covers: new Map(),
@@ -129,8 +165,10 @@ export function parseBookEntries(
   };
   const ids = new Set<number>();
   const uuids = new Set<string>();
-  const entries = normalized === '' ? [] : normalized.split(BOOK_SEPARATOR);
-  entries.forEach((entry, index) => {
+  let index = -1;
+  for (const entry of splitBookEntries(bytes)) {
+    index++;
+    yield;
     let book: Book;
     let cover: Uint8Array | null | 'missing';
     try {
@@ -141,13 +179,13 @@ export function parseBookEntries(
       book = Book.fromJSON(json as Record<string, unknown>);
       cover = coverOf(book, json as Record<string, unknown>);
     } catch (e) {
-      parsed.skipped.push({ index, reason: e instanceof Error ? e.message : String(e) });
-      return;
+      parsed.skipped.push(unreadableEntry(index, e));
+      continue;
     }
     if (book.id !== null) {
       if (ids.has(book.id)) {
-        parsed.skipped.push({ index, reason: `duplicate id ${book.id}` });
-        return;
+        parsed.skipped.push({ index, code: 'duplicate-id', reason: `duplicate id ${book.id}` });
+        continue;
       }
       ids.add(book.id);
     }
@@ -168,7 +206,7 @@ export function parseBookEntries(
       parsed.coversMissing.push(book.id);
     }
     parsed.books.push(book);
-  });
+  }
   // Contract 7: validate everything first. A partly unreadable backup replaces nothing.
   if (parsed.skipped.length > 0) throw new UnreadableEntriesError(parsed.skipped);
   return parsed;
@@ -192,15 +230,8 @@ export function parseChallengesFile(files: Record<string, Uint8Array>): string |
   return raw;
 }
 
-/** Parse and validate a v5 archive without touching any storage. Throws `BackupError`. */
-export function parseBackup(bytes: Uint8Array): ParsedBackup {
-  let files: Record<string, Uint8Array>;
-  try {
-    files = unzipSync(bytes);
-  } catch {
-    throw new BackupError('not-a-zip', 'This file is not a valid backup (not a zip archive).');
-  }
-
+/** Parse and validate the files of a v5 archive. Throws `BackupError`. */
+function* parseBackupFiles(files: ZipFiles): Generator<void, ParsedBackup> {
   const infoBytes = files[INFO_FILE];
   const version = parseInfoVersion(infoBytes ? strFromU8(infoBytes) : undefined);
   if (version !== BACKUP_VERSION) {
@@ -216,7 +247,7 @@ export function parseBackup(bytes: Uint8Array): ParsedBackup {
   const booksBytes = files[BOOKS_FILE];
   if (!booksBytes) throw new BackupError('books-missing', 'This backup has no books.backup file.');
 
-  const parsed = parseBookEntries(strFromU8(booksBytes), (book) => {
+  const parsed = yield* parseBookEntries(booksBytes, (book) => {
     if (!book.hasCover) return null;
     const cover = book.id !== null ? files[coverFileName(book.id)] : undefined;
     return cover && cover.length > 0 ? cover : 'missing';
@@ -226,33 +257,67 @@ export function parseBackup(bytes: Uint8Array): ParsedBackup {
   return parsed;
 }
 
+/** Parse a v5 archive at once, on this thread, without touching any storage (Node, tests). */
+export function parseBackup(bytes: Uint8Array): ParsedBackup {
+  let files: ZipFiles;
+  try {
+    files = unzipWithin(bytes, ARCHIVE_LIMITS);
+  } catch (e) {
+    throw backupErrorOfZip(e);
+  }
+  return runAtOnce(parseBackupFiles(files));
+}
+
+/** v3 and v4 keep the covers inside their one big entry, so only the total limits it. */
+const LEGACY_LIMITS: Partial<ArchiveLimits> = { textBytes: ARCHIVE_LIMITS.totalBytes };
+
+async function unzipBackup(
+  source: Uint8Array | Blob,
+  limits?: Partial<ArchiveLimits>,
+): Promise<ZipFiles> {
+  try {
+    return await unzipArchive(source, limits);
+  } catch (e) {
+    throw backupErrorOfZip(e);
+  }
+}
+
 /** Replace the whole library with a v5 backup's content. All or nothing. */
-export async function restoreBackup(
+export function restoreBackup(
   lib: Library,
-  bytes: Uint8Array,
+  source: Uint8Array | Blob,
   opts: RestoreOptions = {},
 ): Promise<RestoreReport> {
-  // async: parse errors reject the promise rather than throw synchronously.
-  return applyParsedBackup(lib, parseBackup(bytes), opts);
+  return restoreParsed(
+    lib,
+    async () => runInSlices(parseBackupFiles(await unzipBackup(source))),
+    opts,
+  );
 }
 
 /**
  * Restore a backup file the way Openreads on Android picks the format: a name containing
- * `Openreads-4-` is v4, `openreads_3_` is v3, anything else must be v5 (info.txt).
+ * `Openreads-4-` is v4, `openreads_3_` is v3, anything else must be v5 (info.txt). A picked file
+ * is best passed as the `Blob` it is: only the zip worker then reads it into memory.
  */
 export async function restoreBackupFile(
   lib: Library,
-  file: { name: string; bytes: Uint8Array },
+  file: { name: string; bytes: Uint8Array | Blob },
   opts: RestoreOptions = {},
 ): Promise<RestoreReport> {
+  const v4 = file.name.includes('Openreads-4-');
+  if (!v4 && !file.name.includes('openreads_3_')) return restoreBackup(lib, file.bytes, opts);
   const legacy = await import('./backup-import-legacy');
-  if (file.name.includes('Openreads-4-')) {
-    return applyParsedBackup(lib, legacy.parseBackupV4(file.bytes), opts);
-  }
-  if (file.name.includes('openreads_3_')) {
-    return applyParsedBackup(lib, await legacy.parseBackupV3(lib, file.bytes, lib.now), opts);
-  }
-  return restoreBackup(lib, file.bytes, opts);
+  return restoreParsed(
+    lib,
+    async () => {
+      const files = await unzipBackup(file.bytes, LEGACY_LIMITS);
+      return v4
+        ? runInSlices(legacy.parseBackupV4Files(files))
+        : legacy.parseBackupV3Files(lib, files, lib.now);
+    },
+    opts,
+  );
 }
 
 /**
@@ -275,102 +340,127 @@ async function allocateMissingIds(lib: Library, parsed: ParsedBackup): Promise<v
   parsed.coversWithoutId.clear();
 }
 
-/** Replace the whole library with parsed backup content (any version). All or nothing. */
-export async function applyParsedBackup(
+/**
+ * Replace the whole library with what `parse` returns (any version). All or nothing. The lock and
+ * the marker cover the parsing too: expanding a large archive is when a page is likeliest killed.
+ */
+async function restoreParsed(
   lib: Library,
-  parsed: ParsedBackup,
-  opts: RestoreOptions = {},
+  parse: () => Promise<ParsedBackup>,
+  opts: RestoreOptions,
 ): Promise<RestoreReport> {
-  const report = await withLibraryLock(async (): Promise<RestoreReport> => {
-    await allocateMissingIds(lib, parsed);
-    const oldGeneration = await currentCoverGeneration(lib.db);
+  const report = await withLibraryLock(async () => {
     const generation = newGenerationName(lib.now?.());
-    const copyName = opts.skipSafetyCopy ? null : newSafetyCopyName(lib.now?.());
-    /** Undo our own file writes; anything left is removed at the next startup. */
-    const discard = async () => {
-      await lib.covers.removeGeneration(generation).catch(() => undefined);
-      if (copyName !== null) await lib.safetyCopies.remove(copyName).catch(() => undefined);
-    };
-
-    if (copyName !== null) {
-      try {
-        const { bytes: current } = await createBackupUnlocked(lib);
-        await lib.safetyCopies.write(copyName, current);
-      } catch (e) {
-        await discard();
-        throw new SafetyCopyError(e);
-      }
-    }
-    // Books, the covers pointer, the challenges and the safety copy pointer change in one transaction.
-    const statements: SqlStatement[] = [
-      { sql: 'DELETE FROM booksTable' },
-      { sql: 'DELETE FROM web_covers' },
-    ];
+    await markRestoreRunning(lib.db, generation);
     try {
-      for (const [id, cover] of parsed.covers) {
-        await lib.covers.writeFile(generation, coverFileName(id), cover);
-      }
-      for (const book of parsed.books) statements.push(insertBookStatement(book));
+      const done = await replaceLibrary(lib, await parse(), generation, opts);
+      await clearRestoreMarker(lib.db);
+      return done;
     } catch (e) {
-      await discard();
+      // With an unknown result the marker stays: the next start can tell.
+      if (!(e instanceof BackupError && e.code === 'result-unknown'))
+        await clearRestoreMarker(lib.db);
       throw e;
     }
-    // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
-    for (const book of parsed.books) {
-      if (book.hasCover && book.id !== null && parsed.covers.has(book.id)) {
-        statements.push({
-          sql: 'INSERT INTO web_covers (book_id, file) VALUES (?, ?)',
-          bind: [book.id, coverFileName(book.id)],
-        });
-      }
-    }
-    statements.push(setCoverGenerationStatement(generation));
-    if (copyName !== null) statements.push(setSafetyCopyStatement(copyName));
-    if (!parsed.keepChallenges) statements.push(saveChallengesStatement(parsed.challenges));
-    try {
-      await lib.db.batch(statements);
-    } catch (e) {
-      // A rejected call does not prove that nothing was committed: the worker can die after the
-      // commit, before its reply. Delete only what the database says it does not use.
-      const now = await currentCoverGeneration(lib.db).catch(() => null);
-      if (now === null) {
-        throw new BackupError(
-          'result-unknown',
-          `The database stopped during the restore: ${e instanceof Error ? e.message : String(e)}`,
-          [],
-          { cause: e },
-        );
-      }
-      if (now !== generation) {
-        await discard();
-        throw e;
-      }
-    }
-
-    // Committed: from here on the restore has succeeded. Leftover files are harmless and are
-    // removed again at the next startup, so a cleanup failure is only logged.
-    await removeOtherCoverGenerations(lib, generation, oldGeneration).catch((e: unknown) =>
-      console.warn('Cover cleanup after restore failed; will retry at startup', e),
-    );
-    await removeOldSafetyCopies(lib).catch((e: unknown) =>
-      console.warn('Safety copy cleanup failed; will retry at startup', e),
-    );
-
-    return {
-      books: parsed.books.length,
-      covers: parsed.covers.size,
-      skipped: parsed.skipped,
-      coversMissing: parsed.coversMissing,
-      uuidsRegenerated: parsed.uuidsRegenerated,
-      challenges: parsed.keepChallenges
-        ? 'kept'
-        : parsed.challenges === null
-          ? 'cleared'
-          : 'restored',
-    };
   });
   lib.events.emit({ kind: 'all' });
   return report;
+}
+
+/** Caller holds the library lock. */
+async function replaceLibrary(
+  lib: Library,
+  parsed: ParsedBackup,
+  generation: string,
+  opts: RestoreOptions,
+): Promise<RestoreReport> {
+  await allocateMissingIds(lib, parsed);
+  const oldGeneration = await currentCoverGeneration(lib.db);
+  const copyName = opts.skipSafetyCopy ? null : newSafetyCopyName(lib.now?.());
+  /** Undo our own file writes; anything left is removed at the next startup. */
+  const discard = async () => {
+    await lib.covers.removeGeneration(generation).catch(() => undefined);
+    if (copyName !== null) await lib.safetyCopies.remove(copyName).catch(() => undefined);
+  };
+
+  if (copyName !== null) {
+    try {
+      const { bytes: current } = await createBackupUnlocked(lib);
+      await lib.safetyCopies.write(copyName, current);
+    } catch (e) {
+      await discard();
+      throw new SafetyCopyError(e);
+    }
+  }
+  // Books, the covers pointer, the challenges and the safety copy pointer change in one transaction.
+  const statements: SqlStatement[] = [
+    { sql: 'DELETE FROM booksTable' },
+    { sql: 'DELETE FROM web_covers' },
+  ];
+  try {
+    for (const [id, cover] of parsed.covers) {
+      await lib.covers.writeFile(generation, coverFileName(id), cover);
+    }
+    for (const book of parsed.books) statements.push(insertBookStatement(book));
+  } catch (e) {
+    await discard();
+    if (e instanceof Error && e.name === 'QuotaExceededError')
+      throw new BackupError('storage-full', e.message, [], { cause: e });
+    throw e;
+  }
+  // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
+  for (const book of parsed.books) {
+    if (book.hasCover && book.id !== null && parsed.covers.has(book.id)) {
+      statements.push({
+        sql: 'INSERT INTO web_covers (book_id, file) VALUES (?, ?)',
+        bind: [book.id, coverFileName(book.id)],
+      });
+    }
+  }
+  statements.push(setCoverGenerationStatement(generation));
+  if (copyName !== null) statements.push(setSafetyCopyStatement(copyName));
+  if (!parsed.keepChallenges) statements.push(saveChallengesStatement(parsed.challenges));
+  try {
+    await lib.db.batch(statements);
+  } catch (e) {
+    // A rejected call does not prove that nothing was committed: the worker can die after the
+    // commit, before its reply. Delete only what the database says it does not use.
+    const now = await currentCoverGeneration(lib.db).catch(() => null);
+    if (now === null) {
+      throw new BackupError(
+        'result-unknown',
+        `The database stopped during the restore: ${e instanceof Error ? e.message : String(e)}`,
+        [],
+        { cause: e },
+      );
+    }
+    if (now !== generation) {
+      await discard();
+      throw e;
+    }
+  }
+
+  // Committed: from here on the restore has succeeded. Leftover files are harmless and are
+  // removed again at the next startup, so a cleanup failure is only logged.
+  await removeOtherCoverGenerations(lib, generation, oldGeneration).catch((e: unknown) =>
+    console.warn('Cover cleanup after restore failed; will retry at startup', e),
+  );
+  await removeOldSafetyCopies(lib).catch((e: unknown) =>
+    console.warn('Safety copy cleanup failed; will retry at startup', e),
+  );
+
+  return {
+    books: parsed.books.length,
+    covers: parsed.covers.size,
+    skipped: parsed.skipped,
+    coversMissing: parsed.coversMissing,
+    uuidsRegenerated: parsed.uuidsRegenerated,
+    challenges: parsed.keepChallenges
+      ? 'kept'
+      : parsed.challenges === null
+        ? 'cleared'
+        : 'restored',
+  };
 }
 
 /**
@@ -380,10 +470,13 @@ export async function applyParsedBackup(
  */
 export function cleanupCoverGenerations(lib: Library): Promise<void> {
   return withLibraryLock(async () => {
-    await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
-    await reconcileCoverMappings(lib);
-    await collectCoverGarbage(lib);
-    await removeOldSafetyCopies(lib);
+    try {
+      await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
+      await reconcileCoverMappings(lib);
+      await collectCoverGarbage(lib);
+    } finally {
+      await removeOldSafetyCopies(lib);
+    }
   });
 }
 

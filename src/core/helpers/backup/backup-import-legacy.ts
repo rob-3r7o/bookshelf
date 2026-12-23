@@ -1,15 +1,16 @@
 // Port of the legacy (Android-only) restore paths of lib/core/helpers/backup/backup_import.dart:
 // `_restoreBackupVersion4` / `_restoreChallengeTargetsV4` (P1-2a) and v3 (P1-2b).
-// Both feed the same validated, all-or-nothing staged restore as v5 (`applyParsedBackup`);
+// Both feed the same validated, all-or-nothing staged restore as v5 (`restoreBackupFile`);
 // Dart's per-book "skip and show a snackbar" becomes Phase 0's whole-file refusal.
-import { unzipSync, strFromU8 } from 'fflate';
 import { BOOKS_FILE, BackupError, type Library } from './backup-general';
 import {
   parseBookEntries,
   parseChallengesFile,
   UnreadableEntriesError,
+  unreadableEntry,
   type ParsedBackup,
 } from './backup-import';
+import type { ZipFiles } from './zip-core';
 import { dartIntTryParse } from '../csv/dart-number';
 import {
   bookFromBackupV3FromJson,
@@ -17,14 +18,6 @@ import {
 } from '../../../model/book-from-backup-v3';
 import { yearFromBackupV3FromJson } from '../../../model/year-from-backup-v3';
 import { YearlyChallenge } from '../../../model/yearly-challenge';
-
-function unzip(bytes: Uint8Array): Record<string, Uint8Array> {
-  try {
-    return unzipSync(bytes);
-  } catch {
-    throw new BackupError('not-a-zip', 'This file is not a valid backup (not a zip archive).');
-  }
-}
 
 /**
  * Dart `Uint8List.fromList(json['cover'].cast<int>())`: a list of integers, each truncated to its
@@ -48,13 +41,12 @@ function embeddedCover(value: unknown): Uint8Array | null {
  * its cover as a `cover` byte list; `challenges.backup` replaces the challenges, its absence
  * clears them. No info.txt check (Android picks v4 by file name). Ids are kept as in the file.
  */
-export function parseBackupV4(bytes: Uint8Array): ParsedBackup {
-  const files = unzip(bytes);
+export function* parseBackupV4Files(files: ZipFiles): Generator<void, ParsedBackup> {
   const booksBytes = files[BOOKS_FILE];
   if (!booksBytes) throw new BackupError('books-missing', 'This backup has no books.backup file.');
   // Dart: a non-null `cover` makes hasCover true; has_cover in the JSON is otherwise kept, but a
   // flag without bytes would point at no file, so we store has_cover = 0 then (contract 3).
-  const parsed = parseBookEntries(strFromU8(booksBytes), (_book, json) => {
+  const parsed = yield* parseBookEntries(booksBytes, (_book, json) => {
     const cover = embeddedCover(json.cover);
     return cover && cover.length > 0 ? cover : null;
   });
@@ -69,12 +61,11 @@ export function parseBackupV4(bytes: Uint8Array): ParsedBackup {
  * ones (Dart returns early); an empty `Year` table → clear; otherwise replace.
  * Deviation: Dart computes a blurhash for each cover here; we store null and Phase 3 backfills it.
  */
-export async function parseBackupV3(
+export async function parseBackupV3Files(
   lib: Library,
-  bytes: Uint8Array,
+  files: ZipFiles,
   clock: () => number = Date.now,
 ): Promise<ParsedBackup> {
-  const files = unzip(bytes);
   const booksSql = files['books.sql'];
   if (!booksSql) throw new BackupError('books-missing', 'This backup has no books.sql file.');
   const read = lib.db.readDetachedDatabase?.bind(lib.db);
@@ -109,7 +100,7 @@ export async function parseBackupV3(
       }
       parsed.books.push(book);
     } catch (e) {
-      parsed.skipped.push({ index, reason: e instanceof Error ? e.message : String(e) });
+      parsed.skipped.push(unreadableEntry(index, e));
     }
   });
   if (parsed.skipped.length > 0) throw new UnreadableEntriesError(parsed.skipped);

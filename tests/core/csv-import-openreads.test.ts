@@ -435,7 +435,14 @@ describe('parseOpenreadsCsv: per-row skips (Dart try/catch per book)', () => {
     const text = csvOf(row({ title: 'Before' }), short, row({ title: 'After' }));
     const r = parseOpenreadsCsv(bytes(text));
     expect(r.books.map((b) => b.title)).toEqual(['Before', 'After']);
-    expect(r.skipped).toEqual([{ row: 2, reason: expect.stringContaining('Row 2') as string }]);
+    expect(r.skipped).toEqual([
+      {
+        row: 2,
+        code: 'missing-value',
+        column: expect.any(String) as string,
+        reason: expect.stringContaining('Row 2') as string,
+      },
+    ]);
   });
 
   it('a row longer than the header is fine: extra cells are ignored', () => {

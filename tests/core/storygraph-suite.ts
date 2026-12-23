@@ -298,7 +298,14 @@ export function registerStoryGraphTests(): void {
       const h = 'Title,Read Status,Authors';
       const r = parseStoryGraphCsv(bytes(`${h}\nA,read,Someone\nB,read\nC,read,Other`));
       expect(r.books.map((b) => b.title)).toEqual(['A', 'C']);
-      expect(r.skipped).toEqual([{ row: 2, reason: expect.stringContaining('Authors') as string }]);
+      expect(r.skipped).toEqual([
+        {
+          row: 2,
+          code: 'missing-value',
+          column: 'Authors',
+          reason: 'Row 2 has no value for "Authors"',
+        },
+      ]);
     });
 
     it('PER ROW: NaN / Infinity ratings make Dart round() throw: row skipped', () => {

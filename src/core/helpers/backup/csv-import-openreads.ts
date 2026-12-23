@@ -25,7 +25,8 @@ import { decodeCsv } from '../csv/csv';
 import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
 import {
   decodeCsvBytes,
-  errorMessage,
+  CsvColumnError,
+  skippedRow,
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
@@ -58,7 +59,7 @@ export function parseOpenreadsCsv(
     try {
       books.push(parseBook(i, csv, clock));
     } catch (e) {
-      skipped.push({ row: i, reason: errorMessage(e) });
+      skipped.push(skippedRow(i, e));
     }
   }
   return { books, skipped };
@@ -80,9 +81,7 @@ function cell(i: number, csv: string[][], field: string): string {
   const index = (csv[0] as string[]).indexOf(field);
   const row = csv[i] as string[];
   if (index < 0 || index >= row.length) {
-    throw new RangeError(
-      index < 0 ? `Missing column "${field}"` : `Row ${i} has no value for "${field}"`,
-    );
+    throw new CsvColumnError(index < 0 ? 'missing-column' : 'missing-value', field, i);
   }
   return row[index] as string;
 }

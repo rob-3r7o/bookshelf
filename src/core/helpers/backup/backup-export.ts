@@ -1,7 +1,7 @@
 // Port of lib/core/helpers/backup/backup_export.dart (`prepareTemporaryBackup`,
 // `_writeTempBackupFile`). Produces the zip bytes; saving/sharing is up to the UI.
 import { coverSnapshot } from '../../../resources/covers';
-import { strToU8, zipSync, type Zippable } from 'fflate';
+import { strToU8 } from 'fflate';
 import { Book } from '../../../model/book';
 import {
   BACKUP_VERSION,
@@ -13,6 +13,8 @@ import {
   withLibraryLock,
   type Library,
 } from './backup-general';
+import { backupErrorOfZip, zipArchive, type ZipOptions } from './zip';
+import type { ZipEntry } from './zip-core';
 
 export interface ExportReport {
   books: number;
@@ -21,13 +23,18 @@ export interface ExportReport {
   missingCovers: number[];
 }
 
-export function createBackup(lib: Library): Promise<{ bytes: Uint8Array; report: ExportReport }> {
-  return withLibraryLock(() => createBackupUnlocked(lib));
+/** Aborting `signal` rejects with its reason and releases the library lock. */
+export function createBackup(
+  lib: Library,
+  opts: ZipOptions = {},
+): Promise<{ bytes: Uint8Array; report: ExportReport }> {
+  return withLibraryLock(() => createBackupUnlocked(lib, opts));
 }
 
 /** For callers already holding the library lock. */
 export async function createBackupUnlocked(
   lib: Library,
+  opts: ZipOptions = {},
 ): Promise<{ bytes: Uint8Array; report: ExportReport }> {
   const rows = await lib.db.select('SELECT * FROM booksTable ORDER BY id');
   const books = rows.map((r) => Book.fromJSON(r));
@@ -43,17 +50,18 @@ export async function createBackupUnlocked(
     );
   }
 
-  const files: Zippable = {};
+  const files: Record<string, ZipEntry> = {};
   const entries: string[] = [];
   const report: ExportReport = { books: books.length, covers: 0, missingCovers: [] };
 
   for (const book of books) {
+    opts.signal?.throwIfAborted();
     let out = book;
     if (book.hasCover && book.id !== null) {
       const file = coverFileOf.get(book.id);
       const cover = file === undefined ? null : await lib.covers.readFile(generation, file);
       if (cover) {
-        files[`${book.id}.jpg`] = [cover, { level: 0 }]; // JPEGs don't compress
+        files[`${book.id}.jpg`] = { bytes: cover, store: true };
         report.covers++;
       } else {
         // Openreads would export has_cover = 1 and then drop this book on restore.
@@ -64,10 +72,15 @@ export async function createBackupUnlocked(
     entries.push(JSON.stringify(out.toJSON()));
   }
 
-  files[BOOKS_FILE] = strToU8(entries.join(BOOK_SEPARATOR));
+  const text = (s: string): ZipEntry => ({ bytes: strToU8(s), store: false });
+  files[BOOKS_FILE] = text(entries.join(BOOK_SEPARATOR));
   const challenges = await lib.challenges.load();
-  if (challenges !== null) files[CHALLENGES_FILE] = strToU8(challenges);
-  files[INFO_FILE] = strToU8(`App version: ${lib.appVersion}\nBackup version: ${BACKUP_VERSION}`);
+  if (challenges !== null) files[CHALLENGES_FILE] = text(challenges);
+  files[INFO_FILE] = text(`App version: ${lib.appVersion}\nBackup version: ${BACKUP_VERSION}`);
 
-  return { bytes: zipSync(files, { level: 6 }), report };
+  try {
+    return { bytes: await zipArchive(files, opts), report };
+  } catch (e) {
+    throw backupErrorOfZip(e);
+  }
 }
