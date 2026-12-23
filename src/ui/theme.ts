@@ -62,6 +62,36 @@ const palette = (c: SchemeColors, error: string) => ({
   divider: c.divider,
 });
 
+/**
+ * High contrast mode (Windows) removes every background: what only a background showed (what is
+ * selected, where a dialog or a button ends) gets another sign.
+ */
+const SELECTED = [
+  '[aria-current="page"]',
+  '[role="tab"][aria-selected="true"]',
+  '[role="radio"][aria-checked="true"]',
+  '.MuiButton-root[aria-pressed="true"]',
+  '.MuiChip-root[aria-pressed="true"]',
+  'label:has(> input[type="radio"]:checked)',
+];
+const FORCED_COLORS = {
+  [SELECTED.join()]: {
+    forcedColorAdjust: 'none',
+    backgroundColor: 'Highlight !important',
+    color: 'HighlightText !important',
+  },
+  [SELECTED.map((s) => `${s} *`).join()]: { color: 'HighlightText !important' },
+  '.MuiButton-contained, .MuiFab-root, .MuiChip-filled, .MuiFilledInput-root, .MuiDialog-paper, .MuiPopover-paper, .MuiAutocomplete-paper, .MuiSnackbarContent-root':
+    { border: '1px solid !important' },
+  // A favourite is a full heart, any other book's an outline.
+  '.MuiIconButton-root[aria-pressed="false"] svg': {
+    fill: 'none',
+    stroke: 'currentColor',
+    strokeWidth: 2,
+  },
+  '.MuiLinearProgress-root': { forcedColorAdjust: 'none', outline: '1px solid CanvasText' },
+} as const;
+
 export function buildTheme(look: ThemeLook) {
   const { light, dark } = schemeColors(look);
   const font = appFont(look.fontFamily);
@@ -91,6 +121,7 @@ export function buildTheme(look: ThemeLook) {
           // A title takes the focus after a change of page; it cannot be used, so it has no ring.
           'h1:focus': { outline: 'none' },
           'html[dir="rtl"] input[dir="ltr"]': { textAlign: 'end' },
+          '@media (forced-colors: active)': FORCED_COLORS,
         },
       },
       MuiChip: { styleOverrides: { label: { unicodeBidi: 'plaintext' } } },

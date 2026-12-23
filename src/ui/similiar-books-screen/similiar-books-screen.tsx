@@ -23,7 +23,7 @@ function SimilarTitle({ kind, value }: { kind: SimilarKind; value: string }) {
     kind === 'author' ? `${t('author')}: ` : kind === 'publisher' ? `${t('publisher')}: ` : '';
   const valueSx =
     kind === 'tag'
-      ? { border: 1, borderColor: 'divider', borderRadius: 4, px: 1.5, py: 0.25, fontSize: 16 }
+      ? { border: 1, borderColor: 'divider', borderRadius: 4, px: 1.5, py: 0.25, fontSize: '1rem' }
       : { fontWeight: 'bold' };
   return (
     <>

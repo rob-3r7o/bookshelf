@@ -112,18 +112,18 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
             <Typography
               component="span"
               dir="auto"
-              sx={{ fontSize: 14, minHeight: 0, textAlign: 'left', ...clampLines(20) }}
+              sx={{ fontSize: '0.875rem', minHeight: 0, textAlign: 'left', ...clampLines(20) }}
             >
               {title}
             </Typography>
             <Box component="span" sx={{ display: 'block' }}>
               {pages !== null ? (
-                <Typography component="span" sx={{ display: 'block', fontSize: 12 }}>
+                <Typography component="span" sx={{ display: 'block', fontSize: '0.75rem' }}>
                   {`${pages} ${t('pages_lowercase')}`}
                 </Typography>
               ) : null}
               {date !== '' && !dateBelow ? (
-                <Typography component="span" sx={{ display: 'block', fontSize: 14 }}>
+                <Typography component="span" sx={{ display: 'block', fontSize: '0.875rem' }}>
                   {date}
                 </Typography>
               ) : null}
@@ -137,7 +137,7 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
           dir="auto"
           color="text.secondary"
           sx={{
-            fontSize: 11,
+            fontSize: '0.6875rem',
             px: 0.5,
             textAlign: showCover ? 'center' : 'left',
             ...clampLines(2),
@@ -151,7 +151,7 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
           component="span"
           dir="auto"
           sx={{
-            fontSize: 13,
+            fontSize: '0.8125rem',
             px: 0.5,
             textAlign: showCover ? 'center' : 'left',
             pb: 0.25,

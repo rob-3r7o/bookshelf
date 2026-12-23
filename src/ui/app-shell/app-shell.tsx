@@ -37,7 +37,7 @@ export function AppShell() {
         sx={{
           flex: 1,
           minWidth: 0,
-          pb: bottomNav ? `${BOTTOM_NAV_HEIGHT}px` : 0,
+          pb: bottomNav ? BOTTOM_NAV_HEIGHT : 0,
         }}
       >
         <Outlet />

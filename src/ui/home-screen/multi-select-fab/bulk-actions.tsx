@@ -8,7 +8,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import { IconButton, SpeedDial, SpeedDialAction, SpeedDialIcon, Tooltip } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
-import { BOTTOM_NAV_HEIGHT } from '../../app-shell/navigation';
+import { ABOVE_BOTTOM_NAV } from '../../app-shell/navigation';
 import type { BulkAction } from './use-bulk-edit';
 
 const ACTIONS: { action: BulkAction; label: () => string; icon: ReactNode }[] = [
@@ -53,7 +53,7 @@ export function BulkSpeedDial({ onAction }: { onAction: (action: BulkAction) => 
       ariaLabel={t('selected')}
       data-testid="bulk-speed-dial"
       icon={<SpeedDialIcon icon={<EditIcon />} />}
-      sx={{ position: 'fixed', right: 16, bottom: BOTTOM_NAV_HEIGHT + 16 }}
+      sx={{ position: 'fixed', right: 16, bottom: ABOVE_BOTTOM_NAV }}
     >
       {ACTIONS.map(({ action, label, icon }) => (
         <SpeedDialAction

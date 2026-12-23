@@ -148,7 +148,7 @@ export function BookScreenAppBar({
           aria-labelledby={questionId}
           data-testid="confirm-dialog"
         >
-          <DialogTitle id={questionId} sx={{ fontSize: 18 }}>
+          <DialogTitle id={questionId} sx={{ fontSize: '1.125rem' }}>
             {t(CONFIRM_QUESTION[confirm])}
           </DialogTitle>
           <DialogActions sx={{ px: 3, pb: 2 }}>

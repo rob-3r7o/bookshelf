@@ -17,7 +17,9 @@ import { t } from '../../core/i18n/en';
 import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from './nav-items';
 import type { Section } from './routes';
 
-export const BOTTOM_NAV_HEIGHT = 56;
+/** Grows with the browser's font size, so the labels are not cut. */
+export const BOTTOM_NAV_HEIGHT = 'max(56px, 3.5rem)';
+export const ABOVE_BOTTOM_NAV = `calc(${BOTTOM_NAV_HEIGHT} + 16px)`;
 const RAIL_WIDTH = 88;
 const DRAWER_WIDTH = 256;
 
