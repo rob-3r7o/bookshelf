@@ -476,7 +476,6 @@ export const en = {
   bookshelf_summary_sort_descending: 'Newest or highest first',
   bookshelf_summary_no_matching_covers: 'No books with covers match these options.',
   bookshelf_summary_reset_filters: 'Reset options',
-  bookshelf_summary_back_to_statistics: 'Back to statistics for {}',
   bookshelf_summary_preview: 'Year summary poster preview',
   bookshelf_summary_year_unavailable:
     'This year is unavailable. Return to statistics to select a year.',

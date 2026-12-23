@@ -1,4 +1,5 @@
 // Port of lib/ui/statistics_screen/widgets/read_stats_by_month.dart
+import { Button } from '@mui/material';
 import { Bar, BarChart, ResponsiveContainer, YAxis, usePlotArea, useYAxisScale } from 'recharts';
 import { useId, useMemo, useState, type KeyboardEvent } from 'react';
 import type { BookReadStat } from '../../../model/book-read-stat';
@@ -181,14 +182,13 @@ export function ReadStatsByMonth({ series, kind }: ReadStatsByMonthProps) {
         </p>
       )}
       <ChartLegendElement sums={data.sums} />
-      <button
-        type="button"
+      <Button
         aria-expanded={tableOpen}
         aria-controls={`${id}-table`}
         onClick={() => setTableOpen((open) => !open)}
       >
         {t(tableOpen ? 'bookshelf_stats_chart_data_hide' : 'bookshelf_stats_chart_data_show')}
-      </button>
+      </Button>
       <div id={`${id}-table`} hidden={!tableOpen}>
         <ChartDataTable data={data} caption={title} />
       </div>

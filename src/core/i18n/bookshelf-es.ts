@@ -244,7 +244,6 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_summary_sort_descending: 'Primero lo más reciente o alto',
   bookshelf_summary_no_matching_covers: 'Ningún libro con portada coincide con estas opciones.',
   bookshelf_summary_reset_filters: 'Restablecer opciones',
-  bookshelf_summary_back_to_statistics: 'Volver a las estadísticas de {}',
   bookshelf_summary_preview: 'Vista previa del póster del año',
   bookshelf_summary_year_unavailable:
     'Este año no está disponible. Vuelve a las estadísticas para elegir uno.',

@@ -111,7 +111,18 @@ function Field({ params, ...p }: BookTextFieldProps & { params?: AutocompleteRen
           ...paramInput,
           disableUnderline: true,
           readOnly,
-          startAdornment: <InputAdornment position="start">{icon}</InputAdornment>,
+          startAdornment: (
+            // Over several lines the icon stays beside the first one (7px: the padding Autocomplete
+            // gives the text).
+            <InputAdornment
+              position="start"
+              style={
+                lines === 'single' ? undefined : { marginTop: params ? 7 : 0, height: '1.4375em' }
+              }
+            >
+              {icon}
+            </InputAdornment>
+          ),
           endAdornment: (
             <>
               {clearButton}

@@ -243,7 +243,6 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_summary_sort_descending: 'Prima i più recenti o i più alti',
   bookshelf_summary_no_matching_covers: 'Nessun libro con copertina corrisponde a queste opzioni.',
   bookshelf_summary_reset_filters: 'Ripristina le opzioni',
-  bookshelf_summary_back_to_statistics: 'Torna alle statistiche del {}',
   bookshelf_summary_preview: "Anteprima del poster dell'anno",
   bookshelf_summary_year_unavailable:
     'Questo anno non è disponibile. Torna alle statistiche per sceglierne uno.',
