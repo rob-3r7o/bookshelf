@@ -20,7 +20,7 @@ const BOOKS: BookSpec[] = [
 ];
 
 const key = (store: string) => `bookshelf:pref:v1:${store}`;
-const titles = (page: Page) => page.locator('[data-testid=book-card] h3').allTextContents();
+const titles = (page: Page) => page.locator('[data-testid=book-card] h2').allTextContents();
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 
 async function setStored(page: Page, entries: Record<string, string>) {

@@ -90,7 +90,7 @@ const emitOnly = (page: Page, ids: number[]) =>
     ids,
   );
 
-const titles = (page: Page) => page.locator('[data-testid=book-card] h3').allTextContents();
+const titles = (page: Page) => page.locator('[data-testid=book-card] h2').allTextContents();
 
 for (const vp of VIEWPORTS) {
   test.describe(vp.name, () => {

@@ -5,6 +5,7 @@
 // the chosen star again, or use the clear button.
 import CloseIcon from '@mui/icons-material/Close';
 import { Box, IconButton, Rating } from '@mui/material';
+import { focusAfter } from '../../common/focus-after';
 import { ratingKeyDown } from '../../common/rating-keys';
 import { ab } from '../strings';
 import { ratingLabels } from '../../common/rating-labels';
@@ -50,7 +51,12 @@ export function BookRatingBar({
       <IconButton
         aria-label={ab('bookshelf_clear_rating')}
         disabled={rating === null || readOnly}
-        onClick={onClear}
+        onClick={(e) => {
+          // The choice "no rating", which is now the chosen one.
+          const none = e.currentTarget.parentElement?.querySelector<HTMLElement>('input[value=""]');
+          onClear();
+          focusAfter(e, none);
+        }}
         sx={{ ml: 0.5 }}
       >
         <CloseIcon />

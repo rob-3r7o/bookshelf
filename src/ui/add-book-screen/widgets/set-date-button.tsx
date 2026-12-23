@@ -9,6 +9,7 @@ import { IconButton, InputAdornment, TextField } from '@mui/material';
 import type { ReactElement } from 'react';
 import type { DartDateTime } from '../../../model/dart-date-time';
 import { fromDateInputValue, toDateInputValue } from '../reading-dates';
+import { fieldOf, focusAfter } from '../../common/focus-after';
 import { ab } from '../strings';
 
 export function SetDateButton({
@@ -59,7 +60,11 @@ export function SetDateButton({
                   size="small"
                   edge="end"
                   aria-label={ab('bookshelf_clear_named', [label])}
-                  onClick={() => onChange(null)}
+                  onClick={(e) => {
+                    const field = fieldOf(e.currentTarget);
+                    onChange(null);
+                    focusAfter(e, field);
+                  }}
                 >
                   <ClearIcon fontSize="small" />
                 </IconButton>

@@ -18,6 +18,7 @@ import {
 } from '@mui/material';
 import type { KeyboardEvent, ReactElement, ReactNode, Ref } from 'react';
 import { normalizeForSearch } from '../../../core/helpers/helpers';
+import { fieldOf, focusAfter } from '../../common/focus-after';
 import { ab } from '../strings';
 
 const MAX_SUGGESTIONS = 50;
@@ -69,7 +70,11 @@ function Field({ params, ...p }: BookTextFieldProps & { params?: AutocompleteRen
         // Keyboard users edit the text itself; the button is for mouse and touch.
         tabIndex={-1}
         aria-label={ab('bookshelf_clear_named', [label])}
-        onClick={() => change('')}
+        onClick={(e) => {
+          const field = fieldOf(e.currentTarget);
+          change('');
+          focusAfter(e, field);
+        }}
       >
         <ClearIcon fontSize="small" />
       </IconButton>

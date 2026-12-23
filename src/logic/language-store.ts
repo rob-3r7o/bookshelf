@@ -41,12 +41,15 @@ const browser = (): readonly string[] =>
 
 export function createLanguageStore(opts: LanguageOptions = {}): StoreApi<LanguageState> {
   const { browserLanguages = browser, load = loadTexts, startMs = 4000, ...prefOptions } = opts;
-  const persist = prefPersistence<string | null>(
+  const persist = prefPersistence<{ locale: string | null }>(
     'Locale',
     {
       // A language that is no longer offered: back to the browser's.
-      fromJson: (json) => (isRecord(json) && isLanguage(json.locale) ? json.locale : null),
-      toJson: (locale) => ({ locale }),
+      fromJson: (json) =>
+        isRecord(json) && (json.locale === null || isLanguage(json.locale))
+          ? { locale: json.locale }
+          : null,
+      toJson: ({ locale }) => ({ locale }),
     },
     prefOptions,
   );
@@ -71,13 +74,13 @@ export function createLanguageStore(opts: LanguageOptions = {}): StoreApi<Langua
         document.documentElement.lang = tag;
         document.documentElement.dir = directionOf(tag);
       }
-      if (store) persist.save(choice);
+      if (store) persist.save({ locale: choice });
       set({ choice, active: tag });
       return 'done';
     };
 
     return {
-      choice: persist.load(),
+      choice: persist.load()?.locale ?? null,
       active: ENGLISH,
       startFailed: false,
       async start() {

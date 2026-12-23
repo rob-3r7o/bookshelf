@@ -11,6 +11,7 @@ import { t } from '../../../core/i18n/en';
 import type { ReadingTime } from '../../../model/reading-time';
 import { readingTimeFromInput } from '../reading-time-input';
 import { ResponsiveSheet } from '../../app-shell/responsive-sheet';
+import { focusAfter } from '../../common/focus-after';
 import { ab } from '../strings';
 
 const digits = (text: string, max: number) => text.replace(/\D/g, '').slice(0, max);
@@ -65,7 +66,11 @@ export function ReadingTimeField({
       {time && !readOnly ? (
         <IconButton
           aria-label={ab('bookshelf_clear_reading_time')}
-          onClick={() => onChange(null)}
+          onClick={(e) => {
+            const field = e.currentTarget.previousElementSibling as HTMLElement | null;
+            onChange(null);
+            focusAfter(e, field);
+          }}
           sx={{ mr: 0.5 }}
         >
           <CloseIcon />

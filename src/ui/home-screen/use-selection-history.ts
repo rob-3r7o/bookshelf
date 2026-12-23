@@ -13,13 +13,7 @@
 //    instead of pushing on top of it, so no marker is left behind.
 //  - A marker entry met with nothing selected (a reload, or Forward onto it) is stepped back over.
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  NavigationType,
-  useLocation,
-  useNavigate,
-  type Location,
-  type Path,
-} from 'react-router';
+import { NavigationType, useLocation, useNavigate, type Location, type Path } from 'react-router';
 import { useNavigationGuard } from '../app-shell/use-navigation-guard';
 
 export interface SelectionMarkerState {
