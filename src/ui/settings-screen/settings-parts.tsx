@@ -14,8 +14,9 @@ import {
   ListItemText,
   Typography,
 } from '@mui/material';
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode, type Ref } from 'react';
 import { Link } from 'react-router';
+import { waitingSx } from './waiting-sx';
 
 /** The theme's focus tint alone is faint, so keyboard focus also gets an outline. */
 const focusSx = {
@@ -26,15 +27,30 @@ const focusSx = {
   },
 } as const;
 
-/** What a tile does: go to a screen, open an outside page in a new tab, or open a dialog. */
-type TileAction = { to: string } | { href: string } | { onClick: () => void };
+/** What a tile does: go to a screen, open an outside page in a new tab, or act on the spot. */
+type TileAction =
+  | { to: string }
+  | { href: string }
+  | {
+      onClick: (event: MouseEvent<HTMLElement>) => void;
+      /** False when the tile does not open a dialog. */
+      popup?: boolean;
+      disabled?: boolean;
+    };
 
 export function Tile({
   icon,
   title,
   description,
+  buttonRef,
   ...action
-}: { icon: ReactNode; title: string; description?: ReactNode } & TileAction) {
+}: {
+  icon: ReactNode;
+  title: string;
+  description?: ReactNode;
+  /** The button of a tile with `onClick`. */
+  buttonRef?: Ref<HTMLButtonElement>;
+} & TileAction) {
   const content = (
     <>
       <ListItemIcon>{icon}</ListItemIcon>
@@ -62,9 +78,16 @@ export function Tile({
         <ListItemButton
           component="button"
           type="button"
-          aria-haspopup="dialog"
-          onClick={action.onClick}
-          sx={[focusSx, { width: '100%', textAlign: 'left' }]}
+          ref={buttonRef}
+          aria-haspopup={action.popup === false ? undefined : 'dialog'}
+          aria-disabled={action.disabled || undefined}
+          onClick={(e: MouseEvent<HTMLElement>) => {
+            if (action.disabled) return;
+            // Safari does not focus a clicked button; a dialog returns the focus to it.
+            e.currentTarget.focus();
+            action.onClick(e);
+          }}
+          sx={[focusSx, waitingSx, { width: '100%', textAlign: 'left' }]}
         >
           {content}
         </ListItemButton>

@@ -15,9 +15,16 @@ export interface SafetyCopy {
   modified: Date;
 }
 
+export interface SafetyCopyFile {
+  blob: Blob;
+  modified: Date;
+}
+
 export interface SafetyCopyStore {
   write(name: string, bytes: Uint8Array): Promise<void>;
   read(name: string): Promise<SafetyCopy | null>;
+  /** Like `read`, without loading the bytes: a copy can be as large as the library. */
+  open(name: string): Promise<SafetyCopyFile | null>;
   /** Does nothing if there is no such file. */
   remove(name: string): Promise<void>;
   list(): Promise<string[]>;
@@ -47,6 +54,13 @@ type SafetyLibrary = Pick<Library, 'db' | 'safetyCopies'>;
 export function loadSafetyCopy(lib: SafetyLibrary): Promise<SafetyCopy | null> {
   // The lock: a restore finishing between the two reads would delete the file.
   return withLibraryLock(async () => lib.safetyCopies.read(await currentName(lib.db)), {
+    mode: 'shared',
+  });
+}
+
+/** The same, for the screen: its date, and the file to download. */
+export function openSafetyCopy(lib: SafetyLibrary): Promise<SafetyCopyFile | null> {
+  return withLibraryLock(async () => lib.safetyCopies.open(await currentName(lib.db)), {
     mode: 'shared',
   });
 }
@@ -83,17 +97,20 @@ export class OpfsSafetyCopyStore implements SafetyCopyStore {
     }
   }
 
-  async read(name: string): Promise<SafetyCopy | null> {
+  async open(name: string): Promise<SafetyCopyFile | null> {
     try {
       const file = await (await (await this.dirOf(name)).getFileHandle(name)).getFile();
-      return {
-        bytes: new Uint8Array(await file.arrayBuffer()),
-        modified: new Date(file.lastModified),
-      };
+      return { blob: file, modified: new Date(file.lastModified) };
     } catch (e) {
       if (isNotFound(e)) return null;
       throw e;
     }
+  }
+
+  async read(name: string): Promise<SafetyCopy | null> {
+    const file = await this.open(name);
+    if (!file) return null;
+    return { bytes: new Uint8Array(await file.blob.arrayBuffer()), modified: file.modified };
   }
 
   async remove(name: string): Promise<void> {
@@ -124,6 +141,14 @@ export class MemorySafetyCopyStore implements SafetyCopyStore {
   }
   read(name: string) {
     return Promise.resolve(this.files.get(name) ?? null);
+  }
+  open(name: string) {
+    const copy = this.files.get(name);
+    return Promise.resolve(
+      copy
+        ? { blob: new Blob([copy.bytes as Uint8Array<ArrayBuffer>]), modified: copy.modified }
+        : null,
+    );
   }
   remove(name: string) {
     this.files.delete(name);

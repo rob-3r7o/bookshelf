@@ -82,7 +82,7 @@ describe('library jobs', () => {
     const release = await holdLock();
     const first = jobs.getState().buildBackup();
     expect(jobs.getState().job).toEqual({ kind: 'backup' });
-    expect(await jobs.getState().restoreFile(pickedFile(9))).toBe(false);
+    expect(await jobs.getState().restore({ from: 'file', file: pickedFile(9) })).toBe(false);
     expect(await jobs.getState().importBooks([book('x')], { skipPresent: true, skipped: [] })).toBe(
       false,
     );
@@ -97,7 +97,9 @@ describe('library jobs', () => {
     await jobs.getState().buildBackup();
     const { report, file } = jobs.getState();
     expect(report).toMatchObject({ status: 'done', kind: 'backup', report: { books: 1 } });
-    expect(parseBackup(file!.bytes).books.map((b) => b.title)).toEqual(['one']);
+    expect(
+      parseBackup(new Uint8Array(await file!.data.arrayBuffer())).books.map((b) => b.title),
+    ).toEqual(['one']);
     jobs.getState().leaveScreen();
     expect(jobs.getState().file).toBeNull();
     expect(jobs.getState().report).toBe(report);
@@ -120,11 +122,26 @@ describe('library jobs', () => {
     expect(jobs.getState().file!.name).toMatch(/\.csv$/);
   });
 
+  it('a failed restore keeps what it was restoring, to offer it again without a copy', async () => {
+    const { jobs, lib, repo } = await setup();
+    lib.safetyCopies.beforeWrite = () => {
+      throw new Error('full');
+    };
+    const source = { from: 'file', file: pickedFile(5) } as const;
+    expect(await jobs.getState().restore(source)).toBe(false);
+    jobs.getState().leaveScreen();
+    const report = jobs.getState().report!;
+    expect(report).toMatchObject({ kind: 'restore', error: { code: 'safety-copy-failed' } });
+    expect(report).toHaveProperty('source', source);
+    expect(await jobs.getState().restore(source, { skipSafetyCopy: true })).toBe(true);
+    expect((await repo.getAllBooks()).map((b) => b.id)).toEqual([5]);
+  });
+
   it('a restore goes on after leaving, warns before closing only while it runs', async () => {
     const { jobs, repo, closingIsWarned } = await setup();
     expect(closingIsWarned()).toBe(false);
     const release = await holdLock();
-    const restoring = jobs.getState().restoreFile(pickedFile(5));
+    const restoring = jobs.getState().restore({ from: 'file', file: pickedFile(5) });
     jobs.getState().leaveScreen();
     expect(jobs.getState().job).toEqual({ kind: 'restore' });
     expect(closingIsWarned()).toBe(true);
@@ -137,7 +154,9 @@ describe('library jobs', () => {
 
   it('a failure is a report with the error; the next job clears it', async () => {
     const { jobs, closingIsWarned } = await setup();
-    expect(await jobs.getState().restoreFile(new File(['no'], 'x'))).toBe(false);
+    expect(await jobs.getState().restore({ from: 'file', file: new File(['no'], 'x') })).toBe(
+      false,
+    );
     expect(jobs.getState().report).toMatchObject({
       status: 'failed',
       kind: 'restore',
@@ -167,11 +186,11 @@ describe('library jobs', () => {
 
   it('the safety copy: none yet, then swapping back and forth', async () => {
     const { jobs, repo } = await setup();
-    expect(await jobs.getState().restoreSafetyCopy()).toBe(false);
-    await jobs.getState().restoreFile(pickedFile(5));
-    expect(await jobs.getState().restoreSafetyCopy()).toBe(true);
+    expect(await jobs.getState().restore({ from: 'safety-copy' })).toBe(false);
+    await jobs.getState().restore({ from: 'file', file: pickedFile(5) });
+    expect(await jobs.getState().restore({ from: 'safety-copy' })).toBe(true);
     expect((await repo.getAllBooks()).map((b) => b.title)).toEqual(['one']);
-    await jobs.getState().restoreSafetyCopy();
+    await jobs.getState().restore({ from: 'safety-copy' });
     expect((await repo.getAllBooks()).map((b) => b.id)).toEqual([5]);
   });
 });
@@ -218,15 +237,15 @@ describe('what counts as a backup', () => {
 
   it('restoring a picked file makes the library clean, restoring the safety copy does not', async () => {
     const { jobs, reminder, repo } = await setup();
-    await jobs.getState().restoreFile(pickedFile(5));
+    await jobs.getState().restore({ from: 'file', file: pickedFile(5) });
     await reminder.getState().refresh();
     expect(reminder.getState()).toMatchObject({ dirty: false, lastBackupAt: null });
-    await jobs.getState().restoreSafetyCopy();
+    await jobs.getState().restore({ from: 'safety-copy' });
     await reminder.getState().refresh();
     expect(reminder.getState().dirty).toBe(true);
 
     // A change queued right behind the restore is not in the picked file.
-    const restoring = jobs.getState().restoreFile(pickedFile(6));
+    const restoring = jobs.getState().restore({ from: 'file', file: pickedFile(6) });
     await vi.waitFor(async () => expect((await repo.getAllBooks())[0]!.id).toBe(6));
     await repo.insertBook(book('after'));
     await restoring;
@@ -484,7 +503,7 @@ describe('missing covers store', () => {
     const { store, phase, jobs, repo } = await covers(() => new Promise((r) => (answer = r)));
     store.getState().start();
     await vi.waitFor(() => expect(answer).toBeDefined());
-    const restoring = jobs.getState().restoreFile(pickedFile(2));
+    const restoring = jobs.getState().restore({ from: 'file', file: pickedFile(2) });
     await restoring;
     answer(found);
     await phase('restored');

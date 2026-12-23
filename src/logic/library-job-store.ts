@@ -12,6 +12,9 @@ import type { BackupReminderState } from './backup-reminder-store';
 
 export type JobKind = 'backup' | 'csv-export' | 'restore' | 'csv-import';
 
+/** What a restore reads; a `File` is only a handle, so keeping it costs nothing. */
+export type RestoreSource = { from: 'file'; file: File } | { from: 'safety-copy' };
+
 export type JobResult =
   | { kind: 'backup'; name: string; report: ExportReport }
   | { kind: 'csv-export'; name: string }
@@ -26,13 +29,16 @@ export type JobResult =
 export type JobReport =
   | ({ status: 'done' } & JobResult)
   /** `error` is a `BackupError` with a code, or anything else: a generic text. */
-  | { status: 'failed'; kind: JobKind; error: unknown };
+  | { status: 'failed'; kind: Exclude<JobKind, 'restore'>; error: unknown }
+  /** `source`: to offer the same restore again without a safety copy. */
+  | { status: 'failed'; kind: 'restore'; error: unknown; source: RestoreSource };
 
 /** A finished backup or CSV file, kept in memory until the screen is left, or a build or restore starts. */
 export interface ReadyFile {
   kind: 'backup' | 'csv-export';
   name: string;
-  bytes: Uint8Array;
+  /** A `File`, so that saving or sharing it needs no second copy of the bytes. */
+  data: File;
   /** What the reminder needs once the file is saved; null for a CSV file, which is no backup. */
   backup: { revision: number; at: number } | null;
 }
@@ -51,8 +57,7 @@ export interface LibraryJobState {
   // failed or was cancelled. They never reject: failures are in `report`.
   buildBackup(): Promise<boolean>;
   buildCsv(): Promise<boolean>;
-  restoreFile(file: File, opts?: { skipSafetyCopy?: boolean }): Promise<boolean>;
-  restoreSafetyCopy(opts?: { skipSafetyCopy?: boolean }): Promise<boolean>;
+  restore(source: RestoreSource, opts?: { skipSafetyCopy?: boolean }): Promise<boolean>;
   importBooks(
     books: Book[],
     opts: { skipPresent: boolean; skipped: readonly SkippedRow[] },
@@ -63,6 +68,11 @@ export interface LibraryJobState {
   /** The backup screen was left: a build is cancelled and a ready file dropped; writes go on. */
   leaveScreen(): void;
 }
+
+/** Not `application/zip`: Safari could then add `.zip` to the name or unpack the file. */
+export const BACKUP_MIME = 'application/octet-stream';
+const fileOf = (bytes: Uint8Array, name: string, type: string) =>
+  new File([bytes as Uint8Array<ArrayBuffer>], name, { type });
 
 const BUILDS: readonly JobKind[] = ['backup', 'csv-export'];
 
@@ -82,6 +92,7 @@ export function createLibraryJobStore(
     async function run(
       kind: JobKind,
       work: (signal: AbortSignal) => Promise<{ result: JobResult; file?: ReadyFile }>,
+      failed: (error: unknown) => JobReport,
     ): Promise<boolean> {
       if (current !== null) return false;
       const token = (current = new AbortController());
@@ -95,7 +106,7 @@ export function createLibraryJobStore(
         end = { report: { status: 'done', ...result }, ...(file ? { file } : {}) };
       } catch (error) {
         if (current === token) console.warn(`Library job failed: ${kind}`, error);
-        end = { report: { status: 'failed', kind, error } };
+        end = { report: failed(error) };
       } finally {
         if (kind === 'restore')
           unloadTarget?.removeEventListener('beforeunload', warnBeforeClosing);
@@ -106,60 +117,69 @@ export function createLibraryJobStore(
       return end.report?.status === 'done';
     }
 
-    const restore = (
-      from: 'file' | 'safety-copy',
-      source: () => Promise<{ name: string; bytes: Uint8Array | Blob }>,
-      opts: { skipSafetyCopy?: boolean } = {},
-    ) =>
-      run('restore', async () => {
-        const { restoreBackupFile } = await import('../core/helpers/backup/backup-import');
-        const report = await restoreBackupFile(lib, await source(), opts);
-        // The safety copy exists only in this browser, so restoring it leaves a backup due.
-        if (from === 'file' && report.revision !== null)
-          reminder.getState().recordRestoredFile(report.revision);
-        return { result: { kind: 'restore', from, report } };
-      });
+    const runOther = (
+      kind: Exclude<JobKind, 'restore'>,
+      work: (signal: AbortSignal) => Promise<{ result: JobResult; file?: ReadyFile }>,
+    ) => run(kind, work, (error) => ({ status: 'failed', kind, error }));
+
+    async function read(source: RestoreSource): Promise<{ name: string; bytes: Blob }> {
+      if (source.from === 'file') return { name: source.file.name, bytes: source.file };
+      const { openSafetyCopy } = await import('../resources/safety-copy');
+      const copy = await openSafetyCopy(lib);
+      if (!copy) throw new Error('There is no safety copy');
+      // The name decides the format: ours is always the current one.
+      return { name: 'safety-copy.backup', bytes: copy.blob };
+    }
 
     return {
       job: null,
       report: null,
       file: null,
       buildBackup: () =>
-        run('backup', async (signal) => {
+        runOther('backup', async (signal) => {
           const { createBackup } = await import('../core/helpers/backup/backup-export');
           const at = Date.now(); // before reading: never newer than what the file holds
           const { bytes, report } = await createBackup(lib, { signal });
           const name = backupFileName(new Date(at));
           return {
             result: { kind: 'backup', name, report },
-            file: { kind: 'backup', name, bytes, backup: { revision: report.revision, at } },
+            file: {
+              kind: 'backup',
+              name,
+              data: fileOf(bytes, name, BACKUP_MIME),
+              backup: { revision: report.revision, at },
+            },
           };
         }),
       buildCsv: () =>
-        run('csv-export', async () => {
+        runOther('csv-export', async () => {
           const { exportCsv } = await import('../core/helpers/backup/csv-export');
           const { name, bytes } = await exportCsv(new Repository(lib));
           return {
             result: { kind: 'csv-export', name },
-            file: { kind: 'csv-export', name, bytes, backup: null },
+            file: {
+              kind: 'csv-export',
+              name,
+              data: fileOf(bytes, name, 'text/csv'),
+              backup: null,
+            },
           };
         }),
-      restoreFile: (file, opts) =>
-        restore('file', () => Promise.resolve({ name: file.name, bytes: file }), opts),
-      restoreSafetyCopy: (opts) =>
-        restore(
-          'safety-copy',
+      restore: (source, opts = {}) =>
+        run(
+          'restore',
           async () => {
-            const { loadSafetyCopy } = await import('../resources/safety-copy');
-            const copy = await loadSafetyCopy(lib);
-            if (!copy) throw new Error('There is no safety copy');
-            // The name decides the format: ours is always the current one.
-            return { name: 'safety-copy.backup', bytes: copy.bytes };
+            const { restoreBackupFile } = await import('../core/helpers/backup/backup-import');
+            const report = await restoreBackupFile(lib, await read(source), opts);
+            // The safety copy exists only in this browser, so restoring it leaves a backup due.
+            if (source.from === 'file' && report.revision !== null)
+              reminder.getState().recordRestoredFile(report.revision);
+            return { result: { kind: 'restore', from: source.from, report } };
           },
-          opts,
+          (error) => ({ status: 'failed', kind: 'restore', error, source }),
         ),
       importBooks: (books, { skipPresent, skipped }) =>
-        run('csv-import', async () => {
+        runOther('csv-import', async () => {
           const repo = new Repository(lib);
           const { ids, present } = skipPresent
             ? await repo.importBooksNotPresent(books)

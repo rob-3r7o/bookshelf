@@ -583,6 +583,8 @@ export const en = {
   bookshelf_restore_confirm_file: 'Restore "{}"? Books in your library now: {}.',
   bookshelf_restore_confirm_safety_copy:
     'Restore the safety copy from {}? Books in your library now: {}.',
+  bookshelf_restore_replaces_copy:
+    'Your current library will replace the safety copy from {}. Download that copy first if you still need it.',
   bookshelf_restore_without_copy: 'Restore without a copy',
   bookshelf_restore_without_copy_warning: 'You will not be able to get your current library back.',
   bookshelf_safety_copy: 'Safety copy',
