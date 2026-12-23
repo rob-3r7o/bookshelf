@@ -866,7 +866,8 @@ describe('kept results', () => {
     const card = (await screen.findAllByTestId('ol-result'))[0]!;
     fireEvent.click(within(card).getByRole('button', { name: /Add book/ }));
     await waitFor(() => expect(loc(router).path).toBe('/book/new'));
-    expect(screen.queryByTestId('ol-result')).toBeNull();
+    // The router's address changes a moment before React has drawn the new page.
+    await waitFor(() => expect(screen.queryAllByTestId('ol-result')).toHaveLength(0));
     await act(async () => {
       await router.navigate(-1);
     });
@@ -885,6 +886,7 @@ describe('kept results', () => {
       within(screen.getAllByTestId('ol-result')[0]!).getByRole('button', { name: /Add book/ }),
     );
     await waitFor(() => expect(loc(router).path).toBe('/book/new'));
+    await waitFor(() => expect(screen.queryAllByTestId('ol-result')).toHaveLength(0));
     await act(async () => {
       await router.navigate(-1);
     });
