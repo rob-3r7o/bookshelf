@@ -64,9 +64,7 @@ for (const vp of VIEWPORTS) {
       await page.keyboard.press('Control+Enter');
       await expect(page).toHaveURL(/\/book\/\d+$/);
       await expect(
-        page
-          .getByRole('heading', { level: 1, name: 'Journey Book' })
-          .or(page.getByText('Journey Book').first()),
+        page.getByRole('heading', { level: 1, name: 'Journey Book', exact: true }),
       ).toBeVisible();
       expect(await row(page, 'Journey Book')).toMatchObject({ author: 'Jo Journey', deleted: 0 });
 

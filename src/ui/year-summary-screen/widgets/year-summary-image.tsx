@@ -179,7 +179,10 @@ export function YearSummaryImage({
                     style={{ width: '100%', height: '100%', objectFit: 'cover' }}
                   />
                 ) : (
+                  // Its lines may break inside words and end in "…": the name is the whole title.
                   <span
+                    role="img"
+                    aria-label={item.title}
                     style={{
                       whiteSpace: 'pre',
                       fontSize: layout.tileSize,

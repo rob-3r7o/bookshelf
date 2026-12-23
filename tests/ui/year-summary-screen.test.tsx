@@ -156,7 +156,10 @@ it('matches without image I/O, then retains a corrupt first tile and never reque
   const figure = within(screen.getByRole('figure', { name: 'Year summary poster preview' }));
   expect(figure.getByText('Book 1')).toBeTruthy();
   expect(figure.getByText('Book 2')).toBeTruthy();
-  expect(figure.getAllByRole('img', { name: /Book / })).toHaveLength(50);
+  // Every tile has its book's whole title as its name; 50 are pictures, two show the title.
+  const tiles = figure.getAllByRole('img', { name: /Book / });
+  expect(tiles).toHaveLength(52);
+  expect(tiles.filter((tile) => tile.tagName === 'IMG')).toHaveLength(50);
   expect(figure.getByText(/Finished books: 53 \/ 1/)).toBeTruthy();
   expect(figure.getByText(/Finished pages: 530 \/ 10/)).toBeTruthy();
   expect(figure.getAllByRole('img', { name: 'Goal attained' })).toHaveLength(2);
