@@ -297,9 +297,11 @@ test.describe('production build (no dev tools)', () => {
     await expect(page.getByTestId('route-trash')).toBeVisible();
   });
 
-  test('the build ships the Cloudflare Pages fallback rule', async ({ request }) => {
-    const response = await request.get('/_redirects');
-    expect(response.ok()).toBe(true);
-    expect(await response.text()).toContain('/* /index.html 200');
+  // Cloudflare Pages answers unknown addresses with index.html while there is no 404.html at the
+  // top, and unknown /assets/ files with the 404 page of that folder.
+  test('the build ships the 404 page for old assets, not one for the app', async ({ request }) => {
+    expect(await (await request.get('/assets/404.html')).text()).toContain('older version');
+    expect(await (await request.get('/404.html')).text()).toContain('id="root"');
+    expect(await (await request.get('/sw.js')).text()).not.toContain('404.html');
   });
 });

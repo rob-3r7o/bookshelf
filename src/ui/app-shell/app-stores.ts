@@ -103,10 +103,11 @@ export interface AppStores {
 /** `olSearchFetch` / `olEditionsFetch` replace the network requests of the Open Library screens (tests). */
 export function createAppStores(
   lib: Library,
-  prefs?: PrefOptions,
+  prefOptions?: PrefOptions,
   olSearchFetch?: SearchFetch,
   olEditionsFetch?: EditionsFetch,
 ): AppStores {
+  const prefs: PrefOptions = { backup: lib.settings, ...prefOptions };
   const library = createLibraryStore(lib);
   const challenges = createChallengeStore(lib);
   const backupReminder = createBackupReminderStore(lib, prefs);

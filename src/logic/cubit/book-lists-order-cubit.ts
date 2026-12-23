@@ -45,7 +45,7 @@ export function createBookListsOrderCubit(opts?: PrefOptions): StoreApi<BookList
     },
     opts,
   );
-  return createStore<BookListsOrderState>((set, get) => ({
+  const store = createStore<BookListsOrderState>((set, get) => ({
     order: persist.load() ?? initialListsOrder(),
     updateOrder(oldIndex, newIndex) {
       const order = [...get().order];
@@ -57,4 +57,9 @@ export function createBookListsOrderCubit(opts?: PrefOptions): StoreApi<BookList
       persist.save(order);
     },
   }));
+  persist.backUp(
+    () => store.getState().order,
+    (order) => store.setState({ order }),
+  );
+  return store;
 }

@@ -2,6 +2,7 @@
 import type { Library } from '../core/helpers/backup/backup-general';
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
+import { SettingsBackup } from '../logic/persist';
 import { OpfsCoverStore } from './cover-store';
 import { OpfsSafetyCopyStore } from './safety-copy';
 import { LibraryEvents } from './library-events';
@@ -21,6 +22,7 @@ export function browserLibrary(db: DbClient): Library {
       safetyCopies: new OpfsSafetyCopyStore(),
       challenges: new ChallengeStorage(db, events),
       events,
+      settings: new SettingsBackup(),
       appVersion: `${APP_VERSION} (Bookshelf)`,
     };
     libraries.set(db, lib);

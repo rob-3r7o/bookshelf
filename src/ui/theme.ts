@@ -88,6 +88,8 @@ export function buildTheme(look: ThemeLook) {
       MuiCssBaseline: {
         styleOverrides: {
           'input:not([dir]), textarea:not([dir])': { unicodeBidi: 'plaintext' },
+          // A title takes the focus after a change of page; it cannot be used, so it has no ring.
+          'h1:focus': { outline: 'none' },
           'html[dir="rtl"] input[dir="ltr"]': { textAlign: 'end' },
         },
       },

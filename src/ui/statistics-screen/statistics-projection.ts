@@ -24,6 +24,16 @@ export function parseStatisticsYear(
   return Number.isSafeInteger(year) && years.includes(year) ? year : null;
 }
 
-export function statisticsPath(year: StatisticsYear): string {
-  return `/statistics?year=${year}`;
+/** The year in `?compare=`: another one with finished books, or null. */
+export function parseCompareYear(
+  raw: string | null,
+  year: StatisticsYear,
+  years: readonly number[],
+): number | null {
+  const other = raw === null || year === 'all' ? NaN : Number(raw);
+  return other !== year && years.includes(other) ? other : null;
+}
+
+export function statisticsPath(year: StatisticsYear, compare: number | null = null): string {
+  return `/statistics?year=${year}${compare === null ? '' : `&compare=${compare}`}`;
 }

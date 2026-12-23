@@ -7,7 +7,7 @@
 // The inline script in index.html reads the same JSON before the first paint; a test runs both.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { appFont } from '../../../core/themes/fonts';
-import { isRecord, prefPersistence, type PrefOptions } from '../../persist';
+import { isRecord, prefPersistence, type BackedUpPref, type PrefOptions } from '../../persist';
 
 export type ThemeMode = 'system' | 'light' | 'dark';
 
@@ -73,3 +73,13 @@ export function createThemeBloc(opts?: PrefOptions): StoreApi<ThemeState> {
     },
   }));
 }
+
+/** The theme as part of a backup: its store is made before the library is open. */
+export const themeForBackup = (store: StoreApi<ThemeState>): BackedUpPref => ({
+  toJson: () => themePrefsToJson(store.getState()),
+  replace(json) {
+    const prefs = themePrefsFromJson(json);
+    if (prefs) store.getState().change(prefs);
+    return prefs !== null;
+  },
+});

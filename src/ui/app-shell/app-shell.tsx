@@ -1,18 +1,22 @@
 // Layout route: navigation chrome around every screen. Phones get a bottom bar on the two
 // top-level screens; tablets a navigation rail; desktops a permanent drawer.
 import { Box } from '@mui/material';
-import { useEffect } from 'react';
+import { useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAppStores } from './app-stores';
 import { GlobalShortcuts } from './global-shortcuts';
 import { InterruptedRestoreNotice } from './interrupted-restore-notice';
+import { RestoreResultNotice } from './restore-result-notice';
 import { BOTTOM_NAV_HEIGHT, BottomNav, SideNav } from './navigation';
 import { sectionOfPath, showsBottomNav } from './routes';
+import { useFocusOnNavigation } from './use-focus-on-navigation';
 import { useLayout } from './use-layout';
 
 export function AppShell() {
   const layout = useLayout();
   const { pathname } = useLocation();
+  const main = useRef<HTMLElement>(null);
+  useFocusOnNavigation(main);
   const section = sectionOfPath(pathname);
   const { selected } = useAppStores();
   // The selection belongs to the books section: leaving it clears it (like Dart's tab switch).
@@ -25,9 +29,11 @@ export function AppShell() {
     <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
       <GlobalShortcuts />
       <InterruptedRestoreNotice />
+      <RestoreResultNotice />
       {layout !== 'phone' ? <SideNav section={section} wide={layout === 'desktop'} /> : null}
       <Box
         component="main"
+        ref={main}
         sx={{
           flex: 1,
           minWidth: 0,

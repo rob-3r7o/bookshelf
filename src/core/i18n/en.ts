@@ -451,6 +451,14 @@ export const en = {
     'The library changed while you were editing this goal. Reload the current goals before trying again.',
   bookshelf_goal_progress: '{} of {}',
   bookshelf_goal_percentage: '{}%',
+  bookshelf_goal_on_schedule: 'On schedule',
+  bookshelf_goal_ahead: '{} ahead of schedule (expected by today: {})',
+  bookshelf_goal_behind: '{} behind schedule (expected by today: {})',
+  bookshelf_compare_with: 'Compare with',
+  bookshelf_compare_none: 'No other year',
+  bookshelf_compare_title: '{} compared with {}',
+  bookshelf_compare_difference: 'Difference',
+  bookshelf_compare_so_far: 'Finished books up to this day of the year',
   bookshelf_goal_attained: 'Goal attained',
   bookshelf_summary_filtered_count: 'Matching readings: {}',
   bookshelf_summary_shown_count: 'Poster tiles: {} of {} matching readings',
@@ -662,6 +670,11 @@ export const en = {
   bookshelf_restore_goals_restored: 'Reading goals: restored from the backup.',
   bookshelf_restore_goals_cleared: 'Reading goals: cleared, because the backup has none.',
   bookshelf_restore_goals_kept: 'Reading goals: kept as they were.',
+  bookshelf_restore_settings_restored: 'App settings: restored from the backup.',
+  bookshelf_restore_failed_title: 'The restore failed',
+  bookshelf_restore_covers_lost_title: 'Restored, but some covers are missing',
+  bookshelf_restore_covers_lost: 'Books whose cover is not in the backup: {}',
+  bookshelf_show_details: 'Show details',
   bookshelf_restore_interrupted_completed:
     'The last restore was interrupted, but it had already finished. Your library is the restored one.',
   bookshelf_restore_interrupted_not_completed:
@@ -745,7 +758,8 @@ export const en = {
   bookshelf_covers_continue_now: 'Continue now',
   bookshelf_covers_go_to_books: 'Go to books',
   bookshelf_covers_expected_time: 'This will take at least {}.',
-  bookshelf_covers_nothing: 'There is no book with an ISBN and without a cover.',
+  bookshelf_covers_nothing:
+    'No book without a cover has an ISBN or an Open Library edition to look it up by.',
   // Backup reminder.
   bookshelf_reminder_message: 'Back up your books so you do not lose them.',
   bookshelf_reminder_backup_now: 'Back up now',
@@ -756,6 +770,15 @@ export const en = {
 export type Dictionary = typeof en;
 /** Top-level keys, as in upstream's LocaleKeys. */
 export type MessageKey = keyof Dictionary;
+/**
+ * The texts that exist only in Bookshelf, in another language, and any that Openreads has not
+ * translated into it yet.
+ */
+export type BookshelfTexts = {
+  readonly [K in Extract<MessageKey, `bookshelf_${string}`>]: Dictionary[K] extends string
+    ? string
+    : never;
+} & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

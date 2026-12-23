@@ -248,11 +248,11 @@ interface Box {
 
 /**
  * The box of the white text in each area of a 1080x1920 dark poster, in logical units; null where
- * there is none.
+ * there is none. The poster starts `offset` pixels below the top of the image.
  */
-function inkBoxes(page: Page, png: Buffer, areas: Box[]) {
+function inkBoxes(page: Page, png: Buffer, areas: Box[], offset = 0) {
   return page.evaluate(
-    async ({ base64, areas }) => {
+    async ({ base64, areas, offset }) => {
       const image = new Image();
       image.src = 'data:image/png;base64,' + base64;
       await image.decode();
@@ -260,7 +260,7 @@ function inkBoxes(page: Page, png: Buffer, areas: Box[]) {
       canvas.width = 1080;
       canvas.height = 1920;
       const context = canvas.getContext('2d')!;
-      context.drawImage(image, 0, 0);
+      context.drawImage(image, 0, -offset);
       const { data } = context.getImageData(0, 0, 1080, 1920);
       return areas.map((area) => {
         const found = { left: Infinity, right: -1, top: Infinity, bottom: -1 };
@@ -277,7 +277,7 @@ function inkBoxes(page: Page, png: Buffer, areas: Box[]) {
         return found.right < 0 ? null : found;
       });
     },
-    { base64: png.toString('base64'), areas },
+    { base64: png.toString('base64'), areas, offset },
   );
 }
 
@@ -416,7 +416,9 @@ for (const size of [
           { left: 8, right: 352, top: 596, bottom: 626 },
         ];
         const exported = await inkBoxes(page, png, areas);
-        const shown = await inkBoxes(page, preview, areas);
+        // A screenshot starts at a whole CSS pixel, the scrolled poster may not.
+        const { y } = (await poster.boundingBox())!;
+        const shown = await inkBoxes(page, preview, areas, Math.round((y - Math.floor(y)) * 3));
         exported.forEach((ink, area) => {
           expect(ink, `${item.name}, area ${area}`).not.toBeNull();
           for (const side of ['left', 'right', 'top', 'bottom'] as const)

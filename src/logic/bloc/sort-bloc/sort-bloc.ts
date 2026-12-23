@@ -53,7 +53,7 @@ export function createSortBloc(listKind: ListKind, opts?: PrefOptions): StoreApi
     },
     opts,
   );
-  return createStore<SortBlocState>((set, get) => {
+  const store = createStore<SortBlocState>((set, get) => {
     const apply = (f: (s: SortState) => SortState) => {
       const state = f(get().state);
       set({ state });
@@ -72,4 +72,16 @@ export function createSortBloc(listKind: ListKind, opts?: PrefOptions): StoreApi
       changeFilterOutTags: (v) => apply((s) => changeFilterOutTags(s, v)),
     };
   });
+  // The order only: a restored filter would hide books of the restored library.
+  const orderOf = ({ sortType, isAsc, ignoreArticles }: SortState): SortState => ({
+    ...defaultSortState(listKind),
+    sortType,
+    isAsc,
+    ignoreArticles,
+  });
+  persist.backUp(
+    () => orderOf(store.getState().state),
+    (state) => store.setState({ state: orderOf(state) }),
+  );
+  return store;
 }

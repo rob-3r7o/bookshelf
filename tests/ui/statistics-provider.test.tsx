@@ -3,9 +3,12 @@ import { StrictMode, useEffect } from 'react';
 import { describe, expect, it, vi } from 'vitest';
 import type { Library } from '../../src/core/helpers/backup/backup-general';
 import { memoryLibrary } from '../helpers/library';
+import { createThemeBloc } from '../../src/logic/bloc/theme-bloc/theme-bloc';
+import { ThemeStoreContext } from '../../src/ui/theme-context';
 import { AppStoresProvider } from '../../src/ui/app-shell/app-stores-provider';
 import { useAppStores, type AppStores } from '../../src/ui/app-shell/app-stores';
 
+const theme = createThemeBloc({ storage: null, warn: () => undefined });
 const current = vi.hoisted(() => ({ lib: null as Library | null }));
 vi.mock('../../src/database/database-context', () => ({ useDatabase: () => current.lib?.db }));
 vi.mock('../../src/resources/library', () => ({ browserLibrary: () => current.lib }));
@@ -26,9 +29,11 @@ function mount(lib: Library, strict = false) {
     stores = value;
   };
   const tree = () => (
-    <AppStoresProvider>
-      <Probe capture={capture} />
-    </AppStoresProvider>
+    <ThemeStoreContext value={theme}>
+      <AppStoresProvider>
+        <Probe capture={capture} />
+      </AppStoresProvider>
+    </ThemeStoreContext>
   );
   const view = render(strict ? <StrictMode>{tree()}</StrictMode> : tree());
   return {

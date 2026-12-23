@@ -443,7 +443,8 @@ test('Yes downloads covers for the imported books only, and Back returns', async
   await expect(page.getByTestId('route-settings-missing-covers')).toBeVisible();
   expect(path(page)).toBe('/settings/missing-covers');
   await expect.poll(() => asked.join()).toContain('9780000000149');
-  expect(asked.join()).toContain('0000000002');
+  // This one is asked for by its edition first.
+  await expect.poll(() => asked.join()).toContain('0000000002');
   await page.getByRole('button', { name: 'Back', exact: true }).click();
   await expect(section(page)).toBeVisible();
   await expect(importReport(page)).toHaveCount(0);

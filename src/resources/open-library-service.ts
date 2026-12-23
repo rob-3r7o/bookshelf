@@ -131,6 +131,11 @@ export function buildCoverByIdUrl(id: number): string {
   return `${OPEN_LIBRARY_COVERS_BASE_URL}/b/id/${Math.trunc(id)}-L.jpg`;
 }
 
+/** By edition id (`OL…M`): unlike ISBNs, not counted by Open Library's limit. */
+export function buildCoverByEditionUrl(edition: string): string {
+  return `${OPEN_LIBRARY_COVERS_BASE_URL}/b/olid/${encodeURIComponent(edition)}-L.jpg`;
+}
+
 export function buildEditionUrl(edition: string): string {
   return dartUriRequestUrl(`${OPEN_LIBRARY_BASE_URL}/books/${edition}.json`);
 }

@@ -67,6 +67,11 @@ const ROUTES: [string, string, string][] = [
   ['trash', paths.trash, '[data-testid=route-trash]'],
   ['display', paths.display, '[data-testid=route-display]'],
   ['statistics', paths.statistics, '[data-testid=route-statistics] h2 >> nth=0'],
+  [
+    'years compared',
+    `${paths.statistics}?year=2024&compare=2023`,
+    '[data-testid=year-comparison] table >> nth=0',
+  ],
   ['year summary', paths.yearSummary(2024), '[data-testid=summary-poster]'],
   ['settings', paths.settings, '[data-testid=route-settings]'],
   ['lists order', paths.settingsListsOrder, '[data-testid=route-settings-lists-order]'],

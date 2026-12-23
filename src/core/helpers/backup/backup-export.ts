@@ -11,6 +11,7 @@ import {
   BackupError,
   CHALLENGES_FILE,
   INFO_FILE,
+  SETTINGS_FILE,
   withLibraryLock,
   type Library,
 } from './backup-general';
@@ -84,6 +85,8 @@ export async function createBackupUnlocked(
   files[BOOKS_FILE] = text(entries.join(BOOK_SEPARATOR));
   const challenges = await lib.challenges.load();
   if (challenges !== null) files[CHALLENGES_FILE] = text(challenges);
+  if (lib.settings)
+    files[SETTINGS_FILE] = text(JSON.stringify({ version: 1, settings: lib.settings.toJson() }));
   files[INFO_FILE] = text(`App version: ${lib.appVersion}\nBackup version: ${BACKUP_VERSION}`);
 
   try {

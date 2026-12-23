@@ -1,13 +1,17 @@
 // Cover download with validation (decision 9; Dart's form download had none): status 200,
 // `image/*` content type, at least 500 bytes, and the bytes must decode. A cover id ≤ 0 or null
-// and a missing or implausible ISBN mean "no cover" without a request.
+// and a missing or implausible ISBN or edition id mean "no cover" without a request.
 //
 // Result: `found` (bytes as received plus type and pixel size, see `coverBytesForStorage`),
 // `not-found` (404, an empty id/ISBN, or a body under 500 bytes: Open Library's placeholder),
 // or `error` (network, throttled, server, timeout, aborted; a 200 that is not an image or does not
 // decode is `bad-data`).
-import { buildCoverByIdUrl, buildCoverUrl } from '../../resources/open-library-service';
-import { isPlausibleIsbn, normalizeIsbn } from '../../resources/open-library-ids';
+import {
+  buildCoverByEditionUrl,
+  buildCoverByIdUrl,
+  buildCoverUrl,
+} from '../../resources/open-library-service';
+import { editionIdFromKey, isPlausibleIsbn, normalizeIsbn } from '../../resources/open-library-ids';
 import { decodeImageSize, type DecodeImage } from './decode-image';
 import { olFailure, requestOptions, serviceOf, type OlDeps, type OlFailure } from './types';
 
@@ -15,7 +19,9 @@ import { olFailure, requestOptions, serviceOf, type OlDeps, type OlFailure } fro
 export const MIN_COVER_BYTES = 500;
 
 export type CoverTarget =
-  { coverId: number | null | undefined } | { isbn: string | null | undefined };
+  | { coverId: number | null | undefined }
+  | { edition: string | null | undefined }
+  | { isbn: string | null | undefined };
 
 export interface DownloadedCover {
   bytes: Uint8Array;
@@ -38,6 +44,10 @@ function targetUrl(target: CoverTarget): string | null {
     return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
       ? buildCoverByIdUrl(id)
       : null;
+  }
+  if ('edition' in target) {
+    const edition = editionIdFromKey(target.edition);
+    return edition === null ? null : buildCoverByEditionUrl(edition);
   }
   if (typeof target.isbn !== 'string') return null;
   const isbn = normalizeIsbn(target.isbn);

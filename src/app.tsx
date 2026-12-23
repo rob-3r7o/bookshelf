@@ -6,7 +6,7 @@ import { devToolsEnabled } from './core/helpers/dev-tools';
 import type { DbClient } from './database/db-client';
 import { useDatabase } from './database/database-context';
 import { AppStoresProvider } from './ui/app-shell/app-stores-provider';
-import { getBrowserRouter, preloadBookForm } from './ui/app-shell/app-routes';
+import { getBrowserRouter, preloadAddScreens } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
 import { useSnackbar } from './ui/app-shell/snackbar-context';
@@ -31,7 +31,7 @@ function RoutedApp({ installTestHooks }: AppProps) {
   useEffect(() => {
     installTestHooks?.(db);
   }, [db, installTestHooks]);
-  useEffect(preloadBookForm, []);
+  useEffect(preloadAddScreens, []);
   // `t` is a plain function, so a new language draws the screens again from scratch. The router,
   // the stores and the database stay: the address and a running restore or import are kept.
   const language = useLanguage((s) => s.active);

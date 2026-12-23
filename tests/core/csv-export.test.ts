@@ -9,6 +9,7 @@ import {
   exportCsv,
 } from '../../src/core/helpers/backup/csv-export';
 import { parseOpenreadsCsv } from '../../src/core/helpers/backup/csv-import-openreads';
+import { decodeCsv } from '../../src/core/helpers/csv/csv';
 import { Book, type BookInit } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { Reading } from '../../src/model/reading';
@@ -19,6 +20,8 @@ import { memoryLibrary } from '../helpers/library';
 const golden = new Uint8Array(
   readFileSync(new URL('../fixtures/csv/openreads-export-golden.csv', import.meta.url)),
 );
+/** The export is Dart's file after the byte order mark. */
+const marked = (bytes: Uint8Array) => new Uint8Array([0xef, 0xbb, 0xbf, ...bytes]);
 const d = (s: string) => DartDateTime.parse(s);
 
 function book(init: Partial<BookInit> & { title: string }): Book {
@@ -97,15 +100,23 @@ describe('CSV export (csv_export.dart)', () => {
     const repo = new Repository(lib);
     await repo.insertBooks(LIBRARY);
     const out = await exportCsv(repo, { clock: () => new Date(2026, 0, 2, 3, 4, 5).getTime() });
-    expect(out.bytes).toEqual(golden);
+    expect(out.bytes).toEqual(marked(golden));
     expect(new TextDecoder().decode(out.bytes)).not.toContain('In the trash');
   });
 
-  it('buildCsvExport on the live books equals the golden bytes too', () => {
-    expect(buildCsvExport(LIBRARY.filter((b) => !b.deleted))).toEqual(golden);
+  it('starts with the mark Excel needs, which our own import drops', () => {
+    const bytes = buildCsvExport([book({ title: 'Perché', status: BookStatus.read })]);
+    expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
+    expect(decodeCsv(new TextDecoder('utf-8', { ignoreBOM: true }).decode(bytes))[0]![0]).toBe(
+      'title',
+    );
   });
 
-  it('golden file shape: CRLF rows, no BOM, no trailing line break, UTF-8', () => {
+  it('buildCsvExport on the live books equals the golden bytes too', () => {
+    expect(buildCsvExport(LIBRARY.filter((b) => !b.deleted))).toEqual(marked(golden));
+  });
+
+  it('golden file shape (from Dart, so without our mark): CRLF rows, no BOM, no trailing line break, UTF-8', () => {
     const text = new TextDecoder().decode(golden);
     expect(golden.slice(0, 3)).not.toEqual(new Uint8Array([0xef, 0xbb, 0xbf]));
     expect(text.endsWith('\r\n')).toBe(false);

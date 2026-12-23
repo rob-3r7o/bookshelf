@@ -56,7 +56,10 @@ async function mockCovers(page: Page): Promise<Covers> {
     route.fulfill({ status: 404, headers: CORS }),
   );
   await page.route('https://covers.openlibrary.org/**', async (route) => {
-    const isbn = /\/b\/isbn\/(\w+)-L\.jpg$/.exec(new URL(route.request().url()).pathname)![1]!;
+    const { pathname } = new URL(route.request().url());
+    // Editions are asked for first: none has a cover here (e2e/phase-6 has one that does).
+    if (pathname.startsWith('/b/olid/')) return route.fulfill({ status: 404, headers: CORS });
+    const isbn = /^\/b\/isbn\/(\w+)-L\.jpg$/.exec(pathname)![1]!;
     mock.asked.push(isbn);
     let drop = false;
     if (mock.hold.has(isbn))
@@ -286,7 +289,7 @@ for (const vp of VIEWPORTS) {
       covers.release(ISBNS(3));
       expect(await stored(page)).toEqual({ 1: null });
       await expect(screenOf(page)).toContainText(
-        'There is no book with an ISBN and without a cover.',
+        'No book without a cover has an ISBN or an Open Library edition to look it up by.',
       );
       await expect(start(page)).toHaveAttribute('aria-disabled', 'true');
     });

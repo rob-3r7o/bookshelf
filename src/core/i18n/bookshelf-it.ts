@@ -1,13 +1,12 @@
 // Italian for the texts that exist only in Bookshelf (`bookshelf_*` in en.ts); the others come from
 // Openreads (languages/it-IT.json). Loaded with that file. Same words as Openreads' translation:
 // copertina, etichetta, voto, lettura; informal "tu". `{}` stand in the same order as in English.
-import type { Dictionary, MessageKey } from './en';
+import type { BookshelfTexts } from './en';
 
-type BookshelfKey = Extract<MessageKey, `bookshelf_${string}`>;
+export const bookshelfIt: BookshelfTexts = {
+  // Not translated by Openreads yet.
+  csv_not_valid: "Questo file CSV non corrisponde all'importazione scelta",
 
-export const bookshelfIt: {
-  readonly [K in BookshelfKey]: Dictionary[K] extends string ? string : never;
-} = {
   bookshelf_language_load_failed:
     'Impossibile caricare la lingua. Controlla la connessione, ricarica la pagina e riprova.',
   bookshelf_scanner_torch_on: 'Accendi la torcia',
@@ -219,6 +218,14 @@ export const bookshelfIt: {
     'I tuoi libri sono cambiati mentre modificavi questo obiettivo. Ricarica gli obiettivi attuali prima di riprovare.',
   bookshelf_goal_progress: '{} di {}',
   bookshelf_goal_percentage: '{}%',
+  bookshelf_goal_on_schedule: 'In linea con il programma',
+  bookshelf_goal_ahead: 'In anticipo di {} (previsti entro oggi: {})',
+  bookshelf_goal_behind: 'In ritardo di {} (previsti entro oggi: {})',
+  bookshelf_compare_with: 'Confronta con',
+  bookshelf_compare_none: 'Nessun altro anno',
+  bookshelf_compare_title: '{} a confronto con {}',
+  bookshelf_compare_difference: 'Differenza',
+  bookshelf_compare_so_far: "Libri finiti fino a questo giorno dell'anno",
   bookshelf_goal_attained: 'Obiettivo raggiunto',
   bookshelf_summary_filtered_count: 'Letture corrispondenti: {}',
   bookshelf_summary_shown_count: 'Riquadri nel poster: {} di {} letture corrispondenti',
@@ -322,6 +329,11 @@ export const bookshelfIt: {
   bookshelf_restore_goals_restored: 'Obiettivi di lettura: ripristinati dal backup.',
   bookshelf_restore_goals_cleared: 'Obiettivi di lettura: cancellati, perché il backup non ne ha.',
   bookshelf_restore_goals_kept: "Obiettivi di lettura: rimasti com'erano.",
+  bookshelf_restore_settings_restored: "Impostazioni dell'app: ripristinate dal backup.",
+  bookshelf_restore_failed_title: 'Il ripristino non è riuscito',
+  bookshelf_restore_covers_lost_title: 'Ripristinato, ma mancano alcune copertine',
+  bookshelf_restore_covers_lost: 'Libri la cui copertina non è nel backup: {}',
+  bookshelf_show_details: 'Mostra i dettagli',
   bookshelf_restore_interrupted_completed:
     "L'ultimo ripristino è stato interrotto, ma era già finito. I libri che vedi sono quelli ripristinati.",
   bookshelf_restore_interrupted_not_completed:
@@ -401,7 +413,8 @@ export const bookshelfIt: {
   bookshelf_covers_continue_now: 'Continua adesso',
   bookshelf_covers_go_to_books: 'Vai ai libri',
   bookshelf_covers_expected_time: 'Ci vorranno almeno {}.',
-  bookshelf_covers_nothing: 'Non ci sono libri con un ISBN e senza copertina.',
+  bookshelf_covers_nothing:
+    "Nessun libro senza copertina ha un ISBN o un'edizione di Open Library con cui cercarla.",
   bookshelf_reminder_message: 'Fai un backup dei tuoi libri per non perderli.',
   bookshelf_reminder_backup_now: 'Fai il backup',
   bookshelf_reminder_later: 'Più tardi',

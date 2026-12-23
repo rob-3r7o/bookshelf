@@ -21,6 +21,7 @@ import {
 import { contentRevision } from '../../../resources/content-revision';
 import { clearRestoreMarker, markRestoreRunning } from '../../../resources/restore-marker';
 import type { SqlStatement } from '../../../database/sql-db';
+import { isRecord } from '../../../logic/persist';
 import { runAtOnce, runInSlices } from '../in-slices';
 import { createBackupUnlocked } from './backup-export';
 import { backupErrorOfZip, unzipArchive } from './zip';
@@ -32,6 +33,7 @@ import {
   BackupError,
   CHALLENGES_FILE,
   INFO_FILE,
+  SETTINGS_FILE,
   currentCoverGeneration,
   parseInfoVersion,
   setCoverGenerationStatement,
@@ -58,6 +60,8 @@ export interface ParsedBackup {
   challenges: string | null;
   /** v3 without years.sql: Dart leaves the current challenges untouched. */
   keepChallenges: boolean;
+  /** The app's settings by store, or null: not in backups of Openreads or older ones of ours. */
+  settings: Readonly<Record<string, unknown>> | null;
   skipped: SkippedEntry[];
   /** Ids with has_cover = 1 but no `<id>.jpg` in the archive: restored with has_cover = 0. */
   coversMissing: number[];
@@ -72,6 +76,8 @@ export interface RestoreReport {
   coversMissing: number[];
   uuidsRegenerated: number;
   challenges: 'restored' | 'cleared' | 'kept';
+  /** The backup's settings replaced the app's. */
+  settings: boolean;
   /** The library's content revision right after the restore; null if it could not be read. */
   revision: number | null;
 }
@@ -161,6 +167,7 @@ export function* parseBookEntries(
     coversWithoutId: new Map(),
     challenges: null,
     keepChallenges: false,
+    settings: null,
     skipped: [],
     coversMissing: [],
     uuidsRegenerated: 0,
@@ -233,6 +240,20 @@ export function parseChallengesFile(files: Record<string, Uint8Array>): string |
   return raw;
 }
 
+/** The settings file (absent → null). Damaged ones are left out: the books matter more. */
+function parseSettingsFile(files: ZipFiles): Readonly<Record<string, unknown>> | null {
+  const bytes = files[SETTINGS_FILE];
+  if (!bytes) return null;
+  try {
+    const json: unknown = JSON.parse(strFromU8(bytes));
+    if (isRecord(json) && isRecord(json.settings)) return json.settings;
+  } catch {
+    // below
+  }
+  console.warn('The settings in this backup are damaged');
+  return null;
+}
+
 /** Parse and validate the files of a v5 archive. Throws `BackupError`. */
 function* parseBackupFiles(files: ZipFiles): Generator<void, ParsedBackup> {
   const infoBytes = files[INFO_FILE];
@@ -257,6 +278,7 @@ function* parseBackupFiles(files: ZipFiles): Generator<void, ParsedBackup> {
   });
 
   parsed.challenges = parseChallengesFile(files);
+  parsed.settings = parseSettingsFile(files);
   return parsed;
 }
 
@@ -486,6 +508,8 @@ async function replaceLibrary(
       : parsed.challenges === null
         ? 'cleared'
         : 'restored',
+    // After the commit: a restore that fails leaves the settings alone too.
+    settings: parsed.settings !== null && (lib.settings?.replace(parsed.settings) ?? 0) > 0,
     // Never fails a restore that has committed.
     revision: await contentRevision(lib.db).catch(() => null),
   };

@@ -5,23 +5,13 @@ import type { BookReadStat } from '../../../model/book-read-stat';
 import { t } from '../../../core/i18n/en';
 import { ChartLegendElement } from './chart-legend-element';
 import { ChartDataTable } from './chart-data-table';
-import { monthName, monthlyChartData, type MonthlyChartData } from './monthly-chart-data';
+import {
+  monthName,
+  monthlyChartData,
+  shortMonthName,
+  type MonthlyChartData,
+} from './monthly-chart-data';
 import './read-stats-by-month.css';
-
-const shortMonths = [
-  'january_short',
-  'february_short',
-  'march_short',
-  'april_short',
-  'may_short',
-  'june_short',
-  'july_short',
-  'august_short',
-  'september_short',
-  'october_short',
-  'november_short',
-  'december_short',
-] as const;
 
 // One net label per group, independent of which format tops either half of the stack.
 function MonthLabels({
@@ -66,7 +56,7 @@ function MonthLabels({
             y={plot.y + plot.height + 32}
             textAnchor="middle"
           >
-            {t(shortMonths[i]!)}
+            {shortMonthName(i)}
           </text>
         )}
         <rect

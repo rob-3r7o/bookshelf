@@ -1,9 +1,30 @@
 // @vitest-environment jsdom
 import { fireEvent, screen } from '@testing-library/react';
-import { expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
+import { reloadOnce } from '../../src/ui/app-shell/reload-once';
 import { ScreenError } from '../../src/ui/app-shell/screen-error';
 import { loadScreen } from '../../src/ui/app-shell/screen-load-error';
 import { renderRoutes } from './helpers/app-harness';
+
+// As just after a reload: the error screen does not try another one by itself.
+beforeEach(() => sessionStorage.setItem('bookshelf:reloaded-at', String(Date.now())));
+
+it('reloads once when files are gone after an update: not again, not when unreachable', async () => {
+  sessionStorage.clear();
+  const reload = vi.fn();
+  let time = Date.now();
+  const reachable = vi.fn(() => Promise.resolve(true));
+  const options = { reload, reachable, now: () => time };
+  reachable.mockResolvedValueOnce(false);
+  expect(await reloadOnce(() => true, options)).toBe(false);
+  expect(await reloadOnce(() => false, options)).toBe(false); // left meanwhile, or a job started
+  expect(await reloadOnce(() => true, options)).toBe(true);
+  time += 60_000;
+  expect(await reloadOnce(() => true, options)).toBe(false);
+  expect(reload).toHaveBeenCalledTimes(1);
+  time += 5 * 60_000;
+  expect(await reloadOnce(() => true, options)).toBe(true); // the next update
+});
 
 it('a screen that fails to load can be loaded again, keeping its address', async () => {
   const load = vi

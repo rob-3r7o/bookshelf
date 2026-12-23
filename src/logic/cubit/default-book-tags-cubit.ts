@@ -27,7 +27,7 @@ export function createDefaultBookTagsCubit(opts?: PrefOptions): StoreApi<Default
     },
     opts,
   );
-  return createStore<DefaultBookTagsState>((set, get) => ({
+  const store = createStore<DefaultBookTagsState>((set, get) => ({
     tags: persist.load() ?? [],
     updateTag(tag) {
       const tags = [...get().tags];
@@ -39,4 +39,9 @@ export function createDefaultBookTagsCubit(opts?: PrefOptions): StoreApi<Default
       persist.save(tags);
     },
   }));
+  persist.backUp(
+    () => store.getState().tags,
+    (tags) => store.setState({ tags }),
+  );
+  return store;
 }

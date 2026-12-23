@@ -5,8 +5,10 @@ import { useEffect, useMemo, useRef, type ReactNode } from 'react';
 import { useDatabase } from '../../database/database-context';
 import { encodeBlurHash } from '../../core/helpers/blur-hash-encode';
 import { browserBackfillScheduling, startBlurHashBackfill } from '../../logic/blur-hash-backfill';
+import { themeForBackup } from '../../logic/bloc/theme-bloc/theme-bloc';
 import { browserLibrary } from '../../resources/library';
 import { Repository } from '../../resources/repository';
+import { useThemeStore } from '../theme-context';
 import { backfillWhenReady } from './backfill-on-ready';
 import {
   AppLibraryContext,
@@ -19,6 +21,9 @@ export function AppStoresProvider({ children }: { children: ReactNode }) {
   const db = useDatabase();
   const lib = useMemo(() => browserLibrary(db), [db]);
   const stores = useMemo(() => createAppStores(lib), [lib]);
+
+  const theme = useThemeStore();
+  useEffect(() => lib.settings?.register('ThemeBloc', themeForBackup(theme)), [lib, theme]);
 
   // The coordinator observes both streams before their one initial load per start.
   useEffect(() => {

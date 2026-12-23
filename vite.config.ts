@@ -22,6 +22,8 @@ export default defineConfig({
       workbox: {
         // licences.json: the third-party licences screen works offline.
         globPatterns: ['**/*.{js,css,html,svg,wasm,webmanifest}', 'licences.json'],
+        // Only the server's answer for files of older versions.
+        globIgnores: ['assets/404.html'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Fonts are not precached: the page stores the chosen one in this cache
         // (src/core/themes/font-loader.ts) and the worker serves them from it first.
