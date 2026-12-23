@@ -450,6 +450,19 @@ describe('throttling, network errors and appending', () => {
     expect(await t.run.done).toMatchObject({ found: 3 });
   });
 
+  it('a book whose cover was not found is not asked for again after a wait', async () => {
+    let open = false;
+    const t = await start(3, (n) =>
+      n === 1 ? { kind: 'not-found' } : open ? found() : error('throttled'),
+    );
+    await settle();
+    open = true;
+    t.run.continueNow();
+    await settle();
+    expect(await t.run.done).toMatchObject({ done: 3, found: 2, notFound: 1 });
+    expect(t.requests.filter((n) => n === 1)).toHaveLength(1);
+  });
+
   it('403 without CORS headers: 4 network errors in a row count as a throttle', async () => {
     let open = false;
     const t = await start(8, () => (open ? found() : error('network')));

@@ -106,6 +106,22 @@ describe('importBooksNotPresent', () => {
     expect(events).toEqual(['books']); // nothing written, no event
   });
 
+  it('writes in one transaction: a row the database refuses leaves none behind', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    await lib.db.batch([
+      {
+        sql:
+          "CREATE TRIGGER refuse BEFORE INSERT ON booksTable WHEN new.title = 'Bad' " +
+          "BEGIN SELECT RAISE(ABORT, 'refused'); END",
+      },
+    ]);
+    await expect(repo.importBooksNotPresent([book('Good'), book('Bad')])).rejects.toThrow(
+      'refused',
+    );
+    expect(await repo.getAllBooks()).toEqual([]);
+  });
+
   it('sees a book added between the summary and the write', async () => {
     const repo = new Repository(await memoryLibrary());
     const file = [book('New')];

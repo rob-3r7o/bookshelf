@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
@@ -143,7 +143,17 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(332);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(328);
+  });
+
+  // Keys that come from Openreads stay, used or not; our own do not.
+  it('has no Bookshelf-only key that the app never names', () => {
+    const source = readdirSync('src', { recursive: true, encoding: 'utf8' })
+      .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('en.ts'))
+      .map((f) => readFileSync(path.join('src', f), 'utf8'))
+      .join('\n');
+    const named = new Set(source.match(/bookshelf_\w+/g));
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
   });
 });
 
