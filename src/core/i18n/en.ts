@@ -680,6 +680,7 @@ export const en = {
   bookshelf_covers_continue_now: 'Continue now',
   bookshelf_covers_go_to_books: 'Go to books',
   bookshelf_covers_expected_time: 'This will take at least {}.',
+  bookshelf_covers_nothing: 'There is no book with an ISBN and without a cover.',
   // Backup reminder.
   bookshelf_reminder_message: 'Back up your books so you do not lose them.',
   bookshelf_reminder_backup_now: 'Back up now',

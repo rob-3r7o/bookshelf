@@ -33,6 +33,8 @@ export interface MissingCoversProgress {
   /** Books with a final outcome (every one below), out of `total`. */
   done: number;
   total: number;
+  /** Books of the run with a usable ISBN, each needing a request: what the limit counts. */
+  lookups: number;
   /** Covers written. */
   found: number;
   /** Open Library has no cover for the ISBN. */
@@ -73,6 +75,8 @@ type Outcome = 'found' | 'notFound' | 'skipped' | 'failed';
 /** `network`: maybe blocked or offline, so not final yet. */
 type Attempt = Outcome | 'throttled' | 'network' | 'ended';
 
+const usableIsbn = (isbn: string | null): string => (isbn === null ? '' : normalizeIsbn(isbn));
+
 /**
  * One run over the books without a cover (all of them, or `ids`). Every book stays pending until
  * it has a final outcome. When Open Library throttles, requests in flight finish, the throttled
@@ -92,6 +96,7 @@ export function startMissingCovers(
   const progress: MissingCoversProgress = {
     done: 0,
     total: 0,
+    lookups: 0,
     found: 0,
     notFound: 0,
     skipped: 0,
@@ -123,6 +128,7 @@ export function startMissingCovers(
       known.add(item.id);
       pending.push(item);
       progress.total++;
+      if (isPlausibleIsbn(usableIsbn(item.isbn))) progress.lookups++;
     }
     report();
   };
@@ -179,7 +185,7 @@ export function startMissingCovers(
       while (ended === null && pause === null) {
         const item = pending.shift();
         if (!item) return;
-        const isbn = item.isbn === null ? '' : normalizeIsbn(item.isbn);
+        const isbn = usableIsbn(item.isbn);
         if (!isPlausibleIsbn(isbn)) {
           finish(item, 'skipped');
           continue;

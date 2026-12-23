@@ -511,6 +511,27 @@ describe('missing covers store', () => {
     expect((await repo.getAllBooks()).map((b) => b.hasCover)).toEqual([false]);
   });
 
+  it('a restore after a run has ended drops its result: the ids name other books', async () => {
+    const { store, phase, jobs } = await covers(() => Promise.resolve(found), 2);
+    store.getState().start();
+    await phase('finished');
+    expect(store.getState().progress!.written).not.toHaveLength(0);
+    await jobs.getState().restore({ from: 'file', file: pickedFile(2) });
+    expect(store.getState()).toMatchObject({ phase: 'idle', progress: null });
+  });
+
+  it('a restore right after Cancel: the old run reports nothing any more', async () => {
+    let answer!: (r: CoverDownloadResult) => void;
+    const { store, lib } = await covers(() => new Promise((r) => (answer = r)));
+    store.getState().start();
+    await vi.waitFor(() => expect(answer).toBeDefined());
+    store.getState().cancel();
+    lib.events.emit({ kind: 'all' });
+    answer(found);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(store.getState()).toMatchObject({ phase: 'idle', progress: null });
+  });
+
   it('throttled again without any answer is left to the user', async () => {
     vi.useFakeTimers();
     try {

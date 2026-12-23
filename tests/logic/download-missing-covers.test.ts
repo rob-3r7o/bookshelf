@@ -113,6 +113,7 @@ describe('downloadMissingCovers', () => {
     expect(res).toEqual({
       done: 5,
       total: 5,
+      lookups: 3,
       found: 1,
       notFound: 1,
       skipped: 2,
@@ -327,6 +328,7 @@ describe('setCoverIfStillMissing barriers (between download and commit)', () => 
     expect(await run).toEqual({
       done: 0,
       total: 1,
+      lookups: 1,
       found: 0,
       notFound: 0,
       skipped: 0,

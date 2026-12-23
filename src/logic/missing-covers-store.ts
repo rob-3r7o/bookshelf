@@ -49,12 +49,28 @@ export function createMissingCoversStore(
   let latest: ActiveRun | null = null;
 
   return createStore<MissingCoversState>((set, get) => {
+    let watching = false;
+    /**
+     * From the first run on: after a restore the last result's ids name other books, so nothing of
+     * it is kept. An active run ends by itself (`restored`).
+     */
+    const forgetOnRestore = () => {
+      if (watching) return;
+      watching = true;
+      events.subscribe((event) => {
+        if (event.kind !== 'all' || active !== null) return;
+        latest = null;
+        set({ phase: 'idle', progress: null });
+      });
+    };
+
     async function begin(ids: readonly number[] | undefined) {
       const token =
         (latest =
         active =
           { run: null, queued: [], cancelled: false } as NonNullable<typeof active>);
       set({ phase: 'running', progress: null });
+      forgetOnRestore(); // before the run's own listeners, so that it still sees the run as active
       const end = (state: Partial<MissingCoversState>) => {
         if (active !== token) return;
         active = null;
