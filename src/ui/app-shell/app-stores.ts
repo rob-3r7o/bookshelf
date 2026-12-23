@@ -56,7 +56,17 @@ import {
   createSelectedBooksStore,
   type SelectedBooksState,
 } from '../../logic/cubit/selected-books-cubit';
+import {
+  createBackupReminderStore,
+  type BackupReminderState,
+} from '../../logic/backup-reminder-store';
+import { createLibraryJobStore, type LibraryJobState } from '../../logic/library-job-store';
+import {
+  createMissingCoversStore,
+  type MissingCoversState,
+} from '../../logic/missing-covers-store';
 import type { PrefOptions } from '../../logic/persist';
+import { Repository } from '../../resources/repository';
 import { createCoverCache, type CoverCache } from '../common/cover-cache';
 import type { ListKind } from '../../logic/sort/sort-state';
 
@@ -79,21 +89,24 @@ export interface AppStores {
   olSearch: StoreApi<OlSearchState>;
   /** Editions of a work: the "only with covers" switch and the pages kept for the session. */
   olEditions: StoreApi<OlEditionsState>;
+  /** Backup, export, restore and import: one at a time. */
+  jobs: StoreApi<LibraryJobState>;
+  missingCovers: StoreApi<MissingCoversState>;
+  backupReminder: StoreApi<BackupReminderState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
 
-type StoreLibrary = Pick<Library, 'db' | 'covers' | 'events' | 'challenges'>;
-
 /** `olSearchFetch` / `olEditionsFetch` replace the network requests of the Open Library screens (tests). */
 export function createAppStores(
-  lib: StoreLibrary,
+  lib: Library,
   prefs?: PrefOptions,
   olSearchFetch?: SearchFetch,
   olEditionsFetch?: EditionsFetch,
 ): AppStores {
   const library = createLibraryStore(lib);
   const challenges = createChallengeStore(lib);
+  const backupReminder = createBackupReminderStore(lib, prefs);
   return {
     library,
     challenges,
@@ -109,6 +122,12 @@ export function createAppStores(
     covers: createCoverCache(lib),
     olSearch: createOlSearchStore(olSearchFetch),
     olEditions: createOlEditionsStore(olEditionsFetch),
+    jobs: createLibraryJobStore(lib, backupReminder),
+    missingCovers: createMissingCoversStore(async () => {
+      const { browserMissingCoversDeps } = await import('../../logic/download-missing-covers');
+      return browserMissingCoversDeps(new Repository(lib), lib.events);
+    }),
+    backupReminder,
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
       [BookStatus.inProgress]: createSortBloc(BookStatus.inProgress, prefs),
@@ -170,3 +189,9 @@ export const useOlSearch = <T>(selector: (state: OlSearchState) => T): T =>
   useStore(useAppStores().olSearch, selector);
 export const useOlEditions = <T>(selector: (state: OlEditionsState) => T): T =>
   useStore(useAppStores().olEditions, selector);
+export const useLibraryJobs = <T>(selector: (state: LibraryJobState) => T): T =>
+  useStore(useAppStores().jobs, selector);
+export const useMissingCovers = <T>(selector: (state: MissingCoversState) => T): T =>
+  useStore(useAppStores().missingCovers, selector);
+export const useBackupReminder = <T>(selector: (state: BackupReminderState) => T): T =>
+  useStore(useAppStores().backupReminder, selector);

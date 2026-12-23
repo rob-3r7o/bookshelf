@@ -509,6 +509,84 @@ describe('throttling, network errors and appending', () => {
     expect(listeners.size).toBe(0);
   });
 
+  it('back online while another request is finishing: goes on at once', async () => {
+    let online = true;
+    let release!: (r: CoverDownloadResult) => void;
+    const t = await start(
+      3,
+      (n, request) => {
+        if (request === 1) return new Promise<CoverDownloadResult>((r) => (release = r));
+        if (request === 2) {
+          online = false;
+          return error('network');
+        }
+        return found();
+      },
+      {
+        concurrency: 2,
+        connectivity: {
+          get isOnline() {
+            return online;
+          },
+          subscribe: () => () => undefined, // only changes are reported, and it came earlier
+        },
+      },
+    );
+    await settle();
+    online = true;
+    release(found());
+    await settle();
+    expect(await t.run.done).toMatchObject({ found: 3, failed: 0 });
+  });
+
+  it('a slow answer to an older request does not make blocked books failures', async () => {
+    let open = false;
+    let release!: (r: CoverDownloadResult) => void;
+    const t = await start(6, (n) => {
+      if (n === 1) return new Promise<CoverDownloadResult>((r) => (release = r));
+      if (n === 4 && !open) release(found()); // sent before the block, answered after 2 and 3 failed
+      return open ? found() : error('network');
+    });
+    await settle();
+    expect(t.last()).toMatchObject({ found: 1, failed: 0, wait: { reason: 'throttled' } });
+    open = true;
+    await vi.advanceTimersByTimeAsync(THROTTLE_WAIT_MS);
+    expect(await t.run.done).toMatchObject({ found: 6, failed: 0 });
+  });
+
+  it('an early "Continue now" that is throttled again still goes on by itself later', async () => {
+    const t = await start(3, () => error('throttled'));
+    await settle();
+    t.run.continueNow();
+    await settle();
+    expect(t.last().wait!.until).not.toBeNull();
+    t.run.cancel();
+    await t.run.done;
+  });
+
+  it('cancel while the books are listed; a listing that fails', async () => {
+    const { repo } = await setup();
+    const cancelled = startMissingCovers(deps(repo));
+    cancelled.cancel();
+    expect(await cancelled.done).toMatchObject({ ended: 'cancelled', done: 0 });
+    const broken = { ...repo, listBooksMissingCovers: () => Promise.reject(new Error('no db')) };
+    const run = startMissingCovers({ ...deps(repo), repo: broken });
+    run.append([1]);
+    await expect(run.done).rejects.toThrow('no db');
+  });
+
+  it('a cover committed while the run is cancelled counts', async () => {
+    const t = await start(1, () => found());
+    const batch = t.lib.db.batch.bind(t.lib.db);
+    vi.spyOn(t.lib.db, 'batch').mockImplementation((statements) => {
+      t.run.cancel();
+      return batch(statements);
+    });
+    await settle();
+    expect(await t.run.done).toMatchObject({ ended: 'cancelled', found: 1, written: t.ids });
+    expect(row(t.lib, t.ids[0]!).has_cover).toBe(1);
+  });
+
   it('cancel during a wait ends at once', async () => {
     const t = await start(3, () => error('throttled'));
     await settle();

@@ -33,6 +33,7 @@ export function AppStoresProvider({ children }: { children: ReactNode }) {
   }, [stores]);
 
   useEffect(() => reconcileSelectionWithLibrary(stores), [stores]);
+  useEffect(() => stores.backupReminder.getState().start(), [stores]);
 
   // Missing blurhashes are filled in quietly once the library has loaded (Phase 3 contract 3).
   // Idle-time batches; stops on unmount and on a restore (also one before the library was ready).

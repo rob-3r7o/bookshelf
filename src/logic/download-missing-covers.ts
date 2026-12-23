@@ -126,7 +126,10 @@ export function startMissingCovers(
     }
     report();
   };
-  let listing: Promise<void> = list(opts.ids);
+  // A cancelled run ends normally, also when its listing fails.
+  let listing: Promise<void> = list(opts.ids).catch((e: unknown) => {
+    if (ended === null) throw e;
+  });
 
   const finish = (item: Item, outcome: Outcome) => {
     progress[outcome]++;
@@ -167,8 +170,10 @@ export function startMissingCovers(
     let pause: MissingCoversWait['reason'] | null = null;
     /** Some request got a real answer: the block is over. */
     let answered = false;
-    /** Books whose request failed on the network, with no other answer since. */
-    let unsure: Item[] = [];
+    /** Orders the starts and ends of requests. */
+    let step = 0;
+    /** Books whose request failed on the network, and when. */
+    let unsure: { item: Item; failedAt: number }[] = [];
     const again: Item[] = [];
     const worker = async () => {
       while (ended === null && pause === null) {
@@ -179,6 +184,7 @@ export function startMissingCovers(
           finish(item, 'skipped');
           continue;
         }
+        const startedAt = ++step;
         const outcome = await attempt(item, isbn);
         // `end` may have been called while waiting; a cover already committed still counts.
         if (outcome === 'ended') return;
@@ -186,26 +192,31 @@ export function startMissingCovers(
           again.push(item);
           pause ??= 'throttled';
         } else if (outcome === 'network') {
-          unsure.push(item);
+          unsure.push({ item, failedAt: ++step });
           if (!deps.connectivity.isOnline) pause = 'offline';
           else if (unsure.length >= NETWORK_ERRORS_BEFORE_PAUSE) pause ??= 'throttled';
         } else {
           answered = true;
-          if (pause === null) for (const u of unsure.splice(0)) finish(u, 'failed');
+          // Requests get through again, so what failed before this one was sent was no block. A slow
+          // answer to an older request proves nothing.
+          if (pause === null) {
+            for (const u of unsure) if (u.failedAt < startedAt) finish(u.item, 'failed');
+            unsure = unsure.filter((u) => u.failedAt > startedAt);
+          }
           finish(item, outcome);
         }
       }
     };
     const n = Math.max(1, deps.concurrency ?? MISSING_COVERS_CONCURRENCY);
     await Promise.all(Array.from({ length: n }, worker));
-    if (pause === null) for (const u of unsure) finish(u, 'failed');
-    else again.push(...unsure);
-    unsure = [];
+    if (pause === null) for (const u of unsure) finish(u.item, 'failed');
+    else again.push(...unsure.map((u) => u.item));
     pending.unshift(...again.sort((a, b) => a.id - b.id));
     return { pause: pause as MissingCoversWait['reason'] | null, answered };
   };
 
-  const waitFor = (wait: MissingCoversWait): Promise<void> =>
+  /** Resolves with false when `continueNow` cut a timed wait short. */
+  const waitFor = (wait: MissingCoversWait): Promise<boolean> =>
     new Promise((resolve) => {
       let timer: ReturnType<typeof setTimeout> | undefined;
       let unsubscribeOnline: (() => void) | undefined;
@@ -215,7 +226,7 @@ export function startMissingCovers(
         unsubscribeOnline?.();
         progress.wait = null;
         report();
-        resolve();
+        resolve(wait.until === null || Date.now() >= wait.until);
       };
       progress.wait = wait;
       if (wait.until !== null) {
@@ -233,6 +244,8 @@ export function startMissingCovers(
           if (deps.connectivity.isOnline) endWait?.();
         });
       report();
+      // Back online while the last requests were finishing: no event will come.
+      if (wait.reason === 'offline' && deps.connectivity.isOnline) endWait?.();
     });
 
   const run = async (): Promise<MissingCoversResult> => {
@@ -251,11 +264,11 @@ export function startMissingCovers(
         continue;
       }
       const again = pause === 'throttled' && resumedFromThrottle && !answered;
-      await waitFor({
+      const waited = await waitFor({
         reason: pause,
         until: pause === 'offline' || again ? null : Date.now() + THROTTLE_WAIT_MS,
       });
-      resumedFromThrottle = pause === 'throttled';
+      resumedFromThrottle = pause === 'throttled' && waited;
     }
     return { ...progress, ended: ended ?? 'finished' };
   };
@@ -268,9 +281,11 @@ export function startMissingCovers(
     append(ids) {
       if (ended !== null) return false;
       const wanted = [...ids];
-      listing = listing.then(() =>
+      const before = listing;
+      listing = before.then(() =>
         list(wanted).catch((e: unknown) => console.warn('Books not added to the cover run', e)),
       );
+      listing.catch(() => undefined); // `done` reports a failure of the first listing
       return true;
     },
     continueNow: () => endWait?.(),

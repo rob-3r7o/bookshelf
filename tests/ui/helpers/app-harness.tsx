@@ -30,9 +30,7 @@ export function stubLibrary() {
   } as unknown as Library;
 }
 
-export function stubStores(
-  lib: Pick<Library, 'db' | 'covers' | 'events' | 'challenges'> = stubLibrary(),
-) {
+export function stubStores(lib: Library = stubLibrary()) {
   return createAppStores(lib, { storage: null, warn: () => undefined });
 }
 

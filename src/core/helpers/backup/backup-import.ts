@@ -370,12 +370,24 @@ async function restoreParsed(
   return report;
 }
 
+/** Less room than this after a failed write: the disk is full. */
+const FULL_BELOW_BYTES = 20 * 1024 ** 2;
+
 /** The library is unchanged: why the new one could not be written. */
-function notRestored(e: unknown): BackupError {
+async function notRestored(e: unknown): Promise<BackupError> {
   if (e instanceof BackupError) return e;
   const message = e instanceof Error ? e.message : String(e);
-  const full =
+  let full =
     (e instanceof Error && e.name === 'QuotaExceededError') || message.includes('SQLITE_FULL');
+  if (!full && message.includes('SQLITE_IOERR')) {
+    // SQLite's browser storage reports every failed write like this, a full disk too.
+    const storage = (globalThis.navigator as Navigator | undefined)?.storage;
+    const room = await storage?.estimate?.().catch(() => undefined);
+    full =
+      room?.quota !== undefined &&
+      room.usage !== undefined &&
+      room.quota - room.usage < FULL_BELOW_BYTES;
+  }
   return new BackupError(full ? 'storage-full' : 'write-failed', message, [], { cause: e });
 }
 
@@ -416,7 +428,7 @@ async function replaceLibrary(
     for (const book of parsed.books) statements.push(insertBookStatement(book));
   } catch (e) {
     await discard();
-    throw notRestored(e);
+    throw await notRestored(e);
   }
   // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
   for (const book of parsed.books) {
@@ -446,7 +458,7 @@ async function replaceLibrary(
     }
     if (now !== generation) {
       await discard();
-      throw notRestored(e);
+      throw await notRestored(e);
     }
   }
 

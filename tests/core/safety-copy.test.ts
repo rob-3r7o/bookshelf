@@ -243,6 +243,25 @@ describe('the page is killed at any point of a restore', () => {
         warn.mockRestore();
       });
 
+  it.each([
+    [1, 'storage-full'],
+    [10_000, 'write-failed'],
+  ])('a failed write to the database with %i MB free: %s', async (free, code) => {
+    const lib = await memoryLibrary();
+    await seed(lib);
+    const estimate = () => Promise.resolve({ quota: free * 1e6, usage: 0 });
+    vi.stubGlobal('navigator', { storage: { estimate } });
+    const batch: AsyncDb['batch'] = (statements) =>
+      statements.length > 1
+        ? Promise.reject(new Error('SQLITE_IOERR: disk I/O error'))
+        : lib.db.batch(statements);
+    await expect(
+      restoreBackup({ ...lib, db: { ...lib.db, batch } }, library(3)),
+    ).rejects.toMatchObject({ code });
+    vi.unstubAllGlobals();
+    expect((await contents(lib)).titles).toEqual(['Book 2']);
+  });
+
   it('dismissing an old notice leaves the marker of a newer restore', async () => {
     const lib = await memoryLibrary();
     await markRestoreRunning(lib.db, 'g-old');

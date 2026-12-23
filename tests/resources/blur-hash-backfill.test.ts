@@ -57,15 +57,17 @@ describe('migration 5: the revision trigger ignores blur_hash', () => {
       .map((r) => String(r.name))
       .filter((c) => c !== 'blur_hash')
       .sort();
-    const sql = String(
-      lib.sql.select("SELECT sql FROM sqlite_master WHERE name = 'web_book_rev_update'")[0]?.sql,
-    );
-    const listed = /UPDATE OF (.+?) ON booksTable/i
-      .exec(sql)![1]!
-      .split(',')
-      .map((c) => c.trim())
-      .sort();
-    expect(listed).toEqual(columns);
+    for (const trigger of ['web_book_rev_update', 'web_content_book_update']) {
+      const sql = String(
+        lib.sql.select('SELECT sql FROM sqlite_master WHERE name = ?', [trigger])[0]?.sql,
+      );
+      const listed = /UPDATE OF (.+?) ON booksTable/i
+        .exec(sql)![1]!
+        .split(',')
+        .map((c) => c.trim())
+        .sort();
+      expect(listed, trigger).toEqual(columns);
+    }
     expect(WEB_SCHEMA_VERSION).toBe(6);
   });
 
