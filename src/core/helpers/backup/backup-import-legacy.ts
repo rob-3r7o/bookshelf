@@ -1,4 +1,4 @@
-// Port of the legacy (Android-only) restore paths of lib/core/helpers/backup/backup_import.dart:
+// Port of lib/core/helpers/backup/backup_import.dart, its legacy (Android-only) restores:
 // `_restoreBackupVersion4` / `_restoreChallengeTargetsV4` (P1-2a) and v3 (P1-2b).
 // Both feed the same validated, all-or-nothing staged restore as v5 (`restoreBackupFile`);
 // Dart's per-book "skip and show a snackbar" becomes Phase 0's whole-file refusal.

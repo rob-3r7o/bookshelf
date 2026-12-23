@@ -1,4 +1,4 @@
-// Port of the v5 path of lib/core/helpers/backup/backup_import.dart, made safe:
+// Port of lib/core/helpers/backup/backup_import.dart, the v5 restore, made safe:
 // Openreads deletes all books first and then parses entries one by one. Here the whole archive
 // is parsed and validated first, covers are written to a new generation, and only then are the
 // books, the covers pointer and (after commit) the challenges replaced. A failure before the

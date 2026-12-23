@@ -1,4 +1,4 @@
-// Port of the CSV section of lib/ui/settings_screen/settings_backup_screen.dart.
+// Port of lib/ui/settings_screen/settings_backup_screen.dart, its CSV section.
 // Deviations (plans/phase-5a.md): the file is built first, then downloaded or shared (contract 6);
 // an import shows a summary before it writes and can leave out books that are here already
 // (decision 3, contract 8); any file can be picked (contract 7).

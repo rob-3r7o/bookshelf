@@ -1,5 +1,6 @@
-// Port of lib/logic/bloc/theme_bloc/{theme_bloc,theme_event,theme_state}.dart (persisted as
-// 'ThemeBloc', in Dart's JSON shape). Deviations (plans/phase-5a.md contract 2, decisions 2 and 6):
+// Port of lib/logic/bloc/theme_bloc/theme_bloc.dart, lib/logic/bloc/theme_bloc/theme_event.dart and
+// lib/logic/bloc/theme_bloc/theme_state.dart (persisted as 'ThemeBloc', in Dart's JSON shape).
+// Deviations (plans/phase-5a.md contract 2, decisions 2 and 6):
 //  - defaults are Bookshelf's own colours and the system font: `null` for both, stored as null;
 //  - Material You does not exist on the web: `use_material_you` is written false and ignored;
 //  - a bad colour or font only resets that field; changing the dark style keeps the theme mode.

@@ -1,7 +1,8 @@
-// The app theme from the user's preferences (the ThemeData part of lib/main.dart). Without an accent
-// colour these are the Material 3 baseline colours for the seed #6750A4. The scheme is chosen by
-// `<html data-color-scheme>`, which index.html sets before the first paint and app-theme-provider.tsx
-// keeps up to date.
+// The app theme from the user's preferences. Port of lib/core/themes/app_theme.dart (corner radius
+// and selection colour, both Material 3's here) and the ThemeData part of lib/main.dart. Without an
+// accent colour these are the Material 3 baseline colours for the seed #6750A4. The scheme is chosen
+// by `<html data-color-scheme>`, which index.html sets before the first paint and
+// app-theme-provider.tsx keeps up to date.
 import { createTheme } from '@mui/material/styles';
 import { appFont } from '../core/themes/fonts';
 import { schemesFromAccent, type SchemeColors } from '../core/themes/tonal-palette';

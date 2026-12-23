@@ -1,6 +1,6 @@
-// Port of the "are you sure" dialog of `_buildRestoreBackup`
-// (lib/ui/settings_screen/settings_backup_screen.dart). The file is picked first, so the dialog
-// can name it (plans/phase-5a.md, decision 8), and says how many books are there now.
+// Port of lib/ui/settings_screen/settings_backup_screen.dart, its "are you sure" dialog
+// (`_buildRestoreBackup`). The file is picked first, so the dialog can name it
+// (plans/phase-5a.md, decision 8), and says how many books are there now.
 import {
   Button,
   Dialog,
