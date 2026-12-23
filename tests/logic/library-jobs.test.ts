@@ -306,6 +306,52 @@ describe('when the reminder shows', () => {
     expect(await dueAt(T0 + 7 * DAY)).toBe(true);
   });
 
+  it('a backup made while the clock was wrong does not outlast the next one', async () => {
+    const { repo, open, dueAt } = await reminderAt();
+    const { contentRevision } = await import('../../src/resources/content-revision');
+    const revision = () => contentRevision(repo['lib'].db);
+    vi.setSystemTime(T0 + 1000 * DAY);
+    (await open()).getState().recordBackup(await revision(), Date.now());
+    vi.setSystemTime(T0);
+    const store = await open();
+    expect(store.getState().lastBackupAt).toBe(T0);
+    await repo.insertBook(book('two'));
+    store.getState().recordBackup(await revision(), T0);
+    expect(store.getState().lastBackupAt).toBe(T0);
+    await repo.insertBook(book('three'));
+    expect(await dueAt(T0 + BACKUP_MAX_AGE_MS)).toBe(true);
+  });
+
+  it('a new database starts over: old backups say nothing about it', async () => {
+    const storage = memoryStorage();
+    const first = await memoryLibrary();
+    const old = createBackupReminderStore(first, { storage });
+    await old.getState().refresh();
+    old.getState().recordBackup(500, T0);
+
+    const lib = await memoryLibrary(); // the browser deleted the library, not the preferences
+    await new Repository(lib).insertBook(book('one'));
+    const store = createBackupReminderStore(lib, { storage });
+    await store.getState().refresh();
+    expect(store.getState()).toMatchObject({ lastBackupAt: null, lastRevision: null, dirty: true });
+    store.getState().recordBackup(store.getState().revision!, T0);
+    expect(store.getState().dirty).toBe(false);
+  });
+
+  it('is not due for a moment after restoring a picked file; says when it has loaded', async () => {
+    const { lib, open } = await reminderAt();
+    await open();
+    vi.setSystemTime(T0 + 8 * DAY);
+    const store = createBackupReminderStore(lib, { storage: memoryStorage() });
+    expect(store.getState()).toMatchObject({ loaded: false, revision: null });
+    const real = await open();
+    expect(real.getState()).toMatchObject({ loaded: true, due: true });
+    const seen: boolean[] = [];
+    real.subscribe((s) => seen.push(s.due));
+    real.getState().recordRestoredFile(real.getState().revision! + 5);
+    expect(seen).toEqual([false]);
+  });
+
   it('follows library changes while started', async () => {
     const { repo, open } = await reminderAt();
     await open();
@@ -346,7 +392,7 @@ describe('missing covers store', () => {
     const ids = await repo.importAdditionalBooks(
       Array.from({ length: count }, (_, i) => book(`c${i}`, String(1_000_000_000 + i))),
     );
-    const store = createMissingCoversStore(() =>
+    const store = createMissingCoversStore(lib.events, () =>
       Promise.resolve<MissingCoversDeps>({
         repo,
         events: lib.events,
@@ -395,6 +441,17 @@ describe('missing covers store', () => {
     store.getState().cancel();
     await new Promise((r) => setTimeout(r, 30));
     expect(store.getState().phase).toBe('cancelled');
+    expect(download).not.toHaveBeenCalled();
+  });
+
+  it('a restore while the run is loading ends it before it touches a book', async () => {
+    const download = vi.fn(() => Promise.resolve(found));
+    const { store, lib, ids } = await covers(download);
+    store.getState().addImported(ids);
+    lib.events.emit({ kind: 'all' });
+    expect(store.getState().phase).toBe('restored');
+    await new Promise((r) => setTimeout(r, 30));
+    expect(store.getState().phase).toBe('restored');
     expect(download).not.toHaveBeenCalled();
   });
 

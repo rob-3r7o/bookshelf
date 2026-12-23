@@ -4,8 +4,8 @@
 // books, the covers pointer and (after commit) the challenges replaced. A failure before the
 // swap leaves the previous library exactly as it was.
 import { coverFileName } from '../../../resources/cover-store';
-import { collectCoverGarbage, reconcileCoverMappings } from '../../../resources/covers';
 import { strFromU8 } from 'fflate';
+import { removeOtherCoverGenerations } from '../../../resources/storage-cleanup';
 import { insertBookStatement } from '../../../database/database-controler';
 import { Book } from '../../../model/book';
 import {
@@ -427,8 +427,10 @@ async function replaceLibrary(
     }
     for (const book of parsed.books) statements.push(insertBookStatement(book));
   } catch (e) {
+    // First: with our files deleted, a full disk would no longer look full.
+    const error = await notRestored(e);
     await discard();
-    throw await notRestored(e);
+    throw error;
   }
   // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
   for (const book of parsed.books) {
@@ -457,8 +459,10 @@ async function replaceLibrary(
       );
     }
     if (now !== generation) {
+      // First: with our files deleted, a full disk would no longer look full.
+      const error = await notRestored(e);
       await discard();
-      throw await notRestored(e);
+      throw error;
     }
   }
 
@@ -485,32 +489,4 @@ async function replaceLibrary(
     // Never fails a restore that has committed.
     revision: await contentRevision(lib.db).catch(() => null),
   };
-}
-
-/**
- * Remove cover generations that aren't current (leftovers of a restore interrupted by a closed
- * tab, a crash or a full disk) and unreferenced files in the current one (copy-on-write
- * leftovers). Run at startup.
- */
-export function cleanupCoverGenerations(lib: Library): Promise<void> {
-  return withLibraryLock(async () => {
-    try {
-      await removeOtherCoverGenerations(lib, await currentCoverGeneration(lib.db));
-      await reconcileCoverMappings(lib);
-      await collectCoverGarbage(lib);
-    } finally {
-      await removeOldSafetyCopies(lib);
-    }
-  });
-}
-
-/** Caller holds the library lock. */
-async function removeOtherCoverGenerations(
-  lib: Library,
-  current: string,
-  ...alsoRemove: string[]
-): Promise<void> {
-  const all = new Set([...(await lib.covers.listGenerations()), ...alsoRemove]);
-  all.delete(current);
-  for (const g of all) await lib.covers.removeGeneration(g).catch(() => undefined);
 }

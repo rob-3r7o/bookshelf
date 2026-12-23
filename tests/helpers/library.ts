@@ -114,8 +114,7 @@ export async function reopenableLibrary(): Promise<{
         current.lib.covers.files,
         current.lib.safetyCopies.files,
       );
-      const { cleanupCoverGenerations } =
-        await import('../../src/core/helpers/backup/backup-import');
+      const { cleanupCoverGenerations } = await import('../../src/resources/storage-cleanup');
       await cleanupCoverGenerations(current.lib);
       return current.lib;
     },

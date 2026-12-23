@@ -2,13 +2,13 @@ import { Stack, Typography } from '@mui/material';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { RouterProvider } from 'react-router/dom';
 import { devToolsEnabled } from './core/helpers/dev-tools';
+import type { DbClient } from './database/db-client';
 import { useDatabase } from './database/database-context';
 import { AppStoresProvider } from './ui/app-shell/app-stores-provider';
 import { getBrowserRouter } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from './ui/app-shell/snackbar-provider';
-import { installTestHooks } from './dev/test-hooks';
 
 const CorsProbeScreen = devToolsEnabled
   ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
@@ -18,16 +18,20 @@ const ScannerPage = devToolsEnabled ? lazy(() => import('./dev/scanner-page')) :
 const BackupTools = devToolsEnabled ? lazy(() => import('./dev/backup-tools')) : null;
 const StorageStatus = devToolsEnabled ? lazy(() => import('./dev/storage-status')) : null;
 
+interface AppProps {
+  installTestHooks?: ((db: DbClient) => void) | undefined;
+}
+
 /** Test hooks for Playwright (dev-tools builds only), then the routed app. */
-function RoutedApp() {
+function RoutedApp({ installTestHooks }: AppProps) {
   const db = useDatabase();
   useEffect(() => {
-    if (devToolsEnabled) installTestHooks(db);
-  }, [db]);
+    installTestHooks?.(db);
+  }, [db, installTestHooks]);
   return <RouterProvider router={getBrowserRouter()} />;
 }
 
-export function App() {
+export function App({ installTestHooks }: AppProps) {
   const [hash, setHash] = useState(() => location.hash);
   useEffect(() => {
     const updateHash = () => setHash(location.hash);
@@ -92,7 +96,7 @@ export function App() {
       <ShortcutsProvider>
         <DatabaseGate>
           <AppStoresProvider>
-            <RoutedApp />
+            <RoutedApp installTestHooks={installTestHooks} />
           </AppStoresProvider>
         </DatabaseGate>
       </ShortcutsProvider>

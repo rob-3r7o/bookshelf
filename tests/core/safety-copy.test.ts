@@ -4,11 +4,11 @@ import { describe, expect, it, vi } from 'vitest';
 import type { AsyncDb } from '../../src/core/helpers/backup/backup-general';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import {
-  cleanupCoverGenerations,
   parseBackup,
   restoreBackup,
   SafetyCopyError,
 } from '../../src/core/helpers/backup/backup-import';
+import { cleanupCoverGenerations } from '../../src/resources/storage-cleanup';
 import {
   clearRestoreMarker,
   interruptedRestore,
@@ -249,7 +249,9 @@ describe('the page is killed at any point of a restore', () => {
   ])('a failed write to the database with %i MB free: %s', async (free, code) => {
     const lib = await memoryLibrary();
     await seed(lib);
-    const estimate = () => Promise.resolve({ quota: free * 1e6, usage: 0 });
+    // The restore's own files fill the disk; deleting them would free 100 MB.
+    const estimate = () =>
+      Promise.resolve({ quota: free * 1e6 + 100e6, usage: lib.covers.files.size > 1 ? 100e6 : 0 });
     vi.stubGlobal('navigator', { storage: { estimate } });
     const batch: AsyncDb['batch'] = (statements) =>
       statements.length > 1

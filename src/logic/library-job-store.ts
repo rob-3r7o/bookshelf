@@ -28,7 +28,7 @@ export type JobReport =
   /** `error` is a `BackupError` with a code, or anything else: a generic text. */
   | { status: 'failed'; kind: JobKind; error: unknown };
 
-/** A finished backup or CSV file, kept in memory until the screen is left or a new one is built. */
+/** A finished backup or CSV file, kept in memory until the screen is left, or a build or restore starts. */
 export interface ReadyFile {
   kind: 'backup' | 'csv-export';
   name: string;
@@ -73,7 +73,10 @@ export function createLibraryJobStore(
 ): StoreApi<LibraryJobState> {
   /** The current job; a completion of any other one is discarded. */
   let current: AbortController | null = null;
-  const warnBeforeClosing = (e: Event) => e.preventDefault();
+  const warnBeforeClosing = (e: Event) => {
+    e.preventDefault();
+    e.returnValue = true; // older browsers
+  };
 
   return createStore<LibraryJobState>((set, get) => {
     async function run(
@@ -82,7 +85,8 @@ export function createLibraryJobStore(
     ): Promise<boolean> {
       if (current !== null) return false;
       const token = (current = new AbortController());
-      const dropped = BUILDS.includes(kind) ? { file: null } : {};
+      // A new build replaces the file; a restore needs the memory (a backup can be 180 MB).
+      const dropped = BUILDS.includes(kind) || kind === 'restore' ? { file: null } : {};
       set({ job: { kind }, report: null, ...dropped });
       if (kind === 'restore') unloadTarget?.addEventListener('beforeunload', warnBeforeClosing);
       let end: Partial<LibraryJobState>;

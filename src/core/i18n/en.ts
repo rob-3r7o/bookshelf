@@ -233,6 +233,7 @@ export const en = {
   bookshelf_publisher_cannot_be_empty: 'Publisher cannot be empty',
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
   bookshelf_show_full_text: 'Show full text',
+  bookshelf_loading: 'Loading…',
   bookshelf_loading_book: 'Loading book',
   bookshelf_action_failed: 'Could not save the change. Please try again.',
   bookshelf_load_failed: 'Could not load this book.',

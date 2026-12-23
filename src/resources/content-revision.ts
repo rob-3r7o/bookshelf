@@ -8,3 +8,9 @@ export async function contentRevision(db: AsyncDb): Promise<number> {
   const row = (await db.select("SELECT value FROM web_meta WHERE key = 'content_revision'"))[0];
   return Number(row?.value ?? 0);
 }
+
+/** Names this database, made with it (web migration 6): revisions of another one mean nothing here. */
+export async function libraryId(db: AsyncDb): Promise<string> {
+  const row = (await db.select("SELECT value FROM web_meta WHERE key = 'library_id'"))[0];
+  return typeof row?.value === 'string' ? row.value : '';
+}

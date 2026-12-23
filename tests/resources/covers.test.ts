@@ -4,10 +4,8 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import { currentCoverGeneration } from '../../src/core/helpers/backup/backup-general';
-import {
-  cleanupCoverGenerations,
-  restoreBackup,
-} from '../../src/core/helpers/backup/backup-import';
+import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
+import { cleanupCoverGenerations } from '../../src/resources/storage-cleanup';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { openBooksDatabase } from '../../src/database/database-provider';
 import { Book } from '../../src/model/book';

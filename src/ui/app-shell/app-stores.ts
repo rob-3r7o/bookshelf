@@ -123,7 +123,7 @@ export function createAppStores(
     olSearch: createOlSearchStore(olSearchFetch),
     olEditions: createOlEditionsStore(olEditionsFetch),
     jobs: createLibraryJobStore(lib, backupReminder),
-    missingCovers: createMissingCoversStore(async () => {
+    missingCovers: createMissingCoversStore(lib.events, async () => {
       const { browserMissingCoversDeps } = await import('../../logic/download-missing-covers');
       return browserMissingCoversDeps(new Repository(lib), lib.events);
     }),

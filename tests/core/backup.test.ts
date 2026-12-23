@@ -7,11 +7,11 @@ import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import { BackupError, currentCoverGeneration } from '../../src/core/helpers/backup/backup-general';
 import {
   UnreadableEntriesError,
-  cleanupCoverGenerations,
   parseBackup,
   restoreBackup as restoreWith,
   type RestoreOptions,
 } from '../../src/core/helpers/backup/backup-import';
+import { cleanupCoverGenerations } from '../../src/resources/storage-cleanup';
 import type { Library } from '../../src/core/helpers/backup/backup-general';
 import { Book } from '../../src/model/book';
 import { asyncDb, memoryLibrary, type TestLibrary, onSafetyCopy } from '../helpers/library';

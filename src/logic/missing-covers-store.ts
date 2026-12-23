@@ -2,6 +2,7 @@
 // user is on other screens. Port of lib/ui/settings_screen/download_missing_covers_screen.dart's
 // state; the work is in ./download-missing-covers.ts.
 import { createStore, type StoreApi } from 'zustand/vanilla';
+import type { LibraryEvents } from '../resources/library-events';
 import type {
   MissingCoversDeps,
   MissingCoversEnd,
@@ -40,6 +41,7 @@ interface ActiveRun {
 }
 
 export function createMissingCoversStore(
+  events: Pick<LibraryEvents, 'subscribe'>,
   loadDeps: () => Promise<MissingCoversDeps>,
 ): StoreApi<MissingCoversState> {
   /** The active run. Anything reported by another one comes too late and is dropped. */
@@ -58,6 +60,12 @@ export function createMissingCoversStore(
         active = null;
         set(state);
       };
+      // A restore while the code loads: the ids would name other books. Later the run sees it itself.
+      const unsubscribe = events.subscribe((event) => {
+        if (event.kind !== 'all' || token.run) return;
+        token.cancelled = true;
+        end({ phase: 'restored' });
+      });
       try {
         const [{ startMissingCovers }, deps] = await Promise.all([
           import('./download-missing-covers'),
@@ -86,6 +94,8 @@ export function createMissingCoversStore(
       } catch (e) {
         console.warn('Missing covers run failed', e);
         end({ phase: 'failed' });
+      } finally {
+        unsubscribe();
       }
     }
 

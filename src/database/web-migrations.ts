@@ -118,6 +118,7 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   // does not count, and a new booksTable column must recreate the update trigger.
   6: (db) => {
     db.exec("INSERT OR IGNORE INTO web_meta (key, value) VALUES ('content_revision', '1')");
+    db.exec(`INSERT OR IGNORE INTO web_meta (key, value) VALUES ('library_id', ${SQL_UUID_V4})`);
     const bump =
       "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'content_revision'; END";
     const columns = columnsExceptBlurHash(db).join(', ');
