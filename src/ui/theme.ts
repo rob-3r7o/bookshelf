@@ -125,7 +125,22 @@ export function buildTheme(look: ThemeLook) {
         },
       },
       MuiChip: { styleOverrides: { label: { unicodeBidi: 'plaintext' } } },
-      MuiAutocomplete: { styleOverrides: { option: { unicodeBidi: 'plaintext' } } },
+      MuiAutocomplete: {
+        styleOverrides: {
+          root: { '& .MuiFilledInput-root': { paddingTop: 'calc(1px + 1.125rem)' } },
+          option: { unicodeBidi: 'plaintext' },
+        },
+      },
+      // The room for the label above the text: MUI's 25px (19px with suggestions), but growing with
+      // the browser's font size as the label does.
+      MuiFilledInput: {
+        styleOverrides: {
+          root: ({ ownerState: o }) =>
+            o.multiline && !o.hiddenLabel ? { paddingTop: 'calc(7px + 1.125rem)' } : {},
+          input: ({ ownerState: o }) =>
+            o.multiline || o.hiddenLabel ? {} : { paddingTop: 'calc(7px + 1.125rem)' },
+        },
+      },
       MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
       MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
       MuiBottomNavigation: { styleOverrides: { root: navigation } },

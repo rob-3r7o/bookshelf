@@ -44,6 +44,28 @@ test('text follows the font size set in the browser', async ({ page }) => {
   expect(await size(author)).toBe(authorBefore * 2);
 });
 
+test('large text: the labels of the book form are above the text', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await restoreLibrary(page, books);
+  await page.goto('/book/1/edit');
+  await expect(page.getByRole('textbox', { name: 'Enter the title' })).toHaveValue(books[0]!.title);
+  const overlaps = () =>
+    page.evaluate(() =>
+      [...document.querySelectorAll('main .MuiTextField-root')].flatMap((field) => {
+        const label = field.querySelector('label.MuiInputLabel-shrink');
+        const text = field.querySelector('textarea:not([aria-hidden]), input, .MuiSelect-select');
+        if (!label || !text) return [];
+        const top =
+          text.getBoundingClientRect().top + parseFloat(getComputedStyle(text).paddingTop);
+        return [Math.round(label.getBoundingClientRect().bottom - top)];
+      }),
+    );
+  expect((await overlaps()).length).toBeGreaterThan(5);
+  expect(Math.max(...(await overlaps()))).toBeLessThanOrEqual(1);
+  await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  await expect.poll(async () => Math.max(...(await overlaps()))).toBeLessThanOrEqual(1);
+});
+
 test('high contrast mode shows what is selected', async ({ page, browserName }) => {
   test.skip(browserName === 'webkit', 'Safari has no such mode');
   await page.emulateMedia({ forcedColors: 'active' });
