@@ -64,7 +64,9 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
     case 'in-use':
       return (
         <Stack sx={{ p: 3 }} spacing={2} data-testid="db-in-use">
-          <Typography variant="h5">{t('bookshelf_db_in_use_title')}</Typography>
+          <Typography variant="h5" component="h1">
+            {t('bookshelf_db_in_use_title')}
+          </Typography>
           <Typography>{t('bookshelf_db_in_use_body')}</Typography>
           <Button variant="contained" onClick={retry} sx={{ alignSelf: 'start' }}>
             {t('try_again')}

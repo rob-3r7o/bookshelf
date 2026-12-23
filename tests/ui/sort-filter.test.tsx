@@ -83,7 +83,7 @@ async function setup(path = '/') {
 }
 
 const titles = () =>
-  screen.queryAllByTestId('book-card').map((c) => c.querySelector('h3')?.textContent);
+  screen.queryAllByTestId('book-card').map((c) => c.querySelector('h2')?.textContent);
 const openSheet = async () => {
   fireEvent.click(screen.getByRole('button', { name: 'Sort / filter' }));
   return await screen.findByRole('dialog', { name: 'Sort / filter' });

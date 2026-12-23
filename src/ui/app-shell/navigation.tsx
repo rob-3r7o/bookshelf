@@ -6,6 +6,7 @@ import {
   Box,
   Drawer,
   List,
+  ListItem,
   ListItemButton,
   ListItemIcon,
   ListItemText,
@@ -62,37 +63,40 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
       <Box component="nav" aria-label={t('bookshelf_main_navigation')} sx={{ pt: 2 }}>
         <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: wide ? 2 : 1 }}>
           {NAV_ITEMS.map(({ section: s, path, label, Icon }) => (
-            <ListItemButton
-              key={s}
-              component={Link}
-              to={path}
-              selected={s === section}
-              aria-current={s === section ? 'page' : undefined}
-              sx={{
-                borderRadius: 8,
-                flexDirection: wide ? 'row' : 'column',
-                gap: wide ? 0 : 0.25,
-                py: wide ? 1.25 : 1,
-                px: wide ? 2 : 0.5,
-                textAlign: 'center',
-              }}
-            >
-              <ListItemIcon sx={{ minWidth: wide ? 40 : 0, justifyContent: 'center' }}>
-                <Icon />
-              </ListItemIcon>
-              <ListItemText
-                primary={t(label)}
-                // The narrow rail breaks a long name (German, Greek) rather than cutting it.
-                sx={{ m: 0, maxWidth: '100%', textAlign: wide ? 'left' : 'center' }}
-                slotProps={{
-                  primary: {
-                    variant: wide ? 'body1' : 'caption',
-                    noWrap: wide,
-                    sx: wide ? {} : { display: 'block', hyphens: 'auto', overflowWrap: 'anywhere' },
-                  },
+            <ListItem key={s} disablePadding>
+              <ListItemButton
+                component={Link}
+                to={path}
+                selected={s === section}
+                aria-current={s === section ? 'page' : undefined}
+                sx={{
+                  borderRadius: 8,
+                  flexDirection: wide ? 'row' : 'column',
+                  gap: wide ? 0 : 0.25,
+                  py: wide ? 1.25 : 1,
+                  px: wide ? 2 : 0.5,
+                  textAlign: 'center',
                 }}
-              />
-            </ListItemButton>
+              >
+                <ListItemIcon sx={{ minWidth: wide ? 40 : 0, justifyContent: 'center' }}>
+                  <Icon />
+                </ListItemIcon>
+                <ListItemText
+                  primary={t(label)}
+                  // The narrow rail breaks a long name (German, Greek) rather than cutting it.
+                  sx={{ m: 0, maxWidth: '100%', textAlign: wide ? 'left' : 'center' }}
+                  slotProps={{
+                    primary: {
+                      variant: wide ? 'body1' : 'caption',
+                      noWrap: wide,
+                      sx: wide
+                        ? {}
+                        : { display: 'block', hyphens: 'auto', overflowWrap: 'anywhere' },
+                    },
+                  }}
+                />
+              </ListItemButton>
+            </ListItem>
           ))}
         </List>
       </Box>

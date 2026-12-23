@@ -60,7 +60,7 @@ function StatCard({ label, value }: { label: StringKey; value: string | number }
         <Typography component="h2" variant="h6">
           {t(label)}
         </Typography>
-        <Typography variant="h5">
+        <Typography variant="h5" component="p">
           {/* A number and its word keep their order in a right-to-left language. */}
           <bdi>{value}</bdi>
         </Typography>
