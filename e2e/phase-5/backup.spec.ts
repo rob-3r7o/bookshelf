@@ -146,7 +146,7 @@ for (const vp of VIEWPORTS) {
       await pick(page, file.name, file.bytes);
       await confirm(page);
       await expect.poll(() => path(page)).toBe('/');
-      await expect(page.getByText('Restoration successful')).toBeVisible();
+      await expect(page.getByRole('alert')).toContainText('Restoration successful');
       expect(await snapshot(page)).toEqual(original);
 
       // The report stays; the safety copy holds what was there before.
