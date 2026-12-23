@@ -89,10 +89,8 @@
     font-size: 0.75rem;
   }
 }
-@media (prefers-color-scheme: dark) {
-  .monthly-chart {
-    --chart-paper: #ba8ee8;
-    --chart-ebook: #5fcfc2;
-    --chart-audio: #f2ad62;
-  }
+[data-color-scheme='dark'] .monthly-chart {
+  --chart-paper: #ba8ee8;
+  --chart-ebook: #5fcfc2;
+  --chart-audio: #f2ad62;
 }

@@ -3,8 +3,31 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#6750A4" />
+    <meta name="theme-color" content="#FEF7FF" />
     <title>Bookshelf</title>
+    <script>
+      // Before the first paint: the stored theme mode, so a dark app does not flash white while it
+      // loads. Same rules as src/logic/bloc/theme-bloc/theme-bloc.ts (tests/core/themes compares
+      // them); the app then sets the exact colours (src/ui/app-theme-provider.tsx).
+      (function () {
+        var prefs = null;
+        try {
+          prefs = JSON.parse(localStorage.getItem('bookshelf:pref:v1:ThemeBloc'));
+        } catch (e) {
+          // Blocked storage or unreadable JSON: follow the system.
+        }
+        prefs = prefs || {};
+        var dark =
+          prefs.theme_state === 2 ||
+          (prefs.theme_state !== 1 && matchMedia('(prefers-color-scheme: dark)').matches);
+        var page = dark ? (prefs.amoled_dark === true ? '#000000' : '#141218') : '#FEF7FF';
+        var root = document.documentElement;
+        root.setAttribute('data-color-scheme', dark ? 'dark' : 'light');
+        root.style.colorScheme = dark ? 'dark' : 'light';
+        root.style.backgroundColor = page;
+        document.querySelector('meta[name="theme-color"]').setAttribute('content', page);
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>
