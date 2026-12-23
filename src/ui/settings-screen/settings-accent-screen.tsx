@@ -1,7 +1,7 @@
 // Port of lib/ui/settings_screen/settings_accent_screen.dart: the standard colours of its picker
 // (Flutter's `Colors.primaries` and grey) and a colour of the user's own.
 // Deviations: a choice applies at once and the screen stays, so there is no Save button; the
-// browser's colour input stands in for the colour wheel; "Default colour" goes back to Bookshelf's
+// browser's colour input stands in for the colour wheel; "Default color" goes back to Bookshelf's
 // own colours (plans/phase-5a.md, decision 2); no Material You.
 import CheckIcon from '@mui/icons-material/Check';
 import { Box, Button, ButtonBase, TextField, Typography } from '@mui/material';

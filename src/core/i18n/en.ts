@@ -599,7 +599,7 @@ export const en = {
   bookshelf_default_tag_added: 'Tag {} added',
   bookshelf_default_tag_removed: 'Tag {} removed',
   // Accent colour and fonts.
-  bookshelf_default_color: 'Default colour',
+  bookshelf_default_color: 'Default color',
   // The standard accent colours (Flutter's `Colors.primaries` and grey).
   bookshelf_color_red: 'Red',
   bookshelf_color_pink: 'Pink',
@@ -620,8 +620,8 @@ export const en = {
   bookshelf_color_brown: 'Brown',
   bookshelf_color_blue_grey: 'Blue grey',
   bookshelf_color_grey: 'Grey',
-  bookshelf_hex_color: 'Colour code',
-  bookshelf_invalid_hex_color: 'Enter a colour code such as #6750A4.',
+  bookshelf_hex_color: 'Color code',
+  bookshelf_invalid_hex_color: 'Enter a color code such as #6750A4.',
   bookshelf_font_loading: 'Loading font…',
   bookshelf_font_not_offline: 'This font is not available offline yet.',
   bookshelf_font_load_failed: 'This font could not be loaded.',

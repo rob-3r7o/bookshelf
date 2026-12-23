@@ -120,10 +120,10 @@ test.describe('screens', () => {
         await expect.poll(() => primary(page)).not.toBe(standard);
         const tealPrimary = await primary(page);
 
-        const field = screen.getByRole('textbox', { name: 'Colour code' });
+        const field = screen.getByRole('textbox', { name: 'Color code' });
         await field.fill('#zzz');
         await field.press('Enter');
-        await expect(screen.getByText('Enter a colour code such as #6750A4.')).toBeVisible();
+        await expect(screen.getByText('Enter a color code such as #6750A4.')).toBeVisible();
         expect(await primary(page)).toBe(tealPrimary);
         await field.fill('e91e63');
         await expect.poll(() => primary(page)).not.toBe(tealPrimary);
@@ -147,10 +147,10 @@ test.describe('screens', () => {
         await expect(tile(page, 'Font')).toContainText('Lora');
 
         await tile(page, 'Accent color').click();
-        await screen.getByRole('button', { name: 'Default colour' }).click();
+        await screen.getByRole('button', { name: 'Default color' }).click();
         await expect.poll(() => primary(page)).toBe(standard);
         await page.reload();
-        await expect(screen.getByRole('button', { name: 'Default colour' })).toHaveAttribute(
+        await expect(screen.getByRole('button', { name: 'Default color' })).toHaveAttribute(
           'aria-pressed',
           'true',
         );

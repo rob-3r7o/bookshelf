@@ -73,12 +73,12 @@ describe('Appearance screen', () => {
 describe('Accent screen', () => {
   it('applies a standard colour, a typed one and the default at once', async () => {
     const { theme } = renderRoutes(['/settings/accent']);
-    const fallback = await screen.findByRole('button', { name: 'Default colour' });
+    const fallback = await screen.findByRole('button', { name: 'Default color' });
     expect(fallback.getAttribute('aria-pressed')).toBe('true');
     expect(screen.getAllByRole('button', { pressed: false })).toHaveLength(19);
     fireEvent.click(screen.getByRole('button', { name: 'Teal' }));
     expect(theme.getState().primaryColor).toBe(0x009688);
-    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Colour code' });
+    const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Color code' });
     expect(field.value).toBe('#009688');
 
     fireEvent.change(field, { target: { value: '12ab' } });
