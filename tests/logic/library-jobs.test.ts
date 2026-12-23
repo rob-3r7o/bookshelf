@@ -385,6 +385,36 @@ describe('when the reminder shows', () => {
     stop();
   });
 
+  it('says that it is reading from `start` until the library has been read', async () => {
+    const { lib } = await reminderAt();
+    const store = createBackupReminderStore(lib, { storage: memoryStorage() });
+    expect(store.getState().reading).toBe(false);
+    const stop = store.getState().start();
+    expect(store.getState()).toMatchObject({ reading: true, loaded: false });
+    await vi.waitFor(() => expect(store.getState().reading).toBe(false));
+    expect(store.getState().loaded).toBe(true);
+    stop();
+    // Started again, it already knows enough.
+    const again = store.getState().start();
+    expect(store.getState().reading).toBe(false);
+    again();
+  });
+
+  it('stops reading when the library cannot be read: Home must not wait', async () => {
+    const lib = await memoryLibrary();
+    const broken = {
+      events: lib.events,
+      db: { ...lib.db, select: () => Promise.reject(new Error('database gone')) },
+    };
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const store = createBackupReminderStore(broken, { storage: memoryStorage() });
+    const stop = store.getState().start();
+    await vi.waitFor(() => expect(store.getState().reading).toBe(false));
+    expect(store.getState()).toMatchObject({ loaded: false, due: false });
+    stop();
+    warn.mockRestore();
+  });
+
   it('damaged stored state starts over', async () => {
     const lib = await memoryLibrary();
     const storage = memoryStorage();

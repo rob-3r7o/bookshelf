@@ -52,6 +52,8 @@ export interface BookCollectionProps {
   selectedTag?: string;
   /** Show this display type instead of the user's choice (search always shows list cards). */
   displayType?: DisplayType;
+  /** Changes when something above the list comes or goes, so that its place is measured again. */
+  above?: string;
 }
 
 const LIST_ESTIMATE = 150;
@@ -85,6 +87,7 @@ export function BookCollection({
   focusKey,
   selectedTag,
   displayType,
+  above,
 }: BookCollectionProps) {
   const { selected: selectedStore } = useAppStores();
   const layout = useLayout();
@@ -128,7 +131,7 @@ export function BookCollection({
       (containerRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY,
     );
     setScrollMargin((m) => (m === top ? m : top));
-  }, [width, books.length, type]);
+  }, [width, books.length, type, above]);
 
   const rowHeight = isGrid ? gridRowHeight(width, columns, display) : 0;
   // The row of the focused card, kept up to date after each render (see `focusedId` below). The

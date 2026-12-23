@@ -30,6 +30,8 @@ interface Persisted {
 export interface BackupReminderState extends Persisted {
   /** The library has been read: `due`, `dirty` and `revision` mean something. */
   loaded: boolean;
+  /** `start` has asked for the library and no answer is in yet: `due` is about to be decided. */
+  reading: boolean;
   /** The library's content revision, to compare with a ready file's. */
   revision: number | null;
   /** Show the reminder. */
@@ -118,7 +120,14 @@ export function createBackupReminderStore(
         library!.hasBooks &&
         next.quietUntil !== null &&
         now >= next.quietUntil;
-      set({ ...next, dirty, due, loaded: library !== null, revision: library?.revision ?? null });
+      set({
+        ...next,
+        dirty,
+        due,
+        loaded: library !== null,
+        revision: library?.revision ?? null,
+        ...(library && { reading: false }),
+      });
       // The time alone is saved once an hour at most.
       const changed =
         next.lastSeen - old.lastSeen >= 60 * 60_000 ||
@@ -147,7 +156,10 @@ export function createBackupReminderStore(
       if (library) library.revision = Math.max(library.revision, revision);
     };
     const refreshQuietly = () =>
-      void refresh().catch((e: unknown) => console.warn('Backup reminder not updated', e));
+      void refresh().catch((e: unknown) => {
+        console.warn('Backup reminder not updated', e);
+        set({ reading: false }); // Home must not wait for an answer that will not come
+      });
 
     return {
       ...(persist.load() ?? {
@@ -159,6 +171,7 @@ export function createBackupReminderStore(
         lastSeen: 0,
       }),
       loaded: false,
+      reading: false,
       revision: null,
       due: false,
       dirty: false,
@@ -185,6 +198,7 @@ export function createBackupReminderStore(
       },
       refresh,
       start() {
+        if (!library) set({ reading: true });
         refreshQuietly();
         const unsubscribe = lib.events.subscribe(refreshQuietly);
         const onVisible = () => {
