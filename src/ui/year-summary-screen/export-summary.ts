@@ -1,7 +1,16 @@
-import { t } from '../../core/i18n/en';
+import { isRtl } from '../../core/i18n/languages';
 import type { SummaryOptions, YearSummarySelection } from '../../logic/statistics/year-summary';
 import type { YearlyChallenge } from '../../model/yearly-challenge';
 import { SUMMARY_LAYOUT as layout, summaryTileLayout } from './summary-layout';
+import {
+  baseline,
+  posterFont,
+  posterHeader,
+  posterMeasure,
+  setCanvasLanguage,
+  tileTitleLines,
+  type PosterLanguage,
+} from './summary-text';
 import type { SummaryImages } from './use-summary-covers';
 
 export const summaryFilename = (year: number) => `bookshelf_${year}.png`;
@@ -12,31 +21,7 @@ export interface SummaryRenderInput {
   options: SummaryOptions;
   goal: YearlyChallenge | null;
   images: SummaryImages;
-}
-
-// Mirror the preview's word wrapping, overflow-wrap:anywhere and line clamp.
-// Measure only the visible prefix, even for an imported title with no spaces.
-function titleLines(title: string, width: number, context: CanvasRenderingContext2D) {
-  const fits = (value: string) => context.measureText(value).width <= width;
-  const lines: string[] = [];
-  let line = '';
-  for (const char of title.trim().replace(/\s+/gu, ' ')) {
-    if (fits(line + char)) {
-      line += char;
-      continue;
-    }
-    const split = char === ' ' ? line.length : line.lastIndexOf(' ');
-    if (lines.length === layout.tileLines - 1) {
-      const letters = Array.from(line.trimEnd());
-      while (letters.length && !fits(letters.join('') + '…')) letters.pop();
-      lines.push(letters.join('').trimEnd() + '…');
-      return lines;
-    }
-    lines.push(split > 0 ? line.slice(0, split) : line);
-    line = (split > 0 ? line.slice(split + 1) + char : char).trimStart();
-  }
-  if (line) lines.push(line);
-  return lines;
+  language: PosterLanguage;
 }
 
 /** Draws in the same 360×640 coordinate system used by the DOM preview. */
@@ -58,36 +43,35 @@ export async function exportSummary(
   gradient.addColorStop(1, dark ? '#121526' : '#e6e9ef');
   context.fillStyle = gradient;
   context.fillRect(0, 0, layout.width, layout.height);
+  const { language } = input;
+  const rtl = isRtl(language.tag);
+  setCanvasLanguage(context, language.tag);
+  const measure = posterMeasure(language.tag);
   context.fillStyle = dark ? '#ffffff' : '#171717';
-  context.textBaseline = 'top';
-  context.font = `700 ${layout.titleSize}px ${layout.font}`;
-  context.fillText(t('my_year_in_books'), layout.margin, layout.margin, 320);
-  context.font = `${layout.yearSize}px ${layout.font}`;
-  context.fillText(String(input.year), layout.margin, layout.margin + 30);
+  context.textAlign = rtl ? 'right' : 'left';
+  context.textBaseline = 'alphabetic';
   const { finishedBooks, finishedPages } = input.selection.period.metrics;
-  context.font = `${layout.metricSize}px ${layout.font}`;
-  const metric = (label: string, actual: number, target: number | null) =>
-    `${label}: ${actual}${target !== null && target > 0 ? ` / ${target}${actual >= target ? ' 🏆' : ''}` : ''}`;
-  context.fillText(
-    metric(
-      t('finished_books'),
+  const header = posterHeader(
+    {
+      year: input.year,
       finishedBooks,
-      input.options.booksGoal ? (input.goal?.books ?? null) : null,
-    ),
-    layout.margin,
-    layout.margin + 65,
-    320,
-  );
-  context.fillText(
-    metric(
-      t('finished_pages'),
       finishedPages,
-      input.options.pagesGoal ? (input.goal?.pages ?? null) : null,
-    ),
-    layout.margin,
-    layout.margin + 85,
-    320,
+      booksTarget: input.options.booksGoal ? (input.goal?.books ?? null) : null,
+      pagesTarget: input.options.pagesGoal ? (input.goal?.pages ?? null) : null,
+    },
+    language,
+    measure,
   );
+  for (const block of header) {
+    context.font = posterFont(block.size, block.bold);
+    block.lines.forEach((line, i) => {
+      context.fillText(
+        line,
+        rtl ? layout.width - layout.margin : layout.margin,
+        baseline(context, block.top + i * block.size * layout.lineHeight, block.size),
+      );
+    });
+  }
   const grid = summaryTileLayout(input.selection.tiles.length);
   const gridWidth = grid.columns * grid.width + Math.max(0, grid.columns - 1) * layout.gap;
   const gridHeight = grid.rows * grid.height + Math.max(0, grid.rows - 1) * layout.gap;
@@ -96,7 +80,9 @@ export async function exportSummary(
   const x0 = (layout.width - gridWidth) / 2;
   const y0 = top + (space - gridHeight) / 2;
   input.selection.tiles.forEach((item, index) => {
-    const x = x0 + (index % grid.columns) * (grid.width + layout.gap);
+    const column = index % grid.columns;
+    // Right to left, the tiles start from the right, as Dart's `Wrap` does.
+    const x = x0 + (rtl ? grid.columns - 1 - column : column) * (grid.width + layout.gap);
     const y = y0 + Math.floor(index / grid.columns) * (grid.height + layout.gap);
     context.save();
     context.beginPath();
@@ -112,28 +98,34 @@ export async function exportSummary(
       context.drawImage(image, x + (grid.width - w) / 2, y + (grid.height - h) / 2, w, h);
     } else {
       context.fillStyle = dark ? '#ffffff' : '#171717';
-      context.font = `${layout.tileSize}px ${layout.font}`;
+      context.font = posterFont(layout.tileSize);
       context.textAlign = 'center';
-      context.textBaseline = 'middle';
-      const lines = titleLines(item.title, grid.width - 2 * layout.tilePadding, context);
+      context.textBaseline = 'alphabetic';
+      const lines = tileTitleLines(item.title, grid.width, language.tag, measure);
       const spacing = layout.tileSize * layout.lineHeight;
+      const first = y + (grid.height - lines.length * spacing) / 2;
       lines.forEach((line, i) => {
         context.fillText(
           line,
           x + grid.width / 2,
-          y + grid.height / 2 + (i - (lines.length - 1) / 2) * spacing,
+          baseline(context, first + i * spacing, layout.tileSize),
         );
       });
     }
     context.restore();
   });
   context.fillStyle = dark ? '#ffffff' : '#171717';
-  context.textAlign = 'right';
-  context.font = `700 ${layout.footerSize}px ${layout.font}`;
+  context.textAlign = rtl ? 'left' : 'right';
+  context.textBaseline = 'alphabetic';
+  context.font = posterFont(layout.footerSize, true);
   context.fillText(
-    t('bookshelf_summary_brand'),
-    layout.width - layout.margin,
-    layout.height - layout.margin - 18,
+    language.texts.t('bookshelf_summary_brand'),
+    rtl ? layout.margin : layout.width - layout.margin,
+    baseline(
+      context,
+      layout.height - layout.margin - layout.footerSize * layout.lineHeight,
+      layout.footerSize,
+    ),
   );
   const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
   if (!blob || blob.type !== 'image/png') throw new Error('PNG encoding failed');

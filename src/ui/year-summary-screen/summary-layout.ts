@@ -6,9 +6,16 @@ export const SUMMARY_LAYOUT = Object.freeze({
   gap: 4,
   header: 136,
   footer: 32,
+  // Header texts shrink from their size to their minimum, then wrap (summary-text.ts).
   titleSize: 22,
+  titleMinSize: 16,
   yearSize: 18,
+  yearGap: 8,
   metricSize: 13,
+  metricMinSize: 10,
+  headerLines: 2,
+  // Room kept free on a line: the preview's scaled text is not exactly as wide as measured.
+  lineSlack: 4,
   tileSize: 9,
   tileRadius: 3,
   tileBackground: 'rgba(128,128,128,.25)',

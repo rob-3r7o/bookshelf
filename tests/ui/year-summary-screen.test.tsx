@@ -99,6 +99,7 @@ function mockImages() {
   return { decode, revoke };
 }
 it('recovers in place after a failed load', () => {
+  mockSummaryCanvas();
   const store = mount();
   const retry = vi.fn(() => {
     store.setState(snapshot(0));
@@ -112,6 +113,7 @@ it('recovers in place after a failed load', () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 it.each(['midnight', 'visibility'])('expires an empty current year on %s', async (mode) => {
+  mockSummaryCanvas();
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59, 990));
   const store = mount(() => new Date());
@@ -210,6 +212,7 @@ it('bounds reads and decodes across invalidation, drops stale replies and shares
 });
 
 it('commits checkbox state and URL at click time with the app DOM router', () => {
+  mockSummaryCanvas();
   const stores = stubStores();
   const data = snapshot(1);
   stores.statistics.setState({ ...data, statistics: { ...data.statistics, coverById: new Map() } });

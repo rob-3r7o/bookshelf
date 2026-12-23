@@ -2,6 +2,7 @@
 // Screens build every URL through these functions so encoding and query names live in one place.
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
+import type { CsvFormat } from '../settings-screen/csv-read';
 
 export type SimilarKind = 'tag' | 'author' | 'publisher';
 
@@ -32,6 +33,11 @@ export const paths = {
   settingsLicences: '/settings/licences',
   settingsDiagnostics: '/settings/diagnostics',
 } as const;
+
+/** Router state of the backup page: the button to focus (the welcome screen's choices). */
+export interface BackupArrival {
+  focus: 'restore' | CsvFormat;
+}
 
 /** `?list=` values, in URL form. */
 export const LIST_PARAM = 'list';

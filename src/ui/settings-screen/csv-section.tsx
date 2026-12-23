@@ -13,7 +13,7 @@ import {
   MAX_CSV_MB,
 } from '../../core/helpers/backup/csv-import-common';
 import { runInSlices } from '../../core/helpers/in-slices';
-import { t, type StringKey } from '../../core/i18n/en';
+import { t } from '../../core/i18n/en';
 import { Repository } from '../../resources/repository';
 import {
   useAppLibrary,
@@ -22,20 +22,15 @@ import {
   useLibraryJobs,
 } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
+import { focusOnArrival } from './arrival-focus';
 import { JobProgress } from './backup-result';
 import { csvErrorText, skippedRowText } from './csv-errors';
+import { CSV_IMPORTS } from './csv-import-titles';
 import { CsvImportDialogs, type PendingImport } from './csv-import-dialogs';
 import { importSteps, NothingToImportError, type CsvFormat } from './csv-read';
 import { CsvFailed, CsvReady, ImportDone } from './csv-result';
 import { RUNNING } from './job-running';
 import { Section, Tile } from './settings-parts';
-
-const IMPORTS: readonly (readonly [CsvFormat, StringKey])[] = [
-  ['openreads', 'import_csv'],
-  ['goodreads', 'import_goodreads_csv'],
-  ['bookwyrm', 'import_bookwyrm_csv'],
-  ['storygraph', 'import_storygraph_csv'],
-];
 
 /** Lets the page paint before the parser holds the thread. */
 const painted = () =>
@@ -44,10 +39,13 @@ const painted = () =>
 export function CsvSection({
   reading,
   onReading,
+  focus,
 }: {
   /** A file is being read: the screen's other actions wait, as for a job. */
   reading: boolean;
   onReading: (reading: boolean) => void;
+  /** The import to focus when the page opens. */
+  focus?: CsvFormat | undefined;
 }) {
   const lib = useAppLibrary();
   const { jobs, missingCovers } = useAppStores();
@@ -71,6 +69,10 @@ export function CsvSection({
   /** The latest pick; an older one, or one of a screen that was left, is dropped. */
   const turn = useRef(0);
   const busy = job !== null || reading;
+
+  useEffect(() => {
+    if (focus) focusOnArrival(importTiles.current[focus]);
+  }, [focus]);
 
   useEffect(() => {
     const picks = turn;
@@ -205,7 +207,7 @@ export function CsvSection({
           buttonRef={exportTile}
           onClick={exportCsv}
         />
-        {IMPORTS.map(([format, title]) => (
+        {CSV_IMPORTS.map(([format, title]) => (
           <Tile
             key={format}
             icon={<UploadFileIcon />}
@@ -219,7 +221,7 @@ export function CsvSection({
         ))}
       </Section>
       {/* No `accept`, as for a restore. */}
-      {IMPORTS.map(([format]) => (
+      {CSV_IMPORTS.map(([format]) => (
         <input
           key={format}
           ref={(input) => {

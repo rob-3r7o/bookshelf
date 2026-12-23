@@ -66,11 +66,23 @@ describe('language tile', () => {
     expect(document.documentElement.lang).toBe('it-IT');
   });
 
+  it('forgets a language still loading when the page is left', async () => {
+    let arrive = () => undefined as void;
+    const store = setup(
+      (tag) => new Promise((ok) => (arrive = () => void loadTexts(tag).then(ok))),
+    );
+    await pick('italiano');
+    cleanup();
+    arrive();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(store.getState()).toMatchObject({ choice: null, active: 'en-US' });
+  });
+
   it('says so when a language cannot be loaded, and stays as it was', async () => {
     vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const store = setup(() => Promise.reject(new Error('offline')));
     await pick('italiano');
-    expect(await screen.findByText('The language could not be loaded')).toBeTruthy();
+    expect(await screen.findByText(/^The language could not be loaded/)).toBeTruthy();
     expect(store.getState()).toMatchObject({ choice: null, active: 'en-US' });
   });
 });

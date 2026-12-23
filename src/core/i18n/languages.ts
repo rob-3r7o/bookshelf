@@ -51,6 +51,10 @@ export const LANGUAGES: readonly AppLanguage[] = [
   { tag: 'zh-CN', name: '中文' },
 ];
 
+/** Written right to left: Arabic and Hebrew (Dart `Bidi.isRtlLanguage`). */
+export const isRtl = (tag: string): boolean => /^(ar|he)(-|$)/.test(tag);
+export const directionOf = (tag: string): 'ltr' | 'rtl' => (isRtl(tag) ? 'rtl' : 'ltr');
+
 const files = import.meta.glob<Texts>('./languages/*.json', { import: 'default' });
 
 /** The texts of a language: its own chunk, kept offline by the service worker. */

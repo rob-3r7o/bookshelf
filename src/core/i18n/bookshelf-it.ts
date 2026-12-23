@@ -8,7 +8,8 @@ type BookshelfKey = Extract<MessageKey, `bookshelf_${string}`>;
 export const bookshelfIt: {
   readonly [K in BookshelfKey]: Dictionary[K] extends string ? string : never;
 } = {
-  bookshelf_language_load_failed: 'Impossibile caricare la lingua',
+  bookshelf_language_load_failed:
+    'Impossibile caricare la lingua. Controlla la connessione, ricarica la pagina e riprova.',
   bookshelf_scanner_torch_on: 'Accendi la torcia',
   bookshelf_scanner_torch_off: 'Spegni la torcia',
   bookshelf_scanner_close: 'Chiudi lo scanner',
@@ -53,6 +54,10 @@ export const bookshelfIt: {
   bookshelf_db_unavailable: 'Questo browser non permette di salvare dati sul dispositivo: {}',
   bookshelf_db_failed: 'Impossibile aprire i tuoi libri: {}',
   bookshelf_app_name: 'Bookshelf',
+  bookshelf_welcome_title: 'Ti diamo il benvenuto in Bookshelf',
+  bookshelf_welcome_intro: 'Bookshelf ti aiuterà a tenere traccia dei tuoi libri.',
+  bookshelf_welcome_storage:
+    'I tuoi libri sono salvati solo in questo browser, su questo dispositivo: fai un backup ogni tanto.',
   bookshelf_trash: 'Cestino',
   bookshelf_more_actions: 'Altre azioni',
   bookshelf_main_navigation: 'Navigazione principale',
@@ -99,6 +104,9 @@ export const bookshelfIt: {
   bookshelf_missing_body:
     'È stato eliminato mentre lo modificavi. Le tue modifiche sono ancora in questa pagina, così puoi copiare quello che ti serve.',
   bookshelf_status_label: 'Stato',
+  bookshelf_rating_star: '1 stella',
+  bookshelf_rating_stars: '{} stelle',
+  bookshelf_rating_none: 'Nessun voto',
   bookshelf_clear_rating: 'Rimuovi il voto',
   bookshelf_reading_heading: 'Lettura {}',
   bookshelf_remove_reading: 'Rimuovi la lettura {}',
@@ -213,7 +221,7 @@ export const bookshelfIt: {
   bookshelf_goal_percentage: '{}%',
   bookshelf_goal_attained: 'Obiettivo raggiunto',
   bookshelf_summary_filtered_count: 'Letture corrispondenti: {}',
-  bookshelf_summary_shown_count: 'Copertine nel poster: {} di {} letture corrispondenti',
+  bookshelf_summary_shown_count: 'Riquadri nel poster: {} di {} letture corrispondenti',
   bookshelf_summary_tile_limit:
     "Il poster mostra al massimo 52 letture corrispondenti. I totali comprendono tutto l'anno.",
   bookshelf_summary_cover_filter_help:
@@ -230,7 +238,6 @@ export const bookshelfIt: {
   bookshelf_summary_reset_filters: 'Ripristina le opzioni',
   bookshelf_summary_back_to_statistics: 'Torna alle statistiche del {}',
   bookshelf_summary_preview: "Anteprima del poster dell'anno",
-  bookshelf_summary_english_image_note: 'Per ora il testo del poster è solo in inglese.',
   bookshelf_summary_year_unavailable:
     'Questo anno non è disponibile. Torna alle statistiche per sceglierne uno.',
   bookshelf_summary_no_matches: 'Nessuna lettura finita corrisponde a queste opzioni.',

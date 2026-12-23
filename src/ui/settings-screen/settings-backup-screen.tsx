@@ -8,7 +8,7 @@ import RestoreIcon from '@mui/icons-material/Restore';
 import SaveIcon from '@mui/icons-material/Save';
 import { Box, Button, ListItem, ListItemText, Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
 import { formatDateTime } from '../../core/i18n/dates';
 import { BACKUP_MIME, type JobKind, type RestoreSource } from '../../logic/library-job-store';
@@ -20,10 +20,11 @@ import {
   useBackupReminder,
   useLibraryJobs,
 } from '../app-shell/app-stores';
-import { paths } from '../app-shell/routes';
+import { paths, type BackupArrival } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useSnackbar } from '../app-shell/snackbar-context';
 import { Announcer } from './announcer';
+import { focusOnArrival } from './arrival-focus';
 import { BackupReady, JobFailed, JobProgress, RestoreDone } from './backup-result';
 import { CsvSection } from './csv-section';
 import { downloadFile } from './download-file';
@@ -105,6 +106,11 @@ export function SettingsBackupScreen() {
   const [reading, setReading] = useState(false);
   const working = job !== null;
   const busy = working || reading;
+  const arrival = (useLocation().state as Partial<BackupArrival> | null)?.focus;
+
+  useEffect(() => {
+    if (arrival === 'restore') focusOnArrival(restoreTile.current);
+  }, [arrival]);
 
   // A build is cancelled and a ready file dropped with the screen; a restore goes on.
   useEffect(() => () => jobs.getState().leaveScreen(), [jobs]);
@@ -326,7 +332,11 @@ export function SettingsBackupScreen() {
           </Section>
         )}
 
-        <CsvSection reading={reading} onReading={setReading} />
+        <CsvSection
+          reading={reading}
+          onReading={setReading}
+          focus={arrival === 'restore' ? undefined : arrival}
+        />
 
         <Section title={t('bookshelf_storage_title')}>
           {storage && (

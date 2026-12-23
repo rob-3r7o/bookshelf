@@ -47,7 +47,7 @@ describe('language store', () => {
     const next = make(storage, ['it']);
     await next.getState().start();
     expect(next.getState()).toMatchObject({ choice: 'fr-FR', active: 'fr-FR' });
-    expect(await next.getState().choose(null)).toBe(true);
+    expect(await next.getState().choose(null)).toBe('done');
     expect(next.getState()).toMatchObject({ choice: null, active: 'it-IT' });
     expect(make(storage).getState().choice).toBeNull();
   });
@@ -63,10 +63,48 @@ describe('language store', () => {
     const storage = memory();
     const store = make(storage);
     await store.getState().choose('it-IT');
-    expect(await store.getState().choose('de-DE')).toBe(false);
+    expect(await store.getState().choose('de-DE')).toBe('failed');
     expect(store.getState()).toMatchObject({ choice: 'it-IT', active: 'it-IT' });
     expect(t('save')).toBe('Salva');
     expect(storage.data.get(KEY)).toBe('{"locale":"it-IT"}');
+  });
+
+  it('says nothing of a failed choice that another one has replaced', async () => {
+    let fail = () => undefined as void;
+    const store = make(memory(), ['en-US'], (tag) =>
+      tag === 'de-DE'
+        ? new Promise((_, reject) => (fail = () => reject(new Error('x'))))
+        : load(tag),
+    );
+    const german = store.getState().choose('de-DE');
+    expect(await store.getState().choose('fr-FR')).toBe('done');
+    fail();
+    expect(await german).toBe('replaced');
+  });
+
+  it('a cancelled choice changes nothing when it arrives', async () => {
+    const storage = memory();
+    const store = make(storage);
+    const choice = store.getState().choose('it-IT');
+    store.getState().cancel();
+    expect(await choice).toBe('replaced');
+    expect(store.getState()).toMatchObject({ choice: null, active: 'en-US' });
+    expect(storage.data.size).toBe(0);
+  });
+
+  it('a language that stalls at the start does not hold the app back, nor change it later', async () => {
+    let arrive = () => undefined as void;
+    const store = createLanguageStore({
+      storage: memory('{"locale":"it-IT"}'),
+      startMs: 10,
+      load: () => new Promise((resolve) => (arrive = () => resolve(texts['it-IT']!))),
+    });
+    await store.getState().start();
+    expect(store.getState()).toMatchObject({ active: 'en-US', choice: 'it-IT', startFailed: true });
+    arrive();
+    await Promise.resolve();
+    expect(store.getState().active).toBe('en-US');
+    expect(t('save')).toBe('Save');
   });
 
   it('the last of two quick choices wins, whichever loads first', async () => {
@@ -82,7 +120,7 @@ describe('language store', () => {
     waiting.get('fr-FR')!();
     await second;
     waiting.get('it-IT')!();
-    await first;
+    expect(await first).toBe('replaced');
     expect(store.getState()).toMatchObject({ choice: 'fr-FR', active: 'fr-FR' });
     expect(t('save')).toBe('Enregistrer');
     expect(storage.data.get(KEY)).toBe('{"locale":"fr-FR"}');

@@ -6,6 +6,7 @@ import {
   statisticsForYear,
 } from '../../src/logic/statistics/compute-statistics';
 import { defaultSummaryOptions, selectYearSummary } from '../../src/logic/statistics/year-summary';
+import { t } from '../../src/core/i18n/en';
 import { mockSummaryCanvas } from './helpers/summary-canvas';
 import { YearlyChallenge } from '../../src/model/yearly-challenge';
 import { Book } from '../../src/model/book';
@@ -43,6 +44,7 @@ const input = {
   options: defaultSummaryOptions,
   goal: null,
   images: new Map(),
+  language: { tag: 'en-US', texts: { t } },
 };
 afterEach(() => {
   cleanup();
@@ -76,7 +78,8 @@ it.each(['dark', 'light'] as const)(
     const lines = calls.slice(4, -1);
     expect(lines).toHaveLength(4);
     expect(lines.every(([, x]) => x === 180)).toBe(true);
-    expect((lines[0]![2] + lines[3]![2]) / 2).toBeCloseTo(372);
+    // Baselines around the tile's middle: 0.3 of the size under the middle of a line.
+    expect((lines[0]![2] + lines[3]![2]) / 2).toBeCloseTo(372 + 0.3 * 9);
     expect(lines[3]![0]).toMatch(/^\w+ \w+ .*…$/);
     expect(
       title.startsWith(
@@ -86,7 +89,7 @@ it.each(['dark', 'light'] as const)(
           .replace(/…$/, ''),
       ),
     ).toBe(true);
-    expect(calls.at(-1)).toEqual(['Bookshelf', 340, 602]);
+    expect(calls.at(-1)).toEqual(['Bookshelf', 340, expect.closeTo(615.1, 1)]);
     context.fillText.mockClear();
     await exportSummary({
       ...poster,

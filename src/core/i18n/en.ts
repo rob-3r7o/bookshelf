@@ -23,7 +23,20 @@ export const en = {
   language: 'Language',
   select_language: 'Select language',
   default_locale: 'System language',
-  bookshelf_language_load_failed: 'The language could not be loaded',
+  bookshelf_language_load_failed:
+    'The language could not be loaded. Check your connection, reload the page and try again.',
+  // Welcome screen. Upstream's first texts name Openreads and its public code, so those are ours.
+  bookshelf_welcome_title: 'Welcome to Bookshelf',
+  bookshelf_welcome_intro: 'Bookshelf will help you keep track of your books.',
+  welcome_1_description_2:
+    'It is also a great tool for organizing your personal library in an easy and transparent way.',
+  welcome_2_description_1: 'Progress with your readings thanks to awesome and detailed statistics.',
+  welcome_2_description_2: 'Challenge yourself to be a better reader.',
+  bookshelf_welcome_storage:
+    'Your books are saved only in this browser, on this device, so make a backup from time to time.',
+  welcome_3_description_3: 'As a bonus you get zero ads and absolutely no tracking!',
+  help_to_get_started: 'To help you get started, here are some things you can do',
+  start_adding_books: 'Go to the app',
   // Books lists
   books_finished: 'Finished',
   books_in_progress: 'In progress',
@@ -270,6 +283,9 @@ export const en = {
     'It was deleted while you were editing it. Your edits are still on this page, so you can copy what you need.',
   /** Label of the status radio group. */
   bookshelf_status_label: 'Status',
+  bookshelf_rating_star: '1 Star',
+  bookshelf_rating_stars: '{} Stars',
+  bookshelf_rating_none: 'No rating',
   bookshelf_clear_rating: 'Clear rating',
   /** Heading of one captured reading, "Reading 2". */
   bookshelf_reading_heading: 'Reading {}',
@@ -454,7 +470,6 @@ export const en = {
   bookshelf_summary_reset_filters: 'Reset options',
   bookshelf_summary_back_to_statistics: 'Back to statistics for {}',
   bookshelf_summary_preview: 'Year summary poster preview',
-  bookshelf_summary_english_image_note: 'Poster text is currently available in English only.',
   bookshelf_summary_year_unavailable:
     'This year is unavailable. Return to statistics to select a year.',
   bookshelf_summary_no_matches: 'No finished readings match these options.',
@@ -769,26 +784,56 @@ type Entry = string | Readonly<Record<string, string>>;
 /** The texts of one language; what it lacks is shown in English. */
 export type Texts = Readonly<Partial<Record<string, Entry>>>;
 
-let current: Texts = {};
-let pluralRules = new Intl.PluralRules('en');
+/** `t` and `plural` of one language. */
+export interface Translator {
+  /** Dart `LocaleKeys.x.tr(args: [...])`. */
+  t(key: StringKey, args?: readonly (string | number)[]): string;
+  /**
+   * Dart `LocaleKeys.x.plural(n)`: picks `one` or `other` for the language (`Intl.PluralRules`;
+   * upstream's translations have no `few` or `many`, so those take `other`) and puts
+   * `n` into the first `{}`. A key without plural forms (`read_x_times`) is used as it is.
+   */
+  plural(key: PluralKey | 'read_x_times', n: number): string;
+}
+
+/** Looks texts up in `texts`, without changing the app's language. */
+export function translator(tag: string, texts: Texts): Translator {
+  const pluralRules = new Intl.PluralRules(tag);
+  return {
+    t(key, args = []) {
+      const value = lookup(texts, key);
+      if (typeof value !== 'string')
+        throw new Error(`String key ${key} has plural forms; use plural()`);
+      return replaceArgs(value, args);
+    },
+    plural(key, n) {
+      const value = lookup(texts, key);
+      if (typeof value === 'string') return replaceArgs(value, [n]);
+      const form = value[pluralRules.select(n)] ?? value['other'];
+      if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
+      return replaceArgs(form, [n]);
+    },
+  };
+}
+
+let current = translator('en', {});
 
 /** Changes the language of `t` and `plural`. The caller draws the screens again. */
 export function setTexts(tag: string, texts: Texts): void {
-  current = texts;
-  pluralRules = new Intl.PluralRules(tag);
+  current = translator(tag, texts);
 }
 
-function translated(head: string, sub: string | undefined): Entry | undefined {
-  const entry = current[head];
+function translated(texts: Texts, head: string, sub: string | undefined): Entry | undefined {
+  const entry = texts[head];
   if (sub === undefined || entry === undefined) return entry;
   return typeof entry === 'string' ? undefined : entry[sub];
 }
 
-function lookup(key: string): Entry {
+function lookup(texts: Texts, key: string): Entry {
   const [head, sub] = key.split('.');
   const entry = (en as Record<string, Entry | undefined>)[head ?? ''];
   if (entry === undefined) throw new Error(`Unknown string key ${key}`);
-  const own = translated(head ?? '', sub);
+  const own = translated(texts, head ?? '', sub);
   if (own !== undefined) return own;
   if (sub === undefined) return entry;
   const nested = typeof entry === 'string' ? undefined : entry[sub];
@@ -802,23 +847,12 @@ function replaceArgs(text: string, args: readonly (string | number)[]): string {
   return text.replace(/\{\}/g, (m) => (i < args.length ? String(args[i++]) : m));
 }
 
-/** Dart `LocaleKeys.x.tr(args: [...])`. */
-export function t(key: StringKey, args: readonly (string | number)[] = []): string {
-  const value = lookup(key);
-  if (typeof value !== 'string')
-    throw new Error(`String key ${key} has plural forms; use plural()`);
-  return replaceArgs(value, args);
+/** The app's language; see `Translator.t`. */
+export function t(key: StringKey, args?: readonly (string | number)[]): string {
+  return current.t(key, args);
 }
 
-/**
- * Dart `LocaleKeys.x.plural(n)`: picks `one` or `other` for the language (`Intl.PluralRules`;
- * upstream's translations have no `few` or `many`, so those take `other`) and puts
- * `n` into the first `{}`. A key without plural forms (`read_x_times`) is used as it is.
- */
+/** The app's language; see `Translator.plural`. */
 export function plural(key: PluralKey | 'read_x_times', n: number): string {
-  const value = lookup(key);
-  if (typeof value === 'string') return replaceArgs(value, [n]);
-  const form = value[pluralRules.select(n)] ?? value['other'];
-  if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
-  return replaceArgs(form, [n]);
+  return current.plural(key, n);
 }

@@ -29,6 +29,7 @@ import { sortAttribute, type SortAttribute } from '../../logic/sort/sort-attribu
 import { TAG_SEPARATOR, type Book } from '../../model/book';
 import { paths } from '../app-shell/routes';
 import { BookCover } from './book-cover';
+import { ratingLabels } from '../common/rating-labels';
 
 export interface BookCardHandlers {
   /** Click on the card's link; the collection decides between opening and selecting. */
@@ -127,6 +128,7 @@ function RatingView({
   }
   return (
     <Rating
+      {...ratingLabels()}
       value={stars}
       precision={0.5}
       readOnly

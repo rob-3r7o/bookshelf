@@ -59,14 +59,16 @@ for (const viewport of [
         return [
           el.getBoundingClientRect().width,
           el.getBoundingClientRect().height,
+          // Laid out at 360 wide, then scaled to the preview.
+          inner.getBoundingClientRect().width,
           parseFloat(getComputedStyle(inner).paddingLeft),
           parseFloat(getComputedStyle(inner.firstElementChild!.firstElementChild!).fontSize),
         ] as const;
       });
-      const [width, height, padding, titleSize] = geometry;
+      const [width, height, scaled, padding, titleSize] = geometry;
       expect(Math.abs(height - (width * 640) / 360)).toBeLessThan(1);
-      expect(Math.abs(padding - (width * 20) / 360)).toBeLessThan(0.1);
-      expect(Math.abs(titleSize - (width * 22) / 360)).toBeLessThan(0.1);
+      expect(Math.abs(scaled - width)).toBeLessThan(1);
+      expect([padding, titleSize]).toEqual([20, 22]);
       await expect(page.getByRole('listitem').filter({ hasText: 'Author 1' })).toContainText(
         '2026-01-09',
       );

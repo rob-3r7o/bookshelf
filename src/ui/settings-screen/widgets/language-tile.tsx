@@ -21,16 +21,24 @@ export function LanguageTile() {
   const name = LANGUAGES.find(({ tag }) => tag === choice)?.name ?? t('default_locale');
 
   useEffect(() => {
-    if (!returnFocus) return;
+    if (returnFocus) button.current?.focus();
     returnFocus = false;
-    button.current?.focus();
-  }, []);
+    const { active } = store.getState();
+    return () => {
+      // Leaving the page: a language still loading must not draw the next screen again, where a
+      // form may be half filled in.
+      if (store.getState().active !== active) return;
+      store.getState().cancel();
+      returnFocus = false;
+    };
+  }, [store]);
 
   const choose = async (value: string | null) => {
     const before = store.getState().active;
     returnFocus = true;
-    const done = await store.getState().choose(value);
-    if (!done) notify(t('bookshelf_language_load_failed'));
+    const result = await store.getState().choose(value);
+    if (result === 'replaced') return;
+    if (result === 'failed') notify(t('bookshelf_language_load_failed'));
     // Same language as before: nothing is drawn again, the dialog itself returns the focus.
     if (store.getState().active === before) returnFocus = false;
   };

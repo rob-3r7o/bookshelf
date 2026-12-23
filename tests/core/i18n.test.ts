@@ -38,7 +38,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
 
 describe('Phase 4 strings', () => {
   it('includes the upstream keys from inventory §7, including shared duration plurals', () => {
-    // O4 defers the upstream language selector while poster text is English only.
+    // `language` (the poster's own choice) is in en.ts since Phase 5B.
     const required = [
       'add_books_and_come_back',
       'add_pages_goal',
@@ -143,7 +143,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(372);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(377);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
