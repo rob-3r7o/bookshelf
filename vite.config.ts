@@ -42,13 +42,37 @@ export default defineConfig({
         ],
       },
       manifest: {
+        id: '/',
         name: 'Bookshelf',
         short_name: 'Bookshelf',
+        description: 'Keep track of the books you read.',
         theme_color: '#6750A4',
         background_color: '#ffffff',
         display: 'standalone',
         start_url: '/',
-        icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
+        // The PNGs are drawn from the SVG by scripts/icons.mjs.
+        icons: [
+          { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' },
+          { src: '/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+          { src: '/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+          {
+            src: '/icon-maskable-512.png',
+            sizes: '512x512',
+            type: 'image/png',
+            purpose: 'maskable',
+          },
+        ],
+        shortcuts: [
+          { name: 'Add a book', url: '/add/search' },
+          { name: 'Search my books', url: '/search' },
+          { name: 'Statistics', url: '/statistics' },
+        ],
+        // Android: "Share" in another app opens the search (src/logic/open-library/shared-text.ts).
+        share_target: {
+          action: '/add/share',
+          method: 'GET',
+          params: { title: 'title', text: 'text', url: 'url' },
+        },
       },
     }),
     licenceList.app,

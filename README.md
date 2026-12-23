@@ -68,6 +68,9 @@ backup and restore, appearance, language, diagnostics, and third-party licences.
   almost no translation in Openreads are not offered. After adding an Openreads text, run
   `node scripts/languages.mjs` (it needs `../openreads`).
 - **Welcome.** Someone with an empty library is offered a restore or an import first, once.
+- **Installed app.** Icons for home screens (drawn from `public/icon.svg` by `node scripts/icons.mjs`), and
+  shortcuts to add a book, search and statistics where the system has them. On Android, "Share" in
+  another app opens the search with the ISBN or the title that was shared.
 - **Diagnostics.** Facts about the app, the browser's storage and the library, a check of the
   database, and a report to copy. It has counts only, never titles or other content.
 - **Licences.** The list of third-party licences is written when the app is built, and the build

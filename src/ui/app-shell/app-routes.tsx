@@ -1,7 +1,8 @@
 // The route table (plans/phase-2.md, contract 6). Screens that arrive in later tasks are
 // placeholders; their routes and URL shapes are final.
 import type { ComponentType } from 'react';
-import { createBrowserRouter, type RouteObject } from 'react-router';
+import { createBrowserRouter, replace, type RouteObject } from 'react-router';
+import { sharedSearch } from '../../logic/open-library/shared-text';
 import { DisplayScreen } from '../display-screen/display-screen';
 import { HomeRoute } from '../welcome-screen/home-route';
 import { AppShell } from './app-shell';
@@ -11,6 +12,7 @@ import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-scre
 import { TrashScreen } from '../trash-screen/trash-screen';
 import { LoadingText } from './loading-text';
 import { ScreenError } from './screen-error';
+import { openLibrarySearchPath } from './routes';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
 import { SettingsScreen } from '../settings-screen/settings-screen';
@@ -52,6 +54,11 @@ export const appRoutes: RouteObject[] = [
             path: 'add/search',
             hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
             lazy: async () => ({ Component: (await loadScreen(loadOlSearch)).SearchOlScreen }),
+          },
+          {
+            path: 'add/share',
+            loader: ({ request }) =>
+              replace(openLibrarySearchPath(sharedSearch(new URL(request.url).searchParams) ?? {})),
           },
           {
             path: 'add/work/:work/editions',

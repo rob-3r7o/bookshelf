@@ -15,6 +15,8 @@ export const paths = {
   search: '/search',
   /** Open Library search (plans/phase-3.md contract 7); `?q=&type=&status=`, see `openLibrarySearchPath`. */
   openLibrarySearch: '/add/search',
+  /** Where the manifest sends what another app shares; goes on to `openLibrarySearch`. */
+  share: '/add/share',
   /** Editions of a work; the card passes `?title=&author=&year=&status=`, see `openLibraryEditionsPath`. */
   openLibraryEditions: (work: string) => `/add/work/${encodeURIComponent(work)}/editions`,
   trash: '/trash',
