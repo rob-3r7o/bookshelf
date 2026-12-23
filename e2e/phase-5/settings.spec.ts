@@ -91,6 +91,7 @@ for (const vp of VIEWPORTS) {
       await reach(page, 'Deleted books');
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/trash$/);
+      await expect(heading(page, 'Deleted books')).toBeVisible(); // Settings has a Back too
       if (vp.width < 600) await back(page).press('Enter');
       else await page.goBack();
       await expect(root(page)).toBeVisible();
