@@ -18,16 +18,12 @@ export class DbInUseError extends Error {
   }
 }
 
-export const PRIVATE_BROWSING_MESSAGE =
-  "Bookshelf can't store your library in this browser window (private browsing?). Open it in a normal window.";
+export const PRIVATE_BROWSING_MESSAGE = 'No local storage in this window (private browsing?)';
 
 export class DbUnavailableError extends Error {
-  constructor(reason: string) {
-    super(
-      reason === PRIVATE_BROWSING_MESSAGE
-        ? reason
-        : `Local storage is not available in this browser: ${reason}`,
-    );
+  /** `reason` is technical, in English; database-gate.tsx puts it into words. */
+  constructor(readonly reason: string) {
+    super(`Local storage is not available: ${reason}`);
     this.name = 'DbUnavailableError';
   }
 }

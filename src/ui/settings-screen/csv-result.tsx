@@ -11,7 +11,7 @@ import { skippedRowText } from './csv-errors';
 
 type Done<K> = Extract<JobReport, { status: 'done' }> & { kind: K };
 
-const closeButton = { closeButton: { 'aria-label': t('bookshelf_close') } };
+const closeButton = () => ({ closeButton: { 'aria-label': t('bookshelf_close') } });
 const alertSx = { '& .MuiAlert-message': { minWidth: 0, flex: 1 } } as const;
 
 export function CsvReady({
@@ -33,7 +33,7 @@ export function CsvReady({
       aria-label={t('export_csv')}
       data-testid="csv-report"
       onClose={onClose}
-      slotProps={closeButton}
+      slotProps={closeButton()}
       sx={alertSx}
     >
       <Lines>
@@ -66,7 +66,7 @@ export function ImportDone({
       aria-label={t('import_successful')}
       data-testid="import-report"
       onClose={onClose}
-      slotProps={closeButton}
+      slotProps={closeButton()}
       sx={alertSx}
     >
       <Lines>
@@ -118,7 +118,7 @@ export function CsvFailed({
       severity="error"
       data-testid="csv-error"
       onClose={onClose}
-      slotProps={closeButton}
+      slotProps={closeButton()}
       sx={alertSx}
     >
       <Lines>

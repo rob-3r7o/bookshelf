@@ -9,6 +9,7 @@ import { getBrowserRouter, preloadBookForm } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from './ui/app-shell/snackbar-provider';
+import { useLanguage } from './ui/language-context';
 
 const CorsProbeScreen = devToolsEnabled
   ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
@@ -29,7 +30,10 @@ function RoutedApp({ installTestHooks }: AppProps) {
     installTestHooks?.(db);
   }, [db, installTestHooks]);
   useEffect(preloadBookForm, []);
-  return <RouterProvider router={getBrowserRouter()} />;
+  // `t` is a plain function, so a new language draws the screens again from scratch. The router,
+  // the stores and the database stay: the address and a running restore or import are kept.
+  const language = useLanguage((s) => s.active);
+  return <RouterProvider key={language} router={getBrowserRouter()} />;
 }
 
 export function App({ installTestHooks }: AppProps) {

@@ -19,7 +19,7 @@ describe('database open errors', () => {
     const mapped = mapDatabaseOpenError(error);
 
     expect(mapped).toBeInstanceOf(DbUnavailableError);
-    expect((mapped as Error).message).toBe(PRIVATE_BROWSING_MESSAGE);
+    expect((mapped as DbUnavailableError).reason).toBe(PRIVATE_BROWSING_MESSAGE);
   });
 
   it('maps a serialized worker transient failure to the unavailable state message', () => {
@@ -31,7 +31,7 @@ describe('database open errors', () => {
     const mapped = mapDatabaseOpenError(remote);
 
     expect(mapped).toBeInstanceOf(DbUnavailableError);
-    expect((mapped as Error).message).toBe(PRIVATE_BROWSING_MESSAGE);
+    expect((mapped as DbUnavailableError).reason).toBe(PRIVATE_BROWSING_MESSAGE);
   });
 
   it('preserves unrelated database failures', () => {

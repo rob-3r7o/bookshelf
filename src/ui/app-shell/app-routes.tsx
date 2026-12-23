@@ -103,6 +103,12 @@ export const appRoutes: RouteObject[] = [
             async () =>
               (await import('../settings-screen/settings-licences-screen')).SettingsLicencesScreen,
           ),
+          settingsScreen(
+            'diagnostics',
+            async () =>
+              (await import('../settings-screen/settings-diagnostics-screen'))
+                .SettingsDiagnosticsScreen,
+          ),
           { path: '*', element: <NotFoundScreen /> },
         ],
       },

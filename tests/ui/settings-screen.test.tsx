@@ -21,6 +21,7 @@ const SUBSCREENS = [
   [paths.settingsAppearance, 'route-settings-appearance', 'Appearance'],
   [paths.settingsAccent, 'route-settings-accent', 'Select accent color'],
   [paths.settingsLicences, 'route-settings-licences', 'Third-party licences'],
+  [paths.settingsDiagnostics, 'route-settings-diagnostics', 'Diagnostics'],
 ] as const;
 
 describe('Settings screen', () => {
@@ -39,8 +40,10 @@ describe('Settings screen', () => {
       ['Download missing covers', '/settings/missing-covers'],
       ['Backup and restore', '/settings/backup'],
       ['Appearance', '/settings/appearance'],
+      ['Language', 'BUTTON'],
       ['Licence', 'https://github.com/mateusz-bak/openreads/blob/master/LICENSE'],
       ['Third-party licences', '/settings/licences'],
+      ['Diagnostics', '/settings/diagnostics'],
       ['Openreads source code', 'https://github.com/mateusz-bak/openreads'],
       ['Sponsor the author of Openreads', 'https://github.com/sponsors/mateusz-bak'],
     ]);

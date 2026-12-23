@@ -1,11 +1,10 @@
 // P5A-12: the third-party licences page: phone and desktop, keyboard and touch, a list that cannot
 // be loaded, and on the production build that everything in the bundle is listed and that the page
 // works offline.
-import { once } from 'node:events';
-import { createServer, get } from 'node:http';
 import type { APIRequestContext } from '@playwright/test';
 import pkg from '../../package.json' with { type: 'json' };
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { origin } from '../helpers/origin';
 
 // The app's service worker would answer the requests past `page.route`.
 test.use({ serviceWorkers: 'block' });
@@ -191,31 +190,6 @@ test.describe('production build', () => {
     expect(initial).not.toContain('SIL OPEN FONT LICENSE');
   });
 });
-
-/** A disposable origin in front of the production server, so that it can really be disconnected. */
-async function origin(production: string) {
-  const upstream = new URL(production);
-  const server = createServer((request, response) => {
-    get({ hostname: upstream.hostname, port: upstream.port, path: request.url }, (answer) => {
-      response.writeHead(answer.statusCode ?? 502, answer.headers);
-      answer.pipe(response);
-    }).on('error', () => response.destroy());
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Missing local port');
-  return {
-    url: `http://127.0.0.1:${address.port}`,
-    async disconnect() {
-      if (!server.listening) return;
-      const closed = once(server, 'close');
-      server.close();
-      server.closeAllConnections();
-      await closed;
-    },
-  };
-}
 
 test.describe('offline, production build', () => {
   test.use({ serviceWorkers: 'allow' });

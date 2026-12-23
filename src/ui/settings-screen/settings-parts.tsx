@@ -105,6 +105,8 @@ export interface Choice<T> {
   note?: string | undefined;
   /** To show the option in its own font. */
   fontFamily?: string | undefined;
+  /** The language of the label, when it is not the app's. */
+  lang?: string | undefined;
 }
 
 /** One choice out of a few: picking one applies it and closes the dialog. */
@@ -145,7 +147,7 @@ export function ChoiceDialog<T extends string | number | boolean | null>({
                 sx={[focusSx, { width: '100%', textAlign: 'left', px: 3 }]}
               >
                 <ListItemText
-                  primary={choice.label}
+                  primary={<span lang={choice.lang}>{choice.label}</span>}
                   secondary={choice.note}
                   slotProps={{ primary: { sx: { fontFamily: choice.fontFamily } } }}
                 />

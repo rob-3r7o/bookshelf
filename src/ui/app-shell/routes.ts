@@ -30,6 +30,7 @@ export const paths = {
   settingsAppearance: '/settings/appearance',
   settingsAccent: '/settings/accent',
   settingsLicences: '/settings/licences',
+  settingsDiagnostics: '/settings/diagnostics',
 } as const;
 
 /** `?list=` values, in URL form. */
