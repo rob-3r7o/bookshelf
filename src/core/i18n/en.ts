@@ -523,6 +523,9 @@ export const en = {
   bookshelf_move_down: 'Move {} down',
   bookshelf_drag_to_reorder: 'Drag to reorder {}',
   bookshelf_moved_to_position: '{} moved to position {} of {}',
+  // Default tags: announced after a change. The tag.
+  bookshelf_default_tag_added: 'Tag {} added',
+  bookshelf_default_tag_removed: 'Tag {} removed',
   // Accent colour and fonts.
   bookshelf_default_color: 'Default colour',
   bookshelf_hex_color: 'Colour code',

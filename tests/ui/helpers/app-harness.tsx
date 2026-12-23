@@ -15,6 +15,9 @@ import { appRoutes } from '../../../src/ui/app-shell/app-routes';
 import { ShortcutsProvider } from '../../../src/ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from '../../../src/ui/app-shell/snackbar-provider';
 
+// The app loads the book form on demand. Loaded here first, so that no test waits for a cold import.
+await import('../../../src/ui/add-book-screen/add-book-screen');
+
 /** Library whose database always returns no rows. Preferences stay in memory. */
 export function stubLibrary() {
   const events = new LibraryEvents();
