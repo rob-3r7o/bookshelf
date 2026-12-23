@@ -7,14 +7,14 @@ import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import { BackupError, currentCoverGeneration } from '../../src/core/helpers/backup/backup-general';
 import {
   UnreadableEntriesError,
-  cleanupCoverGenerations,
   parseBackup,
   restoreBackup as restoreWith,
   type RestoreOptions,
 } from '../../src/core/helpers/backup/backup-import';
+import { cleanupCoverGenerations } from '../../src/resources/storage-cleanup';
 import type { Library } from '../../src/core/helpers/backup/backup-general';
 import { Book } from '../../src/model/book';
-import { asyncDb, memoryLibrary, type TestLibrary } from '../helpers/library';
+import { asyncDb, memoryLibrary, type TestLibrary, onSafetyCopy } from '../helpers/library';
 import { hasRealBackup, readRealBackup } from '../helpers/real-fixture';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
@@ -252,9 +252,11 @@ describe('restoreBackup — failures leave the library untouched', () => {
     const lib = await seeded();
     const before = await snapshot(lib);
     await expect(
-      restoreBackup(lib, makeBackup({ books: [bookEntry(5)] }), {
-        saveSafetyCopy: () => Promise.reject(new Error('disk full')),
-      }),
+      restoreBackup(
+        onSafetyCopy(lib, () => Promise.reject(new Error('disk full'))),
+        makeBackup({ books: [bookEntry(5)] }),
+        {},
+      ),
     ).rejects.toThrow('disk full');
     expect(await snapshot(lib)).toEqual(before);
   });
@@ -262,9 +264,11 @@ describe('restoreBackup — failures leave the library untouched', () => {
   it('the safety copy is a valid backup of the previous library', async () => {
     const lib = await seeded();
     let copy: Uint8Array | undefined;
-    await restoreBackup(lib, makeBackup({ books: [bookEntry(5)] }), {
-      saveSafetyCopy: (b) => ((copy = b), Promise.resolve()),
-    });
+    await restoreBackup(
+      onSafetyCopy(lib, (b) => ((copy = b), Promise.resolve())),
+      makeBackup({ books: [bookEntry(5)] }),
+      {},
+    );
     const parsed = parseBackup(copy ?? new Uint8Array());
     expect(parsed.books.map((b) => b.id)).toEqual([1, 2]);
     expect(parsed.covers.get(1)).toEqual(jpeg(1));

@@ -4,6 +4,8 @@
 // The only data API for screens and importers. Every write holds the library lock
 // (`bookshelf:library`), so it never interleaves with a restore, export or cover cleanup.
 // Every committed write emits one event on the library's shared LibraryEvents. Covers: P1-1b.
+import { splitByPresence, type PresenceKey } from '../core/helpers/backup/already-present';
+import { runInSlices } from '../core/helpers/in-slices';
 import { withLibraryLock, type Library } from '../core/helpers/backup/backup-general';
 import type { BookFormat } from '../core/constants/enums/book-format';
 import {
@@ -176,6 +178,37 @@ export class Repository {
    */
   /** Imports emit a global event (contract 2): their size is unbounded. */
   importAdditionalBooks = (books: Book[]) => this.write((c) => c.createBooks(books));
+
+  /**
+   * Imports only the books that are not in the library yet, decided under the lock so a book added
+   * since the summary was shown is seen too. Trashed books do not count as present.
+   */
+  importBooksNotPresent = async (
+    books: Book[],
+  ): Promise<{ ids: number[]; present: number; trashed: number }> => {
+    const result = await withLibraryLock(async () => {
+      const keys = await this.getPresenceKeys();
+      const { fresh, present } = await runInSlices(splitByPresence(keys, books));
+      const ids = await this.dbController.createBooks(fresh);
+      // Books a file marks as deleted go to the trash: counted apart for the report.
+      const trashed = fresh.filter((b) => b.deleted).length;
+      return { ids, present: present.length, trashed };
+    });
+    if (result.ids.length > 0) this.lib.events.emit({ kind: 'books' });
+    return result;
+  };
+
+  /** What `presenceIn` compares, for the books not in the trash. */
+  getPresenceKeys = async (): Promise<PresenceKey[]> => {
+    const rows = await this.lib.db.select(
+      'SELECT title, author, isbn FROM booksTable WHERE deleted = 0',
+    );
+    return rows.map((r) => ({
+      title: typeof r.title === 'string' ? r.title : '',
+      author: typeof r.author === 'string' ? r.author : '',
+      isbn: typeof r.isbn === 'string' ? r.isbn : null,
+    }));
+  };
 
   // Composite writes with covers (book_cubit.dart / edit_book_cubit.dart; contract 3).
 
@@ -414,11 +447,11 @@ export class Repository {
   ): Promise<{ id: number; isbn: string | null; generation: string }[]> =>
     withLibraryLock(
       async () => {
-        const only = ids ? ` AND id IN (${ids.map(() => '?').join(',') || 'NULL'})` : '';
+        const only = ids ? ' AND id IN (SELECT value FROM json_each(?))' : '';
         const rows = await this.lib.db.select(
           `SELECT id, isbn, ${GENERATION_SQL} AS generation FROM booksTable ` +
             `WHERE deleted = 0 AND has_cover = 0${only} ORDER BY id`,
-          ids ? [...ids] : [],
+          ids ? [JSON.stringify(ids)] : [], // one value: no variable limit
         );
         return rows.map((r) => ({
           id: Number(r.id),

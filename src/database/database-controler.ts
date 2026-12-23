@@ -65,8 +65,8 @@ export class DatabaseController {
     const taken = new Set<string>();
     if (wanted.length > 0) {
       const rows = await this.select(
-        `SELECT lower(uuid) AS u FROM booksTable WHERE lower(uuid) IN (${wanted.map(() => '?').join(', ')})`,
-        wanted,
+        `SELECT lower(uuid) AS u FROM booksTable WHERE lower(uuid) IN (SELECT value FROM json_each(?))`,
+        [JSON.stringify(wanted)], // one value: an import can exceed SQLite's variable limit
       );
       for (const r of rows) if (typeof r.u === 'string') taken.add(r.u);
     }

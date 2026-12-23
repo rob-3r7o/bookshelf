@@ -19,6 +19,7 @@ import {
   type MouseEvent,
   type ReactNode,
 } from 'react';
+import { flushSync } from 'react-dom';
 import { NavigationType, useNavigationType } from 'react-router';
 import { useShallow } from 'zustand/react/shallow';
 import { BookStatus } from '../../core/constants/enums/book-status';
@@ -52,6 +53,8 @@ export interface BookCollectionProps {
   selectedTag?: string;
   /** Show this display type instead of the user's choice (search always shows list cards). */
   displayType?: DisplayType;
+  /** Changes when something above the list comes or goes, so that its place is measured again. */
+  above?: string;
 }
 
 const LIST_ESTIMATE = 150;
@@ -85,6 +88,7 @@ export function BookCollection({
   focusKey,
   selectedTag,
   displayType,
+  above,
 }: BookCollectionProps) {
   const { selected: selectedStore } = useAppStores();
   const layout = useLayout();
@@ -128,7 +132,7 @@ export function BookCollection({
       (containerRef.current?.getBoundingClientRect().top ?? 0) + window.scrollY,
     );
     setScrollMargin((m) => (m === top ? m : top));
-  }, [width, books.length, type]);
+  }, [width, books.length, type, above]);
 
   const rowHeight = isGrid ? gridRowHeight(width, columns, display) : 0;
   // The row of the focused card, kept up to date after each render (see `focusedId` below). The
@@ -198,7 +202,8 @@ export function BookCollection({
     const link = containerRef.current?.querySelector<HTMLElement>(`[data-book-link="${id}"]`);
     if (link) {
       pendingFocus.current = null;
-      link.focus();
+      link.focus({ preventScroll: true });
+      link.scrollIntoView({ block: 'nearest' }); // also when it had the focus already
     }
   });
 
@@ -207,15 +212,24 @@ export function BookCollection({
       const target = Math.max(0, Math.min(books.length - 1, index));
       const id = ids[target];
       if (id === undefined) return;
-      setFocusedId(id);
-      const link = containerRef.current?.querySelector<HTMLElement>(`[data-book-link="${id}"]`);
-      if (link) {
-        // Already rendered: focus now, so the key press has its effect before the next one.
-        link.focus();
+      const row = Math.floor(target / columns);
+      const linkOf = () =>
+        containerRef.current?.querySelector<HTMLElement>(`[data-book-link="${id}"]`);
+      const link = linkOf();
+      if (!link) {
+        // Draw its row now (see `rangeExtractor`), so that the next key press, for example Enter
+        // right after End, already acts on this card.
+        focusedRow.current = row;
+        flushSync(() => setFocusedId(id));
+        linkOf()?.focus({ preventScroll: true });
+        // And again when the list has moved: a mouse wheel still turning can carry it further.
+        pendingFocus.current = id;
+        virtualizer.scrollToIndex(row, { align: 'auto' });
         return;
       }
-      pendingFocus.current = id;
-      virtualizer.scrollToIndex(Math.floor(target / columns), { align: 'auto' });
+      setFocusedId(id);
+      // Already rendered: focus now, so the key press has its effect before the next one.
+      link.focus();
     },
     [books.length, ids, virtualizer, columns],
   );

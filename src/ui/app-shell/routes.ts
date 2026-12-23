@@ -23,6 +23,13 @@ export const paths = {
   statistics: '/statistics',
   yearSummary: (year: number) => `/statistics/year/${year}`,
   settings: '/settings',
+  settingsListsOrder: '/settings/lists-order',
+  settingsDefaultTags: '/settings/default-tags',
+  settingsMissingCovers: '/settings/missing-covers',
+  settingsBackup: '/settings/backup',
+  settingsAppearance: '/settings/appearance',
+  settingsAccent: '/settings/accent',
+  settingsLicences: '/settings/licences',
 } as const;
 
 /** `?list=` values, in URL form. */

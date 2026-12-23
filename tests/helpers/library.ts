@@ -3,6 +3,7 @@ import { openBooksDatabase } from '../../src/database/database-provider';
 import type { SqlDb } from '../../src/database/sql-db';
 import type { AsyncDb, Library } from '../../src/core/helpers/backup/backup-general';
 import { MemoryCoverStore } from '../../src/resources/cover-store';
+import { MemorySafetyCopyStore } from '../../src/resources/safety-copy';
 import { ChallengeStorage } from '../../src/logic/bloc/challenge-bloc/challenge-storage';
 import { LibraryEvents } from '../../src/resources/library-events';
 import { memoryDb, memoryDbWithHandle, sqlite3Module } from './sqlite';
@@ -50,6 +51,7 @@ export function asyncDb(
 export interface TestLibrary extends Library {
   sql: SqlDb;
   covers: MemoryCoverStore;
+  safetyCopies: MemorySafetyCopyStore;
 }
 
 export async function memoryLibrary(): Promise<TestLibrary> {
@@ -61,6 +63,7 @@ export async function memoryLibrary(): Promise<TestLibrary> {
     sql,
     db,
     covers: new MemoryCoverStore(),
+    safetyCopies: new MemorySafetyCopyStore(),
     challenges: new ChallengeStorage(db, events),
     events,
     appVersion: '0.0.0-test',
@@ -76,7 +79,11 @@ export async function reopenableLibrary(): Promise<{
   lib: TestLibrary;
   reopen: () => Promise<TestLibrary>;
 }> {
-  const build = async (bytes?: Uint8Array, files?: MemoryCoverStore['files']) => {
+  const build = async (
+    bytes?: Uint8Array,
+    files?: MemoryCoverStore['files'],
+    copies?: MemorySafetyCopyStore['files'],
+  ) => {
     const { sql, serialize } = await memoryDbWithHandle(bytes);
     openBooksDatabase(sql, { now: '2026-12-15T00:00:00.000' });
     const db = asyncDb(sql);
@@ -85,10 +92,13 @@ export async function reopenableLibrary(): Promise<{
     for (const [g, m] of files ?? []) {
       covers.files.set(g, new Map([...m].map(([k, v]) => [k, v.slice()])));
     }
+    const safetyCopies = new MemorySafetyCopyStore();
+    for (const [name, copy] of copies ?? []) safetyCopies.files.set(name, copy);
     const lib: TestLibrary = {
       sql,
       db,
       covers,
+      safetyCopies,
       challenges: new ChallengeStorage(db, events),
       events,
       appVersion: '0.0.0-test',
@@ -99,11 +109,21 @@ export async function reopenableLibrary(): Promise<{
   return {
     lib: current.lib,
     reopen: async () => {
-      current = await build(current.serialize(), current.lib.covers.files);
-      const { cleanupCoverGenerations } =
-        await import('../../src/core/helpers/backup/backup-import');
+      current = await build(
+        current.serialize(),
+        current.lib.covers.files,
+        current.lib.safetyCopies.files,
+      );
+      const { cleanupCoverGenerations } = await import('../../src/resources/storage-cleanup');
       await cleanupCoverGenerations(current.lib);
       return current.lib;
     },
   };
+}
+
+/** The library with `beforeWrite` running when a restore saves its safety copy (to fail or wait). */
+export function onSafetyCopy(lib: TestLibrary, beforeWrite: (bytes: Uint8Array) => unknown) {
+  const safetyCopies = new MemorySafetyCopyStore();
+  safetyCopies.beforeWrite = beforeWrite;
+  return { ...lib, safetyCopies };
 }

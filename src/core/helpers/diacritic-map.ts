@@ -3,7 +3,7 @@
 //
 // Copyright (c) 2016, Agilord. All rights reserved.
 // Redistribution and use in source and binary forms, with or without modification, are
-// permitted provided that the conditions of the BSD 2-clause license are met; see
+// permitted provided that the conditions of the BSD 3-clause license are met; see
 // https://github.com/agilord/diacritic/blob/master/LICENSE.
 
 /** [base, accented code units], in Dart's registration order (later entries win). */

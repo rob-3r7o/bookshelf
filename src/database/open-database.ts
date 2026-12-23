@@ -1,5 +1,5 @@
 // App-wide database handle. Opened once per page; `retry` after DbInUseError.
-import { cleanupCoverGenerations } from '../core/helpers/backup/backup-import';
+import { cleanupCoverGenerations } from '../resources/storage-cleanup';
 import { browserLibrary } from '../resources/library';
 import { DbClient } from './db-client';
 import { requestPersistentStorage } from './storage-persistence';

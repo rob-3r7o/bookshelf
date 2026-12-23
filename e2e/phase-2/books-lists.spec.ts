@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { strToU8, zipSync } from 'fflate';
 import { expect, test, type Page } from '../fixtures';
+import { restoreLibrary } from '../helpers/library';
 
 const VIEWPORTS = [
   { name: 'phone 360x740', width: 360, height: 740 },
@@ -575,4 +576,33 @@ test.describe('3,000-book library', () => {
     await expect(page.locator('[data-book-link]:focus')).toBeInViewport();
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeLessThan(500);
   });
+});
+
+test('Enter right after End opens the last book, and Back returns to it', async ({ page }) => {
+  await restoreLibrary(
+    page,
+    Array.from({ length: 200 }, (_, i) => ({
+      id: i + 1,
+      title: `Book ${i + 1}`,
+      status: 0,
+      finishYear: 2025,
+    })),
+  );
+  await page.goto('/');
+  const links = page.getByTestId('book-collection').locator('[data-book-link]');
+  await links.first().focus();
+  const first = await links.first().getAttribute('data-book-link');
+  // Both keys in one go: the last card is not in the page when End is pressed.
+  await page.evaluate(() => {
+    const press = (key: string) =>
+      document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true }));
+    press('End');
+    (document.activeElement as HTMLElement).click(); // what Enter does on a link
+  });
+  await expect(page).toHaveURL(/\/book\/\d+$/);
+  const opened = new URL(page.url()).pathname.split('/').pop()!;
+  expect(opened).not.toBe(first);
+  await page.goBack();
+  await expect(page.locator(`[data-book-link="${opened}"]`)).toBeFocused();
+  await expect(page.locator(`[data-book-link="${opened}"]`)).toBeInViewport();
 });

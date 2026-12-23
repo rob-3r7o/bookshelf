@@ -12,13 +12,14 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { createBackup, type ExportReport } from '../core/helpers/backup/backup-export';
 import {
   restoreBackupFile,
+  SafetyCopyError,
   UnreadableEntriesError,
   type RestoreReport,
 } from '../core/helpers/backup/backup-import';
-import { backupFileName } from '../core/helpers/backup/backup-general';
+import { BackupError, backupFileName } from '../core/helpers/backup/backup-general';
 import { useDatabase } from '../database/database-context';
 import { browserLibrary } from '../resources/library';
-import { loadSafetyCopy, saveSafetyCopy } from '../resources/safety-copy';
+import { loadSafetyCopy } from '../resources/safety-copy';
 
 export default function BackupTools() {
   const db = useDatabase();
@@ -36,7 +37,10 @@ export default function BackupTools() {
 
   const load = useCallback(async () => {
     const rows = await db.select('SELECT COUNT(*) AS n FROM booksTable WHERE deleted = 0');
-    return { books: Number(rows[0]?.n ?? 0), safety: await loadSafetyCopy().catch(() => null) };
+    return {
+      books: Number(rows[0]?.n ?? 0),
+      safety: await loadSafetyCopy(browserLibrary(db)).catch(() => null),
+    };
   }, [db]);
   const refresh = useCallback(async () => {
     const r = await load();
@@ -57,31 +61,19 @@ export default function BackupTools() {
 
   async function restore(skip: boolean) {
     if (!picked) return;
-    // Offer "restore without a copy" only when the safety copy itself failed.
-    let copyFailed = false;
-    const guardedCopy = async (b: Uint8Array) => {
-      try {
-        await saveSafetyCopy(b);
-      } catch (e) {
-        copyFailed = true;
-        throw e;
-      }
-    };
     try {
       setError('');
-      const bytes = new Uint8Array(await picked.arrayBuffer());
       const result = await restoreBackupFile(
         browserLibrary(db),
-        { name: picked.name, bytes },
-        skip ? { skipSafetyCopy: true } : { saveSafetyCopy: guardedCopy },
+        { name: picked.name, bytes: picked },
+        { skipSafetyCopy: skip },
       );
       setReport(result);
       setPicked(null);
       setConfirm(false);
       setSkipConfirm(false);
-      await refresh();
     } catch (e) {
-      if (copyFailed) {
+      if (e instanceof SafetyCopyError) {
         setError(`Could not save the safety copy; the library is unchanged. ${message(e)}`);
         setSafetyCopyFailed(true);
         setSkipConfirm(true);
@@ -90,11 +82,15 @@ export default function BackupTools() {
         setError(
           e instanceof UnreadableEntriesError
             ? `${message(e)} Entries: ${e.skipped.map((s) => `#${s.index + 1}: ${s.reason}`).join('; ')}`
-            : `Restore failed; the library is unchanged. ${message(e)}`,
+            : e instanceof BackupError && e.code === 'result-unknown'
+              ? `The restore may or may not have gone through. Reload the page to see. ${message(e)}`
+              : `Restore failed; the library is unchanged. ${message(e)}`,
         );
       }
       setConfirm(false);
+      return;
     }
+    await refresh().catch((e: unknown) => setError(message(e)));
   }
 
   async function exportBackup() {

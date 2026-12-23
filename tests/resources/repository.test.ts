@@ -7,7 +7,7 @@ import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { Repository } from '../../src/resources/repository';
-import { asyncDb, memoryLibrary, type TestLibrary } from '../helpers/library';
+import { asyncDb, memoryLibrary, type TestLibrary, onSafetyCopy } from '../helpers/library';
 import { bookEntry, makeBackup } from '../helpers/synthetic-backup';
 
 const date = DartDateTime.parse('2026-01-01T10:00:00.000');
@@ -199,15 +199,12 @@ describe('writes hold the library lock (no interleaving with restore or export)'
     const inSafetyCopy = new Promise<void>((r) => (entered = r));
     let copied: Uint8Array | null = null;
     const restoring = restoreBackup(
-      lib,
+      onSafetyCopy(lib, async (bytes) => {
+        copied = bytes;
+        entered();
+        await gate;
+      }),
       makeBackup({ books: [bookEntry(1, { title: 'Restored' })] }),
-      {
-        saveSafetyCopy: async (bytes) => {
-          copied = bytes;
-          entered();
-          await gate;
-        },
-      },
     );
     await inSafetyCopy; // the restore now holds the lock
     const writing = repo.insertBook(book({ title: 'During' }));
@@ -318,14 +315,11 @@ describe('write-before-restore ordering (review round 2)', () => {
     await inWrite;
     let copied: Uint8Array | null = null;
     const restoring = restoreBackup(
-      lib,
+      onSafetyCopy(lib, (bytes) => {
+        copied = bytes;
+        return Promise.resolve();
+      }),
       makeBackup({ books: [bookEntry(1, { title: 'Restored' })] }),
-      {
-        saveSafetyCopy: (bytes) => {
-          copied = bytes;
-          return Promise.resolve();
-        },
-      },
     );
     await new Promise((r) => setTimeout(r, 20));
     expect(copied).toBeNull(); // the restore has not entered

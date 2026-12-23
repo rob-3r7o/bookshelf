@@ -10,6 +10,7 @@ import type { BatchResult } from '../../../database/rpc-protocol';
 import type { CoverStore } from '../../../resources/cover-store';
 import type { ChallengeStorage } from '../../../logic/bloc/challenge-bloc/challenge-storage';
 import type { LibraryEvents } from '../../../resources/library-events';
+import type { SafetyCopyStore } from '../../../resources/safety-copy';
 
 export const BACKUP_VERSION = 5;
 export const BOOK_SEPARATOR = '@@@@@';
@@ -29,6 +30,7 @@ export interface AsyncDb {
 export interface Library {
   db: AsyncDb;
   covers: CoverStore;
+  safetyCopies: SafetyCopyStore;
   challenges: ChallengeStorage;
   /** The one event source of this library (shared by repository, restore and challenges). */
   events: LibraryEvents;
@@ -36,9 +38,34 @@ export interface Library {
   now?: () => number;
 }
 
+/** What went wrong, for a translated message; `message` is English, for logs and the dev tool. */
+export type BackupErrorCode =
+  | 'not-a-zip'
+  | 'too-large'
+  | 'zip-failed'
+  | 'file-unreadable'
+  | 'info-missing'
+  | 'version-unsupported'
+  | 'books-missing'
+  | 'books-unreadable'
+  | 'entries-unreadable'
+  | 'challenges-damaged'
+  | 'separator-in-book'
+  | 'v3-unsupported'
+  | 'safety-copy-failed'
+  | 'storage-full'
+  | 'write-failed'
+  | 'result-unknown';
+
 export class BackupError extends Error {
-  constructor(message: string) {
-    super(message);
+  constructor(
+    readonly code: BackupErrorCode,
+    message: string,
+    /** Values for the translated message. */
+    readonly params: readonly (string | number)[] = [],
+    options?: ErrorOptions,
+  ) {
+    super(message, options);
     this.name = 'BackupError';
   }
 }

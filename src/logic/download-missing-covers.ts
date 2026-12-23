@@ -1,25 +1,40 @@
-// "Download missing covers" (plans/phase-3.md contract 11, decision 3). Port of
+// "Download missing covers" (plans/phase-3.md contract 11; plans/phase-5a.md contract 9). Port of
 // lib/logic/cubit/book_cubit.dart: BookCubit.downloadCoverByISBN, and the loop of
-// DownloadMissingCoversScreen; the Settings button and the post-import prompt are Phase 5.
+// DownloadMissingCoversScreen.
 // Deviations: 4 requests at a time (Dart 20; the browser's per-host limit), the cover is validated
 // and stored in the storage format (contract 10), and the write is conditional: a book with a changed
 // ISBN, given a cover, deleted or restored meanwhile is skipped; same-ISBN edits stay eligible.
-// Like Dart, `date_modified` is unchanged.
+// Open Library's limit (100 covers by ISBN every 5 minutes) pauses the run instead of failing the
+// rest of the books. Like Dart, `date_modified` is unchanged.
 import {
   downloadCover,
   type CoverDownloadResult,
   type DownloadedCover,
 } from './open-library/download-cover';
 import { prepareDownloadedCover, type PreparedCover } from './open-library/prepare-cover';
+import { ConnectivityService } from '../resources/connectivity-service';
+import type { LibraryEvents } from '../resources/library-events';
 import type { Repository } from '../resources/repository';
 import { isPlausibleIsbn, normalizeIsbn } from '../resources/open-library-ids';
 
 export const MISSING_COVERS_CONCURRENCY = 4;
+/** Open Library counts requests over 5 minutes. */
+export const THROTTLE_WAIT_MS = 5 * 60_000;
+/** This many network errors in a row mean "blocked" (a 403 without CORS headers) or offline. */
+export const NETWORK_ERRORS_BEFORE_PAUSE = 4;
 
-export interface MissingCoversResult {
-  /** Books handled (every outcome below), out of `total`. */
+export interface MissingCoversWait {
+  reason: 'throttled' | 'offline';
+  /** When it goes on by itself (`Date.now()` time); null: not before `continueNow`. */
+  until: number | null;
+}
+
+export interface MissingCoversProgress {
+  /** Books with a final outcome (every one below), out of `total`. */
   done: number;
   total: number;
+  /** Books of the run with a usable ISBN, each needing a request: what the limit counts. */
+  lookups: number;
   /** Covers written. */
   found: number;
   /** Open Library has no cover for the ISBN. */
@@ -28,89 +43,271 @@ export interface MissingCoversResult {
   skipped: number;
   /** Network, server or image errors. */
   failed: number;
-  /** The run was aborted before every book was handled. */
-  aborted?: boolean;
+  /** Ids of the covers written, newest first. */
+  written: readonly number[];
+  wait: MissingCoversWait | null;
 }
+
+export type MissingCoversEnd = 'finished' | 'cancelled' | 'restored';
+export type MissingCoversResult = MissingCoversProgress & { ended: MissingCoversEnd };
 
 export interface MissingCoversDeps {
   repo: Pick<Repository, 'listBooksMissingCovers' | 'setCoverIfStillMissing'>;
+  events: Pick<LibraryEvents, 'subscribe'>;
+  connectivity: Pick<ConnectivityService, 'isOnline' | 'subscribe'>;
   download: (isbn: string, signal: AbortSignal) => Promise<CoverDownloadResult>;
   prepare: (cover: DownloadedCover) => Promise<PreparedCover>;
   concurrency?: number;
 }
 
-export async function downloadMissingCovers(
+export interface MissingCoversRun {
+  /** Rejects only when the books can't be listed. */
+  readonly done: Promise<MissingCoversResult>;
+  /** Adds books to this run (an import meanwhile). False when it has ended: start a new one. */
+  append(ids: readonly number[]): boolean;
+  /** Ends a wait early. */
+  continueNow(): void;
+  cancel(): void;
+}
+
+type Item = Awaited<ReturnType<Repository['listBooksMissingCovers']>>[number];
+type Outcome = 'found' | 'notFound' | 'skipped' | 'failed';
+/** `network`: maybe blocked or offline, so not final yet. */
+type Attempt = Outcome | 'throttled' | 'network' | 'ended';
+
+const usableIsbn = (isbn: string | null): string => (isbn === null ? '' : normalizeIsbn(isbn));
+
+/**
+ * One run over the books without a cover (all of them, or `ids`). Every book stays pending until
+ * it has a final outcome. When Open Library throttles, requests in flight finish, the throttled
+ * books go back to pending, and the run goes on after 5 minutes; if it is throttled again before
+ * any other answer, it waits for `continueNow`. A committed restore ends the run.
+ */
+export function startMissingCovers(
   deps: MissingCoversDeps,
   opts: {
     ids?: readonly number[];
-    onProgress?: (r: Readonly<MissingCoversResult>) => void;
-    signal?: AbortSignal;
+    onProgress?: (progress: Readonly<MissingCoversProgress>) => void;
   } = {},
-): Promise<MissingCoversResult> {
-  const signal = opts.signal ?? new AbortController().signal;
-  const books = await deps.repo.listBooksMissingCovers(opts.ids);
-  const result: MissingCoversResult = {
+): MissingCoversRun {
+  const abort = new AbortController();
+  let ended: MissingCoversEnd | null = null;
+  let endWait: (() => void) | null = null;
+  const progress: MissingCoversProgress = {
     done: 0,
-    total: books.length,
+    total: 0,
+    lookups: 0,
     found: 0,
     notFound: 0,
     skipped: 0,
     failed: 0,
+    written: [],
+    wait: null,
   };
-  const finish = (outcome: 'found' | 'notFound' | 'skipped' | 'failed') => {
-    result[outcome]++;
-    result.done++;
-    opts.onProgress?.({ ...result });
+  const report = () => {
+    if (ended === null) opts.onProgress?.({ ...progress });
   };
-  let next = 0;
-  const worker = async () => {
-    while (!signal.aborted && next < books.length) {
-      const book = books[next++]!;
-      const isbn = book.isbn === null ? '' : normalizeIsbn(book.isbn);
-      if (!isPlausibleIsbn(isbn)) {
-        finish('skipped');
-        continue;
+  const end = (why: MissingCoversEnd) => {
+    if (ended !== null) return;
+    ended = why;
+    progress.wait = null;
+    abort.abort();
+    endWait?.();
+  };
+  const unsubscribe = deps.events.subscribe((event) => {
+    if (event.kind === 'all') end('restored');
+  });
+
+  const pending: Item[] = [];
+  /** Every book of this run: one appended twice is not tried twice. */
+  const known = new Set<number>();
+  const list = async (ids: readonly number[] | undefined) => {
+    const items = await deps.repo.listBooksMissingCovers(ids);
+    for (const item of items) {
+      if (known.has(item.id)) continue;
+      known.add(item.id);
+      pending.push(item);
+      progress.total++;
+      if (isPlausibleIsbn(usableIsbn(item.isbn))) progress.lookups++;
+    }
+    report();
+  };
+  // A cancelled run ends normally, also when its listing fails.
+  let listing: Promise<void> = list(opts.ids).catch((e: unknown) => {
+    if (ended === null) throw e;
+  });
+
+  const finish = (item: Item, outcome: Outcome) => {
+    progress[outcome]++;
+    progress.done++;
+    if (outcome === 'found') progress.written = [item.id, ...progress.written];
+    report();
+  };
+
+  const attempt = async (item: Item, isbn: string): Promise<Attempt> => {
+    try {
+      const res = await deps.download(isbn, abort.signal);
+      if (ended !== null) return 'ended';
+      if (res.kind === 'not-found') return 'notFound';
+      if (res.kind === 'error') {
+        if (res.reason === 'throttled') return 'throttled';
+        return res.reason === 'network' || res.reason === 'timeout' ? 'network' : 'failed';
       }
-      try {
-        const res = await deps.download(isbn, signal);
-        if (signal.aborted) return;
-        if (res.kind === 'not-found') {
-          finish('notFound');
-          continue;
-        }
-        if (res.kind !== 'found') {
-          if (res.reason === 'aborted') return;
-          finish('failed');
-          continue;
-        }
-        const prepared = await deps.prepare(res);
-        if (signal.aborted) return;
-        const written = await deps.repo.setCoverIfStillMissing(
-          book.id,
-          { isbn, coversGeneration: book.generation },
-          prepared.bytes,
-          prepared.blurHash,
-          { stillWanted: () => !signal.aborted },
-        );
-        if (written === 'cancelled') return;
-        finish(written === 'written' ? 'found' : 'skipped');
-      } catch (e) {
-        if (signal.aborted) return;
-        console.warn('Missing cover download failed', e);
-        finish('failed');
-      }
+      const prepared = await deps.prepare(res);
+      if (ended !== null) return 'ended';
+      const written = await deps.repo.setCoverIfStillMissing(
+        item.id,
+        { isbn, coversGeneration: item.generation },
+        prepared.bytes,
+        prepared.blurHash,
+        { stillWanted: () => ended === null },
+      );
+      if (written === 'cancelled') return 'ended';
+      return written === 'written' ? 'found' : 'skipped';
+    } catch (e) {
+      if (ended !== null) return 'ended';
+      console.warn('Missing cover download failed', e);
+      return 'failed';
     }
   };
-  const n = Math.max(1, Math.min(deps.concurrency ?? MISSING_COVERS_CONCURRENCY, books.length));
-  await Promise.all(Array.from({ length: n }, worker));
-  if (result.done < result.total) result.aborted = true;
-  return result;
+
+  /** Works on the pending books until there are none, or a reason to pause. */
+  const pass = async () => {
+    let pause: MissingCoversWait['reason'] | null = null;
+    /** Some request got a real answer: the block is over. */
+    let answered = false;
+    /** Orders the starts and ends of requests. */
+    let step = 0;
+    /** Books whose request failed on the network, and when. */
+    let unsure: { item: Item; failedAt: number }[] = [];
+    const again: Item[] = [];
+    const worker = async () => {
+      while (ended === null && pause === null) {
+        const item = pending.shift();
+        if (!item) return;
+        const isbn = usableIsbn(item.isbn);
+        if (!isPlausibleIsbn(isbn)) {
+          finish(item, 'skipped');
+          continue;
+        }
+        const startedAt = ++step;
+        const outcome = await attempt(item, isbn);
+        // `end` may have been called while waiting; a cover already committed still counts.
+        if (outcome === 'ended') return;
+        if (outcome === 'throttled') {
+          again.push(item);
+          pause ??= 'throttled';
+        } else if (outcome === 'network') {
+          unsure.push({ item, failedAt: ++step });
+          if (!deps.connectivity.isOnline) pause = 'offline';
+          else if (unsure.length >= NETWORK_ERRORS_BEFORE_PAUSE) pause ??= 'throttled';
+        } else {
+          answered = true;
+          // Requests get through again, so what failed before this one was sent was no block. A slow
+          // answer to an older request proves nothing.
+          if (pause === null) {
+            for (const u of unsure) if (u.failedAt < startedAt) finish(u.item, 'failed');
+            unsure = unsure.filter((u) => u.failedAt > startedAt);
+          }
+          finish(item, outcome);
+        }
+      }
+    };
+    const n = Math.max(1, deps.concurrency ?? MISSING_COVERS_CONCURRENCY);
+    await Promise.all(Array.from({ length: n }, worker));
+    if (pause === null) for (const u of unsure) finish(u.item, 'failed');
+    else again.push(...unsure.map((u) => u.item));
+    pending.unshift(...again.sort((a, b) => a.id - b.id));
+    return { pause: pause as MissingCoversWait['reason'] | null, answered };
+  };
+
+  /** Resolves with false when `continueNow` cut a timed wait short. */
+  const waitFor = (wait: MissingCoversWait): Promise<boolean> =>
+    new Promise((resolve) => {
+      let timer: ReturnType<typeof setTimeout> | undefined;
+      let unsubscribeOnline: (() => void) | undefined;
+      endWait = () => {
+        endWait = null;
+        clearTimeout(timer);
+        unsubscribeOnline?.();
+        progress.wait = null;
+        report();
+        resolve(wait.until === null || Date.now() >= wait.until);
+      };
+      progress.wait = wait;
+      if (wait.until !== null) {
+        // By the clock, in short steps: timers stop while a phone sleeps.
+        const until = wait.until;
+        const check = () => {
+          const left = until - Date.now();
+          if (left <= 0) endWait?.();
+          else timer = setTimeout(check, Math.min(left, 5_000));
+        };
+        check();
+      }
+      if (wait.reason === 'offline')
+        unsubscribeOnline = deps.connectivity.subscribe(() => {
+          if (deps.connectivity.isOnline) endWait?.();
+        });
+      report();
+      // Back online while the last requests were finishing: no event will come.
+      if (wait.reason === 'offline' && deps.connectivity.isOnline) endWait?.();
+    });
+
+  const run = async (): Promise<MissingCoversResult> => {
+    let resumedFromThrottle = false;
+    for (;;) {
+      for (let seen; seen !== listing;) await (seen = listing);
+      if (ended !== null) break;
+      if (pending.length === 0) {
+        ended = 'finished';
+        break;
+      }
+      const { pause, answered } = await pass();
+      if (ended !== null) break;
+      if (pause === null) {
+        if (answered) resumedFromThrottle = false;
+        continue;
+      }
+      const again = pause === 'throttled' && resumedFromThrottle && !answered;
+      const waited = await waitFor({
+        reason: pause,
+        until: pause === 'offline' || again ? null : Date.now() + THROTTLE_WAIT_MS,
+      });
+      resumedFromThrottle = pause === 'throttled' && waited;
+    }
+    return { ...progress, ended: ended ?? 'finished' };
+  };
+
+  return {
+    done: run().finally(() => {
+      end('finished'); // after a failure to list
+      unsubscribe();
+    }),
+    append(ids) {
+      if (ended !== null) return false;
+      const wanted = [...ids];
+      const before = listing;
+      listing = before.then(() =>
+        list(wanted).catch((e: unknown) => console.warn('Books not added to the cover run', e)),
+      );
+      listing.catch(() => undefined); // `done` reports a failure of the first listing
+      return true;
+    },
+    continueNow: () => endWait?.(),
+    cancel: () => end('cancelled'),
+  };
 }
 
 /** The browser's dependencies: Open Library by ISBN, storage format and blurhash. */
-export function browserMissingCoversDeps(repo: MissingCoversDeps['repo']): MissingCoversDeps {
+export function browserMissingCoversDeps(
+  repo: MissingCoversDeps['repo'],
+  events: MissingCoversDeps['events'],
+): MissingCoversDeps {
   return {
     repo,
+    events,
+    connectivity: new ConnectivityService(),
     download: (isbn, signal) => downloadCover({ isbn }, { signal }),
     prepare: prepareDownloadedCover,
   };

@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 5;
+export const WEB_SCHEMA_VERSION = 6;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -113,6 +113,35 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
     db.exec('DROP TRIGGER IF EXISTS web_book_rev_update');
     db.exec(revUpdateTriggerSql(db));
   },
+  // 6: the content revision (src/resources/content-revision.ts): one counter for every change to
+  // books (covers change has_cover with them) and reading goals. Like migration 5, blur_hash alone
+  // does not count, and a new booksTable column must recreate the update trigger.
+  6: (db) => {
+    db.exec("INSERT OR IGNORE INTO web_meta (key, value) VALUES ('content_revision', '1')");
+    db.exec(`INSERT OR IGNORE INTO web_meta (key, value) VALUES ('library_id', ${SQL_UUID_V4})`);
+    const bump =
+      "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'content_revision'; END";
+    const columns = columnsExceptBlurHash(db).join(', ');
+    for (const [name, change] of [
+      ['insert', 'INSERT'],
+      ['update', `UPDATE OF ${columns}`],
+      ['delete', 'DELETE'],
+    ] as const) {
+      db.exec(
+        `CREATE TRIGGER IF NOT EXISTS web_content_book_${name} AFTER ${change} ON booksTable ${bump}`,
+      );
+    }
+    for (const [name, change, row] of [
+      ['insert', 'INSERT', 'NEW'],
+      ['update', 'UPDATE', 'NEW'],
+      ['delete', 'DELETE', 'OLD'],
+    ] as const) {
+      db.exec(
+        `CREATE TRIGGER IF NOT EXISTS web_content_goals_${name} AFTER ${change} ON web_meta ` +
+          `WHEN ${row}.key = 'reading_challenges' ${bump}`,
+      );
+    }
+  },
 };
 
 const REV_BUMP =
@@ -120,14 +149,16 @@ const REV_BUMP =
   'INSERT OR REPLACE INTO web_book_rev (book_id, rev) ' +
   "VALUES (NEW.id, (SELECT CAST(value AS INTEGER) FROM web_meta WHERE key = 'book_rev_seq'));";
 
-/** `web_book_rev_update` on every booksTable column except blur_hash (migration 5). */
-function revUpdateTriggerSql(db: SqlDb): string {
-  const columns = db
+const columnsExceptBlurHash = (db: SqlDb) =>
+  db
     .select('PRAGMA table_info(booksTable)')
     .map((r) => String(r.name))
     .filter((c) => c !== 'blur_hash');
+
+/** `web_book_rev_update` on every booksTable column except blur_hash (migration 5). */
+function revUpdateTriggerSql(db: SqlDb): string {
   return (
-    `CREATE TRIGGER web_book_rev_update AFTER UPDATE OF ${columns.join(', ')} ON booksTable ` +
+    `CREATE TRIGGER web_book_rev_update AFTER UPDATE OF ${columnsExceptBlurHash(db).join(', ')} ON booksTable ` +
     `BEGIN ${REV_BUMP} END`
   );
 }

@@ -1,11 +1,10 @@
-// Port of assets/translations/en-US.json (Openreads 2.13.0): the English strings Phase 2 needs.
+// Port of assets/translations/en-US.json (Openreads 2.13.0): the English strings the app needs.
 //
 // Key names and values are the upstream ones, copied verbatim (the test compares them against
 // ../openreads when it is present), so Phase 5 can swap in i18next and the 45 translations
 // without touching screens. Plural keys keep upstream's nesting: `day` has `one`/`other` and
 // `set_custom_time_title` (Dart's generated `day_set_custom_time_title` is `day.set_custom_time_title`).
-// Keys that are not needed yet (Open Library, scanner, statistics, settings, ...) are added with
-// their screens.
+// Keys that are not needed yet are added with their screens.
 //
 // Keys starting with `bookshelf_` exist only in Bookshelf (no upstream equivalent).
 
@@ -195,13 +194,11 @@ export const en = {
   // Bookshelf only (no Dart equivalent)
   bookshelf_filtered_empty: 'No books match the current filters.',
   bookshelf_clear_filters: 'Clear filters',
-  bookshelf_select_range_hint: 'Shift+click to select a range of books',
   bookshelf_unsaved_changes_title: 'Discard changes?',
   bookshelf_unsaved_changes_body:
     'You have unsaved changes to this book. Leaving now will lose them.',
   bookshelf_unsaved_discard: 'Discard',
   bookshelf_unsaved_keep: 'Keep editing',
-  bookshelf_cover_from_device: 'Choose cover from your device',
   bookshelf_remove_cover: 'Remove cover',
   bookshelf_not_found: 'This book does not exist (it may have been deleted).',
   bookshelf_go_home: 'Back to your books',
@@ -213,7 +210,6 @@ export const en = {
   bookshelf_trash: 'Trash',
   bookshelf_more_actions: 'More actions',
   bookshelf_main_navigation: 'Main navigation',
-  bookshelf_coming_later: 'This section comes in a later phase.',
   bookshelf_screen_pending: 'This screen has not been built yet.',
   bookshelf_page_not_found: 'This page does not exist.',
   bookshelf_back: 'Back',
@@ -233,6 +229,10 @@ export const en = {
   bookshelf_publisher_cannot_be_empty: 'Publisher cannot be empty',
   bookshelf_shortcut_help: 'Show keyboard shortcuts',
   bookshelf_show_full_text: 'Show full text',
+  bookshelf_loading: 'Loading…',
+  bookshelf_screen_load_failed:
+    'This page could not be loaded. Check your connection and try again.',
+  bookshelf_screen_crashed: 'Something went wrong on this page.',
   bookshelf_loading_book: 'Loading book',
   bookshelf_action_failed: 'Could not save the change. Please try again.',
   bookshelf_load_failed: 'Could not load this book.',
@@ -436,10 +436,8 @@ export const en = {
   bookshelf_summary_image_ready: 'Poster image is ready',
   bookshelf_summary_export_failed: 'The poster could not be prepared. Try again.',
   bookshelf_summary_share_failed: 'Sharing failed. Try sharing again or download the PNG.',
-  bookshelf_summary_share_unsupported: 'File sharing is not available in this browser.',
   bookshelf_summary_sort_ascending: 'Oldest or lowest first',
   bookshelf_summary_sort_descending: 'Newest or highest first',
-  bookshelf_summary_missing_cover: 'Cover unavailable; showing the book title',
   bookshelf_summary_no_matching_covers: 'No books with covers match these options.',
   bookshelf_summary_reset_filters: 'Reset options',
   bookshelf_summary_back_to_statistics: 'Back to statistics for {}',
@@ -451,6 +449,240 @@ export const en = {
   bookshelf_summary_sort_direction: 'Sort direction',
   bookshelf_summary_image_theme: 'Poster theme',
   bookshelf_summary_brand: 'Bookshelf',
+  // P5A-1 settings, About and default format (upstream strings).
+  app: 'App',
+  apperance: 'Appearance',
+  about: 'About',
+  version: 'Version',
+  licence: 'Licence',
+  default_books_format: 'Default books format',
+  tabs_order: 'Book lists order',
+  set_default_tags: 'Default tags for new books',
+  add_new_default_tag: 'Add new default tag:',
+  download_missing_covers: 'Download missing covers',
+  backup_and_restore: 'Backup and restore',
+  // Appearance and accent.
+  theme_mode: 'App theme mode',
+  select_theme_mode: 'Select theme mode',
+  theme_mode_system: 'Follow system mode',
+  dark_mode_style: 'Dark mode style',
+  dark_mode_natural: 'Natural dark mode',
+  dark_mode_amoled: 'AMOLED dark mode',
+  font: 'Font',
+  select_font: 'Select font',
+  font_default: 'System default font',
+  rating_type: 'Rating display type',
+  seletct_rating_type: 'Select rating display type',
+  rating_as_bar: 'Rating as stars',
+  rating_as_number: 'Rating as number',
+  accent_color: 'Accent color',
+  select_accent_color: 'Select accent color',
+  select_color: 'Select color',
+  standard_color: 'Standard',
+  custom_color: 'Custom',
+  // Backup, restore and CSV.
+  backup: 'Backup',
+  openreads_backup: 'Openreads backup',
+  create_local_backup: 'Create local backup',
+  create_local_backup_description: 'Backup books to your device',
+  backup_successfull: 'Backup successful',
+  backup_not_valid: 'This is not a valid Openreads backup',
+  restore_backup: 'Restore backup',
+  restore_backup_description_1: 'Restore books from your device.',
+  restore_backup_description_2: 'Works for backups not older than from v1.14.2',
+  restore_backup_alert_content: 'This will delete all your current books and challenges!',
+  restore_successfull: 'Restoration successful',
+  csv: 'CSV',
+  export_csv: 'Export books as a CSV file',
+  export_csv_description_1: 'Covers are not exported',
+  import_csv: 'Import Openreads CSV',
+  import_goodreads_csv: 'Import Goodreads CSV',
+  import_bookwyrm_csv: 'Import BookWyrm CSV',
+  import_storygraph_csv: 'Import StoryGraph CSV',
+  choose_not_finished_shelf: 'Choose a shelf with not finished books:',
+  import_successful: 'Import successful',
+  csv_not_valid: 'This CSV file does not match the selected import',
+  // Missing covers.
+  download_missing_covers_explanation: 'Download missing covers for books that have ISBN set',
+  downloaded_covers: 'Downloaded covers:',
+  start_button: 'START',
+  try_downloading_covers: 'Do you want to try downloading missing covers for imported books?',
+  // About and licences (Bookshelf only from here on).
+  bookshelf_licence_name: 'GNU General Public Licence v2.0',
+  bookshelf_third_party_licences: 'Third-party licences',
+  bookshelf_licences_load_failed: 'Could not load the licences.',
+  bookshelf_licences_notice: 'Notice',
+  bookshelf_based_on_openreads: 'Based on Openreads',
+  bookshelf_openreads_repository: 'Openreads source code',
+  bookshelf_openreads_sponsor: 'Sponsor the author of Openreads',
+  // List order. Position announcement: list name, new position, number of lists.
+  bookshelf_move_up: 'Move {} up',
+  bookshelf_move_down: 'Move {} down',
+  bookshelf_drag_to_reorder: 'Drag to reorder {}',
+  bookshelf_moved_to_position: '{} moved to position {} of {}',
+  // Default tags: announced after a change. The tag.
+  bookshelf_default_tag_added: 'Tag {} added',
+  bookshelf_default_tag_removed: 'Tag {} removed',
+  // Accent colour and fonts.
+  bookshelf_default_color: 'Default colour',
+  // The standard accent colours (Flutter's `Colors.primaries` and grey).
+  bookshelf_color_red: 'Red',
+  bookshelf_color_pink: 'Pink',
+  bookshelf_color_purple: 'Purple',
+  bookshelf_color_deep_purple: 'Deep purple',
+  bookshelf_color_indigo: 'Indigo',
+  bookshelf_color_blue: 'Blue',
+  bookshelf_color_light_blue: 'Light blue',
+  bookshelf_color_cyan: 'Cyan',
+  bookshelf_color_teal: 'Teal',
+  bookshelf_color_green: 'Green',
+  bookshelf_color_light_green: 'Light green',
+  bookshelf_color_lime: 'Lime',
+  bookshelf_color_yellow: 'Yellow',
+  bookshelf_color_amber: 'Amber',
+  bookshelf_color_orange: 'Orange',
+  bookshelf_color_deep_orange: 'Deep orange',
+  bookshelf_color_brown: 'Brown',
+  bookshelf_color_blue_grey: 'Blue grey',
+  bookshelf_color_grey: 'Grey',
+  bookshelf_hex_color: 'Colour code',
+  bookshelf_invalid_hex_color: 'Enter a colour code such as #6750A4.',
+  bookshelf_font_loading: 'Loading font…',
+  bookshelf_font_not_offline: 'This font is not available offline yet.',
+  bookshelf_font_load_failed: 'This font could not be loaded.',
+  // Storage status.
+  bookshelf_storage_title: 'Storage',
+  bookshelf_storage_granted:
+    'Your browser has agreed not to delete your library on its own. Keep a backup anyway.',
+  bookshelf_storage_denied:
+    'Your browser may delete your library to free up space. Back up regularly.',
+  bookshelf_storage_unsupported:
+    'This browser cannot promise to keep your library. Back up regularly.',
+  // Running jobs.
+  bookshelf_creating_backup: 'Creating the backup…',
+  bookshelf_exporting_csv: 'Creating the CSV file…',
+  bookshelf_restoring: 'Restoring. Keep this page open.',
+  bookshelf_reading_file: 'Reading the file…',
+  bookshelf_importing: 'Importing. Keep this page open.',
+  // The ready file. Browsers do not say whether it was really kept.
+  bookshelf_backup_created:
+    'Backup file created. After downloading or sharing it, check that it was saved.',
+  bookshelf_csv_created:
+    'CSV file created. After downloading or sharing it, check that it was saved.',
+  bookshelf_download: 'Download',
+  bookshelf_create_again: 'Create again',
+  bookshelf_share_failed: 'Your browser could not share this file. Download it instead.',
+  bookshelf_file_outdated: 'Your library changed since this file was created.',
+  bookshelf_report_books: 'Books: {}',
+  bookshelf_report_covers: 'Covers: {}',
+  bookshelf_backup_missing_covers: 'Covers that could not be read and are not in the backup: {}',
+  // Restore: confirmation (file name; number of books now), safety copy (its date) and report.
+  bookshelf_restore_confirm_file: 'Restore "{}"? Books in your library now: {}.',
+  bookshelf_restore_confirm_safety_copy:
+    'Restore the safety copy from {}? Books in your library now: {}.',
+  bookshelf_restore_replaces_copy:
+    'Your current library will replace the safety copy from {}. Download that copy first if you still need it.',
+  bookshelf_restore_without_copy: 'Restore without a copy',
+  bookshelf_restore_without_copy_warning: 'You will not be able to get your current library back.',
+  bookshelf_safety_copy: 'Safety copy',
+  bookshelf_safety_copy_description:
+    'Your library as it was before a restore, saved on {}. It is kept only in this browser.',
+  bookshelf_download_safety_copy: 'Download safety copy',
+  bookshelf_restore_safety_copy: 'Restore safety copy',
+  bookshelf_restore_missing_covers: 'Covers missing from the file: {}',
+  bookshelf_restore_regenerated_ids: 'Books given a new internal ID: {}',
+  bookshelf_restore_goals_restored: 'Reading goals: restored from the backup.',
+  bookshelf_restore_goals_cleared: 'Reading goals: cleared, because the backup has none.',
+  bookshelf_restore_goals_kept: 'Reading goals: kept as they were.',
+  bookshelf_restore_interrupted_completed:
+    'The last restore was interrupted, but it had already finished. Your library is the restored one.',
+  bookshelf_restore_interrupted_not_completed:
+    'The last restore was interrupted and did not finish. Your library was not changed.',
+  // One text per BackupErrorCode. `not-a-zip` and `info-missing` use `backup_not_valid`.
+  bookshelf_error_too_large: 'This is too large for a backup file. Your library was not changed.',
+  bookshelf_error_zip_failed:
+    'The backup file could not be packed or unpacked. Your library was not changed.',
+  bookshelf_error_file_unreadable:
+    'The file could not be read. Please choose it again. Your library was not changed.',
+  bookshelf_error_version_unsupported:
+    'This backup is version {}, which cannot be restored. Your library was not changed.',
+  bookshelf_error_books_missing: 'This backup has no list of books. Your library was not changed.',
+  bookshelf_error_books_unreadable:
+    'The books in this backup cannot be read. Your library was not changed.',
+  bookshelf_error_entries_unreadable:
+    'Books in this backup that cannot be read: {}. Nothing was restored and your library was not changed.',
+  bookshelf_error_challenges_damaged:
+    'The reading goals in this backup are damaged. Your library was not changed.',
+  bookshelf_error_separator_in_book:
+    'These books contain "@@@@@", which a backup cannot store: {}. Remove it from them and try again.',
+  bookshelf_error_v3_unsupported:
+    'This browser cannot read Openreads 1.x backups. Your library was not changed.',
+  bookshelf_error_safety_copy_failed:
+    'A safety copy of your current library could not be saved, so nothing was restored.',
+  bookshelf_error_storage_full:
+    'There is not enough storage space. Free some space and try again. Your library was not changed.',
+  bookshelf_error_write_failed:
+    'The restored library could not be saved. Your library was not changed.',
+  bookshelf_error_result_unknown:
+    'The app lost contact with its storage, so the restore may or may not have gone through. Reload the page and check your library.',
+  bookshelf_error_generic:
+    'Something went wrong. Reload the page and check your library before trying again.',
+  // Unreadable entries of a backup (SkippedEntry), with the position in the file.
+  bookshelf_entry_unreadable: 'Book {}: could not be read.',
+  bookshelf_entry_duplicate_id: 'Book {}: has the same ID as another book.',
+  // CSV errors (`wrong-format` uses `csv_not_valid`) and skipped rows (row number, column).
+  bookshelf_csv_error_not_text: 'This file is not a text file in UTF-8. Nothing was imported.',
+  bookshelf_csv_error_empty: 'This file contains no books. Nothing was imported.',
+  bookshelf_csv_error_short_row: 'Row {} is incomplete. Nothing was imported.',
+  bookshelf_csv_error_unclosed_quote:
+    'A quote opened in row {} is never closed. Nothing was imported.',
+  bookshelf_csv_error_too_large:
+    'This file is larger than {} MB, which is too large to import. Nothing was imported.',
+  bookshelf_csv_row_missing_column: 'Row {}: the column "{}" is missing.',
+  bookshelf_csv_row_missing_value: 'Row {}: there is no value for "{}".',
+  bookshelf_csv_row_unreadable: 'Row {}: could not be read.',
+  bookshelf_csv_row_separator: 'Row {}: the text contains "@@@@@", which a backup cannot store.',
+  /** What is wrong with a row, and its title. */
+  bookshelf_csv_row_titled: '{} Title: {}',
+  // CSV import summary and result.
+  bookshelf_import_summary: 'Import summary',
+  bookshelf_import_found: 'Books found: {}',
+  bookshelf_import_skipped_rows: 'Rows that cannot be imported: {}',
+  bookshelf_import_present: 'Books that seem to be in your library already: {}',
+  bookshelf_import_skip_present: 'Skip books already in the library',
+  bookshelf_import_trashed: 'Marked as deleted in the file; they go to the trash: {}',
+  bookshelf_import_shelf: 'Books on the shelf "{}" are imported as not finished.',
+  bookshelf_import_no_not_finished: 'No shelf was chosen as not finished.',
+  bookshelf_import_confirm: 'Import',
+  bookshelf_import_no_shelf: 'None of these',
+  bookshelf_import_added: 'Books added: {}',
+  bookshelf_import_left_out: 'Books skipped because they are already in the library: {}',
+  // Missing covers. Counts; the last two take a duration ("5 minutes", "4:59").
+  bookshelf_covers_running: 'Downloading covers…',
+  bookshelf_covers_waiting: 'Waiting because of the Open Library limit. Continuing in {}.',
+  bookshelf_covers_waiting_online:
+    'You are offline. Downloading will continue when you are back online.',
+  bookshelf_covers_rate_limited: 'Stopped by the Open Library limit. Try again later.',
+  bookshelf_covers_finished: 'Finished downloading covers.',
+  bookshelf_covers_cancelled: 'Downloading was cancelled.',
+  bookshelf_covers_restored: 'Stopped because your library was restored.',
+  bookshelf_covers_failed: 'Covers could not be downloaded. Please try again.',
+  bookshelf_covers_offline: 'You are offline. Connect to the internet to download covers.',
+  bookshelf_covers_progress: 'Books checked: {} of {}',
+  bookshelf_covers_found: 'Covers downloaded: {}',
+  bookshelf_covers_not_found: 'No cover found: {}',
+  bookshelf_covers_skipped: 'Skipped: {}',
+  bookshelf_covers_errors: 'Failed: {}',
+  bookshelf_covers_remaining: 'Remaining: {}',
+  bookshelf_covers_continue_now: 'Continue now',
+  bookshelf_covers_go_to_books: 'Go to books',
+  bookshelf_covers_expected_time: 'This will take at least {}.',
+  bookshelf_covers_nothing: 'There is no book with an ISBN and without a cover.',
+  // Backup reminder.
+  bookshelf_reminder_message: 'Back up your books so you do not lose them.',
+  bookshelf_reminder_backup_now: 'Back up now',
+  bookshelf_reminder_later: 'Later',
+  bookshelf_reminder_setting: 'Remind me to back up',
 } as const;
 
 export type Dictionary = typeof en;

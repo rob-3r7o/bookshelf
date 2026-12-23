@@ -19,20 +19,26 @@
 // (`2024-01-20 00:00:00+00:00`), which give UTC values; no offset gives local values.
 //
 // Deviation: Dart shows a snackbar per skipped row; we collect `{ row, reason }`.
+// Deviations (P5A-9): a file ending inside quotes is refused and a row with `@@@@@` is skipped
+// (csv-import-common.ts).
 import { BookStatus } from '../../constants/enums/enums';
 import { Book } from '../../../model/book';
 import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
-import { decodeCsv } from '../csv/csv';
 import { dartDoubleTryParse, dartRound } from '../csv/dart-number';
 import {
   decodeCsvBytes,
-  errorMessage,
+  decodeCsvFile,
+  CsvColumnError,
+  readableCell,
+  skippedRow,
+  storable,
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
 } from './csv-import-common';
+import { runAtOnce } from '../in-slices';
 
 export type BookwyrmCsvOptions = CsvParseOptions;
 
@@ -41,15 +47,24 @@ export function parseBookwyrmCsv(
   csvBytes: Uint8Array,
   options: BookwyrmCsvOptions = {},
 ): CsvParseResult {
+  return runAtOnce(bookwyrmCsvSteps(csvBytes, options));
+}
+
+/** `parseBookwyrmCsv`, yielding between rows (in-slices.ts). */
+export function* bookwyrmCsvSteps(
+  csvBytes: Uint8Array,
+  options: BookwyrmCsvOptions = {},
+): Generator<void, CsvParseResult> {
   const clock = options.clock ?? Date.now;
-  const csv = decodeCsv(decodeCsvBytes(csvBytes));
+  const { rows: csv, numbers } = decodeCsvFile(decodeCsvBytes(csvBytes));
   const books: Book[] = [];
   const skipped: SkippedRow[] = [];
   for (let i = 1; i < csv.length; i++) {
+    yield;
     try {
-      books.push(parseBook(i, csv, clock));
+      books.push(storable(parseBook(i, csv, clock)));
     } catch (e) {
-      skipped.push({ row: i, reason: errorMessage(e) });
+      skipped.push(skippedRow(numbers[i]!, e, readableCell(csv, i, 'title')));
     }
   }
   return { books, skipped };
@@ -76,13 +91,13 @@ function optionalCell(i: number, csv: string[][], name: string): string | null {
 /** `csv[i][csv[0].indexOf(name)].toString()`; throws like Dart's RangeError when it can't. */
 function requiredCell(i: number, csv: string[][], name: string): string {
   const index = (csv[0] as string[]).indexOf(name);
-  if (index === -1) throw new RangeError(`Missing column "${name}"`);
+  if (index === -1) throw new CsvColumnError('missing-column', name);
   return cell(i, csv, name, index);
 }
 
 function cell(i: number, csv: string[][], name: string, index: number): string {
   const row = csv[i] as string[];
-  if (index >= row.length) throw new RangeError(`Row ${i} has no value for "${name}"`);
+  if (index >= row.length) throw new CsvColumnError('missing-value', name);
   return row[index] as string;
 }
 

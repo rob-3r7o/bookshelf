@@ -10,8 +10,12 @@
 // - a data row too short to contain the `Title` column: Dart reads the title (`_getTitle`, line
 //   100) outside the per-row `try`, so the RangeError escapes `parseBooks`.
 // Per row (`skipped`): any error while building the book (a row too short for another column, a
-// rating of NaN/Infinity, a date out of Dart's range). Rows with an empty title (after HTML
-// cleanup) are skipped silently, as in Dart: they are not reported.
+// rating of NaN/Infinity, a date out of Dart's range).
+//
+// Deviations (P5A-9): a row with an empty title (after HTML cleanup) is reported as
+// `missing-value`, where Dart drops it silently (the decoder has already removed empty lines);
+// an empty file says so; a file ending inside quotes is refused and a row with `@@@@@` is skipped
+// (csv-import-common.ts).
 //
 // Columns missing from the header are not errors: `_getField` returns '' for them.
 //
@@ -30,17 +34,21 @@ import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
 import { dartTrim } from '../dart-string';
-import { decodeCsv } from '../csv/csv';
 import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
 import { htmlFragmentText } from '../html-text';
 import {
   CsvImportError,
   decodeCsvBytes,
+  decodeCsvFile,
+  CsvColumnError,
+  skippedRow,
+  storable,
   errorMessage,
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
 } from './csv-import-common';
+import { runAtOnce } from '../in-slices';
 
 const BOM = String.fromCharCode(0xfeff); // U+FEFF
 
@@ -51,7 +59,15 @@ export function parseStoryGraphCsv(
   csvBytes: Uint8Array,
   options: StoryGraphCsvOptions = {},
 ): CsvParseResult {
-  return parseStoryGraphCsvText(decodeCsvBytes(csvBytes), options);
+  return runAtOnce(storyGraphCsvSteps(csvBytes, options));
+}
+
+/** `parseStoryGraphCsv`, yielding between rows (in-slices.ts). */
+export function* storyGraphCsvSteps(
+  csvBytes: Uint8Array,
+  options: StoryGraphCsvOptions = {},
+): Generator<void, CsvParseResult> {
+  return yield* textSteps(decodeCsvBytes(csvBytes), options);
 }
 
 /** Dart `parseBooks(String)`; throws `CsvImportError` where Dart returns null or fails. */
@@ -59,32 +75,44 @@ export function parseStoryGraphCsvText(
   csvString: string,
   options: StoryGraphCsvOptions = {},
 ): CsvParseResult {
+  return runAtOnce(textSteps(csvString, options));
+}
+
+function* textSteps(
+  csvString: string,
+  options: StoryGraphCsvOptions,
+): Generator<void, CsvParseResult> {
   const clock = options.clock ?? Date.now;
   // Excel's "CSV UTF-8" adds a BOM, which would hide the 'Title' column.
   if (csvString.startsWith(BOM)) csvString = csvString.substring(1);
 
-  const csv = decodeCsv(csvString);
+  const { rows: csv, numbers } = decodeCsvFile(csvString);
   const header = csv[0];
-  if (header === undefined || !header.includes('Title') || !header.includes('Read Status')) {
-    throw new CsvImportError('The file is not a StoryGraph export.');
+  if (header === undefined) throw new CsvImportError('empty', 'The file is empty.');
+  if (!header.includes('Title') || !header.includes('Read Status')) {
+    throw new CsvImportError('wrong-format', 'The file is not a StoryGraph export.');
   }
 
   const books: Book[] = [];
   const skipped: SkippedRow[] = [];
   for (let i = 1; i < csv.length; i++) {
+    yield;
     // Outside the per-row try, like Dart: a row without a Title cell refuses the whole file.
     let title: string;
     try {
       title = getTitle(i, csv);
     } catch (e) {
-      throw new CsvImportError(`Row ${i} is too short to hold a title: ${errorMessage(e)}`);
+      throw new CsvImportError(
+        'short-row',
+        `Row ${numbers[i]} is too short to hold a title: ${errorMessage(e)}`,
+        [numbers[i]!],
+      );
     }
-    if (title === '') continue; // empty lines
-
     try {
-      books.push(parseBook(i, csv, title, clock));
+      if (title === '') throw new CsvColumnError('missing-value', 'Title');
+      books.push(storable(parseBook(i, csv, title, clock)));
     } catch (e) {
-      skipped.push({ row: i, reason: errorMessage(e) });
+      skipped.push(skippedRow(numbers[i]!, e, title));
     }
   }
   return { books, skipped };
@@ -133,7 +161,7 @@ function getField(i: number, csv: string[][], header: string): string {
   if (index === -1) return '';
   const row = csv[i] as string[];
   if (index >= row.length) {
-    throw new RangeError(`Row ${i} has no value for "${header}"`);
+    throw new CsvColumnError('missing-value', header);
   }
   return dartTrim(row[index] as string);
 }

@@ -11,9 +11,9 @@ form. Open Library search, edition details and ISBN cover lookup require an inte
 manual book entry and the rest of the library work offline. The barcode scanner can look up an ISBN
 or let you add it manually. Cover options include loading an image from your device, cropping and
 rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
-covers but no blurhash are backfilled in the background. The logic to download covers for books
-with an ISBN and no cover is implemented; its Settings entry is planned for Phase 5. Online image
-search through DuckDuckGo is not available because DuckDuckGo blocks automated requests.
+covers but no blurhash are backfilled in the background. Covers missing from books with an ISBN
+can be downloaded from Settings. Online image search through DuckDuckGo is not available because
+DuckDuckGo blocks automated requests.
 
 ## Phase 4
 
@@ -36,6 +36,29 @@ installed.
 
 Performance and bundle measurements: [docs/phase-4-p4-9-results.md](docs/phase-4-p4-9-results.md).
 Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).
+
+## Phase 5
+
+Settings: the default format and tags of new books, the order of the book lists, missing covers,
+backup and restore, appearance, and third-party licences. The app is in English; other languages
+are planned.
+
+- **Backup and restore.** A backup is a `.backup` file in the Openreads format, with the books,
+  their covers and the reading goals, not the app's settings. Download it, or share it where the
+  browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
+  first a safety copy of the current one is kept in the browser, which you can download or restore.
+  Backups are not automatic: a reminder on Home asks for one when the library has changed and the
+  last backup is over 30 days old or was never made. It can be turned off.
+- **CSV.** Export to CSV, or import from Openreads, Goodreads, BookWyrm or StoryGraph. A summary
+  comes first, and books that seem to be in the library already are skipped unless you say
+  otherwise.
+- **Appearance.** Light, dark or system theme, AMOLED black, an accent colour, 15 fonts and the
+  rating as stars or a number. A font is downloaded when you choose it, then works offline.
+- **Missing covers.** Downloaded from Open Library by ISBN. Open Library allows about 100 such
+  requests every 5 minutes, so a large library takes a while: the app waits and continues by
+  itself while it is open.
+- **Licences.** The list of third-party licences is written when the app is built, and the build
+  fails if a text is missing.
 
 ## Based on Openreads
 

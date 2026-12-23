@@ -1,0 +1,113 @@
+// Port of lib/ui/settings_screen/settings_screen.dart.
+// Dropped (plans/phase-5a.md, decision 1): community, feedback, translation, changelog, rating and
+// developer tiles, which lead to Openreads' maintainers or have no web meaning. Language is 5B.
+// The version is plain text: Dart's only action on it unlocked the developer screen.
+import BookIcon from '@mui/icons-material/Book';
+import CodeIcon from '@mui/icons-material/Code';
+import ColorLensIcon from '@mui/icons-material/ColorLens';
+import CopyrightIcon from '@mui/icons-material/Copyright';
+import DeleteIcon from '@mui/icons-material/Delete';
+import DescriptionIcon from '@mui/icons-material/Description';
+import FavoriteIcon from '@mui/icons-material/Favorite';
+import ImageIcon from '@mui/icons-material/Image';
+import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
+import SellIcon from '@mui/icons-material/Sell';
+import SettingsBackupRestoreIcon from '@mui/icons-material/SettingsBackupRestore';
+import ViewColumnIcon from '@mui/icons-material/ViewColumn';
+import { Box, ListItem, ListItemIcon, ListItemText } from '@mui/material';
+import { useState } from 'react';
+import { BookFormat } from '../../core/constants/enums/book-format';
+import { t, type StringKey } from '../../core/i18n/en';
+import { useAppLibrary, useAppStores, useDefaultBooksFormat } from '../app-shell/app-stores';
+import { paths } from '../app-shell/routes';
+import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { ChoiceDialog, Section, Tile } from './settings-parts';
+
+const OPENREADS_URL = 'https://github.com/mateusz-bak/openreads';
+const LICENCE_URL = `${OPENREADS_URL}/blob/master/LICENSE`;
+const SPONSOR_URL = 'https://github.com/sponsors/mateusz-bak';
+
+const FORMATS: [BookFormat, StringKey][] = [
+  [BookFormat.paperback, 'book_format_paperback'],
+  [BookFormat.hardcover, 'book_format_hardcover'],
+  [BookFormat.ebook, 'book_format_ebook'],
+  [BookFormat.audiobook, 'book_format_audiobook'],
+];
+
+export function SettingsScreen() {
+  const { appVersion } = useAppLibrary();
+  const { defaultFormat } = useAppStores();
+  const format = useDefaultBooksFormat((s) => s.bookFormat);
+  const [formatOpen, setFormatOpen] = useState(false);
+  const formatLabel = FORMATS.find(([value]) => value === format)?.[1];
+
+  return (
+    <>
+      <ScreenAppBar title={t('settings')} back="always" />
+      <Box sx={{ maxWidth: 640, pb: 2 }} data-testid="route-settings">
+        <Section title={t('books_settings')}>
+          <Tile icon={<DeleteIcon />} title={t('deleted_books')} to={paths.trash} />
+          <Tile
+            icon={<BookIcon />}
+            title={t('default_books_format')}
+            description={formatLabel && t(formatLabel)}
+            onClick={() => setFormatOpen(true)}
+          />
+          <Tile icon={<ViewColumnIcon />} title={t('tabs_order')} to={paths.settingsListsOrder} />
+          <Tile icon={<SellIcon />} title={t('set_default_tags')} to={paths.settingsDefaultTags} />
+          <Tile
+            icon={<ImageIcon />}
+            title={t('download_missing_covers')}
+            to={paths.settingsMissingCovers}
+          />
+        </Section>
+        <Section title={t('app')}>
+          <Tile
+            icon={<SettingsBackupRestoreIcon />}
+            title={t('backup_and_restore')}
+            to={paths.settingsBackup}
+          />
+          <Tile icon={<ColorLensIcon />} title={t('apperance')} to={paths.settingsAppearance} />
+        </Section>
+        <Section title={t('about')}>
+          <ListItem>
+            <ListItemIcon>
+              <RocketLaunchIcon />
+            </ListItemIcon>
+            <ListItemText primary={t('version')} secondary={appVersion} />
+          </ListItem>
+          <Tile
+            icon={<CopyrightIcon />}
+            title={t('licence')}
+            description={t('bookshelf_licence_name')}
+            href={LICENCE_URL}
+          />
+          <Tile
+            icon={<DescriptionIcon />}
+            title={t('bookshelf_third_party_licences')}
+            to={paths.settingsLicences}
+          />
+          <Tile
+            icon={<CodeIcon />}
+            title={t('bookshelf_openreads_repository')}
+            description={t('bookshelf_based_on_openreads')}
+            href={OPENREADS_URL}
+          />
+          <Tile
+            icon={<FavoriteIcon />}
+            title={t('bookshelf_openreads_sponsor')}
+            href={SPONSOR_URL}
+          />
+        </Section>
+      </Box>
+      <ChoiceDialog
+        open={formatOpen}
+        onClose={() => setFormatOpen(false)}
+        title={t('default_books_format')}
+        choices={FORMATS.map(([value, label]) => ({ value, label: t(label) }))}
+        current={format}
+        onChoose={(value) => defaultFormat.getState().setBookFormat(value)}
+      />
+    </>
+  );
+}

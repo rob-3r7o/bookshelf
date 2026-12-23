@@ -6,6 +6,9 @@
 // `rating / 10` (a Dart double: `4.5`, `5.0`), null text fields as empty strings, and the readings
 // as `reading.toString()` joined with `;`.
 //
+// Decided (P5A-9), as in Dart: text starting with `=`, `+`, `-` or `@` is written as it is, though
+// a spreadsheet may read such a cell as a formula, and there is no byte order mark.
+//
 // File name: Dart uses `Openreads-<y>_<m>_<d>-<h>_<m>_<s>.csv` (local time, no zero padding);
 // ours uses the `Bookshelf-` prefix like backupFileName in backup-general.ts.
 import { BookFormat, BookStatus } from '../../constants/enums/enums';

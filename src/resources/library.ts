@@ -3,6 +3,7 @@ import type { Library } from '../core/helpers/backup/backup-general';
 import type { DbClient } from '../database/db-client';
 import { ChallengeStorage } from '../logic/bloc/challenge-bloc/challenge-storage';
 import { OpfsCoverStore } from './cover-store';
+import { OpfsSafetyCopyStore } from './safety-copy';
 import { LibraryEvents } from './library-events';
 
 export const APP_VERSION: string = import.meta.env.VITE_APP_VERSION ?? '0.1.0';
@@ -17,6 +18,7 @@ export function browserLibrary(db: DbClient): Library {
     lib = {
       db,
       covers: new OpfsCoverStore(),
+      safetyCopies: new OpfsSafetyCopyStore(),
       challenges: new ChallengeStorage(db, events),
       events,
       appVersion: `${APP_VERSION} (Bookshelf)`,

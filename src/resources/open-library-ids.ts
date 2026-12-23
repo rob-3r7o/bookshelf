@@ -38,3 +38,24 @@ export function normalizeIsbn(value: string): string {
 export function isPlausibleIsbn(normalized: string): boolean {
   return /^(?:\d{13}|\d{9}[\dX])$/.test(normalized);
 }
+
+/**
+ * The ISBN-13 a book is known by, or null unless the check digit is right. An ISBN-10 becomes its
+ * 978 number, so both forms compare equal; 979 numbers have no ISBN-10.
+ */
+export function canonicalIsbn(value: string | null): string | null {
+  if (value === null) return null;
+  const isbn = normalizeIsbn(value);
+  if (!isPlausibleIsbn(isbn)) return null;
+  const digits = [...isbn].map((c) => (c === 'X' ? 10 : Number(c)));
+  if (isbn.length === 10) {
+    if (digits.reduce((sum, d, i) => sum + d * (10 - i), 0) % 11 !== 0) return null;
+    const body = `978${isbn.slice(0, 9)}`;
+    return body + String((10 - (ean13Sum(body) % 10)) % 10);
+  }
+  if (!/^97[89]/.test(isbn)) return null;
+  return ean13Sum(isbn) % 10 === 0 ? isbn : null;
+}
+
+const ean13Sum = (digits: string) =>
+  [...digits].reduce((sum, d, i) => sum + Number(d) * (i % 2 === 0 ? 1 : 3), 0);

@@ -24,13 +24,15 @@ export interface BookshelfTestHooks {
   /** Restore a named file (routing by name, like the dev screen) without a safety copy. */
   restoreFileBase64(name: string, b64: string): Promise<RestoreReport>;
   /** Same from raw bytes (large backups: no base64 copy of the whole file). */
-  restoreFileBytes(name: string, bytes: Uint8Array): Promise<RestoreReport>;
+  restoreFileBytes(name: string, bytes: Uint8Array | Blob): Promise<RestoreReport>;
   /**
-   * Start a restore that stalls forever after writing `afterCovers` covers, before its commit.
+   * Start a restore (with a safety copy) that stalls forever after writing `afterCovers` covers, before its commit.
    * Resolves once the stall is reached, so a test can kill the page mid-restore.
    */
   startStalledRestore(b64: string, afterCovers: number): Promise<void>;
   exportBase64(): Promise<string>;
+  /** Build a backup and drop it (timing). */
+  exportOnly(): Promise<number>;
   /** Files in the current cover generation and the web_covers mapping (book id → file). */
   coverState(): Promise<{ files: string[]; mapping: Record<number, string> }>;
   /** Crash simulation: an unreferenced cover file, as if the tab died before the commit. */
@@ -87,7 +89,7 @@ export function installTestHooks(db: DbClient): void {
             }
           },
         };
-        void restoreBackup({ ...library, covers }, fromB64(b64), { skipSafetyCopy: true });
+        void restoreBackup({ ...library, covers }, fromB64(b64));
       });
     },
     async coverState() {
@@ -120,6 +122,7 @@ export function installTestHooks(db: DbClient): void {
       return bytes ? toB64(bytes) : null;
     },
     encodeBlurHashBase64: (b64) => encodeBlurHash(fromB64(b64)),
+    exportOnly: async () => (await createBackup(library)).bytes.length,
     exportBase64: async () => toB64((await createBackup(library)).bytes),
     async checkCovers() {
       const generation = await currentCoverGeneration(db);

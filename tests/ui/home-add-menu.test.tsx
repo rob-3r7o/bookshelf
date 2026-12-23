@@ -293,7 +293,9 @@ describe('home scan', () => {
     await waitFor(() => expect(router.state.location.state).toBeNull());
     await act(() => router.navigate(1));
     await waitFor(() => expect(router.state.location.state).toBeNull());
-    expect(screen.queryByRole('dialog', { name: 'Scan a barcode' })).toBeNull();
+    await waitFor(() =>
+      expect(screen.queryByRole('dialog', { name: 'Scan a barcode' })).toBeNull(),
+    );
   });
 
   it('aborts a pending lookup on departure and ignores its late answer', async () => {

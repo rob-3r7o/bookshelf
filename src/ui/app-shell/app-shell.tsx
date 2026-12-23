@@ -5,6 +5,7 @@ import { useEffect } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAppStores } from './app-stores';
 import { GlobalShortcuts } from './global-shortcuts';
+import { InterruptedRestoreNotice } from './interrupted-restore-notice';
 import { BOTTOM_NAV_HEIGHT, BottomNav, SideNav } from './navigation';
 import { sectionOfPath, showsBottomNav } from './routes';
 import { useLayout } from './use-layout';
@@ -23,6 +24,7 @@ export function AppShell() {
   return (
     <Box sx={{ display: 'flex', minHeight: '100dvh' }}>
       <GlobalShortcuts />
+      <InterruptedRestoreNotice />
       {layout !== 'phone' ? <SideNav section={section} wide={layout === 'desktop'} /> : null}
       <Box
         component="main"

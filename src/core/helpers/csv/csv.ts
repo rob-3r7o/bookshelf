@@ -35,20 +35,40 @@ const QUOTE_CODE = 34;
 const NL = 10;
 const CR = 13;
 
+export interface CsvRecords {
+  rows: string[][];
+  /** Per row, the number a spreadsheet shows: the first record is 1, blank ones count too. */
+  numbers: number[];
+  /** The record in which a quote opened that is never closed; null when every one is. */
+  openQuote: number | null;
+}
+
 /** Dart `Csv(fieldDelimiter: d, autoDetect: false).decode(input)`. */
 export function decodeCsv(input: string, options: CsvDecodeOptions = {}): string[][] {
+  return decodeCsvRecords(input, options).rows;
+}
+
+/** `decodeCsv`, and what Bookshelf says about the file beside its rows. */
+export function decodeCsvRecords(input: string, options: CsvDecodeOptions = {}): CsvRecords {
   const delimiter = options.fieldDelimiter ?? ',';
   if (delimiter.length !== 1) throw new Error('decodeCsv: only single-character delimiters');
-  if (input.length === 0) return [];
+  if (input.length === 0) return { rows: [], numbers: [], openQuote: null };
 
   const delimCode = delimiter.charCodeAt(0);
   const rows: string[][] = [];
   let currentRow: string[] = [];
   let buffer = '';
   let inQuotes = false;
+  const numbers: number[] = [];
+  let record = 1;
+  let quoteOpenedIn = 1;
 
   const finalizeRow = (): void => {
-    if (currentRow.some((f) => f !== '')) rows.push(currentRow);
+    if (currentRow.some((f) => f !== '')) {
+      rows.push(currentRow);
+      numbers.push(record);
+    }
+    record++;
     currentRow = [];
   };
 
@@ -69,9 +89,9 @@ export function decodeCsv(input: string, options: CsvDecodeOptions = {}): string
     else if (input.charCodeAt(end - 1) === CR) end--;
   }
 
+  let anchor = start;
   if (end > start) {
     let i = start;
-    let anchor = start;
     while (i < end) {
       const c = input.charCodeAt(i);
       if (inQuotes) {
@@ -96,6 +116,7 @@ export function decodeCsv(input: string, options: CsvDecodeOptions = {}): string
         }
       } else if (c === QUOTE_CODE && buffer === '' && i === anchor) {
         inQuotes = true;
+        quoteOpenedIn = record;
         anchor = i + 1;
       } else if (c === delimCode) {
         if (i > anchor) buffer += input.slice(anchor, i);
@@ -112,15 +133,20 @@ export function decodeCsv(input: string, options: CsvDecodeOptions = {}): string
       }
       i++;
     }
-    if (anchor < end) buffer += input.slice(anchor, end);
   }
+
+  // A held-back quote closes the last field; at the start of a field it opens one instead.
+  const held = end < input.length && input.charCodeAt(end) === QUOTE_CODE;
+  const opensField = held && buffer === '' && anchor === end;
+  const openQuote = inQuotes ? (held ? null : quoteOpenedIn) : opensField ? record : null;
+  if (anchor < end) buffer += input.slice(anchor, end);
 
   // close(): the held-back character is not added back.
   if (currentRow.length > 0 || buffer !== '') {
     currentRow.push(buffer);
     finalizeRow();
   }
-  return rows;
+  return { rows, numbers, openQuote };
 }
 
 /** Dart `Csv().encode(rows)`: default ',' delimiter, CRLF between rows, no trailing CRLF. */

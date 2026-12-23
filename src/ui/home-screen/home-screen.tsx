@@ -20,6 +20,8 @@ import { LIST_PARAM, listSlug, resolveActiveList } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
 import { BookCollection } from '../books-screen/book-collection';
+import { BackupReminderBanner } from './backup-reminder-banner';
+import { useBackupReminderBanner } from './use-backup-reminder-banner';
 import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
 import { HomeAppBar } from './home-app-bar';
 import { HomeAddMenu } from './home-add-menu';
@@ -44,7 +46,7 @@ export function HomeScreen() {
   const location = useLocation();
   const order = useBookListsOrder((s) => s.order);
   const tabIndex = useBooksTabIndex((s) => s.index);
-  const { tabIndex: tabStore, selected: selectedStore, sort } = useAppStores();
+  const { tabIndex: tabStore, selected: selectedStore, sort, backupReminder } = useAppStores();
   const lists = useLibrary((s) => s.lists);
   const total = useLibrary((s) => s.books.length);
   const status = useLibrary((s) => s.status);
@@ -83,6 +85,14 @@ export function HomeScreen() {
   useShortcut('f', () => setSheetOpen(true), { description: 'sort_filter' });
   // The side panel (>= 1200 px) does not cover the list: the page makes room for it.
   const panelWidth = sheetOpen && layout === 'desktop' ? SIDE_PANEL_WIDTH : 0;
+
+  // The list waits for the backup reminder's answer, so that its banner never pushes it down.
+  const banner = useBackupReminderBanner(status === 'ready', total);
+  const laterBackup = () => {
+    // The banner goes away with its button: the focus goes to the list's tab.
+    document.getElementById(`list-tab-${listSlug(active)}`)?.focus();
+    backupReminder.getState().snooze();
+  };
 
   const selecting = selectedIds.size > 0;
   const hidden = useMemo(() => {
@@ -129,6 +139,7 @@ export function HomeScreen() {
           ))}
         </Tabs>
       </Box>
+      {banner.show ? <BackupReminderBanner onLater={laterBackup} /> : null}
       {filterCount > 0 ? (
         <Box
           data-testid="filters-active"
@@ -144,7 +155,7 @@ export function HomeScreen() {
         </Box>
       ) : null}
       {/* Total for assistive technology (and the e2e specs): the visible counts are per list. */}
-      {status === 'ready' ? (
+      {banner.listReady ? (
         <Box
           data-testid="book-count"
           sx={{
@@ -164,13 +175,14 @@ export function HomeScreen() {
         aria-labelledby={`list-tab-${listSlug(active)}`}
         sx={{ pt: 1.5, pb: 12 }}
       >
-        {status === 'ready' ? (
+        {banner.listReady ? (
           <BookCollection
             key={active}
             books={books}
             totalCount={listBooks.length}
             selectable
             focusKey={`home:${active}`}
+            above={`${banner.show} ${filterCount > 0}`}
             empty={
               listBooks.length === 0 ? (
                 <ThisListIsEmpty />

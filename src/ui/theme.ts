@@ -1,40 +1,106 @@
-// Baseline theme: Material 3 colours for the seed #6750A4 (the baseline M3 purple), light and dark
-// following the system setting. No settings UI yet; Phase 5 replaces the fixed tonal palettes
-// with a generator driven by the user's seed colour and theme choice.
+// The app theme from the user's preferences. Port of lib/core/themes/app_theme.dart (corner radius
+// and selection colour, both Material 3's here) and the ThemeData part of lib/main.dart. Without an
+// accent colour these are the Material 3 baseline colours for the seed #6750A4. The scheme is chosen
+// by `<html data-color-scheme>`, which index.html sets before the first paint and
+// app-theme-provider.tsx keeps up to date.
 import { createTheme } from '@mui/material/styles';
+import { appFont } from '../core/themes/fonts';
+import { schemesFromAccent, type SchemeColors } from '../core/themes/tonal-palette';
+import type { ThemePrefs } from '../logic/bloc/theme-bloc/theme-bloc';
 
 export const SEED_COLOR = '#6750A4';
+export const COLOR_SCHEME_ATTRIBUTE = 'data-color-scheme';
+const SYSTEM_FONT = 'Roboto, system-ui, -apple-system, "Segoe UI", sans-serif';
 
-export const appTheme = createTheme({
-  cssVariables: { colorSchemeSelector: 'media' },
-  colorSchemes: {
-    light: {
-      palette: {
-        primary: { main: SEED_COLOR, contrastText: '#FFFFFF' },
-        secondary: { main: '#625B71', contrastText: '#FFFFFF' },
-        error: { main: '#B3261E' },
-        background: { default: '#FEF7FF', paper: '#F7F2FA' },
-        text: { primary: '#1D1B20', secondary: '#49454F' },
-        divider: '#CAC4D0',
-      },
-    },
-    dark: {
-      palette: {
-        primary: { main: '#D0BCFF', contrastText: '#381E72' },
-        secondary: { main: '#CCC2DC', contrastText: '#332D41' },
-        error: { main: '#F2B8B5' },
-        background: { default: '#141218', paper: '#211F26' },
-        text: { primary: '#E6E0E9', secondary: '#CAC4D0' },
-        divider: '#49454F',
-      },
-    },
+const DEFAULT_SCHEMES: { light: SchemeColors; dark: SchemeColors } = {
+  light: {
+    primary: SEED_COLOR,
+    onPrimary: '#FFFFFF',
+    secondary: '#625B71',
+    onSecondary: '#FFFFFF',
+    secondaryContainer: '#E8DEF8',
+    page: '#FEF7FF',
+    paper: '#F7F2FA',
+    text: '#1D1B20',
+    textSecondary: '#49454F',
+    divider: '#CAC4D0',
   },
-  shape: { borderRadius: 12 },
-  typography: {
-    fontFamily: 'Roboto, system-ui, -apple-system, "Segoe UI", sans-serif',
+  dark: {
+    primary: '#D0BCFF',
+    onPrimary: '#381E72',
+    secondary: '#CCC2DC',
+    onSecondary: '#332D41',
+    secondaryContainer: '#4A4458',
+    page: '#141218',
+    paper: '#211F26',
+    text: '#E6E0E9',
+    textSecondary: '#CAC4D0',
+    divider: '#49454F',
   },
-  components: {
-    MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
-    MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
-  },
+};
+
+export type ThemeLook = Pick<ThemePrefs, 'primaryColor' | 'fontFamily' | 'amoledDark'>;
+
+export function schemeColors({ primaryColor, amoledDark }: Omit<ThemeLook, 'fontFamily'>) {
+  const { light, dark } = primaryColor === null ? DEFAULT_SCHEMES : schemesFromAccent(primaryColor);
+  // AMOLED: black page, app bars (they use the page colour) and navigation. Cards, menus and
+  // dialogs keep the dark paper colour, so they stay visible on the black page.
+  return { light, dark: amoledDark ? { ...dark, page: '#000000' } : dark };
+}
+
+const palette = (c: SchemeColors, error: string) => ({
+  primary: { main: c.primary, contrastText: c.onPrimary },
+  secondary: { main: c.secondary, light: c.secondaryContainer, contrastText: c.onSecondary },
+  error: { main: error },
+  background: { default: c.page, paper: c.paper },
+  text: { primary: c.text, secondary: c.textSecondary },
+  divider: c.divider,
 });
+
+export function buildTheme(look: ThemeLook) {
+  const { light, dark } = schemeColors(look);
+  const font = appFont(look.fontFamily);
+  const navigation = look.amoledDark
+    ? {
+        [`[${COLOR_SCHEME_ATTRIBUTE}="dark"] &`]: {
+          backgroundColor: '#000',
+          backgroundImage: 'none',
+        },
+      }
+    : {};
+  return createTheme({
+    cssVariables: { colorSchemeSelector: COLOR_SCHEME_ATTRIBUTE },
+    colorSchemes: {
+      light: { palette: palette(light, '#B3261E') },
+      dark: { palette: palette(dark, '#F2B8B5') },
+    },
+    shape: { borderRadius: 12 },
+    typography: { fontFamily: font ? `"${font.css}", ${SYSTEM_FONT}` : SYSTEM_FONT },
+    components: {
+      MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
+      MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
+      MuiBottomNavigation: { styleOverrides: { root: navigation } },
+      // Only the navigation rail and drawer are permanent; sheets and side panels keep their colour.
+      MuiDrawer: {
+        styleOverrides: {
+          paper: ({ ownerState }) => (ownerState.variant === 'permanent' ? navigation : {}),
+        },
+      },
+    },
+  });
+}
+
+/** Everything outside MUI that depends on the theme. */
+export function applyToDocument(
+  prefs: Omit<ThemePrefs, 'fontFamily'>,
+  systemDark: boolean,
+  doc: Document = document,
+): void {
+  const scheme = prefs.themeMode === 'system' ? (systemDark ? 'dark' : 'light') : prefs.themeMode;
+  const { page } = schemeColors(prefs)[scheme];
+  const root = doc.documentElement;
+  root.setAttribute(COLOR_SCHEME_ATTRIBUTE, scheme);
+  root.style.colorScheme = scheme;
+  root.style.backgroundColor = page;
+  doc.querySelector('meta[name="theme-color"]')?.setAttribute('content', page);
+}

@@ -282,7 +282,7 @@ describe('display screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'More actions' }));
     fireEvent.click(await screen.findByRole('menuitem', { name: 'Display' }));
     await waitFor(() => expect(router.state.location.pathname).toBe('/display'));
-    expect(screen.getByRole('radio', { name: 'List' })).toBeTruthy();
+    expect(await screen.findByRole('radio', { name: 'List' })).toBeTruthy();
     fireEvent.click(screen.getByRole('radio', { name: 'Grid' }));
     expect(stores.display.getState().type).toBe(DisplayType.grid);
   });

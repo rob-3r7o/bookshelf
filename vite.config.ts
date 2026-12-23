@@ -2,21 +2,42 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
+import { licences } from './scripts/licences.ts';
 
 process.env.VITE_APP_VERSION ??= pkg.version;
+
+const licenceList = licences();
 
 export default defineConfig({
   base: '/',
   // sqlite-wasm loads its .wasm via import.meta.url; pre-bundling would break that.
   optimizeDeps: { exclude: ['@sqlite.org/sqlite-wasm'] },
-  worker: { format: 'es' },
+  worker: { format: 'es', plugins: () => [licenceList.worker()] },
+  // Never inline a font: each subset is a file of its own, cached by URL.
+  build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   plugins: [
     react(),
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,wasm,webmanifest}'],
+        // licences.json: the third-party licences screen works offline.
+        globPatterns: ['**/*.{js,css,html,svg,wasm,webmanifest}', 'licences.json'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // Fonts are not precached: the page stores the chosen one in this cache
+        // (src/core/themes/font-loader.ts) and the worker serves them from it first.
+        runtimeCaching: [
+          {
+            urlPattern: /\/assets\/[^/]+\.woff2$/,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'bookshelf-fonts',
+              matchOptions: { ignoreVary: true },
+              // Only the page stores fonts: with the server's `Vary`, a copy kept by the worker
+              // could be a second entry for the same file (seen in WebKit).
+              plugins: [{ cacheWillUpdate: () => Promise.resolve(null) }],
+            },
+          },
+        ],
       },
       manifest: {
         name: 'Bookshelf',
@@ -28,5 +49,6 @@ export default defineConfig({
         icons: [{ src: '/icon.svg', sizes: 'any', type: 'image/svg+xml', purpose: 'any' }],
       },
     }),
+    licenceList.app,
   ],
 });

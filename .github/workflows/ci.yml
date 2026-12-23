@@ -28,25 +28,38 @@ jobs:
       - run: npm test
       - run: npm run build
       - run: npm run check:prod
-      # WebKit is slow on the runners (most of an hour), so it runs only for main: pushes to main
-      # and pull requests into main. Other branches run it locally (Playwright Docker image).
-      - name: Choose browsers
-        id: browsers
-        env:
-          WEBKIT: ${{ github.ref == 'refs/heads/main' || github.base_ref == 'main' }}
-        run: |
-          if [ "$WEBKIT" = "true" ]; then
-            echo "install=" >> "$GITHUB_OUTPUT"
-            echo "projects=" >> "$GITHUB_OUTPUT"
-          else
-            echo "install=chromium firefox" >> "$GITHUB_OUTPUT"
-            echo "projects=--project=chromium --project=firefox --project=chromium-camera" >> "$GITHUB_OUTPUT"
-          fi
-      - run: npx playwright install --with-deps ${{ steps.browsers.outputs.install }}
-      - run: npx playwright test ${{ steps.browsers.outputs.projects }}
+
+  # The browser tests, one browser (or half of one) per machine. Only for pull requests: main gets
+  # nothing but merged pull requests, so running them again after a merge would test the same code.
+  e2e:
+    needs: verify
+    if: github.event_name == 'pull_request'
+    name: e2e ${{ matrix.browser }}${{ matrix.browser != 'chromium' && format(' {0}', matrix.shard) || '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 75
+    strategy:
+      fail-fast: false
+      matrix:
+        # WebKit only for pull requests into main. Other branches run it locally (Playwright Docker image).
+        browser: ${{ fromJSON(github.base_ref == 'main' && '["chromium","firefox","webkit"]' || '["chromium","firefox"]') }}
+        shard: ['1/2', '2/2']
+        # Chromium is twice as fast as the others: one machine runs all of it, camera tests included.
+        exclude:
+          - browser: chromium
+            shard: '2/2'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps ${{ matrix.browser }}
+      - name: Browser tests
+        run: npx playwright test ${{ matrix.browser == 'chromium' && '--project=chromium --project=chromium-camera' || format('--project={0} --shard={1}', matrix.browser, matrix.shard) }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.browser }}-${{ strategy.job-index }}
           path: test-output/report/
           retention-days: 7
