@@ -7,6 +7,7 @@ import DeleteIcon from '@mui/icons-material/Delete';
 import FlagIcon from '@mui/icons-material/Flag';
 import PlayArrowIcon from '@mui/icons-material/PlayArrow';
 import { Box, IconButton, Paper, Typography } from '@mui/material';
+import type { MouseEvent } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { Reading } from '../../../model/reading';
 import { ab } from '../strings';
@@ -27,7 +28,7 @@ export function ReadingRow({
   onStartDate: (date: Reading['startDate']) => void;
   onFinishDate: (date: Reading['finishDate']) => void;
   onCustomTime: (time: Reading['customReadingTime']) => void;
-  onRemove: () => void;
+  onRemove: (event: MouseEvent) => void;
   readOnly?: boolean;
 }) {
   const reversed =

@@ -208,6 +208,8 @@ export function ReadingGoalCard({
             )}
             <Box sx={{ display: 'flex', alignItems: 'start', gap: 0.5, minWidth: 0 }}>
               <TextField
+                // Takes the place of the button that was pressed.
+                autoFocus
                 disabled={pending}
                 label={t('books_challenge')}
                 value={draft.books}

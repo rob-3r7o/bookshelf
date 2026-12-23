@@ -4,7 +4,8 @@
 // The form calls `useUnsavedChangesGuard(dirty)`, renders <UnsavedChangesDialog blocker={...} />,
 // and calls `allowLeaving()` right before it navigates away on purpose (after a save).
 import { useCallback, useEffect, useRef } from 'react';
-import { useBlocker, type Blocker } from 'react-router';
+import type { Blocker } from 'react-router';
+import { useNavigationGuard } from './use-navigation-guard';
 
 export interface UnsavedChangesGuard {
   blocker: Blocker;
@@ -20,7 +21,7 @@ export function useUnsavedChangesGuard(dirty: boolean): UnsavedChangesGuard {
     if (dirty) allowed.current = false;
   }, [dirty]);
 
-  const blocker = useBlocker(
+  const blocker = useNavigationGuard(
     useCallback(
       ({
         currentLocation,

@@ -247,7 +247,6 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_summary_sort_descending: "Plus récents ou plus élevés d'abord",
   bookshelf_summary_no_matching_covers: 'Aucun livre avec couverture ne correspond à ces options.',
   bookshelf_summary_reset_filters: 'Réinitialiser les options',
-  bookshelf_summary_back_to_statistics: 'Retour aux statistiques de {}',
   bookshelf_summary_preview: "Aperçu de l'affiche de l'année",
   bookshelf_summary_year_unavailable:
     "Cette année n'est pas disponible. Revenez aux statistiques pour en choisir une.",

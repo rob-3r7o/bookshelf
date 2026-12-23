@@ -36,7 +36,7 @@ const BOOKS: BookSpec[] = [
   { id: 6, title: 'Zeta', status: 1, favourite: true },
 ];
 
-const titles = (page: Page) => page.locator('[data-testid=book-card] h3').allTextContents();
+const titles = (page: Page) => page.locator('[data-testid=book-card] h2').allTextContents();
 const count = (page: Page) => page.getByTestId('number-of-books');
 const isPhone = (page: Page) => (page.viewportSize()?.width ?? 0) < 600;
 

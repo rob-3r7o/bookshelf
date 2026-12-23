@@ -6,12 +6,14 @@ import {
   Checkbox,
   Container,
   FormControlLabel,
+  Link as MuiLink,
   MenuItem,
   Select,
   Typography,
 } from '@mui/material';
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { formatDate } from '../../core/i18n/dates';
 import { t } from '../../core/i18n/en';
 import { LANGUAGES } from '../../core/i18n/languages';
 import { occurrencesForYear, statisticsForYear } from '../../logic/statistics/compute-statistics';
@@ -77,17 +79,17 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
   const backPath = Number.isSafeInteger(year) ? statisticsPath(year) : statisticsPath('all');
   return (
     <>
-      <ScreenAppBar title={t('my_year_in_books')} actions={<SettingsOverflowMenu />} />
+      <ScreenAppBar
+        title={valid ? `${t('my_year_in_books')} ${year}` : t('my_year_in_books')}
+        back="always"
+        backFallback={backPath}
+        actions={<SettingsOverflowMenu />}
+      />
       <Container
         data-testid="route-year-summary"
         maxWidth="lg"
         sx={{ py: 2, minWidth: 0, overflowWrap: 'anywhere' }}
       >
-        <Button component={Link} to={backPath}>
-          {t('bookshelf_summary_back_to_statistics', [
-            String(Number.isSafeInteger(year) ? year : ''),
-          ])}
-        </Button>
         {state.status === 'loading' && (
           <Typography role="status">{t('bookshelf_stats_loading')}</Typography>
         )}
@@ -102,10 +104,12 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
         )}
         {selection && state.statistics && (
           <>
-            <Typography component="h1" variant="h5">
-              {t('my_year_in_books')} {year}
-            </Typography>
-            <Button aria-expanded={customize} onClick={() => setCustomize((value) => !value)}>
+            <Button
+              variant="outlined"
+              sx={{ mb: 2 }}
+              aria-expanded={customize}
+              onClick={() => setCustomize((value) => !value)}
+            >
               {t('customize')}
             </Button>
             {poster.failed && (
@@ -256,16 +260,18 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
                 </Button>
               </Box>
             )}
-            <Typography>
-              {t('bookshelf_summary_filtered_count', [String(selection.count)])}
-            </Typography>
-            <Typography>
-              {t('bookshelf_summary_shown_count', [
-                String(selection.tiles.length),
-                String(selection.count),
-              ])}
-            </Typography>
-            <Typography>{t('bookshelf_summary_tile_limit')}</Typography>
+            <Box sx={{ mb: 2, color: 'text.secondary' }}>
+              <Typography variant="body2">
+                {t('bookshelf_summary_filtered_count', [String(selection.count)])}
+              </Typography>
+              <Typography variant="body2">
+                {t('bookshelf_summary_shown_count', [
+                  String(selection.tiles.length),
+                  String(selection.count),
+                ])}
+              </Typography>
+              <Typography variant="body2">{t('bookshelf_summary_tile_limit')}</Typography>
+            </Box>
             {selection.count === 0 && (
               <Typography role="status">
                 {t(
@@ -295,10 +301,10 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
             <Box component="ol" sx={{ pl: 3, minWidth: 0 }}>
               {selection.matches.map((item) => (
                 <li key={item.originalIndex}>
-                  <Link to={`/book/${item.bookId}`}>
+                  <MuiLink component={Link} to={`/book/${item.bookId}`}>
                     <bdi>{item.title}</bdi>
-                  </Link>{' '}
-                  — <bdi>{item.author}</bdi> — <bdi>{item.finishDate.toIso8601String()}</bdi>
+                  </MuiLink>{' '}
+                  — <bdi>{item.author}</bdi> — <bdi>{formatDate(item.finishDate)}</bdi>
                 </li>
               ))}
             </Box>

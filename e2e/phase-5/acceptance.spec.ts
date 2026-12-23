@@ -402,7 +402,7 @@ const ROUTES: readonly (readonly [string, string, (page: Page) => Locator])[] = 
     (p) => p.getByRole('button', { name: /^Import StoryGraph CSV/ }),
   ],
   [paths.settingsAppearance, '-appearance', (p) => tile(p, '-appearance', 'App theme mode')],
-  [paths.settingsAccent, '-accent', (p) => p.getByRole('button', { name: 'Default colour' })],
+  [paths.settingsAccent, '-accent', (p) => p.getByRole('button', { name: 'Default color' })],
   [paths.settingsLicences, '-licences', (p) => p.getByRole('button', { name: /^react \d/ })],
   [
     paths.settingsDiagnostics,

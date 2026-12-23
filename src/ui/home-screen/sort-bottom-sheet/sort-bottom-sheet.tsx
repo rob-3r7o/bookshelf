@@ -251,8 +251,9 @@ export function SortFilterSheet({
         ) : null}
 
         <Button
-          sx={{ alignSelf: 'flex-start' }}
-          disabled={
+          sx={{ alignSelf: 'flex-start', '&[aria-disabled=true]': { opacity: 0.5 } }}
+          // Not `disabled`: that would drop the focus of whoever has just pressed it.
+          aria-disabled={
             state.years === null &&
             state.tags === null &&
             state.bookType === null &&

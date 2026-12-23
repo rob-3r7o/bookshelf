@@ -360,7 +360,7 @@ test('no-goal poster keeps full totals while reread filtering and the 52-tile ca
     has: page.getByRole('link', { name: 'Synthetic reading 1', exact: true }),
   });
   await expect(firstBook).toHaveCount(2);
-  await expect(firstBook).toContainText(['2026-01-09', '2026-03-09']);
+  await expect(firstBook).toContainText(['January 9, 2026', 'March 9, 2026']);
   await expect(page.getByText('Matching readings: 54')).toBeVisible();
   await expect(page.getByText('Poster tiles: 52 of 54 matching readings')).toBeVisible();
   const poster = page.getByTestId('summary-poster');
@@ -373,7 +373,7 @@ test('no-goal poster keeps full totals while reread filtering and the 52-tile ca
   await page.keyboard.press('Space');
   await expect(page.getByText('Matching readings: 53')).toBeVisible();
   await expect(firstBook).toHaveCount(1);
-  await expect(firstBook).toContainText('2026-03-09');
+  await expect(firstBook).toContainText('March 9, 2026');
   await expect(page.getByText('Poster tiles: 52 of 53 matching readings')).toBeVisible();
   await expect(poster).toContainText('Finished books: 54');
   await fits(page);

@@ -476,7 +476,6 @@ export const en = {
   bookshelf_summary_sort_descending: 'Newest or highest first',
   bookshelf_summary_no_matching_covers: 'No books with covers match these options.',
   bookshelf_summary_reset_filters: 'Reset options',
-  bookshelf_summary_back_to_statistics: 'Back to statistics for {}',
   bookshelf_summary_preview: 'Year summary poster preview',
   bookshelf_summary_year_unavailable:
     'This year is unavailable. Return to statistics to select a year.',
@@ -600,7 +599,7 @@ export const en = {
   bookshelf_default_tag_added: 'Tag {} added',
   bookshelf_default_tag_removed: 'Tag {} removed',
   // Accent colour and fonts.
-  bookshelf_default_color: 'Default colour',
+  bookshelf_default_color: 'Default color',
   // The standard accent colours (Flutter's `Colors.primaries` and grey).
   bookshelf_color_red: 'Red',
   bookshelf_color_pink: 'Pink',
@@ -621,8 +620,8 @@ export const en = {
   bookshelf_color_brown: 'Brown',
   bookshelf_color_blue_grey: 'Blue grey',
   bookshelf_color_grey: 'Grey',
-  bookshelf_hex_color: 'Colour code',
-  bookshelf_invalid_hex_color: 'Enter a colour code such as #6750A4.',
+  bookshelf_hex_color: 'Color code',
+  bookshelf_invalid_hex_color: 'Enter a color code such as #6750A4.',
   bookshelf_font_loading: 'Loading font…',
   bookshelf_font_not_offline: 'This font is not available offline yet.',
   bookshelf_font_load_failed: 'This font could not be loaded.',

@@ -13,14 +13,8 @@
 //    instead of pushing on top of it, so no marker is left behind.
 //  - A marker entry met with nothing selected (a reload, or Forward onto it) is stepped back over.
 import { useCallback, useEffect, useRef } from 'react';
-import {
-  NavigationType,
-  useBlocker,
-  useLocation,
-  useNavigate,
-  type Location,
-  type Path,
-} from 'react-router';
+import { NavigationType, useLocation, useNavigate, type Location, type Path } from 'react-router';
+import { useNavigationGuard } from '../app-shell/use-navigation-guard';
 
 export interface SelectionMarkerState {
   bookshelfSelection: true;
@@ -68,7 +62,7 @@ export function useSelectionHistory(
   // (The router drops a blocked navigation when any navigation completes, so `proceed()` of the
   // blocker cannot be used here.)
   const deferred = useRef<Deferred | null>(null);
-  useBlocker(({ currentLocation, nextLocation, historyAction }: BlockerArgs) => {
+  useNavigationGuard(({ currentLocation, nextLocation, historyAction }: BlockerArgs) => {
     if (historyAction === NavigationType.Pop) return false;
     if (marker.current === 'popping') {
       deferred.current = {

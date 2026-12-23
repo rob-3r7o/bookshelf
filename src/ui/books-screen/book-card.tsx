@@ -288,7 +288,7 @@ function BookCardImpl(props: BookCardProps) {
           <Box sx={{ flex: 1, minWidth: 0 }}>
             <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 1 }}>
               <Typography
-                component="h3"
+                component="h2"
                 sx={{
                   flex: 1,
                   fontSize: compact ? 14 : 15,

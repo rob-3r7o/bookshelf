@@ -34,6 +34,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import type { EditBookState, SaveOptions, SaveResult } from '../../logic/cubit/edit-book-cubit';
 import { useLibrary } from '../app-shell/app-stores';
+import { focusAfter } from '../common/focus-after';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useShortcut } from '../app-shell/shortcuts-context';
@@ -145,6 +146,7 @@ export function BookForm({
   const [scannerOpened, setScannerOpened] = useState(false);
   const [scannerOpen, setScannerOpen] = useState(false);
   const scanButton = useRef<HTMLButtonElement>(null);
+  const addReading = useRef<HTMLButtonElement>(null);
   // A chosen cover file is decoded and resized asynchronously: until it is in the draft, saving
   // waits for it, and leaving counts as discarding it.
   const [coverPreparing, setCoverPreparing] = useState(false);
@@ -414,11 +416,15 @@ export function BookForm({
                 onStartDate={(date) => actions.setReadingStartDate(index, date)}
                 onFinishDate={(date) => actions.setReadingFinishDate(index, date)}
                 onCustomTime={(time) => actions.setCustomReadingTime(index, time)}
-                onRemove={() => actions.removeReading(index)}
+                onRemove={(event) => {
+                  actions.removeReading(index);
+                  focusAfter(event, addReading.current);
+                }}
                 readOnly={locked}
               />
             ))}
             <Button
+              ref={addReading}
               variant="outlined"
               startIcon={<AddIcon />}
               onClick={() => !locked && actions.addReading()}

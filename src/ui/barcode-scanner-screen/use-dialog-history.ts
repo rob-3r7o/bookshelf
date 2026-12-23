@@ -5,7 +5,7 @@
 // dismissed and the page stays. Closing by the button, Esc or a result steps back over the marker,
 // so the history stays clean.
 //
-// Needs a data router (createBrowserRouter / createMemoryRouter): it uses `useBlocker`.
+// Needs a data router (createBrowserRouter / createMemoryRouter): it uses `useNavigationGuard`.
 //
 // Cases that keep the history honest:
 //  - A navigation made while the dialog is open (the caller opens the next screen as soon as a
@@ -18,7 +18,6 @@ import { useContext, useEffect, useRef } from 'react';
 import {
   NavigationType,
   UNSAFE_DataRouterContext,
-  useBlocker,
   useLocation,
   useNavigate,
   type DataRouter,
@@ -26,6 +25,7 @@ import {
   type Path,
   type RouterState,
 } from 'react-router';
+import { useNavigationGuard } from '../app-shell/use-navigation-guard';
 
 export interface DialogMarkerState {
   bookshelfDialog: true;
@@ -127,7 +127,7 @@ export function useDialogHistory(open: boolean, dismiss: () => void): void {
   // back, remembered, and made once the pop has landed. (The router drops a blocked navigation
   // when any navigation completes, so `proceed()` of the blocker cannot be used here.)
   const deferred = useRef<Deferred | null>(null);
-  useBlocker(({ nextLocation, historyAction }: BlockerArgs) => {
+  useNavigationGuard(({ nextLocation, historyAction }: BlockerArgs) => {
     if (historyAction === NavigationType.Pop) return false;
     if (hasDialogMarker(nextLocation.state)) return false; // our own push
     if (marker.current === 'popping') {

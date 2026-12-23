@@ -70,7 +70,7 @@ for (const viewport of [
       expect(Math.abs(scaled - width)).toBeLessThan(1);
       expect([padding, titleSize]).toEqual([20, 22]);
       await expect(page.getByRole('listitem').filter({ hasText: 'Author 1' })).toContainText(
-        '2026-01-09',
+        'January 9, 2026',
       );
       const appColors = () =>
         page.evaluate(() => [
@@ -114,10 +114,10 @@ for (const viewport of [
       await tabTo(page, page.getByRole('button', { name: 'Reset options' }));
       await page.keyboard.press('Enter');
       await expect(page.getByText('Matching readings: 1')).toBeVisible();
-      await tabTo(page, page.getByRole('link', { name: 'Back to statistics for 2026' }), true);
+      await tabTo(page, page.getByRole('button', { name: 'Back', exact: true }), true);
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/statistics\?year=2026/);
-      await page.goBack();
+      await page.goForward();
       await expect(page.getByTestId('summary-poster')).toBeVisible();
     });
     test('invalid year recovers', async ({ page }) => {
