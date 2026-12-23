@@ -1,10 +1,12 @@
 // P3-11: download missing covers (plans/phase-3.md contract 11).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withLibraryLock } from '../../src/core/helpers/backup/backup-general';
 import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import {
-  downloadMissingCovers,
+  startMissingCovers,
+  THROTTLE_WAIT_MS,
+  type MissingCoversProgress,
   type MissingCoversDeps,
 } from '../../src/logic/download-missing-covers';
 import type { CoverDownloadResult } from '../../src/logic/open-library/download-cover';
@@ -62,10 +64,27 @@ const deps = (
   extra: Partial<MissingCoversDeps> = {},
 ): MissingCoversDeps => ({
   repo,
+  events: repo['lib'].events,
+  connectivity: { isOnline: true, subscribe: () => () => undefined },
   download,
   prepare: (c) => Promise.resolve({ bytes: c.bytes, blurHash: 'LMISSING0000' }),
   ...extra,
 });
+
+/** A whole run; `signal` cancels it. */
+function downloadMissingCovers(
+  d: MissingCoversDeps,
+  opts: {
+    ids?: number[];
+    onProgress?: (p: Readonly<MissingCoversProgress>) => void;
+    signal?: AbortSignal;
+  } = {},
+) {
+  const { signal, ...rest } = opts;
+  const run = startMissingCovers(d, rest);
+  signal?.addEventListener('abort', () => run.cancel());
+  return run.done;
+}
 
 describe('downloadMissingCovers', () => {
   it('writes covers and hashes, counts every outcome, keeps date_modified, bumps the revision', async () => {
@@ -91,7 +110,17 @@ describe('downloadMissingCovers', () => {
       }),
       { onProgress: progress },
     );
-    expect(res).toEqual({ done: 5, total: 5, found: 1, notFound: 1, skipped: 2, failed: 1 });
+    expect(res).toEqual({
+      done: 5,
+      total: 5,
+      found: 1,
+      notFound: 1,
+      skipped: 2,
+      failed: 1,
+      written: [a],
+      wait: null,
+      ended: 'finished',
+    });
     expect(seen.sort()).toEqual(['0306406152', '9780306406157', ISBN_A]); // hyphens removed
     expect(row(lib, a)).toMatchObject({ has_cover: 1, blur_hash: 'LMISSING0000' });
     expect(row(lib, a).date_modified).toBe(before.date_modified);
@@ -101,7 +130,7 @@ describe('downloadMissingCovers', () => {
     expect(row(lib, deleted).has_cover).toBe(0);
     expect(await repo.readCover(withCover)).toEqual(jpeg(1));
     expect(events).toEqual([expect.objectContaining({ kind: 'books', ids: [a] })]);
-    expect(progress).toHaveBeenCalledTimes(5);
+    expect(progress).toHaveBeenCalledTimes(6); // the list, then each book
     expect(progress.mock.calls.at(-1)![0]).toMatchObject({ done: 5, total: 5 });
   });
 
@@ -152,7 +181,7 @@ describe('downloadMissingCovers', () => {
       }),
       { signal: controller.signal },
     );
-    expect(res).toMatchObject({ aborted: true, found: 0, failed: 0 });
+    expect(res).toMatchObject({ ended: 'cancelled', found: 0, failed: 0 });
     expect(signals.every((s) => s.aborted)).toBe(true);
     expect(ids.every((id) => row(lib, id).has_cover === 0)).toBe(true);
   });
@@ -232,7 +261,7 @@ describe('setCoverIfStillMissing barriers (between download and commit)', () => 
         { skipSafetyCopy: true },
       );
     });
-    expect(res.skipped).toBe(1);
+    expect(res).toMatchObject({ ended: 'restored', found: 0 });
     expect(row(lib, 1).has_cover).toBe(0);
   });
 
@@ -263,7 +292,7 @@ describe('setCoverIfStillMissing barriers (between download and commit)', () => 
     await vi.waitFor(() => expect(commit).toHaveBeenCalled());
     controller.abort();
     release();
-    expect(await run).toMatchObject({ aborted: true, found: 0 });
+    expect(await run).toMatchObject({ ended: 'cancelled', found: 0 });
     expect(row(lib, id).has_cover).toBe(0);
   });
 
@@ -302,7 +331,9 @@ describe('setCoverIfStillMissing barriers (between download and commit)', () => 
       notFound: 0,
       skipped: 0,
       failed: 0,
-      aborted: true,
+      written: [],
+      wait: null,
+      ended: 'cancelled',
     });
     expect(await commit.mock.results[0]!.value).toBe('cancelled');
     expect(batch).not.toHaveBeenCalled();
@@ -310,6 +341,227 @@ describe('setCoverIfStillMissing barriers (between download and commit)', () => 
     expect(await repo.readCover(id)).toBeNull();
     expect(await lib.covers.listFiles(generation)).not.toContain(file);
     expect(events).toEqual([]);
-    expect(progress).not.toHaveBeenCalled();
+    expect(progress).toHaveBeenCalledTimes(1); // the list only
   });
+});
+
+// P5A-3b: the queue under Open Library's limit (plans/phase-5a.md contract 9), with a fake clock.
+describe('throttling, network errors and appending', () => {
+  const error = (reason: 'throttled' | 'network' | 'timeout' | 'server'): CoverDownloadResult => ({
+    kind: 'error',
+    reason,
+    offline: reason === 'network',
+  });
+  const isbnOf = (n: number) => String(1_000_000_000 + n); // a plausible shape is enough here
+
+  async function start(
+    count: number,
+    answer: (n: number, request: number) => CoverDownloadResult | Promise<CoverDownloadResult>,
+    extra: Partial<MissingCoversDeps> = {},
+  ) {
+    const { lib, repo } = await setup();
+    const ids = await repo.importAdditionalBooks(
+      Array.from({ length: count }, (_, i) => book(`b${i + 1}`, isbnOf(i + 1))),
+    );
+    const requests: number[] = [];
+    const seen: MissingCoversProgress[] = [];
+    const run = startMissingCovers(
+      deps(
+        repo,
+        async (isbn) => {
+          const n = Number(isbn) - 1_000_000_000;
+          requests.push(n);
+          return answer(n, requests.length);
+        },
+        extra,
+      ),
+      { onProgress: (p) => void seen.push(p) },
+    );
+    return { lib, repo, ids, requests, seen, run, last: () => seen.at(-1)! };
+  }
+  const settle = () => vi.advanceTimersByTimeAsync(50);
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it('a throttle lets requests in flight finish, waits 5 minutes and goes on with the rest', async () => {
+    let open = false;
+    let releaseSlow!: (r: CoverDownloadResult) => void;
+    const slow = new Promise<CoverDownloadResult>((r) => (releaseSlow = r));
+    const t = await start(10, (n) => (open ? found() : n === 1 ? slow : error('throttled')));
+    await settle();
+    expect(t.requests).toEqual([1, 2, 3, 4]); // nothing new after the first 403
+    expect(t.last().wait).toBeNull(); // one is still in flight
+    releaseSlow(found());
+    await settle();
+    expect(t.last()).toMatchObject({
+      done: 1,
+      found: 1,
+      failed: 0,
+      total: 10,
+      written: [t.ids[0]],
+    });
+    expect(t.last().wait).toMatchObject({ reason: 'throttled' });
+    const left = t.last().wait!.until! - Date.now();
+    expect(left).toBeGreaterThan(THROTTLE_WAIT_MS - 1000);
+
+    open = true;
+    await vi.advanceTimersByTimeAsync(left - 1000);
+    expect(t.requests).toHaveLength(4);
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await t.run.done).toMatchObject({ done: 10, found: 10, failed: 0, ended: 'finished' });
+    expect(t.requests.slice(4)).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10]);
+  });
+
+  it('throttled again after some answers waits again; throttled at once leaves it to the user', async () => {
+    let allowed = 2;
+    const t = await start(6, () => (allowed-- > 0 ? found() : error('throttled')), {
+      concurrency: 1,
+    });
+    await settle();
+    expect(t.last()).toMatchObject({ found: 2 });
+    allowed = 1;
+    await vi.advanceTimersByTimeAsync(THROTTLE_WAIT_MS);
+    expect(t.last()).toMatchObject({ found: 3 });
+    expect(t.last().wait!.until).not.toBeNull();
+    allowed = 0;
+    await vi.advanceTimersByTimeAsync(THROTTLE_WAIT_MS);
+    expect(t.last().wait).toEqual({ reason: 'throttled', until: null });
+    const sent = t.requests.length;
+    await vi.advanceTimersByTimeAsync(10 * THROTTLE_WAIT_MS);
+    expect(t.requests).toHaveLength(sent);
+
+    allowed = 99;
+    t.run.continueNow();
+    await settle();
+    expect(await t.run.done).toMatchObject({ found: 6, failed: 0, total: 6, ended: 'finished' });
+    expect(new Set(t.requests).size).toBe(6);
+  });
+
+  it('"Continue now" ends the wait early', async () => {
+    let open = false;
+    const t = await start(3, () => (open ? found() : error('throttled')));
+    await settle();
+    open = true;
+    t.run.continueNow();
+    await settle();
+    expect(await t.run.done).toMatchObject({ found: 3 });
+  });
+
+  it('403 without CORS headers: 4 network errors in a row count as a throttle', async () => {
+    let open = false;
+    const t = await start(8, () => (open ? found() : error('network')));
+    await settle();
+    // The pause comes with the 4th error; up to 3 more requests were in flight by then.
+    expect(t.requests.length).toBeLessThan(8);
+    expect(t.last()).toMatchObject({ done: 0, failed: 0, wait: { reason: 'throttled' } });
+    open = true;
+    await vi.advanceTimersByTimeAsync(THROTTLE_WAIT_MS);
+    expect(await t.run.done).toMatchObject({ found: 8, failed: 0 });
+  });
+
+  it('network errors between real answers are failures of those books', async () => {
+    const t = await start(9, (n) => (n % 3 === 0 ? found() : error('timeout')), { concurrency: 1 });
+    await settle();
+    expect(await t.run.done).toMatchObject({ done: 9, found: 3, failed: 6 });
+    expect(t.requests).toHaveLength(9);
+  });
+
+  it('fewer than 4 network errors at the end are failures', async () => {
+    const t = await start(3, () => error('network'));
+    await settle();
+    expect(await t.run.done).toMatchObject({ done: 3, failed: 3, ended: 'finished' });
+  });
+
+  it('offline in mid-run waits until online, without losing a book', async () => {
+    let online = true;
+    let drops = 1; // the connection goes away once, during book 3
+    const listeners = new Set<() => void>();
+    const t = await start(
+      5,
+      (n) => {
+        if (n === 3 && drops-- > 0) online = false;
+        return online ? found() : error('network');
+      },
+      {
+        concurrency: 1,
+        connectivity: {
+          get isOnline() {
+            return online;
+          },
+          subscribe: (l) => {
+            const entry = () => l([]);
+            listeners.add(entry);
+            return () => listeners.delete(entry);
+          },
+        },
+      },
+    );
+    await settle();
+    expect(t.last()).toMatchObject({ found: 2, wait: { reason: 'offline', until: null } });
+    await vi.advanceTimersByTimeAsync(3 * THROTTLE_WAIT_MS);
+    expect(t.requests).toEqual([1, 2, 3]);
+    online = true;
+    for (const l of [...listeners]) l();
+    await settle();
+    expect(await t.run.done).toMatchObject({ found: 5, failed: 0, ended: 'finished' });
+    expect(t.requests).toEqual([1, 2, 3, 3, 4, 5]);
+    expect(listeners.size).toBe(0);
+  });
+
+  it('cancel during a wait ends at once', async () => {
+    const t = await start(3, () => error('throttled'));
+    await settle();
+    t.run.cancel();
+    expect(await t.run.done).toMatchObject({ ended: 'cancelled', done: 0, wait: null });
+    expect(t.run.append([1])).toBe(false);
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('a committed restore ends the run, also during a wait; a failed one does not', async () => {
+    const t = await start(3, () => error('throttled'));
+    await settle();
+    await expect(restoreBackup(t.lib, new Uint8Array(3))).rejects.toThrow();
+    expect(t.last().wait).not.toBeNull();
+    await restoreBackup(t.lib, makeBackup({ books: [bookEntry(1)] }));
+    expect(await t.run.done).toMatchObject({ ended: 'restored' });
+  });
+
+  it('books appended during a run or a wait join it once', async () => {
+    let open = false;
+    const t = await start(2, () => (open ? found() : error('throttled')));
+    await settle();
+    const more = await t.repo.importAdditionalBooks([book('x', isbnOf(50)), book('y', isbnOf(51))]);
+    expect(t.run.append(more)).toBe(true);
+    expect(t.run.append(more)).toBe(true);
+    await settle();
+    expect(t.last()).toMatchObject({ total: 4, done: 0 });
+    open = true;
+    t.run.continueNow();
+    await settle();
+    const result = await t.run.done;
+    expect(result).toMatchObject({ total: 4, found: 4, ended: 'finished' });
+    expect([...result.written].sort((a, b) => a - b)).toEqual([...t.ids, ...more]);
+  });
+
+  it('books appended while the last one is written still belong to the run', async () => {
+    let release!: (r: CoverDownloadResult) => void;
+    const t = await start(1, (n) =>
+      n === 1 ? new Promise<CoverDownloadResult>((r) => (release = r)) : found(),
+    );
+    await settle();
+    const more = await t.repo.importAdditionalBooks([book('x', isbnOf(50))]);
+    release(found());
+    expect(t.run.append(more)).toBe(true);
+    await settle();
+    expect(await t.run.done).toMatchObject({ total: 2, found: 2 });
+  });
+});
+
+it('40,000 ids fit in one list query', async () => {
+  const { repo } = await setup();
+  const id = await repo.addBook(book('a', ISBN_A), { kind: 'keep' });
+  const ids = Array.from({ length: 40_000 }, (_, i) => i + 1);
+  expect((await repo.listBooksMissingCovers(ids)).map((b) => b.id)).toEqual([id]);
+  expect(await repo.listBooksMissingCovers([])).toEqual([]);
 });

@@ -24,13 +24,20 @@ export async function markRestoreRunning(db: AsyncDb, generation: string): Promi
     .catch((e: unknown) => console.warn('Restore marker not written', e));
 }
 
-export async function clearRestoreMarker(db: AsyncDb): Promise<void> {
+/** Only the marker of that restore: a newer one may be running by now. */
+export async function clearRestoreMarker(db: AsyncDb, generation: string): Promise<void> {
   await db
-    .batch([{ sql: 'DELETE FROM web_meta WHERE key = ?', bind: [META_KEY] }])
+    .batch([
+      { sql: 'DELETE FROM web_meta WHERE key = ? AND value = ?', bind: [META_KEY, generation] },
+    ])
     .catch((e: unknown) => console.warn('Restore marker not removed', e));
 }
 
-export type InterruptedRestore = 'completed' | 'not-completed';
+export interface InterruptedRestore {
+  outcome: 'completed' | 'not-completed';
+  /** For `clearRestoreMarker`, once the user has seen it. */
+  generation: string;
+}
 
 /**
  * How a restore ended that never reported back; null if there is none. The lock makes this wait
@@ -41,7 +48,9 @@ export function interruptedRestore(db: AsyncDb): Promise<InterruptedRestore | nu
     async () => {
       const row = (await db.select('SELECT value FROM web_meta WHERE key = ?', [META_KEY]))[0];
       if (!row) return null;
-      return row.value === (await currentCoverGeneration(db)) ? 'completed' : 'not-completed';
+      const generation = String(row.value);
+      const completed = generation === (await currentCoverGeneration(db));
+      return { outcome: completed ? 'completed' : 'not-completed', generation };
     },
     { mode: 'shared' },
   );

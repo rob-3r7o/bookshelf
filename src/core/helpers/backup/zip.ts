@@ -5,6 +5,7 @@ import {
   unzipWithin,
   zipEntries,
   ZipError,
+  zipErrorOf,
   type ArchiveLimits,
   type ZipEntry,
   type ZipFiles,
@@ -27,7 +28,13 @@ function inWorker(
 ): Promise<ZipResponse & { ok: true }> {
   return new Promise((resolve, reject) => {
     signal?.throwIfAborted();
-    const worker = createWorker();
+    let worker: Worker;
+    try {
+      worker = createWorker();
+    } catch (e) {
+      reject(new ZipError('failed', e instanceof Error ? e.message : String(e)));
+      return;
+    }
     const end = (settle: () => void) => {
       signal?.removeEventListener('abort', onAbort);
       worker.terminate();
@@ -74,11 +81,15 @@ export async function unzipArchive(
   const all = { ...ARCHIVE_LIMITS, ...limits };
   if ((source instanceof Blob ? source.size : source.length) > all.totalBytes)
     throw new ZipError('too-large', 'The file is larger than a library can be.');
-  if (!hasWorkers(opts))
+  if (!hasWorkers(opts)) {
+    // Node tests
+    const read =
+      source instanceof Blob ? source.arrayBuffer().then((b) => new Uint8Array(b)) : source;
     return unzipWithin(
-      source instanceof Blob ? new Uint8Array(await source.arrayBuffer()) : source,
+      await Promise.resolve(read).catch((e: unknown) => Promise.reject(zipErrorOf(e))),
       all,
     );
+  }
   const response = await inWorker({ op: 'unzip', source, limits: all }, [], opts);
   if (response.op !== 'unzip') throw new ZipError('failed', 'unexpected reply');
   return response.files;
@@ -95,7 +106,7 @@ export function backupErrorOfZip(e: unknown): unknown {
       [],
       options,
     );
-  if (e.reason === 'too-large') return new BackupError('too-large', e.message, [], options);
+  if (e.reason !== 'failed') return new BackupError(e.reason, e.message, [], options);
   return new BackupError(
     'zip-failed',
     `The backup could not be compressed or expanded: ${e.message}`,

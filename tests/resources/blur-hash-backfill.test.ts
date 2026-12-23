@@ -66,7 +66,7 @@ describe('migration 5: the revision trigger ignores blur_hash', () => {
       .map((c) => c.trim())
       .sort();
     expect(listed).toEqual(columns);
-    expect(WEB_SCHEMA_VERSION).toBe(5);
+    expect(WEB_SCHEMA_VERSION).toBe(6);
   });
 
   it('a blur-only update keeps the revision; any other column bumps it, even unchanged', async () => {

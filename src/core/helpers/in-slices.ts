@@ -8,6 +8,18 @@ export function runAtOnce<T>(steps: Generator<void, T>): T {
   }
 }
 
+/** A new task at once. Not a timer: hidden tabs run those only once a second, or a minute. */
+function nextTask(): Promise<void> {
+  return new Promise((resolve) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => {
+      port1.close();
+      resolve();
+    };
+    port2.postMessage(null);
+  });
+}
+
 /** Gives the main thread back whenever a slice has lasted `sliceMs`. */
 export async function runInSlices<T>(steps: Generator<void, T>, sliceMs = 30): Promise<T> {
   let started = performance.now();
@@ -15,7 +27,7 @@ export async function runInSlices<T>(steps: Generator<void, T>, sliceMs = 30): P
     const step = steps.next();
     if (step.done) return step.value;
     if (performance.now() - started >= sliceMs) {
-      await new Promise((resolve) => setTimeout(resolve, 0));
+      await nextTask();
       started = performance.now();
     }
   }

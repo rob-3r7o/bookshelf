@@ -1,6 +1,7 @@
 // Port of lib/core/helpers/backup/backup_export.dart (`prepareTemporaryBackup`,
 // `_writeTempBackupFile`). Produces the zip bytes; saving/sharing is up to the UI.
 import { coverSnapshot } from '../../../resources/covers';
+import { contentRevision } from '../../../resources/content-revision';
 import { strToU8 } from 'fflate';
 import { Book } from '../../../model/book';
 import {
@@ -21,6 +22,8 @@ export interface ExportReport {
   covers: number;
   /** Book ids with has_cover = 1 but no cover file: exported with has_cover = 0. */
   missingCovers: number[];
+  /** The library's content revision this backup holds (contract 10). */
+  revision: number;
 }
 
 /** Aborting `signal` rejects with its reason and releases the library lock. */
@@ -52,7 +55,12 @@ export async function createBackupUnlocked(
 
   const files: Record<string, ZipEntry> = {};
   const entries: string[] = [];
-  const report: ExportReport = { books: books.length, covers: 0, missingCovers: [] };
+  const report: ExportReport = {
+    books: books.length,
+    covers: 0,
+    missingCovers: [],
+    revision: await contentRevision(lib.db),
+  };
 
   for (const book of books) {
     opts.signal?.throwIfAborted();

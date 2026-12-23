@@ -43,6 +43,7 @@ export type BackupErrorCode =
   | 'not-a-zip'
   | 'too-large'
   | 'zip-failed'
+  | 'file-unreadable'
   | 'info-missing'
   | 'version-unsupported'
   | 'books-missing'
@@ -53,6 +54,7 @@ export type BackupErrorCode =
   | 'v3-unsupported'
   | 'safety-copy-failed'
   | 'storage-full'
+  | 'write-failed'
   | 'result-unknown';
 
 export class BackupError extends Error {

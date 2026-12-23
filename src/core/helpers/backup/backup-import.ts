@@ -18,6 +18,7 @@ import {
   removeOldSafetyCopies,
   setSafetyCopyStatement,
 } from '../../../resources/safety-copy';
+import { contentRevision } from '../../../resources/content-revision';
 import { clearRestoreMarker, markRestoreRunning } from '../../../resources/restore-marker';
 import type { SqlStatement } from '../../../database/sql-db';
 import { runAtOnce, runInSlices } from '../in-slices';
@@ -71,6 +72,8 @@ export interface RestoreReport {
   coversMissing: number[];
   uuidsRegenerated: number;
   challenges: 'restored' | 'cleared' | 'kept';
+  /** The library's content revision right after the restore; null if it could not be read. */
+  revision: number | null;
 }
 
 /**
@@ -116,12 +119,11 @@ export function unreadableEntry(index: number, e: unknown): SkippedEntry {
 }
 
 /**
- * The entries of a books.backup file, decoded one at a time: a v4 file holds the covers as number
+ * The entries of a books.backup file, still encoded, to be decoded one at a time: a v4 file holds the covers as number
  * lists and can be larger than the longest string a browser allows. The first v2 backups' `|||||`
  * separates entries only between braces.
  */
-export function* splitBookEntries(bytes: Uint8Array): Generator<string> {
-  if (bytes.length === 0) return;
+export function* splitBookEntries(bytes: Uint8Array): Generator<Uint8Array> {
   const AT = 0x40;
   const BAR = 0x7c;
   const isRun = (at: number, byte: number) => {
@@ -129,18 +131,18 @@ export function* splitBookEntries(bytes: Uint8Array): Generator<string> {
     return true;
   };
   // The byte order mark is dropped at the start of the file only, as when decoding it whole.
-  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
   let start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
+  if (start === bytes.length) return;
   for (let i = start; i < bytes.length; i++) {
     const byte = bytes[i];
     if (byte !== AT && byte !== BAR) continue;
     const between = byte === BAR && i > start && bytes[i - 1] === 0x7d && bytes[i + 5] === 0x7b;
     if (!isRun(i, byte) || (byte === BAR && !between)) continue;
-    yield decoder.decode(bytes.subarray(start, i));
+    yield bytes.subarray(start, i);
     start = i + BOOK_SEPARATOR.length;
     i = start - 1;
   }
-  yield decoder.decode(bytes.subarray(start));
+  yield bytes.subarray(start);
 }
 
 /**
@@ -165,6 +167,7 @@ export function* parseBookEntries(
   };
   const ids = new Set<number>();
   const uuids = new Set<string>();
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
   let index = -1;
   for (const entry of splitBookEntries(bytes)) {
     index++;
@@ -172,7 +175,7 @@ export function* parseBookEntries(
     let book: Book;
     let cover: Uint8Array | null | 'missing';
     try {
-      const json: unknown = JSON.parse(entry);
+      const json: unknown = JSON.parse(decoder.decode(entry));
       if (typeof json !== 'object' || json === null || Array.isArray(json)) {
         throw new Error('not a JSON object');
       }
@@ -354,17 +357,26 @@ async function restoreParsed(
     await markRestoreRunning(lib.db, generation);
     try {
       const done = await replaceLibrary(lib, await parse(), generation, opts);
-      await clearRestoreMarker(lib.db);
+      await clearRestoreMarker(lib.db, generation);
       return done;
     } catch (e) {
       // With an unknown result the marker stays: the next start can tell.
       if (!(e instanceof BackupError && e.code === 'result-unknown'))
-        await clearRestoreMarker(lib.db);
+        await clearRestoreMarker(lib.db, generation);
       throw e;
     }
   });
   lib.events.emit({ kind: 'all' });
   return report;
+}
+
+/** The library is unchanged: why the new one could not be written. */
+function notRestored(e: unknown): BackupError {
+  if (e instanceof BackupError) return e;
+  const message = e instanceof Error ? e.message : String(e);
+  const full =
+    (e instanceof Error && e.name === 'QuotaExceededError') || message.includes('SQLITE_FULL');
+  return new BackupError(full ? 'storage-full' : 'write-failed', message, [], { cause: e });
 }
 
 /** Caller holds the library lock. */
@@ -404,9 +416,7 @@ async function replaceLibrary(
     for (const book of parsed.books) statements.push(insertBookStatement(book));
   } catch (e) {
     await discard();
-    if (e instanceof Error && e.name === 'QuotaExceededError')
-      throw new BackupError('storage-full', e.message, [], { cause: e });
-    throw e;
+    throw notRestored(e);
   }
   // Copy-on-write pointer: each restored cover is `<id>.jpg` in the new generation.
   for (const book of parsed.books) {
@@ -436,7 +446,7 @@ async function replaceLibrary(
     }
     if (now !== generation) {
       await discard();
-      throw e;
+      throw notRestored(e);
     }
   }
 
@@ -460,6 +470,8 @@ async function replaceLibrary(
       : parsed.challenges === null
         ? 'cleared'
         : 'restored',
+    // Never fails a restore that has committed.
+    revision: await contentRevision(lib.db).catch(() => null),
   };
 }
 

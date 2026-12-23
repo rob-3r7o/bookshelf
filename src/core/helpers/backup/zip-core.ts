@@ -20,7 +20,7 @@ export const ARCHIVE_LIMITS = {
 } as const;
 export type ArchiveLimits = Record<keyof typeof ARCHIVE_LIMITS, number>;
 
-export type ZipFailure = 'not-a-zip' | 'too-large' | 'failed';
+export type ZipFailure = 'not-a-zip' | 'too-large' | 'file-unreadable' | 'failed';
 
 export class ZipError extends Error {
   override readonly name = 'ZipError';
@@ -35,27 +35,41 @@ export class ZipError extends Error {
 /** fflate's own errors (damaged data) carry a numeric code; others are e.g. failed allocations. */
 export function zipErrorOf(e: unknown): ZipError {
   if (e instanceof ZipError) return e;
+  const message = e instanceof Error ? e.message : String(e);
+  // A DOMException has a numeric code too: the picked file changed, is gone or is offline.
+  if (e instanceof DOMException)
+    return new ZipError(
+      ['NotReadableError', 'NotFoundError'].includes(e.name) ? 'file-unreadable' : 'failed',
+      message,
+    );
   const damaged = typeof (e as { code?: unknown } | null)?.code === 'number';
-  return new ZipError(damaged ? 'not-a-zip' : 'failed', e instanceof Error ? e.message : String(e));
+  return new ZipError(damaged ? 'not-a-zip' : 'failed', message);
+}
+
+/** Throws when an entry takes the archive over a limit. */
+function limitChecker(limits: ArchiveLimits): (name: string, bytes: number) => void {
+  let entries = 0;
+  let total = 0;
+  return (name, bytes) => {
+    entries++;
+    total += bytes;
+    if (
+      entries > limits.entries ||
+      total > limits.totalBytes ||
+      (bytes > limits.textBytes && !/^\d+\.jpg$/.test(name))
+    )
+      throw new ZipError('too-large', `The archive is larger than a library can be (${name}).`);
+  };
 }
 
 /** Checks the sizes in the zip directory first, so an archive over a limit is never expanded. */
 export function unzipWithin(bytes: Uint8Array, limits: ArchiveLimits): ZipFiles {
-  let entries = 0;
-  let total = 0;
+  const check = limitChecker(limits);
   try {
     unzipSync(bytes, {
       filter: ({ name, size, originalSize }) => {
         // A stored entry expands to `size` bytes, whatever it claims.
-        const expanded = Math.max(size, originalSize);
-        entries++;
-        total += expanded;
-        if (
-          entries > limits.entries ||
-          total > limits.totalBytes ||
-          (expanded > limits.textBytes && !/^\d+\.jpg$/.test(name))
-        )
-          throw new ZipError('too-large', `The archive is larger than a library can be (${name}).`);
+        check(name, Math.max(size, originalSize));
         return false;
       },
     });
@@ -65,12 +79,21 @@ export function unzipWithin(bytes: Uint8Array, limits: ArchiveLimits): ZipFiles 
   }
 }
 
-export function zipEntries(entries: Record<string, ZipEntry>): Uint8Array {
+/** Same limits as for opening: a backup that could not be restored must not be made. */
+export function zipEntries(
+  entries: Record<string, ZipEntry>,
+  limits: ArchiveLimits = ARCHIVE_LIMITS,
+): Uint8Array {
+  const check = limitChecker(limits);
+  for (const [name, { bytes }] of Object.entries(entries)) check(name, bytes.length);
   const files: Zippable = {};
   for (const [name, { bytes, store }] of Object.entries(entries))
     files[name] = [bytes, { level: store ? 0 : 6 }];
   try {
-    return zipSync(files);
+    const zip = zipSync(files);
+    if (zip.length > limits.totalBytes)
+      throw new ZipError('too-large', 'The archive is larger than a library can be.');
+    return zip;
   } catch (e) {
     throw zipErrorOf(e);
   }

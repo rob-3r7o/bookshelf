@@ -9,7 +9,11 @@ import {
   restoreBackup,
   SafetyCopyError,
 } from '../../src/core/helpers/backup/backup-import';
-import { interruptedRestore } from '../../src/resources/restore-marker';
+import {
+  clearRestoreMarker,
+  interruptedRestore,
+  markRestoreRunning,
+} from '../../src/resources/restore-marker';
 import { LEGACY_SAFETY_COPY, loadSafetyCopy } from '../../src/resources/safety-copy';
 import { memoryLibrary, reopenableLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
@@ -227,13 +231,29 @@ describe('the page is killed at any point of a restore', () => {
           expect(await copyTitles(after)).toEqual([isNew ? 'Book 2' : 'Book 1']);
           expect(filesOf(after)).toEqual({ generations: 1, copies: 1 });
           const marker = await interruptedRestore(after.db);
-          if (marker !== null) expect(marker).toBe(isNew ? 'completed' : 'not-completed');
-          outcomes.push(`${isNew ? 'new' : 'old'} ${marker}`);
+          outcomes.push(`${isNew ? 'new' : 'old'} ${marker?.outcome ?? 'unmarked'}`);
         }
-        expect(outcomes).toContain('old not-completed');
-        expect(outcomes).toContain('new completed');
+        // In order, with no step where the marker is wrong or missing in between.
+        expect(outcomes.filter((o, i) => o !== outcomes[i - 1])).toEqual([
+          ...(when === 'before' ? ['old unmarked'] : []),
+          'old not-completed',
+          'new completed',
+          ...(when === 'after' ? ['new unmarked'] : []),
+        ]);
         warn.mockRestore();
       });
+
+  it('dismissing an old notice leaves the marker of a newer restore', async () => {
+    const lib = await memoryLibrary();
+    await markRestoreRunning(lib.db, 'g-old');
+    const seen = (await interruptedRestore(lib.db))!;
+    await markRestoreRunning(lib.db, 'g-new');
+    await clearRestoreMarker(lib.db, seen.generation);
+    expect(await interruptedRestore(lib.db)).toEqual({
+      outcome: 'not-completed',
+      generation: 'g-new',
+    });
+  });
 
   it('a full disk at any file: unchanged, no leftovers, and the space is free again', async () => {
     const many = makeBackup({

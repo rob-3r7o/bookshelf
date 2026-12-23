@@ -65,6 +65,26 @@ describe('archive limits', () => {
     });
     expect(read).not.toHaveBeenCalled();
   });
+  it.each([
+    ['total size', { totalBytes: 599 }],
+    ['number of entries', { entries: 1 }],
+    ['size of the text', { textBytes: 99 }],
+  ])('never makes an archive it would refuse: %s', (_, over) => {
+    const entries = {
+      'books.backup': { bytes: new Uint8Array(100), store: false },
+      '1.jpg': { bytes: new Uint8Array(500), store: false },
+    };
+    expect(() => zipEntries(entries, limits)).not.toThrow();
+    expect(() => zipEntries(entries, { ...limits, ...over })).toThrow(
+      expect.objectContaining({ reason: 'too-large' }),
+    );
+  });
+  it('a picked file that can no longer be read is not called a bad backup', async () => {
+    const lib = await memoryLibrary();
+    const file = new Blob([zip]);
+    file.arrayBuffer = () => Promise.reject(new DOMException('gone', 'NotReadableError'));
+    await expect(restoreBackup(lib, file)).rejects.toMatchObject({ code: 'file-unreadable' });
+  });
   it('zip and unzip round-trip, covers stored', () => {
     const cover = new Uint8Array(5000);
     const bytes = zipEntries({
@@ -113,6 +133,15 @@ describe('the zip worker fails', () => {
       reason: 'failed',
     });
     expect(FakeWorker.all.map((w) => w.terminated)).toEqual([true]);
+  });
+
+  it('cannot be started: rejects with the same error', async () => {
+    const createWorker = () => {
+      throw new Error('blocked');
+    };
+    await expect(zipArchive(entries(), { createWorker })).rejects.toMatchObject({
+      reason: 'failed',
+    });
   });
 
   it('a crash or a cancel during a backup releases the library lock', async () => {
@@ -216,6 +245,9 @@ describe('error codes', () => {
 });
 
 describe('splitBookEntries', () => {
+  const decoder = new TextDecoder('utf-8', { ignoreBOM: true });
+  const split = (text: string) =>
+    [...splitBookEntries(strToU8(text))].map((e) => decoder.decode(e));
   /** What Dart does: replace the old separator, then split the whole text. */
   const whole = (text: string) =>
     text === '' ? [] : text.replaceAll('}|||||{', '}@@@@@{').split('@@@@@');
@@ -236,10 +268,11 @@ describe('splitBookEntries', () => {
     '{è 📚}@@@@@{ü}|||||{漢}',
     '{a}@@@@@\ufeff{b}',
   ])('%j like splitting the decoded text', (text) => {
-    expect([...splitBookEntries(strToU8(text))]).toEqual(whole(text));
+    expect(split(text)).toEqual(whole(text));
   });
   it('drops a byte order mark at the start', () => {
-    expect([...splitBookEntries(strToU8('\ufeffa@@@@@b'))]).toEqual(['a', 'b']);
+    expect(split('\ufeffa@@@@@b')).toEqual(['a', 'b']);
+    expect(split('\ufeff')).toEqual([]);
   });
 });
 
@@ -256,7 +289,7 @@ it('runInSlices lets other work run in between', async () => {
   );
   clearInterval(timer);
   expect(result).toBe('done');
-  expect(other).toBeGreaterThan(1);
+  expect(other).toBeGreaterThan(0);
 });
 
 it('a restore from a Blob', async () => {
