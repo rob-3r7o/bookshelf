@@ -32,7 +32,7 @@ installed.
 - **Year summary.** A 1080×1920 PNG poster to download, or to share where the browser supports
   sharing files. It shows up to 52 books; its totals cover the whole year. "Show only books with
   covers" goes by the book's cover flag, so a cover file that cannot be read shows a title tile and
-  the counts stay the same. The poster text is in English; other languages are planned.
+  the counts stay the same. The poster has its own language choice.
 
 Performance and bundle measurements: [docs/phase-4-p4-9-results.md](docs/phase-4-p4-9-results.md).
 Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).
@@ -40,8 +40,7 @@ Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).
 ## Phase 5
 
 Settings: the default format and tags of new books, the order of the book lists, missing covers,
-backup and restore, appearance, and third-party licences. The app is in English; other languages
-are planned.
+backup and restore, appearance, language, diagnostics, and third-party licences.
 
 - **Backup and restore.** A backup is a `.backup` file in the Openreads format, with the books,
   their covers and the reading goals, not the app's settings. Download it, or share it where the
@@ -57,6 +56,14 @@ are planned.
 - **Missing covers.** Downloaded from Open Library by ISBN. Open Library allows about 100 such
   requests every 5 minutes, so a large library takes a while: the app waits and continues by
   itself while it is open.
+- **Languages.** English and 35 more, with Openreads' translations; the app follows the browser
+  until you choose one. What a language lacks is shown in English. Bookshelf's own texts are
+  translated into Italian only. Arabic and Hebrew are laid out right to left. Languages with
+  almost no translation in Openreads are not offered. After adding an Openreads text, run
+  `node scripts/languages.mjs` (it needs `../openreads`).
+- **Welcome.** Someone with an empty library is offered a restore or an import first, once.
+- **Diagnostics.** Facts about the app, the browser's storage and the library, a check of the
+  database, and a report to copy. It has counts only, never titles or other content.
 - **Licences.** The list of third-party licences is written when the app is built, and the build
   fails if a text is missing.
 

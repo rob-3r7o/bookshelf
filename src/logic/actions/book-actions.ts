@@ -6,6 +6,7 @@
 // Small actions act on the CURRENT stored row (contract 3): they read a snapshot and save it
 // with updateBookIfUnchanged, retrying a few times on conflict, so a stale screen copy can never
 // undo a concurrent change.
+import { t } from '../../core/i18n/en';
 import type { BookFormat } from '../../core/constants/enums/book-format';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { Book } from '../../model/book';
@@ -44,7 +45,7 @@ export function duplicateDraftSource(source: Book, clock: Clock): Book {
   return source.copyWith({
     id: null,
     uuid: null,
-    title: `${source.title} copy`,
+    title: `${source.title} ${t('copy_book')}`,
     readings: [],
     rating: null,
     deleted: false,

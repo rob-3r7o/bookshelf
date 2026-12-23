@@ -474,6 +474,7 @@ export function SearchOlScreen() {
               htmlInput: {
                 'aria-label': t('bookshelf_ol_search_label'),
                 maxLength: OL_SEARCH_MAX_LENGTH,
+                dir: type === OLSearchType.isbn ? 'ltr' : undefined,
                 enterKeyHint: 'search',
                 autoComplete: 'off',
                 'data-testid': 'ol-search-input',

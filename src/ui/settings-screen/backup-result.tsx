@@ -9,6 +9,7 @@ import type { RestoreReport } from '../../core/helpers/backup/backup-import';
 import { t, type StringKey } from '../../core/i18n/en';
 import type { JobReport, ReadyFile } from '../../logic/library-job-store';
 import { useAppLibrary } from '../app-shell/app-stores';
+import { isolate } from '../common/rtl';
 import { backupErrorText, unreadableEntryTexts } from './backup-errors';
 import { downloadFile } from './download-file';
 
@@ -57,7 +58,8 @@ function useTitles(ids: readonly number[]): string {
       (rows) => {
         if (!live) return;
         const byId = new Map(rows.map((r) => [Number(r.id), String(r.title)]));
-        setTitles({ ids, text: ids.map((id) => byId.get(id) ?? `#${id}`).join(', ') });
+        const names = ids.map((id) => isolate(byId.get(id) ?? `#${id}`));
+        setTitles({ ids, text: names.join(', ') });
       },
       () => live && setTitles({ ids, text: String(ids.length) }),
     );

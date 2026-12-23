@@ -26,7 +26,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cpus } from 'node:os';
 import type { BrowserContext } from '@playwright/test';
-import { expect, test, type Page } from '../fixtures';
+import { dismissWelcome, expect, test, type Page } from '../fixtures';
 
 const RUNS = 3;
 test.use({ viewport: { width: 390, height: 844 } });
@@ -271,6 +271,7 @@ test('3,000 books with 1024 px covers (contract 9) @perf', async ({
   const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}/perf-3000.backup`;
 
   const context = await browser.newContext({ viewport: { width: 390, height: 844 } });
+  await dismissWelcome(context);
   const page = await context.newPage();
   const result: Record<string, unknown> = {};
   try {

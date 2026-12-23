@@ -99,6 +99,14 @@ const platformReasons = new Map([
     'core/helpers/cross_platform/alert_dialog.dart',
     'Flutter platform dialog wrapper; web dialogs are implemented in the UI layer.',
   ],
+  [
+    'ui/welcome_screen/widgets/migration_notification.dart',
+    'Notice of the v1 to v2 migration, which is not ported.',
+  ],
+  [
+    'ui/welcome_screen/widgets/widgets.dart',
+    'Export list of the welcome widgets; they are in welcome-screen.tsx.',
+  ],
 ]);
 
 /** Files only the developer screen uses (Phase 5). */

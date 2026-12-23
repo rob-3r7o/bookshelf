@@ -1,6 +1,7 @@
 import { Stack, Typography } from '@mui/material';
 import { Suspense, lazy, useEffect, useState } from 'react';
 import { RouterProvider } from 'react-router/dom';
+import { t } from './core/i18n/en';
 import { devToolsEnabled } from './core/helpers/dev-tools';
 import type { DbClient } from './database/db-client';
 import { useDatabase } from './database/database-context';
@@ -8,7 +9,9 @@ import { AppStoresProvider } from './ui/app-shell/app-stores-provider';
 import { getBrowserRouter, preloadBookForm } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
+import { useSnackbar } from './ui/app-shell/snackbar-context';
 import { SnackbarProvider } from './ui/app-shell/snackbar-provider';
+import { useLanguage } from './ui/language-context';
 
 const CorsProbeScreen = devToolsEnabled
   ? lazy(() => import('./dev/cors-probe/cors-probe-screen'))
@@ -29,7 +32,15 @@ function RoutedApp({ installTestHooks }: AppProps) {
     installTestHooks?.(db);
   }, [db, installTestHooks]);
   useEffect(preloadBookForm, []);
-  return <RouterProvider router={getBrowserRouter()} />;
+  // `t` is a plain function, so a new language draws the screens again from scratch. The router,
+  // the stores and the database stay: the address and a running restore or import are kept.
+  const language = useLanguage((s) => s.active);
+  const { notify } = useSnackbar();
+  const startFailed = useLanguage((s) => s.startFailed);
+  useEffect(() => {
+    if (startFailed) notify(t('bookshelf_language_load_failed'));
+  }, [startFailed, notify]);
+  return <RouterProvider key={language} router={getBrowserRouter()} />;
 }
 
 export function App({ installTestHooks }: AppProps) {

@@ -3,7 +3,22 @@
 // (book_card_list.dart:153, book_detail_date_added_updated.dart:42).
 import type { DartDateTime } from '../../model/dart-date-time';
 
-const dateFormat = new Intl.DateTimeFormat('en-US', { dateStyle: 'long', timeZone: 'UTC' });
+// Every language counts years and writes digits as the rest of the app does: some would use another
+// calendar or other digits by default.
+const formatFor = (tag: string) =>
+  new Intl.DateTimeFormat(tag, {
+    dateStyle: 'long',
+    timeZone: 'UTC',
+    calendar: 'gregory',
+    numberingSystem: 'latn',
+  });
+
+let dateFormat = formatFor('en-US');
+
+/** Changes the language of the dates (main.dart `_initDateFormat`). */
+export function setDateLanguage(tag: string): void {
+  dateFormat = formatFor(tag);
+}
 
 /**
  * Dart `dateFormat.format(date)`, e.g. "December 15, 2026". Uses the wall-clock fields of the

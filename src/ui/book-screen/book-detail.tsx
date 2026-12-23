@@ -16,10 +16,10 @@ export function BookDetail({ title, text, to }: { title: string; text: string; t
       >
         {to !== undefined ? (
           <MuiLink component={Link} to={to} underline="hover">
-            {text}
+            <bdi>{text}</bdi>
           </MuiLink>
         ) : (
-          text
+          <bdi>{text}</bdi>
         )}
       </Typography>
     </Box>

@@ -1,8 +1,8 @@
 // Port of assets/translations/en-US.json (Openreads 2.13.0): the English strings the app needs.
 //
 // Key names and values are the upstream ones, copied verbatim (the test compares them against
-// ../openreads when it is present), so Phase 5 can swap in i18next and the 45 translations
-// without touching screens. Plural keys keep upstream's nesting: `day` has `one`/`other` and
+// ../openreads when it is present), and the other languages (`languages/*.json`,
+// written by scripts/languages.mjs) use the same keys. Plural keys keep upstream's nesting: `day` has `one`/`other` and
 // `set_custom_time_title` (Dart's generated `day_set_custom_time_title` is `day.set_custom_time_title`).
 // Keys that are not needed yet are added with their screens.
 //
@@ -19,6 +19,24 @@ export const en = {
   add_book: 'Add book',
   selected: 'Selected',
   add_manually: 'Add book manually',
+  // Language
+  language: 'Language',
+  select_language: 'Select language',
+  default_locale: 'System language',
+  bookshelf_language_load_failed:
+    'The language could not be loaded. Check your connection, reload the page and try again.',
+  // Welcome screen. Upstream's first texts name Openreads and its public code, so those are ours.
+  bookshelf_welcome_title: 'Welcome to Bookshelf',
+  bookshelf_welcome_intro: 'Bookshelf will help you keep track of your books.',
+  welcome_1_description_2:
+    'It is also a great tool for organizing your personal library in an easy and transparent way.',
+  welcome_2_description_1: 'Progress with your readings thanks to awesome and detailed statistics.',
+  welcome_2_description_2: 'Challenge yourself to be a better reader.',
+  bookshelf_welcome_storage:
+    'Your books are saved only in this browser, on this device, so make a backup from time to time.',
+  welcome_3_description_3: 'As a bonus you get zero ads and absolutely no tracking!',
+  help_to_get_started: 'To help you get started, here are some things you can do',
+  start_adding_books: 'Go to the app',
   // Books lists
   books_finished: 'Finished',
   books_in_progress: 'In progress',
@@ -206,6 +224,13 @@ export const en = {
   bookshelf_aria_clear_field: 'Clear field',
   bookshelf_aria_remove_tag: 'Remove tag {}',
   bookshelf_aria_favourite: 'Favourite',
+  bookshelf_db_opening: 'Opening your library',
+  bookshelf_db_in_use_title: 'Bookshelf is open in another tab',
+  bookshelf_db_in_use_body: 'Close it there, then try again here.',
+  bookshelf_db_private:
+    "Bookshelf can't store your library in this browser window (private browsing?). Open it in a normal window.",
+  bookshelf_db_unavailable: 'Local storage is not available in this browser: {}',
+  bookshelf_db_failed: 'Your library could not be opened: {}',
   bookshelf_app_name: 'Bookshelf',
   bookshelf_trash: 'Trash',
   bookshelf_more_actions: 'More actions',
@@ -258,6 +283,9 @@ export const en = {
     'It was deleted while you were editing it. Your edits are still on this page, so you can copy what you need.',
   /** Label of the status radio group. */
   bookshelf_status_label: 'Status',
+  bookshelf_rating_star: '1 Star',
+  bookshelf_rating_stars: '{} Stars',
+  bookshelf_rating_none: 'No rating',
   bookshelf_clear_rating: 'Clear rating',
   /** Heading of one captured reading, "Reading 2". */
   bookshelf_reading_heading: 'Reading {}',
@@ -442,7 +470,6 @@ export const en = {
   bookshelf_summary_reset_filters: 'Reset options',
   bookshelf_summary_back_to_statistics: 'Back to statistics for {}',
   bookshelf_summary_preview: 'Year summary poster preview',
-  bookshelf_summary_english_image_note: 'Poster text is currently available in English only.',
   bookshelf_summary_year_unavailable:
     'This year is unavailable. Return to statistics to select a year.',
   bookshelf_summary_no_matches: 'No finished readings match these options.',
@@ -515,6 +542,47 @@ export const en = {
   bookshelf_based_on_openreads: 'Based on Openreads',
   bookshelf_openreads_repository: 'Openreads source code',
   bookshelf_openreads_sponsor: 'Sponsor the author of Openreads',
+  // Diagnostics page. The report it copies is English in every language and is not here.
+  bookshelf_diagnostics_title: 'Diagnostics',
+  bookshelf_diagnostics_tile: 'Check that your data is safe',
+  bookshelf_diagnostics_intro:
+    'Check that your data is safe. If something goes wrong, copy the report and send it with your question. It has facts about the app and numbers only: no titles or other details of your books.',
+  bookshelf_diagnostics_app_heading: 'This app',
+  bookshelf_diagnostics_browser: 'Browser',
+  bookshelf_diagnostics_opened_as: 'Opened as',
+  bookshelf_diagnostics_installed: 'Installed app',
+  bookshelf_diagnostics_tab: 'Browser tab',
+  bookshelf_diagnostics_connection: 'Connection',
+  bookshelf_diagnostics_online: 'Online',
+  bookshelf_diagnostics_offline: 'Offline',
+  bookshelf_diagnostics_offline_use: 'Use without internet',
+  bookshelf_diagnostics_offline_ready: 'Ready',
+  bookshelf_diagnostics_offline_not_ready: 'Not ready yet',
+  bookshelf_diagnostics_storage_used: 'Space used',
+  bookshelf_diagnostics_storage_available: 'Space available',
+  bookshelf_diagnostics_ask: 'Ask the browser to keep my data',
+  bookshelf_diagnostics_ask_refused:
+    'The browser did not agree. Installing the app can help. Keep a backup.',
+  bookshelf_diagnostics_library_heading: 'Your library',
+  bookshelf_diagnostics_books: 'Books',
+  bookshelf_diagnostics_covers_expected: 'Books with a cover',
+  bookshelf_diagnostics_covers_missing: 'Cover pictures missing',
+  bookshelf_diagnostics_goals: 'Reading goals',
+  bookshelf_diagnostics_check_heading: 'Database check',
+  bookshelf_diagnostics_check_about: 'Looks for damage where your books are stored.',
+  bookshelf_diagnostics_check: 'Check the database',
+  bookshelf_diagnostics_check_running: 'Checking the database…',
+  bookshelf_diagnostics_check_ok: 'OK. No problems were found.',
+  bookshelf_diagnostics_check_problems: 'Problems were found. Make a backup now.',
+  bookshelf_diagnostics_check_failed: 'The check could not be run. Reload the page and try again.',
+  bookshelf_diagnostics_report_heading: 'Report',
+  bookshelf_diagnostics_copy: 'Copy report',
+  bookshelf_diagnostics_copied: 'Report copied.',
+  bookshelf_diagnostics_copy_failed:
+    'The report could not be copied. Select the text below and copy it.',
+  bookshelf_diagnostics_report_label: 'Report text',
+  bookshelf_diagnostics_checking: 'Checking…',
+  bookshelf_diagnostics_unavailable: 'Not available',
   // List order. Position announcement: list name, new position, number of lists.
   bookshelf_move_up: 'Move {} up',
   bookshelf_move_down: 'Move {} down',
@@ -712,14 +780,81 @@ export function allStringKeys(): StringKey[] {
   return keys as StringKey[];
 }
 
-function lookup(key: string): string | Record<string, string> {
+type Entry = string | Readonly<Record<string, string>>;
+/** The texts of one language; what it lacks is shown in English. */
+export type Texts = Readonly<Partial<Record<string, Entry>>>;
+
+/** `t` and `plural` of one language. */
+export interface Translator {
+  /** Dart `LocaleKeys.x.tr(args: [...])`. */
+  t(key: StringKey, args?: readonly (string | number)[]): string;
+  /**
+   * Dart `LocaleKeys.x.plural(n)`: picks `one` or `other` for the language (`Intl.PluralRules`;
+   * upstream's translations have no `few` or `many`, so those take `other`) and puts
+   * `n` into the first `{}`. A key without plural forms (`read_x_times`) is used as it is.
+   */
+  plural(key: PluralKey | 'read_x_times', n: number): string;
+}
+
+/** Written right to left: Arabic and Hebrew (Dart `Bidi.isRtlLanguage`). */
+export const isRtl = (tag: string): boolean => /^(ar|he)(-|$)/.test(tag);
+
+/**
+ * An English text among right-to-left ones: a mark or a number at its start or end would move to the
+ * other side ("No books." as ".No books"), so it is isolated as left to right (LRI … PDI).
+ */
+const isolated = (text: string): string =>
+  /^[^\p{L}]|[^\p{L}]$/u.test(text) ? `\u2066${text}\u2069` : text;
+
+/** Looks texts up in `texts`, without changing the app's language. */
+export function translator(tag: string, texts: Texts): Translator {
+  const pluralRules = new Intl.PluralRules(tag);
+  const rtl = isRtl(tag);
+  const fill = (text: string, own: boolean, args: readonly (string | number)[]) => {
+    const filled = replaceArgs(text, args);
+    return rtl && !own ? isolated(filled) : filled;
+  };
+  return {
+    t(key, args = []) {
+      const { value, own } = lookup(texts, key);
+      if (typeof value !== 'string')
+        throw new Error(`String key ${key} has plural forms; use plural()`);
+      return fill(value, own, args);
+    },
+    plural(key, n) {
+      const { value, own } = lookup(texts, key);
+      if (typeof value === 'string') return fill(value, own, [n]);
+      const form = value[pluralRules.select(n)] ?? value['other'];
+      if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
+      return fill(form, own, [n]);
+    },
+  };
+}
+
+let current = translator('en', {});
+
+/** Changes the language of `t` and `plural`. The caller draws the screens again. */
+export function setTexts(tag: string, texts: Texts): void {
+  current = translator(tag, texts);
+}
+
+function translated(texts: Texts, head: string, sub: string | undefined): Entry | undefined {
+  const entry = texts[head];
+  if (sub === undefined || entry === undefined) return entry;
+  return typeof entry === 'string' ? undefined : entry[sub];
+}
+
+/** `own`: the language has the text; otherwise it is the English one. */
+function lookup(texts: Texts, key: string): { value: Entry; own: boolean } {
   const [head, sub] = key.split('.');
-  const entry = (en as Record<string, string | Record<string, string> | undefined>)[head ?? ''];
+  const entry = (en as Record<string, Entry | undefined>)[head ?? ''];
   if (entry === undefined) throw new Error(`Unknown string key ${key}`);
-  if (sub === undefined) return entry;
+  const own = translated(texts, head ?? '', sub);
+  if (own !== undefined) return { value: own, own: true };
+  if (sub === undefined) return { value: entry, own: false };
   const nested = typeof entry === 'string' ? undefined : entry[sub];
   if (nested === undefined) throw new Error(`Unknown string key ${key}`);
-  return nested;
+  return { value: nested, own: false };
 }
 
 /** easy_localization's `{}` substitution: each `{}` takes the next argument; missing ones stay. */
@@ -728,24 +863,12 @@ function replaceArgs(text: string, args: readonly (string | number)[]): string {
   return text.replace(/\{\}/g, (m) => (i < args.length ? String(args[i++]) : m));
 }
 
-/** Dart `LocaleKeys.x.tr(args: [...])`. */
-export function t(key: StringKey, args: readonly (string | number)[] = []): string {
-  const value = lookup(key);
-  if (typeof value !== 'string')
-    throw new Error(`String key ${key} has plural forms; use plural()`);
-  return replaceArgs(value, args);
+/** The app's language; see `Translator.t`. */
+export function t(key: StringKey, args?: readonly (string | number)[]): string {
+  return current.t(key, args);
 }
 
-const pluralRules = new Intl.PluralRules('en');
-
-/**
- * Dart `LocaleKeys.x.plural(n)`: picks `one` or `other` for English (`Intl.PluralRules`) and puts
- * `n` into the first `{}`. A key without plural forms (`read_x_times`) is used as it is.
- */
+/** The app's language; see `Translator.plural`. */
 export function plural(key: PluralKey | 'read_x_times', n: number): string {
-  const value = lookup(key);
-  if (typeof value === 'string') return replaceArgs(value, [n]);
-  const form = value[pluralRules.select(n)] ?? value['other'];
-  if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
-  return replaceArgs(form, [n]);
+  return current.plural(key, n);
 }

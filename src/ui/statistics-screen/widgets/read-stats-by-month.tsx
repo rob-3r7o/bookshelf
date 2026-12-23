@@ -133,8 +133,10 @@ export function ReadStatsByMonth({ series, kind }: ReadStatsByMonthProps) {
     <section className="monthly-chart" aria-labelledby={`${id}-title`}>
       <h2 id={`${id}-title`}>{title}</h2>
       <p id={`${id}-scope`}>{explanation}</p>
+      {/* Time runs left to right in every language, as in Dart's chart, and so do the arrows. */}
       <div
         className="monthly-chart-plot"
+        dir="ltr"
         role="img"
         tabIndex={0}
         aria-label={t('bookshelf_stats_chart_accessible_summary', [title])}

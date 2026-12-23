@@ -143,8 +143,9 @@ interface BodyProps {
 }
 
 const insetX = {
-  pl: 'env(safe-area-inset-left)',
-  pr: 'env(safe-area-inset-right)',
+  // The notch stays on its side of the device in a right-to-left language.
+  '/* @noflip */ padding-left': 'env(safe-area-inset-left)',
+  '/* @noflip */ padding-right': 'env(safe-area-inset-right)',
 };
 
 function ScannerBody({ open, titleId, onScanned, onClose, forceFallback }: BodyProps) {
@@ -281,7 +282,9 @@ function ScannerBody({ open, titleId, onScanned, onClose, forceFallback }: BodyP
           }}
           error={manualError}
           helperText={manualError ? t('bookshelf_scanner_invalid_isbn') : ' '}
-          slotProps={{ htmlInput: { inputMode: 'numeric', 'data-testid': 'manual-isbn' } }}
+          slotProps={{
+            htmlInput: { inputMode: 'numeric', dir: 'ltr', 'data-testid': 'manual-isbn' },
+          }}
         />
         <Button type="submit" variant="contained">
           {t('bookshelf_scanner_use')}
@@ -300,8 +303,8 @@ function ScannerBody({ open, titleId, onScanned, onClose, forceFallback }: BodyP
       >
         <Toolbar
           sx={{
-            pl: 'max(16px, env(safe-area-inset-left))',
-            pr: 'max(16px, env(safe-area-inset-right))',
+            '/* @noflip */ padding-left': 'max(16px, env(safe-area-inset-left))',
+            '/* @noflip */ padding-right': 'max(16px, env(safe-area-inset-right))',
           }}
         >
           <Typography id={titleId} variant="h6" component="h1" sx={{ flex: 1 }}>

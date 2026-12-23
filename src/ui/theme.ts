@@ -39,9 +39,14 @@ const DEFAULT_SCHEMES: { light: SchemeColors; dark: SchemeColors } = {
   },
 };
 
-export type ThemeLook = Pick<ThemePrefs, 'primaryColor' | 'fontFamily' | 'amoledDark'>;
+export type ThemeLook = Pick<ThemePrefs, 'primaryColor' | 'fontFamily' | 'amoledDark'> & {
+  direction?: 'ltr' | 'rtl';
+};
 
-export function schemeColors({ primaryColor, amoledDark }: Omit<ThemeLook, 'fontFamily'>) {
+export function schemeColors({
+  primaryColor,
+  amoledDark,
+}: Pick<ThemeLook, 'primaryColor' | 'amoledDark'>) {
   const { light, dark } = primaryColor === null ? DEFAULT_SCHEMES : schemesFromAccent(primaryColor);
   // AMOLED: black page, app bars (they use the page colour) and navigation. Cards, menus and
   // dialogs keep the dark paper colour, so they stay visible on the black page.
@@ -69,6 +74,7 @@ export function buildTheme(look: ThemeLook) {
       }
     : {};
   return createTheme({
+    direction: look.direction ?? 'ltr',
     cssVariables: { colorSchemeSelector: COLOR_SCHEME_ATTRIBUTE },
     colorSchemes: {
       light: { palette: palette(light, '#B3261E') },
@@ -77,6 +83,16 @@ export function buildTheme(look: ThemeLook) {
     shape: { borderRadius: 12 },
     typography: { fontFamily: font ? `"${font.css}", ${SYSTEM_FONT}` : SYSTEM_FONT },
     components: {
+      // Titles, notes and tags read in their own direction, whichever the app's is. Codes and
+      // numbers are fields with dir="ltr": those stay left to right, next to the field's label.
+      MuiCssBaseline: {
+        styleOverrides: {
+          'input:not([dir]), textarea:not([dir])': { unicodeBidi: 'plaintext' },
+          'html[dir="rtl"] input[dir="ltr"]': { textAlign: 'end' },
+        },
+      },
+      MuiChip: { styleOverrides: { label: { unicodeBidi: 'plaintext' } } },
+      MuiAutocomplete: { styleOverrides: { option: { unicodeBidi: 'plaintext' } } },
       MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
       MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
       MuiBottomNavigation: { styleOverrides: { root: navigation } },

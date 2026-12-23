@@ -99,6 +99,7 @@ function mockImages() {
   return { decode, revoke };
 }
 it('recovers in place after a failed load', () => {
+  mockSummaryCanvas();
   const store = mount();
   const retry = vi.fn(() => {
     store.setState(snapshot(0));
@@ -112,6 +113,7 @@ it('recovers in place after a failed load', () => {
   expect(screen.queryByRole('alert')).toBeNull();
 });
 it.each(['midnight', 'visibility'])('expires an empty current year on %s', async (mode) => {
+  mockSummaryCanvas();
   vi.useFakeTimers();
   vi.setSystemTime(new Date(2026, 11, 31, 23, 59, 59, 990));
   const store = mount(() => new Date());
@@ -154,7 +156,10 @@ it('matches without image I/O, then retains a corrupt first tile and never reque
   const figure = within(screen.getByRole('figure', { name: 'Year summary poster preview' }));
   expect(figure.getByText('Book 1')).toBeTruthy();
   expect(figure.getByText('Book 2')).toBeTruthy();
-  expect(figure.getAllByRole('img', { name: /Book / })).toHaveLength(50);
+  // Every tile has its book's whole title as its name; 50 are pictures, two show the title.
+  const tiles = figure.getAllByRole('img', { name: /Book / });
+  expect(tiles).toHaveLength(52);
+  expect(tiles.filter((tile) => tile.tagName === 'IMG')).toHaveLength(50);
   expect(figure.getByText(/Finished books: 53 \/ 1/)).toBeTruthy();
   expect(figure.getByText(/Finished pages: 530 \/ 10/)).toBeTruthy();
   expect(figure.getAllByRole('img', { name: 'Goal attained' })).toHaveLength(2);
@@ -210,6 +215,7 @@ it('bounds reads and decodes across invalidation, drops stale replies and shares
 });
 
 it('commits checkbox state and URL at click time with the app DOM router', () => {
+  mockSummaryCanvas();
   const stores = stubStores();
   const data = snapshot(1);
   stores.statistics.setState({ ...data, statistics: { ...data.statistics, coverById: new Map() } });

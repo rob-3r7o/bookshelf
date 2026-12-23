@@ -1,6 +1,6 @@
 // Port of lib/ui/settings_screen/settings_screen.dart.
 // Dropped (plans/phase-5a.md, decision 1): community, feedback, translation, changelog, rating and
-// developer tiles, which lead to Openreads' maintainers or have no web meaning. Language is 5B.
+// developer tiles, which lead to Openreads' maintainers or have no web meaning.
 // The version is plain text: Dart's only action on it unlocked the developer screen.
 import BookIcon from '@mui/icons-material/Book';
 import CodeIcon from '@mui/icons-material/Code';
@@ -13,6 +13,7 @@ import ImageIcon from '@mui/icons-material/Image';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import SellIcon from '@mui/icons-material/Sell';
 import SettingsBackupRestoreIcon from '@mui/icons-material/SettingsBackupRestore';
+import TroubleshootIcon from '@mui/icons-material/Troubleshoot';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
 import { Box, ListItem, ListItemIcon, ListItemText } from '@mui/material';
 import { useState } from 'react';
@@ -22,6 +23,7 @@ import { useAppLibrary, useAppStores, useDefaultBooksFormat } from '../app-shell
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { ChoiceDialog, Section, Tile } from './settings-parts';
+import { LanguageTile } from './widgets/language-tile';
 
 const OPENREADS_URL = 'https://github.com/mateusz-bak/openreads';
 const LICENCE_URL = `${OPENREADS_URL}/blob/master/LICENSE`;
@@ -68,13 +70,14 @@ export function SettingsScreen() {
             to={paths.settingsBackup}
           />
           <Tile icon={<ColorLensIcon />} title={t('apperance')} to={paths.settingsAppearance} />
+          <LanguageTile />
         </Section>
         <Section title={t('about')}>
           <ListItem>
             <ListItemIcon>
               <RocketLaunchIcon />
             </ListItemIcon>
-            <ListItemText primary={t('version')} secondary={appVersion} />
+            <ListItemText primary={t('version')} secondary={<bdi>{appVersion}</bdi>} />
           </ListItem>
           <Tile
             icon={<CopyrightIcon />}
@@ -86,6 +89,12 @@ export function SettingsScreen() {
             icon={<DescriptionIcon />}
             title={t('bookshelf_third_party_licences')}
             to={paths.settingsLicences}
+          />
+          <Tile
+            icon={<TroubleshootIcon />}
+            title={t('bookshelf_diagnostics_title')}
+            description={t('bookshelf_diagnostics_tile')}
+            to={paths.settingsDiagnostics}
           />
           <Tile
             icon={<CodeIcon />}

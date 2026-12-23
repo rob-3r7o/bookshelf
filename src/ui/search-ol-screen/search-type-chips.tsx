@@ -6,6 +6,7 @@ import { useRef, type KeyboardEvent } from 'react';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import { t, type StringKey } from '../../core/i18n/en';
 import { OL_SEARCH_TYPE_CHOICES, olTypeSlug, type OlSearchTypeChoice } from '../app-shell/routes';
+import { arrowStep } from '../common/rtl';
 
 const LABEL: Record<OlSearchTypeChoice, StringKey> = {
   [OLSearchType.general]: 'general_search',
@@ -27,14 +28,14 @@ export function SearchTypeChips({
     const at = OL_SEARCH_TYPE_CHOICES.indexOf(value);
     const last = OL_SEARCH_TYPE_CHOICES.length - 1;
     let next: number;
+    // Left and right as the chips are drawn: they swap in a right-to-left language.
+    const step = event.key === 'ArrowDown' ? 1 : event.key === 'ArrowUp' ? -1 : arrowStep(event);
     switch (event.key) {
       case 'ArrowRight':
       case 'ArrowDown':
-        next = at === last ? 0 : at + 1;
-        break;
       case 'ArrowLeft':
       case 'ArrowUp':
-        next = at === 0 ? last : at - 1;
+        next = (at + step + last + 1) % (last + 1);
         break;
       case 'Home':
         next = 0;

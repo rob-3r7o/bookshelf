@@ -163,7 +163,7 @@ export function SettingsAccentScreen() {
             helperText={invalid ? t('bookshelf_invalid_hex_color') : undefined}
             autoComplete="off"
             spellCheck={false}
-            slotProps={{ htmlInput: { maxLength: 7, autoCapitalize: 'characters' } }}
+            slotProps={{ htmlInput: { maxLength: 7, autoCapitalize: 'characters', dir: 'ltr' } }}
             sx={{ flex: 1, minWidth: 0, maxWidth: 320 }}
           />
         </Box>

@@ -467,6 +467,7 @@ export function BookForm({
                 filter={digitsOnly}
                 inputMode="numeric"
                 readOnly={locked}
+                ltr
                 testId="field-pages"
               />
               <BookTextField
@@ -482,6 +483,7 @@ export function BookForm({
                 // `numeric` has no minus sign on phones; negative years (BCE) are allowed.
                 inputMode="text"
                 readOnly={locked}
+                ltr
                 testId="field-year"
               />
             </Box>
@@ -512,6 +514,7 @@ export function BookForm({
                 maxLength={20}
                 autoCapitalize="characters"
                 readOnly={locked}
+                ltr
                 testId="field-isbn"
                 endAdornment={
                   <InputAdornment position="end">
@@ -538,6 +541,7 @@ export function BookForm({
                 maxLength={20}
                 autoCapitalize="characters"
                 readOnly={locked}
+                ltr
                 testId="field-olid"
               />
             </Box>

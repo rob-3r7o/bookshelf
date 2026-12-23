@@ -59,7 +59,11 @@ export function BulkSpeedDial({ onAction }: { onAction: (action: BulkAction) => 
         <SpeedDialAction
           key={action}
           icon={icon}
-          slotProps={{ tooltip: { title: label(), open: true } }}
+          slotProps={{
+            tooltip: { title: label(), open: true },
+            // As wide as the words: each label stays beside its own button.
+            staticTooltipLabel: { sx: { width: 'max-content', maxWidth: 'calc(100vw - 96px)' } },
+          }}
           aria-label={label()}
           data-testid={`bulk-${action}`}
           onClick={() => {

@@ -1,4 +1,4 @@
-import { readFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { unzipSync, zipSync } from 'fflate';
 import { expect, test, type Page, type Locator } from '../fixtures';
 import { backupOf, restoreLibrary } from '../helpers/library';
@@ -226,3 +226,206 @@ test('sharing failure keeps download and retry available, unsupported sharing is
   await expect(page.getByText('Poster image is ready')).toBeVisible();
   await expect(share).toHaveCount(0);
 });
+
+// P5B-5: the poster in a language of its own. The preview (DOM) and the PNG (canvas) draw the same
+// lines, so the white text is at the same place in both.
+const LANGUAGE_CASES = [
+  { name: 'English', tag: 'en-US', title: 'My year in books', rtl: false },
+  // Openreads has no German title: that one stays in English.
+  { name: 'Deutsch', tag: 'de-DE', title: 'Gelesene Bücher: 6 / 3', rtl: false },
+  { name: '日本語', tag: 'ja-JP', title: null, rtl: false },
+  { name: 'العربية', tag: 'ar-SA', title: null, rtl: true },
+  { name: 'ελληνικά', tag: 'el', title: null, rtl: false },
+  { name: 'हिन्दी', tag: 'hi-IN', title: null, rtl: false },
+] as const;
+
+interface Box {
+  left: number;
+  right: number;
+  top: number;
+  bottom: number;
+}
+
+/**
+ * The box of the white text in each area of a 1080x1920 dark poster, in logical units; null where
+ * there is none.
+ */
+function inkBoxes(page: Page, png: Buffer, areas: Box[]) {
+  return page.evaluate(
+    async ({ base64, areas }) => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + base64;
+      await image.decode();
+      const canvas = document.createElement('canvas');
+      canvas.width = 1080;
+      canvas.height = 1920;
+      const context = canvas.getContext('2d')!;
+      context.drawImage(image, 0, 0);
+      const { data } = context.getImageData(0, 0, 1080, 1920);
+      return areas.map((area) => {
+        const found = { left: Infinity, right: -1, top: Infinity, bottom: -1 };
+        for (let y = Math.round(area.top * 3); y < Math.round(area.bottom * 3); y++)
+          for (let x = Math.round(area.left * 3); x < Math.round(area.right * 3); x++) {
+            const i = 4 * (y * 1080 + x);
+            if (data[i]! > 170 && data[i + 1]! > 170) {
+              found.left = Math.min(found.left, x / 3);
+              found.right = Math.max(found.right, x / 3);
+              found.top = Math.min(found.top, y / 3);
+              found.bottom = Math.max(found.bottom, y / 3);
+            }
+          }
+        return found.right < 0 ? null : found;
+      });
+    },
+    { base64: png.toString('base64'), areas },
+  );
+}
+
+for (const size of [
+  { width: 360, height: 740, scale: 3 },
+  // The preview is 360x640 here: at three device pixels each, the size of the PNG.
+  { width: 1440, height: 900, scale: 3 },
+]) {
+  test.describe(`poster languages at ${size.width}px`, () => {
+    test.use({
+      viewport: { width: size.width, height: size.height },
+      deviceScaleFactor: size.scale,
+    });
+    test('preview and PNG agree, and nothing overflows', async ({ page }) => {
+      test.slow();
+      await restoreLibrary(
+        page,
+        [
+          'A very long synthetic title that needs more than four lines in a small tile',
+          'Donaudampfschifffahrtsgesellschaftskapitän',
+          '吾輩は猫である。名前はまだ無い。どこで生れたかとんと見当がつかぬ。',
+          'مقدمة ابن خلدون في التاريخ',
+          'क्षत्रिय और उनकी कहानियाँ',
+          'Οδύσσεια',
+        ].map((title, i) => ({
+          id: i + 1,
+          title,
+          status: 0,
+          finishYear: 2026,
+          pages: 100,
+        })),
+      );
+      await page.goto('/statistics/year/2026?pagesGoal=1&sort=title');
+      const poster = page.getByTestId('summary-poster');
+      await expect(poster).toBeVisible();
+      await page.evaluate(() => window.__bookshelf!.challenges.change(2026, 3, 500));
+      await expect(poster).toContainText('Finished pages: 600 / 500');
+      await page.getByRole('button', { name: 'Customize' }).click();
+      const language = page.getByRole('combobox', { name: 'Language', exact: true });
+      await expect(language).toHaveText('English');
+
+      for (const item of LANGUAGE_CASES) {
+        if ((await language.textContent()) !== item.name) {
+          await language.press('Enter');
+          await page.getByRole('option', { name: item.name, exact: true }).press('Enter');
+          await expect(language).toBeFocused();
+        }
+        await expect(language).toHaveText(item.name);
+        await expect(poster.locator('[lang][dir]')).toHaveAttribute('lang', item.tag);
+        await expect(poster.locator('[lang][dir]')).toHaveAttribute(
+          'dir',
+          item.rtl ? 'rtl' : 'ltr',
+        );
+        if (item.title) await expect(poster).toContainText(item.title);
+        // The app keeps its own language and direction.
+        await expect(page.getByRole('button', { name: 'Customize' })).toBeVisible();
+        expect(await page.locator('html').getAttribute('lang')).toBe('en-US');
+
+        const layout = await poster.evaluate((el) => {
+          const inner = el.firstElementChild as HTMLElement;
+          const all = inner.getBoundingClientRect();
+          const unit = all.width / 360;
+          const box = (node: Element) => {
+            const range = document.createRange();
+            range.selectNodeContents(node);
+            const r = range.getBoundingClientRect();
+            return {
+              left: (r.left - all.left) / unit,
+              right: (r.right - all.left) / unit,
+              top: (r.top - all.top) / unit,
+              bottom: (r.bottom - all.top) / unit,
+            };
+          };
+          const [header, grid] = [...inner.children];
+          return {
+            header: [...header!.children].map(box),
+            lines: [...header!.children].map((block) => {
+              const r = block.getBoundingClientRect();
+              const top = (r.top - all.top) / unit;
+              return { left: 8, right: 352, top, bottom: (r.bottom - all.top) / unit };
+            }),
+            tiles: [...grid!.children].map((tile) => {
+              const r = tile.getBoundingClientRect();
+              return {
+                left: (r.left - all.left) / unit,
+                right: (r.right - all.left) / unit,
+                top: (r.top - all.top) / unit,
+                bottom: (r.bottom - all.top) / unit,
+                text: box(tile.firstElementChild!),
+              };
+            }),
+          };
+        });
+        for (const block of layout.header) {
+          expect(block.left, item.name).toBeGreaterThanOrEqual(18);
+          expect(block.right, item.name).toBeLessThanOrEqual(342);
+          expect(block.bottom, item.name).toBeLessThanOrEqual(158);
+          // Start of the line: the right edge right to left.
+          expect(Math.abs(item.rtl ? block.right - 340 : block.left - 20), item.name).toBeLessThan(
+            3,
+          );
+        }
+        for (const tile of layout.tiles) {
+          expect(tile.text.left, item.name).toBeGreaterThanOrEqual(tile.left - 0.5);
+          expect(tile.text.right, item.name).toBeLessThanOrEqual(tile.right + 0.5);
+        }
+        // Right to left, the first tile is on the right.
+        expect(layout.tiles[0]!.left > layout.tiles[1]!.left, item.name).toBe(item.rtl);
+
+        const download = page.getByRole('button', { name: 'Download PNG' });
+        await expect(page.getByText('Poster image is ready')).toBeVisible();
+        const event = page.waitForEvent('download');
+        await download.click();
+        const png = await readFile(await (await event).path());
+        await writeFile(test.info().outputPath(`${item.tag}-export.png`), png);
+        const preview = await poster.screenshot({
+          path: test.info().outputPath(`${item.tag}-preview.png`),
+          animations: 'disabled',
+          // The sticky app bar would cover the top of the poster.
+          style: 'header { visibility: hidden !important }',
+        });
+        await expect
+          .poll(() =>
+            page.evaluate(
+              () =>
+                document.documentElement.scrollWidth <= document.documentElement.clientWidth + 1,
+            ),
+          )
+          .toBe(true);
+        // Only where the preview is 360 wide can the two images be compared point by point.
+        if (size.width < 400) continue;
+        // Every line of the header, every tile and the name below them.
+        const areas = [
+          ...layout.lines,
+          ...layout.tiles,
+          { left: 8, right: 352, top: 596, bottom: 626 },
+        ];
+        const exported = await inkBoxes(page, png, areas);
+        const shown = await inkBoxes(page, preview, areas);
+        exported.forEach((ink, area) => {
+          expect(ink, `${item.name}, area ${area}`).not.toBeNull();
+          for (const side of ['left', 'right', 'top', 'bottom'] as const)
+            expect(
+              Math.abs(shown[area]![side] - ink![side]),
+              `${item.name}, area ${area}, ${side}`,
+            ).toBeLessThan(2);
+        });
+      }
+    });
+  });
+}

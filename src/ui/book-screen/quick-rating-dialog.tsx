@@ -9,6 +9,7 @@ import { Button, Dialog, DialogActions, DialogContent, DialogTitle, Rating } fro
 import { useId, useState } from 'react';
 import { t } from '../../core/i18n/en';
 import { ratingKeyDown } from '../common/rating-keys';
+import { ratingLabels } from '../common/rating-labels';
 
 export function QuickRatingDialog({
   onCancel,
@@ -25,6 +26,7 @@ export function QuickRatingDialog({
       <DialogTitle id={titleId}>{t('rate_book')}</DialogTitle>
       <DialogContent sx={{ display: 'flex', justifyContent: 'center', py: 3 }}>
         <Rating
+          {...ratingLabels()}
           name="quick-rating"
           value={stars}
           precision={0.5}

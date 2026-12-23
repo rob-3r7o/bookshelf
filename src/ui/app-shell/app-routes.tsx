@@ -2,9 +2,8 @@
 // placeholders; their routes and URL shapes are final.
 import type { ComponentType } from 'react';
 import { createBrowserRouter, type RouteObject } from 'react-router';
-import { t } from '../../core/i18n/en';
 import { DisplayScreen } from '../display-screen/display-screen';
-import { HomeScreen } from '../home-screen/home-screen';
+import { HomeRoute } from '../welcome-screen/home-route';
 import { AppShell } from './app-shell';
 import { BookScreen } from '../book-screen/book-screen';
 import { SearchOlEditionsScreen } from '../search-ol-editions-screen/search-ol-editions-screen';
@@ -12,6 +11,7 @@ import { SearchOlScreen } from '../search-ol-screen/search-ol-screen';
 import { SearchPage } from '../search-page/search-page';
 import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-screen';
 import { TrashScreen } from '../trash-screen/trash-screen';
+import { LoadingText } from './loading-text';
 import { ScreenError } from './screen-error';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
@@ -21,14 +21,14 @@ import { StatisticsScreen } from '../statistics-screen/statistics-screen';
 /** The book form is large and not needed to show the library, so it loads apart. */
 const loadBookForm = () => import('../add-book-screen/add-book-screen');
 const bookForm = (screen: 'NewBookScreen' | 'EditBookScreen' | 'DuplicateBookScreen') => ({
-  hydrateFallbackElement: <p role="status">{t('bookshelf_loading')}</p>,
+  hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
   lazy: async () => ({ Component: (await loadScreen(loadBookForm))[screen] }),
 });
 
 /** The screens under Settings are visited rarely, so each loads when first opened. */
 const settingsScreen = (path: string, load: () => Promise<ComponentType>): RouteObject => ({
   path: `settings/${path}`,
-  hydrateFallbackElement: <p role="status">{t('bookshelf_loading')}</p>,
+  hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
   lazy: async () => ({ Component: await loadScreen(load) }),
 });
 
@@ -40,7 +40,7 @@ export const appRoutes: RouteObject[] = [
       {
         errorElement: <ScreenError />,
         children: [
-          { index: true, element: <HomeScreen /> },
+          { index: true, element: <HomeRoute /> },
           { path: 'book/new', ...bookForm('NewBookScreen') },
           { path: 'book/:id', element: <BookScreen /> },
           { path: 'book/:id/edit', ...bookForm('EditBookScreen') },
@@ -56,7 +56,7 @@ export const appRoutes: RouteObject[] = [
           { path: 'statistics', element: <StatisticsScreen /> },
           {
             path: 'statistics/year/:year',
-            hydrateFallbackElement: <p role="status">{t('bookshelf_stats_loading')}</p>,
+            hydrateFallbackElement: <LoadingText text="bookshelf_stats_loading" />,
             lazy: async () => ({
               Component: (
                 await loadScreen(() => import('../year-summary-screen/year-summary-screen'))
@@ -102,6 +102,12 @@ export const appRoutes: RouteObject[] = [
             'licences',
             async () =>
               (await import('../settings-screen/settings-licences-screen')).SettingsLicencesScreen,
+          ),
+          settingsScreen(
+            'diagnostics',
+            async () =>
+              (await import('../settings-screen/settings-diagnostics-screen'))
+                .SettingsDiagnosticsScreen,
           ),
           { path: '*', element: <NotFoundScreen /> },
         ],

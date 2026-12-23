@@ -15,6 +15,7 @@ import { RatingType } from '../../core/constants/enums/rating-type';
 import { t, type StringKey } from '../../core/i18n/en';
 import type { Book } from '../../model/book';
 import { readingLine, readTimesText } from './reading-text';
+import { ratingLabels } from '../common/rating-labels';
 
 const STATUS: Record<BookStatus, { icon: ReactElement; text: StringKey }> = {
   [BookStatus.read]: { icon: <DoneIcon />, text: 'book_status_finished' },
@@ -53,6 +54,7 @@ function RatingView({ rating, type }: { rating: number | null; type: RatingType 
   }
   return (
     <Rating
+      {...ratingLabels()}
       value={stars}
       precision={0.5}
       readOnly

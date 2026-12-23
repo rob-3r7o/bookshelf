@@ -244,7 +244,9 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
       <DialogContent
         sx={{ px: { xs: 1.5, sm: 3 }, py: 1, display: 'flex', flexDirection: 'column', gap: 1.5 }}
       >
+        {/* A picture's left stays left, and so do the handles named after its sides. */}
         <Box
+          dir="ltr"
           sx={{
             flex: 1,
             minHeight: 160,
@@ -285,7 +287,7 @@ export default function CropDialog({ source, onCancel, onApply, onError }: CropD
         </Box>
 
         <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' }}>
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
+          <Box dir="ltr" sx={{ display: 'flex', gap: 0.5 }}>
             <IconButton
               aria-label={t('bookshelf_crop_rotate_left')}
               onClick={() => rotate(-1)}

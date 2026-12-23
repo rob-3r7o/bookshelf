@@ -36,7 +36,10 @@ export function stubLibrary() {
 }
 
 export function stubStores(lib: Library = stubLibrary()) {
-  return createAppStores(lib, { storage: null, warn: () => undefined });
+  const stores = createAppStores(lib, { storage: null, warn: () => undefined });
+  // The stub library is empty: without this, `/` would show the welcome screen.
+  stores.welcome.getState().dismiss();
+  return stores;
 }
 
 export function renderRoutes(

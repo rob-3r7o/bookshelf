@@ -109,7 +109,11 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
               minHeight: 0,
             }}
           >
-            <Typography component="span" sx={{ fontSize: 14, minHeight: 0, ...clampLines(20) }}>
+            <Typography
+              component="span"
+              dir="auto"
+              sx={{ fontSize: 14, minHeight: 0, textAlign: 'left', ...clampLines(20) }}
+            >
               {title}
             </Typography>
             <Box component="span" sx={{ display: 'block' }}>
@@ -130,11 +134,12 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
       {publisher !== '' ? (
         <Typography
           component="span"
+          dir="auto"
           color="text.secondary"
           sx={{
             fontSize: 11,
             px: 0.5,
-            textAlign: showCover ? 'center' : 'start',
+            textAlign: showCover ? 'center' : 'left',
             ...clampLines(2),
           }}
         >
@@ -144,10 +149,11 @@ export function BookCardOlEdition({ edition, index, onChoose }: BookCardOlEditio
       {dateBelow ? (
         <Typography
           component="span"
+          dir="auto"
           sx={{
             fontSize: 13,
             px: 0.5,
-            textAlign: showCover ? 'center' : 'start',
+            textAlign: showCover ? 'center' : 'left',
             pb: 0.25,
             ...clampLines(1),
           }}

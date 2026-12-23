@@ -257,10 +257,18 @@ async function checkExport(page: Page, corrupt = false) {
   const tiles = poster.locator(':scope > div > div:nth-child(2) > div');
   expect(
     await tiles.evaluateAll((nodes) =>
-      nodes.map((el) => el.querySelector('img')?.alt ?? el.textContent),
+      nodes.map(
+        (el) =>
+          el.querySelector('img')?.alt ??
+          el.querySelector('[role="img"]')?.getAttribute('aria-label'),
+      ),
     ),
   ).toEqual(ids.map(title));
-  if (corrupt) await expect(tiles.first()).toHaveText(title(1));
+  if (corrupt) {
+    const shown = (await tiles.first().innerText()).replace(/\n|…$/g, '');
+    expect(shown.length).toBeGreaterThan(5);
+    expect(title(1).replaceAll(' ', '').startsWith(shown.replaceAll(' ', ''))).toBe(true);
+  }
   await expect(poster.locator('img')).toHaveCount(corrupt ? 51 : 52);
   expect(
     await poster

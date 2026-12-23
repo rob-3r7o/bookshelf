@@ -14,6 +14,7 @@ import { normalizeTag } from '../../logic/cubit/edit-book-cubit';
 import { useAppStores, useDefaultBookTags, useLibrary } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { isolate } from '../common/rtl';
 import { Announcer } from './announcer';
 
 /** Dart's field length here (the book form allows one more). */
@@ -57,7 +58,7 @@ export function SetDefaultBookTagsScreen() {
     setText('');
     if (tag === null || selected.has(tag)) return;
     defaultTags.getState().updateTag(tag);
-    setMessage(t('bookshelf_default_tag_added', [tag]));
+    setMessage(t('bookshelf_default_tag_added', [isolate(tag)]));
   };
 
   return (

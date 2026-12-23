@@ -29,6 +29,7 @@ import { sortAttribute, type SortAttribute } from '../../logic/sort/sort-attribu
 import { TAG_SEPARATOR, type Book } from '../../model/book';
 import { paths } from '../app-shell/routes';
 import { BookCover } from './book-cover';
+import { ratingLabels } from '../common/rating-labels';
 
 export interface BookCardHandlers {
   /** Click on the card's link; the collection decides between opening and selecting. */
@@ -83,11 +84,12 @@ function attributeText(attr: SortAttribute): string {
 
 function SortAttributeView({ attr }: { attr: SortAttribute }) {
   const label = ATTRIBUTE_LABELS[attr.kind];
-  if (label === null) return <Typography variant="body2">{attributeText(attr)}</Typography>;
+  const text = <bdi>{attributeText(attr)}</bdi>;
+  if (label === null) return <Typography variant="body2">{text}</Typography>;
   return (
     <Box sx={{ textAlign: 'right' }}>
       <Typography sx={{ fontSize: 12 }}>{t(label)}</Typography>
-      <Typography sx={{ fontSize: 13, fontWeight: 'bold' }}>{attributeText(attr)}</Typography>
+      <Typography sx={{ fontSize: 13, fontWeight: 'bold' }}>{text}</Typography>
     </Box>
   );
 }
@@ -127,6 +129,7 @@ function RatingView({
   }
   return (
     <Rating
+      {...ratingLabels()}
       value={stars}
       precision={0.5}
       readOnly
@@ -191,12 +194,17 @@ const publisherLine = (book: Book): string | null =>
     ? `${book.publisher ?? ''}${book.publisher !== null && book.publicationYear !== null ? ', ' : ''}${book.publicationYear ?? ''}`
     : null;
 
+// For the texts that are cut off, which take their direction from their words (`dir="auto"`, so
+// that the cut is at their end) and stay on the app's side: the style plugin makes this "right".
+const uiSide = { textAlign: 'left' } as const;
+
 const clamp = (lines: number) => ({
   display: '-webkit-box',
   WebkitLineClamp: lines,
   WebkitBoxOrient: 'vertical' as const,
   overflow: 'hidden',
   overflowWrap: 'anywhere' as const,
+  ...uiSide,
 });
 
 function BookCardImpl(props: BookCardProps) {
@@ -288,7 +296,7 @@ function BookCardImpl(props: BookCardProps) {
                   overflowWrap: 'anywhere',
                 }}
               >
-                {book.title}
+                <bdi>{book.title}</bdi>
               </Typography>
               {book.favourite ? (
                 <FavoriteIcon
@@ -301,21 +309,25 @@ function BookCardImpl(props: BookCardProps) {
               ) : null}
             </Box>
             {book.subtitle ? (
-              <Typography color="text.secondary" sx={{ fontSize: compact ? 12 : 13, ...clamp(2) }}>
+              <Typography
+                dir="auto"
+                color="text.secondary"
+                sx={{ fontSize: compact ? 12 : 13, ...clamp(2) }}
+              >
                 {book.subtitle}
               </Typography>
             ) : null}
             <Typography
               sx={{ fontSize: compact ? 13 : 14, opacity: 0.8, overflowWrap: 'anywhere' }}
             >
-              {book.author}
+              <bdi>{book.author}</bdi>
             </Typography>
             {publisher !== null ? (
               <Typography
                 color="text.secondary"
                 sx={{ fontSize: compact ? 11 : 12, overflowWrap: 'anywhere' }}
               >
-                {publisher}
+                <bdi>{publisher}</bdi>
               </Typography>
             ) : null}
             {book.status === BookStatus.read || attr ? (
@@ -384,13 +396,17 @@ function BookCardImpl(props: BookCardProps) {
               justifyContent: 'flex-end',
             }}
           >
-            <Typography sx={{ fontSize: 15, fontWeight: 'bold', ...clamp(5) }}>
+            <Typography dir="auto" sx={{ fontSize: 15, fontWeight: 'bold', ...clamp(5) }}>
               {book.title}
             </Typography>
             {book.subtitle ? (
-              <Typography sx={{ fontSize: 13, ...clamp(1) }}>{book.subtitle}</Typography>
+              <Typography dir="auto" sx={{ fontSize: 13, ...clamp(1) }}>
+                {book.subtitle}
+              </Typography>
             ) : null}
-            <Typography sx={{ fontSize: 13, ...clamp(2) }}>{book.author}</Typography>
+            <Typography dir="auto" sx={{ fontSize: 13, ...clamp(2) }}>
+              {book.author}
+            </Typography>
           </Box>
         ) : null}
         {detailed && display.showTitleOverCover ? (
@@ -408,21 +424,23 @@ function BookCardImpl(props: BookCardProps) {
                 'linear-gradient(to bottom, rgba(0,0,0,0.06), rgba(0,0,0,0.4) 10%, rgba(0,0,0,0.6) 40%, rgba(0,0,0,0.86))',
             }}
           >
-            <Typography sx={{ fontSize: 12, fontWeight: 'bold', ...clamp(3) }}>
+            <Typography dir="auto" sx={{ fontSize: 12, fontWeight: 'bold', ...clamp(3) }}>
               {book.title}
             </Typography>
             {book.subtitle ? (
-              <Typography sx={{ fontSize: 10, ...clamp(2) }}>{book.subtitle}</Typography>
+              <Typography dir="auto" sx={{ fontSize: 10, ...clamp(2) }}>
+                {book.subtitle}
+              </Typography>
             ) : null}
           </Box>
         ) : null}
       </Box>
       {detailed && !titleOver ? (
         <Box sx={{ px: 0.75, py: 0.5 }}>
-          <Typography noWrap sx={{ fontSize: 12, fontWeight: 'bold' }}>
+          <Typography dir="auto" noWrap sx={{ fontSize: 12, fontWeight: 'bold', ...uiSide }}>
             {book.title}
           </Typography>
-          <Typography noWrap sx={{ fontSize: 12 }}>
+          <Typography dir="auto" noWrap sx={{ fontSize: 12, ...uiSide }}>
             {book.author}
           </Typography>
         </Box>

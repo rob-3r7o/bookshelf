@@ -35,6 +35,8 @@ export interface BookTextFieldProps {
   /** Keeps what the user typed from being stored, e.g. digits only. */
   filter?: (text: string) => string;
   inputMode?: 'text' | 'numeric';
+  /** A code or a number: left to right in every language. */
+  ltr?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';
   autoFocus?: boolean;
   /** The draft is read-only while it is being saved. */
@@ -85,7 +87,15 @@ function Field({ params, ...p }: BookTextFieldProps & { params?: AutocompleteRen
       maxRows={lines === 'long' ? 15 : 5}
       autoFocus={p.autoFocus}
       error={p.error}
-      helperText={p.helperText ?? (p.counter ? `${value.length} / ${maxLength}` : undefined)}
+      helperText={
+        p.helperText ??
+        // Without letters `bdi` is left to right: "5 / 100" in every language.
+        (p.counter ? (
+          <bdi>
+            {value.length} / {maxLength}
+          </bdi>
+        ) : undefined)
+      }
       inputRef={p.inputRef}
       value={params ? undefined : value}
       onChange={params ? undefined : (e) => change(e.target.value)}
@@ -110,6 +120,7 @@ function Field({ params, ...p }: BookTextFieldProps & { params?: AutocompleteRen
           ...params?.slotProps.htmlInput,
           maxLength,
           inputMode: p.inputMode,
+          dir: p.ltr ? 'ltr' : undefined,
           autoCapitalize: p.autoCapitalize,
           onKeyDown: noEnter,
         },

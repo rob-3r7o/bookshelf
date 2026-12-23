@@ -77,12 +77,12 @@
 .monthly-chart-table td {
   padding: 0.3rem 0.1rem;
   border-bottom: 1px solid currentColor;
-  text-align: right;
+  text-align: end;
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
 .monthly-chart-table th:first-child {
-  text-align: left;
+  text-align: start;
 }
 @media (max-width: 420px) {
   .monthly-chart-table {

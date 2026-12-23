@@ -7,6 +7,7 @@ import {
   createChallengeStore,
   type ChallengeState,
 } from '../../logic/bloc/challenge-bloc/challenge-store';
+import { createWelcomeBloc, type WelcomeState } from '../../logic/bloc/welcome-bloc/welcome-bloc';
 import {
   createStatisticsStore,
   type StatisticsState,
@@ -93,6 +94,8 @@ export interface AppStores {
   jobs: StoreApi<LibraryJobState>;
   missingCovers: StoreApi<MissingCoversState>;
   backupReminder: StoreApi<BackupReminderState>;
+  /** Whether the welcome screen may still be shown. */
+  welcome: StoreApi<WelcomeState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
@@ -128,6 +131,7 @@ export function createAppStores(
       return browserMissingCoversDeps(new Repository(lib), lib.events);
     }),
     backupReminder,
+    welcome: createWelcomeBloc(prefs),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
       [BookStatus.inProgress]: createSortBloc(BookStatus.inProgress, prefs),

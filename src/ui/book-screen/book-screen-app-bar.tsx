@@ -21,6 +21,7 @@ import {
 import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
+import { mirrorInRtl } from '../common/rtl';
 import { bookMenuItems } from './book-menu';
 import { paths } from '../app-shell/routes';
 import { useGoBack } from '../app-shell/use-go-back';
@@ -69,7 +70,7 @@ export function BookScreenAppBar({
     <AppBar position="sticky" sx={{ bgcolor: 'background.default', color: 'text.primary' }}>
       <Toolbar>
         <IconButton edge="start" aria-label={t('bookshelf_back')} onClick={goBack} sx={{ mr: 1 }}>
-          <ArrowBackIcon />
+          <ArrowBackIcon sx={mirrorInRtl} />
         </IconButton>
         <span style={{ flex: 1 }} />
         {layout !== 'phone' ? (

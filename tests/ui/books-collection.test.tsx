@@ -430,6 +430,23 @@ describe('keyboard navigation', () => {
     expect(document.activeElement).toBe(link('Title 1'));
   });
 
+  it('Left goes forward and Right back in a right-to-left grid', () => {
+    document.documentElement.dir = 'rtl';
+    try {
+      renderCollection({ books: makeBooks(3) }, (s) => {
+        s.display.getState().setDisplayType(DisplayType.grid);
+        s.display.getState().setGridSize(3);
+      });
+      link('Title 1').focus();
+      fireEvent.keyDown(link('Title 1'), { key: 'ArrowLeft' });
+      expect(document.activeElement).toBe(link('Title 2'));
+      fireEvent.keyDown(link('Title 2'), { key: 'ArrowRight' });
+      expect(document.activeElement).toBe(link('Title 1'));
+    } finally {
+      document.documentElement.removeAttribute('dir');
+    }
+  });
+
   it('Left/Right do nothing in a list', () => {
     renderCollection({ books: makeBooks(3) });
     link('Title 1').focus();

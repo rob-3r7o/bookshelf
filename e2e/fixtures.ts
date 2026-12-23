@@ -4,14 +4,31 @@
 // browsing; there OPFS refuses sync access handles ("The operation failed for an unknown
 // transient reason"), so the database can't open. Normal Safari profiles are persistent, so
 // WebKit tests run in a fresh persistent profile per test instead.
-import { test as base } from '@playwright/test';
+import { test as base, type BrowserContext } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 
 export { expect, type Locator, type Page } from '@playwright/test';
 
-export const test = base.extend({
+/**
+ * Specs start with an empty library, where `/` shows the welcome screen. This marks it as already
+ * dismissed, as for anyone who has used the app; `test.use({ showWelcome: true })` leaves it on.
+ */
+export const dismissWelcome = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    try {
+      const key = 'bookshelf:pref:v1:WelcomeBloc';
+      if (localStorage.getItem(key) === null) {
+        localStorage.setItem(key, JSON.stringify({ show_welcome_screen: false }));
+      }
+    } catch {
+      // Pages without storage, e.g. about:blank.
+    }
+  });
+
+export const test = base.extend<{ showWelcome: boolean }>({
+  showWelcome: [false, { option: true }],
   context: async (
     {
       context,
@@ -36,10 +53,12 @@ export const test = base.extend({
       bypassCSP,
       acceptDownloads,
       serviceWorkers,
+      showWelcome,
     },
     use,
   ) => {
     if (browserName !== 'webkit') {
+      if (!showWelcome) await dismissWelcome(context);
       await use(context);
       return;
     }
@@ -68,6 +87,7 @@ export const test = base.extend({
       serviceWorkers,
     });
     try {
+      if (!showWelcome) await dismissWelcome(persistent);
       await use(persistent);
     } finally {
       await persistent.close();

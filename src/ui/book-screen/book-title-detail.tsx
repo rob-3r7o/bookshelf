@@ -14,10 +14,12 @@ export function BookTitleDetail({ book }: { book: Book }) {
   return (
     <Box sx={{ px: { xs: 0.5, md: 0 } }}>
       <Typography variant="h5" component="h1" sx={{ fontWeight: 'bold', ...wrapAnywhere }}>
-        {book.title}
+        <bdi>{book.title}</bdi>
       </Typography>
       {book.subtitle !== null ? (
-        <Typography sx={{ color: 'text.secondary', ...wrapAnywhere }}>{book.subtitle}</Typography>
+        <Typography sx={{ color: 'text.secondary', ...wrapAnywhere }}>
+          <bdi>{book.subtitle}</bdi>
+        </Typography>
       ) : null}
       <Divider sx={{ my: 1 }} />
       <MuiLink
@@ -27,7 +29,7 @@ export function BookTitleDetail({ book }: { book: Book }) {
         sx={{ fontSize: 18, ...wrapAnywhere }}
         data-testid="author-link"
       >
-        {book.author}
+        <bdi>{book.author}</bdi>
       </MuiLink>
       {tags.length > 0 ? (
         <Box

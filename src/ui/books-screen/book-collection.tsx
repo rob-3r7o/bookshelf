@@ -35,6 +35,7 @@ import {
 } from '../app-shell/app-stores';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
+import { arrowStep } from '../common/rtl';
 import { BookCard } from './book-card';
 import { GRID_GAP, gridColumns, gridRowHeight } from './grid-layout';
 import { NumberOfBooks } from './number-of-books';
@@ -277,10 +278,8 @@ export function BookCollection({
           target = index - columns;
           break;
         case 'ArrowRight':
-          if (isGrid) target = index + 1;
-          break;
         case 'ArrowLeft':
-          if (isGrid) target = index - 1;
+          if (isGrid) target = index + arrowStep(event);
           break;
         case 'Home':
           target = 0;

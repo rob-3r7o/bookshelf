@@ -29,7 +29,13 @@ async function fetchLicences(): Promise<LicenceData> {
 /** Licence files, shown as written but wrapped to the screen. */
 function FileText({ text }: { text: string }) {
   return (
-    <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mb: 2 }}>
+    <Typography
+      variant="body2"
+      // The licences are English.
+      dir="ltr"
+      lang="en"
+      sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mb: 2 }}
+    >
       {text}
     </Typography>
   );
@@ -46,7 +52,7 @@ function PackageEntry({ entry, texts }: { entry: LicencePackage; texts: string[]
       <AccordionSummary expandIcon={<ExpandMoreIcon />} sx={focusSx}>
         <Box sx={{ minWidth: 0, overflowWrap: 'anywhere' }}>
           <Typography component="span" sx={{ display: 'block' }}>
-            {entry.name}
+            <bdi>{entry.name}</bdi>
           </Typography>
           <Typography
             component="span"
@@ -54,7 +60,7 @@ function PackageEntry({ entry, texts }: { entry: LicencePackage; texts: string[]
             color="text.secondary"
             sx={{ display: 'block' }}
           >
-            {`${entry.version} · ${entry.licence}`}
+            <bdi>{`${entry.version} · ${entry.licence}`}</bdi>
           </Typography>
         </Box>
       </AccordionSummary>

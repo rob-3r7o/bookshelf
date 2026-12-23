@@ -4,6 +4,7 @@
 // wrap radio groups, so the key did nothing there. This handler moves to the first star in
 // every browser.
 import type { KeyboardEvent } from 'react';
+import { arrowStep } from './rtl';
 
 /** `onKeyDown` for a Rating whose first step is `first` stars; `select(first)` sets the value. */
 export function ratingKeyDown(first: number, select: (stars: number) => void) {
@@ -12,7 +13,7 @@ export function ratingKeyDown(first: number, select: (stars: number) => void) {
     if (!(target instanceof HTMLInputElement) || target.type !== 'radio' || target.value !== '') {
       return;
     }
-    if (event.key !== 'ArrowRight' && event.key !== 'ArrowDown') return;
+    if (event.key !== 'ArrowDown' && arrowStep(event) !== 1) return;
     const firstInput = event.currentTarget.querySelector<HTMLInputElement>(
       `input[type="radio"][value="${first}"]`,
     );

@@ -3,7 +3,7 @@
 // commands rather than panels with content; `ResponsiveSheet` itself is unchanged.
 // Both variants are modal: arrow keys move through the items, Enter activates, Esc closes, Tab
 // closes the menu, and focus goes back to the element that opened it.
-import { Drawer, Menu, MenuList, Typography } from '@mui/material';
+import { Drawer, Menu, MenuList, Typography, useTheme } from '@mui/material';
 import type { ReactNode } from 'react';
 import { useLayout } from './use-layout';
 
@@ -28,6 +28,7 @@ export function ResponsiveMenu({
   'data-testid': testId,
 }: ResponsiveMenuProps) {
   const layout = useLayout();
+  const side = useTheme().direction === 'rtl' ? 'right' : 'left';
 
   if (layout === 'phone') {
     return (
@@ -60,8 +61,8 @@ export function ResponsiveMenu({
       open={open && anchorEl !== null}
       onClose={onClose}
       anchorEl={anchorEl}
-      anchorOrigin={{ vertical: 'bottom', horizontal: 'left' }}
-      transformOrigin={{ vertical: 'top', horizontal: 'left' }}
+      anchorOrigin={{ vertical: 'bottom', horizontal: side }}
+      transformOrigin={{ vertical: 'top', horizontal: side }}
       data-testid={testId}
       slotProps={{ list: { 'aria-label': title } }}
     >

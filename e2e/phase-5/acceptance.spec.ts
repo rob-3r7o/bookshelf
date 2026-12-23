@@ -3,13 +3,12 @@
 // only the messages; the year poster under another app theme; and every settings route offline on
 // the production build with the HTTP cache off. Open Library is mocked.
 import { createHash } from 'node:crypto';
-import { once } from 'node:events';
 import { readFileSync } from 'node:fs';
-import { createServer, get } from 'node:http';
 import { join } from 'node:path';
 import { strFromU8, unzipSync } from 'fflate';
 import { paths } from '../../src/ui/app-shell/routes';
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { origin } from '../helpers/origin';
 import { restoreLibrary, sampleCover } from '../helpers/library';
 
 const VIEWPORTS = [
@@ -373,31 +372,6 @@ test.describe('journey', () => {
 
 const PRODUCTION = () => process.env.E2E_PROD_URL ?? 'http://localhost:4174';
 
-/** A disposable origin in front of the production server, so that it can really be disconnected. */
-async function origin(production: string) {
-  const upstream = new URL(production);
-  const server = createServer((request, response) => {
-    get({ hostname: upstream.hostname, port: upstream.port, path: request.url }, (answer) => {
-      response.writeHead(answer.statusCode ?? 502, answer.headers);
-      answer.pipe(response);
-    }).on('error', () => response.destroy());
-  });
-  server.listen(0, '127.0.0.1');
-  await once(server, 'listening');
-  const address = server.address();
-  if (!address || typeof address === 'string') throw new Error('Missing local port');
-  return {
-    url: `http://127.0.0.1:${address.port}`,
-    async disconnect() {
-      if (!server.listening) return;
-      const closed = once(server, 'close');
-      server.close();
-      server.closeAllConnections();
-      await closed;
-    },
-  };
-}
-
 /** Each settings route, with something on it that only the loaded screen has. */
 const ROUTES: readonly (readonly [string, string, (page: Page) => Locator])[] = [
   [paths.settings, '', (p) => tile(p, '', 'Backup and restore')],
@@ -424,6 +398,11 @@ const ROUTES: readonly (readonly [string, string, (page: Page) => Locator])[] = 
   [paths.settingsAppearance, '-appearance', (p) => tile(p, '-appearance', 'App theme mode')],
   [paths.settingsAccent, '-accent', (p) => p.getByRole('button', { name: 'Default colour' })],
   [paths.settingsLicences, '-licences', (p) => p.getByRole('button', { name: /^react \d/ })],
+  [
+    paths.settingsDiagnostics,
+    '-diagnostics',
+    (p) => p.getByRole('button', { name: 'Check the database' }),
+  ],
 ];
 
 test.describe('offline, production build', () => {

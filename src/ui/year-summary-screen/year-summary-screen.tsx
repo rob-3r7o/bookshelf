@@ -13,6 +13,7 @@ import {
 import { useMemo, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { t } from '../../core/i18n/en';
+import { LANGUAGES } from '../../core/i18n/languages';
 import { occurrencesForYear, statisticsForYear } from '../../logic/statistics/compute-statistics';
 import {
   defaultSummaryOptions,
@@ -28,6 +29,7 @@ import { selectableYears, statisticsPath } from '../statistics-screen/statistics
 import { YearSummaryImage } from './widgets/year-summary-image';
 import { useSummaryCovers } from './use-summary-covers';
 import { SummaryExportControls } from './summary-export-controls';
+import { usePosterLanguage } from './use-poster-language';
 
 export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
   const { year: rawYear } = useParams();
@@ -35,6 +37,8 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
   const navigate = useNavigate();
   const state = useStatistics((s) => s);
   const [customize, setCustomize] = useState(false);
+  const poster = usePosterLanguage();
+  const { language } = poster;
   const year = rawYear && /^-?(0|[1-9]\d*)$/.test(rawYear) ? Number(rawYear) : NaN;
   const currentYear = useCurrentLocalYear(clock);
   const valid =
@@ -67,8 +71,8 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
   );
   const goal = state.goals?.challenges.find((entry) => entry.year === year) ?? null;
   const exportInput = useMemo(
-    () => selection && { year, selection, options, goal, images },
-    [year, selection, options, goal, images],
+    () => selection && { year, selection, options, goal, images, language },
+    [year, selection, options, goal, images, language],
   );
   const backPath = Number.isSafeInteger(year) ? statisticsPath(year) : statisticsPath('all');
   return (
@@ -104,6 +108,9 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
             <Button aria-expanded={customize} onClick={() => setCustomize((value) => !value)}>
               {t('customize')}
             </Button>
+            {poster.failed && (
+              <Typography role="alert">{t('bookshelf_language_load_failed')}</Typography>
+            )}
             {customize && (
               <Box
                 sx={{
@@ -115,6 +122,22 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
                   p: 1,
                 }}
               >
+                <Box sx={{ minWidth: 0 }}>
+                  <span id="summary-language">{t('language')}</span>
+                  <Select
+                    labelId="summary-language"
+                    fullWidth
+                    size="small"
+                    value={poster.selected}
+                    onChange={(event) => void poster.choose(event.target.value)}
+                  >
+                    {LANGUAGES.map(({ tag, name }) => (
+                      <MenuItem key={tag} value={tag}>
+                        <span lang={tag}>{name}</span>
+                      </MenuItem>
+                    ))}
+                  </Select>
+                </Box>
                 <Box sx={{ minWidth: 0 }}>
                   <span id="summary-rating">{t('rating')}</span>
                   <Select
@@ -222,11 +245,12 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
                 ) : null}
                 <Typography>{t('bookshelf_summary_cover_filter_help')}</Typography>
                 <Button
-                  onClick={() =>
+                  onClick={() => {
+                    poster.reset();
                     void navigate(summaryOptionsPath(year, defaultSummaryOptions), {
                       replace: true,
-                    })
-                  }
+                    });
+                  }}
                 >
                   {t('bookshelf_summary_reset_filters')}
                 </Button>
@@ -259,19 +283,22 @@ export function YearSummaryScreen({ clock }: { clock?: () => Date }) {
               options={options}
               goal={goal}
               images={images}
+              language={language}
             />
+            {/* No image while the chosen language loads: it would still be the previous one. */}
             {state.status === 'ready' && exportInput && (
-              <SummaryExportControls input={exportInput} preparing={preparing} />
+              <SummaryExportControls input={exportInput} preparing={preparing || poster.loading} />
             )}
-            <Typography>{t('bookshelf_summary_english_image_note')}</Typography>
             <Typography component="h2" variant="h6">
               {t('finished_books')}
             </Typography>
             <Box component="ol" sx={{ pl: 3, minWidth: 0 }}>
               {selection.matches.map((item) => (
                 <li key={item.originalIndex}>
-                  <Link to={`/book/${item.bookId}`}>{item.title}</Link> — {item.author} —{' '}
-                  {item.finishDate.toIso8601String()}
+                  <Link to={`/book/${item.bookId}`}>
+                    <bdi>{item.title}</bdi>
+                  </Link>{' '}
+                  — <bdi>{item.author}</bdi> — <bdi>{item.finishDate.toIso8601String()}</bdi>
                 </li>
               ))}
             </Box>

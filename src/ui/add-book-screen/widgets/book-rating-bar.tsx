@@ -7,6 +7,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { Box, IconButton, Rating } from '@mui/material';
 import { ratingKeyDown } from '../../common/rating-keys';
 import { ab } from '../strings';
+import { ratingLabels } from '../../common/rating-labels';
 
 export function BookRatingBar({
   rating,
@@ -36,12 +37,12 @@ export function BookRatingBar({
       }}
     >
       <Rating
+        {...ratingLabels()}
         name="book-rating"
         value={rating === null ? null : rating / 10}
         precision={0.5}
         size="large"
         readOnly={readOnly}
-        getLabelText={(value) => `${value} Stars`}
         sx={{ fontSize: 42, '& .MuiRating-icon': { px: 0.25 } }}
         onChange={(_, value) => (value === null ? onClear() : onChange(value))}
         onKeyDown={ratingKeyDown(0.5, onChange)}
