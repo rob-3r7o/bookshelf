@@ -1,13 +1,12 @@
 // Italian for the texts that exist only in Bookshelf (`bookshelf_*` in en.ts); the others come from
 // Openreads (languages/it-IT.json). Loaded with that file. Same words as Openreads' translation:
 // copertina, etichetta, voto, lettura; informal "tu". `{}` stand in the same order as in English.
-import type { Dictionary, MessageKey } from './en';
+import type { BookshelfTexts } from './en';
 
-type BookshelfKey = Extract<MessageKey, `bookshelf_${string}`>;
+export const bookshelfIt: BookshelfTexts = {
+  // Not translated by Openreads yet.
+  csv_not_valid: "Questo file CSV non corrisponde all'importazione scelta",
 
-export const bookshelfIt: {
-  readonly [K in BookshelfKey]: Dictionary[K] extends string ? string : never;
-} = {
   bookshelf_language_load_failed:
     'Impossibile caricare la lingua. Controlla la connessione, ricarica la pagina e riprova.',
   bookshelf_scanner_torch_on: 'Accendi la torcia',

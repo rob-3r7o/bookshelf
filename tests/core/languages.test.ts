@@ -4,7 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, setDateLanguage } from '../../src/core/i18n/dates';
 import { en, plural, setTexts, t, type Texts } from '../../src/core/i18n/en';
-import { LANGUAGES, loadTexts, matchLanguage } from '../../src/core/i18n/languages';
+import { LANGUAGES, OWN_TEXTS, loadTexts, matchLanguage } from '../../src/core/i18n/languages';
 import { DartDateTime } from '../../src/model/dart-date-time';
 // @ts-expect-error a plain script without types
 import * as script from '../../scripts/languages.mjs';
@@ -50,13 +50,10 @@ describe('language files', () => {
   });
 });
 
-describe('Italian', () => {
-  it('has every text of Bookshelf, and nothing left in English by mistake', async () => {
-    const texts = await loadTexts('it-IT');
-    const ours = Object.entries(en).filter(([key]) => key.startsWith('bookshelf_'));
-    const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);
-    for (const [key] of ours) expect(texts[key], key).toBeTruthy();
-    expect(same.map((key) => key.slice('bookshelf_'.length)).sort()).toEqual([
+describe("Bookshelf's own texts", () => {
+  /** The same word in the other language, on purpose (without `bookshelf_`). */
+  const SAME: Record<string, string[]> = {
+    'it-IT': [
       'app_name',
       'color_lime',
       'crop_ratio_1_1',
@@ -69,8 +66,75 @@ describe('Italian', () => {
       'goal_percentage',
       'licence_name',
       'summary_brand',
-    ]);
-  });
+    ],
+    'de-DE': [
+      'app_name',
+      'color_cyan',
+      'color_indigo',
+      'color_orange',
+      'color_pink',
+      'crop_original',
+      'crop_ratio_1_1',
+      'crop_ratio_2_3',
+      'crop_ratio_3_4',
+      'diagnostics_browser',
+      'diagnostics_offline',
+      'diagnostics_online',
+      'licence_name',
+      'month_april',
+      'month_august',
+      'month_november',
+      'month_september',
+      'stats_chart_format',
+      'status_label',
+      'summary_brand',
+    ],
+    'es-ES': [
+      'app_name',
+      'crop_original',
+      'crop_ratio_1_1',
+      'crop_ratio_2_3',
+      'crop_ratio_3_4',
+      'goal_percentage',
+      'stats_chart_total',
+      'summary_brand',
+    ],
+    'fr-FR': [
+      'app_name',
+      'color_cyan',
+      'color_indigo',
+      'color_orange',
+      'crop_original',
+      'crop_ratio_1_1',
+      'crop_ratio_2_3',
+      'crop_ratio_3_4',
+      'licence_name',
+      'stats_chart_format',
+      'stats_chart_total',
+      'summary_brand',
+    ],
+  };
+
+  it.each(Object.keys(OWN_TEXTS))(
+    '%s has every one of them, and nothing left in English by mistake',
+    async (tag) => {
+      const texts = await loadTexts(tag);
+      const ours = Object.entries(en).filter(([key]) => key.startsWith('bookshelf_'));
+      const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);
+      for (const [key] of ours) expect(texts[key], key).toBeTruthy();
+      expect(same.map((key) => key.slice('bookshelf_'.length)).sort()).toEqual(SAME[tag]);
+    },
+  );
+});
+
+it('our own texts replace none that Openreads has', async () => {
+  for (const [tag, load] of Object.entries(OWN_TEXTS)) {
+    const upstream = JSON.parse(readFileSync(path.join(outDir, `${tag}.json`), 'utf8')) as Texts;
+    expect(
+      Object.keys(await load()).filter((key) => key in upstream),
+      tag,
+    ).toEqual([]);
+  }
 });
 
 describe('matchLanguage', () => {

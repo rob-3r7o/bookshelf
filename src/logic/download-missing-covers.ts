@@ -74,8 +74,11 @@ export interface MissingCoversRun {
 
 type Item = Awaited<ReturnType<Repository['listBooksMissingCovers']>>[number];
 type Outcome = 'found' | 'notFound' | 'skipped' | 'failed';
-/** `network`: maybe blocked or offline, so not final yet. */
-type Attempt = Outcome | 'throttled' | 'network' | 'ended';
+/**
+ * `network`: maybe blocked or offline, so not final yet. `tryIsbn`: the edition has no usable cover,
+ * the ISBN may have one.
+ */
+type Attempt = Outcome | 'tryIsbn' | 'throttled' | 'network' | 'ended';
 
 /** What to ask for a book's cover with, in order; each is null when the book has none. */
 export function coverLookups(book: { isbn: string | null; olid: string | null }): {
@@ -162,30 +165,15 @@ export function startMissingCovers(
     report();
   };
 
-  const attempt = async (item: Item): Promise<Attempt> => {
+  const attempt = async (item: Item, byIsbn: boolean): Promise<Attempt> => {
     const { edition, isbn } = coverLookups(item);
     try {
-      const byEdition = edition !== null && !editionTried.has(item.id);
-      let res = byEdition ? await deps.download({ edition }, abort.signal) : null;
+      const res = await deps.download(byIsbn ? { isbn } : { edition }, abort.signal);
       if (ended !== null) return 'ended';
-      let wanted: { olid: string } | { isbn: string } | null = byEdition
-        ? { olid: item.olid! }
-        : null;
-      // No cover, or an unusable one, for the edition: the ISBN may still have one.
       const unusable =
-        res === null ||
         res.kind === 'not-found' ||
         (res.kind === 'error' && (res.reason === 'bad-data' || res.reason === 'server'));
-      if (unusable && isbn !== null) {
-        if (byEdition) {
-          editionTried.add(item.id);
-          progress.lookups++;
-        }
-        wanted = { isbn };
-        res = await deps.download({ isbn }, abort.signal);
-        if (ended !== null) return 'ended';
-      }
-      if (res === null || wanted === null) return 'skipped';
+      if (unusable && !byIsbn && isbn !== null) return 'tryIsbn';
       if (res.kind === 'not-found') return 'notFound';
       if (res.kind === 'error') {
         if (res.reason === 'throttled') return 'throttled';
@@ -195,7 +183,11 @@ export function startMissingCovers(
       if (ended !== null) return 'ended';
       const written = await deps.repo.setCoverIfStillMissing(
         item.id,
-        { ...wanted, coversGeneration: item.generation },
+        {
+          isbn: item.isbn,
+          ...(byIsbn ? {} : { olid: item.olid }),
+          coversGeneration: item.generation,
+        },
         prepared.bytes,
         prepared.blurHash,
         { stillWanted: () => ended === null },
@@ -212,12 +204,17 @@ export function startMissingCovers(
   /** Works on the pending books until there are none, or a reason to pause. */
   const pass = async () => {
     let pause: MissingCoversWait['reason'] | null = null;
-    /** Some request got a real answer: the block is over. */
-    let answered = false;
+    /**
+     * Requests by ISBN (true) or by edition (false) that got a real answer: that kind is not blocked.
+     * One says nothing about the other, only ISBNs are limited.
+     */
+    const answered = new Set<boolean>();
+    /** The kind of request that led to the pause. */
+    let pausedBy = false;
     /** Orders the starts and ends of requests. */
     let step = 0;
     /** Books whose request failed on the network, and when. */
-    let unsure: { item: Item; failedAt: number }[] = [];
+    let unsure: { item: Item; byIsbn: boolean; failedAt: number }[] = [];
     const again: Item[] = [];
     const worker = async () => {
       while (ended === null && pause === null) {
@@ -229,25 +226,37 @@ export function startMissingCovers(
           continue;
         }
         const startedAt = ++step;
-        const outcome = await attempt(item);
+        const byIsbn = needsIsbn(item);
+        const outcome = await attempt(item, byIsbn);
         // `end` may have been called while waiting; a cover already committed still counts.
         if (outcome === 'ended') return;
         if (outcome === 'throttled') {
           again.push(item);
+          if (pause === null) pausedBy = byIsbn;
           pause ??= 'throttled';
         } else if (outcome === 'network') {
-          unsure.push({ item, failedAt: ++step });
+          unsure.push({ item, byIsbn, failedAt: ++step });
+          if (pause === null) pausedBy = byIsbn;
           if (!deps.connectivity.isOnline) pause = 'offline';
-          else if (unsure.length >= NETWORK_ERRORS_BEFORE_PAUSE) pause ??= 'throttled';
+          else if (unsure.filter((u) => u.byIsbn === byIsbn).length >= NETWORK_ERRORS_BEFORE_PAUSE)
+            pause ??= 'throttled';
         } else {
-          answered = true;
+          answered.add(byIsbn);
           // Requests get through again, so what failed before this one was sent was no block. A slow
           // answer to an older request proves nothing.
           if (pause === null) {
-            for (const u of unsure) if (u.failedAt < startedAt) finish(u.item, 'failed');
-            unsure = unsure.filter((u) => u.failedAt > startedAt);
+            const isOver = (u: (typeof unsure)[number]) =>
+              u.byIsbn === byIsbn && u.failedAt < startedAt;
+            for (const u of unsure) if (isOver(u)) finish(u.item, 'failed');
+            unsure = unsure.filter((u) => !isOver(u));
           }
-          finish(item, outcome);
+          if (outcome === 'tryIsbn') {
+            // At the end: the editions of the other books come first.
+            editionTried.add(item.id);
+            progress.lookups++;
+            pending.push(item);
+            report();
+          } else finish(item, outcome);
         }
       }
     };
@@ -257,7 +266,10 @@ export function startMissingCovers(
     else again.push(...unsure.map((u) => u.item));
     pending.push(...again);
     pending.sort(inOrder);
-    return { pause: pause as MissingCoversWait['reason'] | null, answered };
+    return {
+      pause: pause as MissingCoversWait['reason'] | null,
+      answered: answered.has(pausedBy),
+    };
   };
 
   /** Resolves with false when `continueNow` cut a timed wait short. */

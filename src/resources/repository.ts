@@ -465,20 +465,22 @@ export class Repository {
 
   /**
    * Sets a downloaded cover only if, under the lock, the book still exists, is not deleted, has no
-   * cover, its normalised ISBN is `expected.isbn`'s (or its Open Library id `expected.olid`) and the covers generation is unchanged (a
-   * restore in between skips it). Writes the cover file, `has_cover` and `blur_hash`, nothing
-   * else: no `date_modified` (Dart), but the revision is bumped (the cover really changed).
+   * cover, its normalised ISBN is `expected.isbn`'s and its Open Library id `expected.olid` (when
+   * given), and the covers generation is unchanged (a restore in between skips it). Writes the cover
+   * file, `has_cover` and `blur_hash`, nothing else: no `date_modified` (Dart), but the revision is
+   * bumped (the cover really changed).
    * `stillWanted` is checked once the lock is held and immediately before the database commit.
    * Cancellation after the file write removes the uncommitted file.
    */
   setCoverIfStillMissing = async (
     id: number,
-    expected: ({ isbn: string } | { olid: string }) & { coversGeneration: string },
+    expected: { isbn: string | null; olid?: string | null; coversGeneration: string },
     bytes: Uint8Array,
     blurHash: string | null,
     opts: { stillWanted?: () => boolean } = {},
   ): Promise<'written' | 'skipped' | 'cancelled'> => {
     const want = { ...expected };
+    const isbnOf = (isbn: unknown) => (typeof isbn === 'string' ? normalizeIsbn(isbn) : '');
     const result = await withLibraryLock(async () => {
       if (opts.stillWanted?.() === false) return 'cancelled' as const;
       const rows = await this.lib.db.select(
@@ -490,9 +492,8 @@ export class Repository {
         !row ||
         Number(row.deleted) !== 0 ||
         Number(row.has_cover) !== 0 ||
-        ('isbn' in want
-          ? typeof row.isbn !== 'string' || normalizeIsbn(row.isbn) !== normalizeIsbn(want.isbn)
-          : row.olid !== want.olid) ||
+        isbnOf(row.isbn) !== isbnOf(want.isbn) ||
+        ('olid' in want && row.olid !== want.olid) ||
         String(row.generation) !== want.coversGeneration
       ) {
         return 'skipped' as const;

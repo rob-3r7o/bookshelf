@@ -690,7 +690,7 @@ describe('covers by Open Library edition', () => {
     await repo.addBook(book('b', null, { olid: 'OL5M' }), { kind: 'keep' });
     const { targets, download } = asked((t) => ('edition' in t ? { kind: 'not-found' } : found()));
     const res = await downloadMissingCovers(deps(repo, download, { concurrency: 1 }));
-    expect(targets).toEqual([{ edition: EDITION }, { isbn: ISBN_A }, { edition: 'OL5M' }]);
+    expect(targets).toEqual([{ edition: EDITION }, { edition: 'OL5M' }, { isbn: ISBN_A }]);
     expect(res).toMatchObject({ found: 1, notFound: 1, lookups: 1 });
   });
 
@@ -717,4 +717,50 @@ describe('covers by Open Library edition', () => {
     expect(res).toMatchObject({ found: 0, skipped: 1 });
     expect(row(lib, id).has_cover).toBe(0);
   });
+
+  it('a book whose ISBN changed meanwhile is skipped, though its edition stayed', async () => {
+    const { repo } = await setup();
+    const id = await repo.addBook(book('a', ISBN_A, { olid: EDITION }), { kind: 'keep' });
+    const res = await downloadMissingCovers(
+      deps(repo, async () => {
+        await repo.updateBook((await repo.getBook(id))!.copyWith({ isbn: ISBN_B }));
+        return found();
+      }),
+    );
+    expect(res).toMatchObject({ found: 0, skipped: 1 });
+  });
+
+  // Every other edition has no cover, and Open Library stops answering by ISBN after 5 requests.
+  it.each(['throttled', 'network'] as const)(
+    'all editions are done before the limit pauses the run, and no blocked book fails (%s)',
+    async (reason) => {
+      const { repo } = await setup();
+      await repo.importAdditionalBooks(
+        Array.from({ length: 40 }, (_, i) =>
+          book(`b${i}`, String(1_000_000_000 + i), { olid: `OL${i + 1}M` }),
+        ),
+      );
+      let editions = 0;
+      let isbns = 0;
+      const paused = new Promise<Readonly<MissingCoversProgress>>((resolve) => {
+        const run = startMissingCovers(
+          deps(repo, async (target) => {
+            await Promise.resolve();
+            if ('edition' in target && target.edition)
+              return ++editions % 2 ? found() : { kind: 'not-found' };
+            return ++isbns <= 5 ? found() : { kind: 'error', reason, offline: false };
+          }),
+          {
+            onProgress: (p) => {
+              if (!p.wait) return;
+              run.cancel();
+              resolve(p);
+            },
+          },
+        );
+      });
+      expect(await paused).toMatchObject({ failed: 0, found: 25, done: 25, lookups: 20 });
+      expect(editions).toBe(40);
+    },
+  );
 });

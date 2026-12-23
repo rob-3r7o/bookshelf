@@ -12,20 +12,29 @@ import { ScreenAppBar } from './screen-app-bar';
 import { ScreenLoadError } from './screen-load-error';
 
 export function ScreenError() {
-  const notLoaded = useRouteError() instanceof ScreenLoadError;
+  const error = useRouteError();
+  const notLoaded = error instanceof ScreenLoadError;
   const location = useLocation();
   const navigate = useNavigate();
   const stores = useContext(AppStoresContext);
+  // `error` is a new one after every failed try.
   useEffect(() => {
-    if (!notLoaded) return;
-    const covers = stores?.missingCovers.getState().phase;
-    const busy =
-      stores?.jobs.getState().job != null ||
-      covers === 'running' ||
-      covers === 'waiting' ||
-      covers === 'rate-limited';
-    if (!busy) reloadOnce();
-  }, [notLoaded, stores]);
+    if (!(error instanceof ScreenLoadError)) return undefined;
+    let shown = true;
+    const busy = () => {
+      const covers = stores?.missingCovers.getState().phase;
+      return (
+        stores?.jobs.getState().job != null ||
+        covers === 'running' ||
+        covers === 'waiting' ||
+        covers === 'rate-limited'
+      );
+    };
+    if (!busy()) void reloadOnce(() => shown && !busy());
+    return () => {
+      shown = false;
+    };
+  }, [error, stores]);
   const retry = () => {
     // The router asks for the code again; the rest of the app stays as it is. After a crash only
     // a fresh start is safe.

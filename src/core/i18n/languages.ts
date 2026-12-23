@@ -1,7 +1,7 @@
 // Port of lib/core/constants/locale.dart and lib/model/app_language.dart: the languages the app
 // offers, in Openreads' order. Left out: those with almost no texts upstream (bo, fa, fil-PH, hu,
 // ml, my, ne, pa-PK, zh-Hant), which would show the app in English.
-import { isRtl, type Texts } from './en';
+import { isRtl, type BookshelfTexts, type Texts } from './en';
 
 export interface AppLanguage {
   /** BCP 47 tag, also the file name in `languages/`. */
@@ -56,14 +56,21 @@ export const directionOf = (tag: string): 'ltr' | 'rtl' => (isRtl(tag) ? 'rtl' :
 
 const files = import.meta.glob<Texts>('./languages/*.json', { import: 'default' });
 
+/** The languages that also have Bookshelf's own texts; the others show those in English. */
+export const OWN_TEXTS: Readonly<Record<string, () => Promise<BookshelfTexts>>> = {
+  'de-DE': async () => (await import('./bookshelf-de')).bookshelfDe,
+  'es-ES': async () => (await import('./bookshelf-es')).bookshelfEs,
+  'fr-FR': async () => (await import('./bookshelf-fr')).bookshelfFr,
+  'it-IT': async () => (await import('./bookshelf-it')).bookshelfIt,
+};
+
 /** The texts of a language: its own chunk, kept offline by the service worker. */
 export async function loadTexts(tag: string): Promise<Texts> {
   if (tag === ENGLISH) return {};
   const load = files[`./languages/${tag}.json`];
   if (!load) throw new Error(`Unknown language ${tag}`);
-  if (tag !== 'it-IT') return load();
-  const [texts, own] = await Promise.all([load(), import('./bookshelf-it')]);
-  return { ...texts, ...own.bookshelfIt };
+  const [texts, own] = await Promise.all([load(), OWN_TEXTS[tag]?.()]);
+  return { ...texts, ...own };
 }
 
 export const isLanguage = (tag: unknown): tag is string =>

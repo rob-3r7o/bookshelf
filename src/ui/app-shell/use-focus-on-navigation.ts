@@ -17,19 +17,33 @@ const FOLLOW_MS = 5000;
 /** After Back, how long the page has to show what was used before its title is taken. */
 const RETURN_MS = 400;
 
-/** Finds the element again when its page is drawn anew. */
-const selectorOf = (target: EventTarget | null): string | null => {
+/** How to find an element again when its page is drawn anew. */
+interface Used {
+  selector: string;
+  /** Among those that match: two cards can link to the same book. */
+  index: number;
+}
+
+function usedOf(target: EventTarget | null, page: HTMLElement): Used | null {
   const el = target instanceof Element ? target.closest('a[href], button[id], input[id]') : null;
+  if (!el) return null;
+  const href = el.getAttribute('href');
   // React's own ids (`_r_1_`) change with every drawing of the page.
-  if (el?.id && !el.id.includes('_r_')) return `#${CSS.escape(el.id)}`;
-  const href = el?.getAttribute('href');
-  return href ? `a[href="${CSS.escape(href)}"]` : null;
-};
+  const selector =
+    el.id && !el.id.includes('_r_')
+      ? `#${CSS.escape(el.id)}`
+      : href
+        ? `a[href="${CSS.escape(href)}"]`
+        : null;
+  return selector === null
+    ? null
+    : { selector, index: [...page.querySelectorAll(selector)].indexOf(el) };
+}
 
 export function useFocusOnNavigation(main: RefObject<HTMLElement | null>): void {
   const { pathname, key } = useLocation();
   const type = useNavigationType();
-  const used = useRef(new Map<string, string>());
+  const used = useRef(new Map<string, Used>());
   const shown = useRef<string | null>(null);
 
   // What is used on each visit of a page. (Safari does not focus a clicked link.)
@@ -37,8 +51,8 @@ export function useFocusOnNavigation(main: RefObject<HTMLElement | null>): void 
     const el = main.current;
     if (!el) return undefined;
     const note = (e: Event) => {
-      const selector = selectorOf(e.target);
-      if (selector) used.current.set(key, selector);
+      const found = usedOf(e.target, el);
+      if (found) used.current.set(key, found);
     };
     el.addEventListener('focusin', note);
     el.addEventListener('click', note, true);
@@ -53,26 +67,37 @@ export function useFocusOnNavigation(main: RefObject<HTMLElement | null>): void 
   useLayoutEffect(() => {
     if (scrolled.current === pathname) return;
     scrolled.current = pathname;
-    if (type === NavigationType.Push) window.scrollTo?.(0, 0);
+    if (type !== NavigationType.Pop) window.scrollTo?.(0, 0);
   }, [pathname, type]);
+
+  // The name of the tab and of the history entry: the title, whenever it changes.
+  useEffect(() => {
+    const el = main.current;
+    if (!el) return undefined;
+    const name = () => {
+      const app = t('bookshelf_app_name');
+      const title = el.querySelector('h1')?.textContent.trim() ?? '';
+      const next = title === '' || title === app ? app : `${title} – ${app}`;
+      if (document.title !== next) document.title = next;
+    };
+    name();
+    const observer = new MutationObserver(name);
+    observer.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => observer.disconnect();
+  }, [main]);
 
   useEffect(() => {
     const first = shown.current === null;
     if (shown.current === pathname) return undefined;
     shown.current = pathname;
+    if (first) return undefined; // the browser's own order is right on the first page
     const startedAt = performance.now();
     const back = type === NavigationType.Pop ? used.current.get(key) : undefined;
 
     const place = () => {
+      if ((document.activeElement ?? document.body) !== document.body) return;
       const title = main.current?.querySelector<HTMLElement>('h1');
-      if (title) {
-        const app = t('bookshelf_app_name');
-        const name = title.textContent.trim();
-        document.title = name === '' || name === app ? app : `${name} – ${app}`;
-      }
-      // On the first page the browser's own order is right.
-      if (first || (document.activeElement ?? document.body) !== document.body) return;
-      const opener = back === undefined ? null : main.current?.querySelector<HTMLElement>(back);
+      const opener = back && main.current?.querySelectorAll<HTMLElement>(back.selector)[back.index];
       if (opener) opener.focus();
       else if (title && (back === undefined || performance.now() - startedAt >= RETURN_MS)) {
         title.tabIndex = -1;
@@ -81,8 +106,7 @@ export function useFocusOnNavigation(main: RefObject<HTMLElement | null>): void 
     };
     // The page draws in steps: its code, then its data.
     const observer = new MutationObserver(place);
-    if (main.current)
-      observer.observe(main.current, { childList: true, subtree: true, characterData: true });
+    if (main.current) observer.observe(main.current, { childList: true, subtree: true });
     const later = back === undefined ? undefined : setTimeout(place, RETURN_MS);
     const stop = () => {
       observer.disconnect();

@@ -6,8 +6,6 @@ import { DisplayScreen } from '../display-screen/display-screen';
 import { HomeRoute } from '../welcome-screen/home-route';
 import { AppShell } from './app-shell';
 import { BookScreen } from '../book-screen/book-screen';
-import { SearchOlEditionsScreen } from '../search-ol-editions-screen/search-ol-editions-screen';
-import { SearchOlScreen } from '../search-ol-screen/search-ol-screen';
 import { SearchPage } from '../search-page/search-page';
 import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-screen';
 import { TrashScreen } from '../trash-screen/trash-screen';
@@ -24,6 +22,10 @@ const bookForm = (screen: 'NewBookScreen' | 'EditBookScreen' | 'DuplicateBookScr
   hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
   lazy: async () => ({ Component: (await loadScreen(loadBookForm))[screen] }),
 });
+
+/** So are the searches in Open Library, with all that reads its answers. */
+const loadOlSearch = () => import('../search-ol-screen/search-ol-screen');
+const loadOlEditions = () => import('../search-ol-editions-screen/search-ol-editions-screen');
 
 /** The screens under Settings are visited rarely, so each loads when first opened. */
 const settingsScreen = (path: string, load: () => Promise<ComponentType>): RouteObject => ({
@@ -46,8 +48,18 @@ export const appRoutes: RouteObject[] = [
           { path: 'book/:id/edit', ...bookForm('EditBookScreen') },
           { path: 'book/:id/duplicate', ...bookForm('DuplicateBookScreen') },
           { path: 'search', element: <SearchPage /> },
-          { path: 'add/search', element: <SearchOlScreen /> },
-          { path: 'add/work/:work/editions', element: <SearchOlEditionsScreen /> },
+          {
+            path: 'add/search',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({ Component: (await loadScreen(loadOlSearch)).SearchOlScreen }),
+          },
+          {
+            path: 'add/work/:work/editions',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({
+              Component: (await loadScreen(loadOlEditions)).SearchOlEditionsScreen,
+            }),
+          },
           { path: 'trash', element: <TrashScreen /> },
           { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
           { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
@@ -117,11 +129,11 @@ export const appRoutes: RouteObject[] = [
 ];
 
 /**
- * Fetches the book form as soon as the app is on screen: opening it is then immediate, and works
- * when the connection goes away. A failure is not final, the route tries again.
+ * Fetches the screens for adding a book as soon as the app is on screen: opening them is then
+ * immediate, and works when the connection goes away. A failure is not final, the route tries again.
  */
-export function preloadBookForm() {
-  loadBookForm().catch(() => undefined);
+export function preloadAddScreens() {
+  for (const load of [loadBookForm, loadOlSearch, loadOlEditions]) load().catch(() => undefined);
 }
 
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;

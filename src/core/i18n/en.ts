@@ -770,6 +770,15 @@ export const en = {
 export type Dictionary = typeof en;
 /** Top-level keys, as in upstream's LocaleKeys. */
 export type MessageKey = keyof Dictionary;
+/**
+ * The texts that exist only in Bookshelf, in another language, and any that Openreads has not
+ * translated into it yet.
+ */
+export type BookshelfTexts = {
+  readonly [K in Extract<MessageKey, `bookshelf_${string}`>]: Dictionary[K] extends string
+    ? string
+    : never;
+} & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

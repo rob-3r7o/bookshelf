@@ -619,6 +619,7 @@ describe('ISBN chip', () => {
       }),
     );
     const { router } = setup('/add/search');
+    await screen.findByTestId('route-ol-search');
     fireEvent.change(field(), { target: { value: '9780306406157' } });
     fireEvent.click(radio('ISBN'));
     expect(lookupIsbnMock).toHaveBeenCalledTimes(1);
@@ -641,6 +642,7 @@ describe('ISBN chip', () => {
       }),
     );
     const { router } = setup('/add/search');
+    await screen.findByTestId('route-ol-search');
     fireEvent.change(field(), { target: { value: '9780306406157' } });
     fireEvent.click(radio('ISBN'));
     fireEvent.change(field(), { target: { value: 'new title' } });

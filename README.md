@@ -29,6 +29,10 @@ installed.
   data table. Negative page counts from imported data are drawn below zero, not hidden.
 - **Goals.** A books goal, a pages goal or both for each year. Changing or removing a goal asks for
   confirmation.
+- **Pace.** For the current year, how far a goal is ahead of or behind an even pace. Today does not
+  count yet, and less than one book or page counts as on schedule.
+- **Comparing years.** A year can be compared with another: totals, averages and finished books by
+  month. While one of them is not over, books are also counted up to the same day in both.
 - **Year summary.** A 1080×1920 PNG poster to download, or to share where the browser supports
   sharing files. It shows up to 52 books; its totals cover the whole year. "Show only books with
   covers" goes by the book's cover flag, so a cover file that cannot be read shows a title tile and
@@ -43,7 +47,8 @@ Settings: the default format and tags of new books, the order of the book lists,
 backup and restore, appearance, language, diagnostics, and third-party licences.
 
 - **Backup and restore.** A backup is a `.backup` file in the Openreads format, with the books,
-  their covers and the reading goals, not the app's settings. Download it, or share it where the
+  their covers, the reading goals and the app's settings (theme, rating style, lists, sort order,
+  display, default format and tags; not filters or the language). Openreads ignores the settings. Download it, or share it where the
   browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
   first a safety copy of the current one is kept in the browser, which you can download or restore.
   Backups are not automatic: a reminder on Home asks for one when the library has changed and the
@@ -53,12 +58,13 @@ backup and restore, appearance, language, diagnostics, and third-party licences.
   otherwise.
 - **Appearance.** Light, dark or system theme, AMOLED black, an accent colour, 15 fonts and the
   rating as stars or a number. A font is downloaded when you choose it, then works offline.
-- **Missing covers.** Downloaded from Open Library by ISBN. Open Library allows about 100 such
-  requests every 5 minutes, so a large library takes a while: the app waits and continues by
+- **Missing covers.** Downloaded from Open Library, by edition when the book has one, else by ISBN.
+  Open Library allows about 100 requests by ISBN every 5 minutes, so a large library takes a while: the app waits and continues by
   itself while it is open.
 - **Languages.** English and 35 more, with Openreads' translations; the app follows the browser
   until you choose one. What a language lacks is shown in English. Bookshelf's own texts are
-  translated into Italian only. Arabic and Hebrew are laid out right to left. Languages with
+  translated into Italian, German, French and Spanish; the last three have not been read by a native
+  speaker yet. Arabic and Hebrew are laid out right to left. Languages with
   almost no translation in Openreads are not offered. After adding an Openreads text, run
   `node scripts/languages.mjs` (it needs `../openreads`).
 - **Welcome.** Someone with an empty library is offered a restore or an import first, once.

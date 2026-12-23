@@ -111,7 +111,10 @@ async function mockCovers(page: Page, { hold, missing }: { hold: string; missing
     route.fulfill({ status: 404, headers: cors }),
   );
   await page.route('https://covers.openlibrary.org/**', async (route) => {
-    const isbn = /\/b\/isbn\/(\w+)-L\.jpg$/.exec(new URL(route.request().url()).pathname)![1]!;
+    const { pathname } = new URL(route.request().url());
+    // Editions are asked for first: none has a cover here.
+    if (pathname.startsWith('/b/olid/')) return route.fulfill({ status: 404, headers: cors });
+    const isbn = /^\/b\/isbn\/(\w+)-L\.jpg$/.exec(pathname)![1]!;
     if (isbn === hold) await held;
     await (isbn === missing
       ? route.fulfill({ status: 404, headers: cors })
@@ -284,6 +287,7 @@ test.describe('journey', () => {
         await goBack(page, '');
         await press(page, tile(page, '', 'Appearance'));
         await expect(screenOf(page, '-appearance')).toBeVisible();
+        const original = await primary(page);
         await choose(page, 'App theme mode', 'Dark mode');
         await choose(page, 'Dark mode style', 'AMOLED dark mode');
         const standard = await primary(page);
@@ -293,7 +297,6 @@ test.describe('journey', () => {
         await expect(teal).toHaveAttribute('aria-pressed', 'true');
         await focused(teal);
         await expect.poll(() => primary(page)).not.toBe(standard);
-        const accent = await primary(page);
         await expectTheme(page);
         await goBack(page, '-appearance');
 
@@ -318,11 +321,14 @@ test.describe('journey', () => {
         await expect(page.getByTestId('book-count')).toHaveText('5 books');
         expect(await snapshot(page)).toEqual(saved);
 
-        // The theme is no part of a backup: it stays, also after a reload.
-        await expectTheme(page);
+        // The theme of the backup is back, also after a reload.
+        const expectOriginalTheme = async () => {
+          await expect(page.locator('html')).toHaveAttribute('data-color-scheme', 'light');
+          await expect.poll(() => primary(page)).toBe(original);
+        };
+        await expectOriginalTheme();
         await page.reload();
-        await expectTheme(page);
-        await expect.poll(() => primary(page)).toBe(accent);
+        await expectOriginalTheme();
 
         // The safety copy's question gives the focus back to its button.
         await toSettings(page, vp.width < 600);
