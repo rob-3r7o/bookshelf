@@ -1,21 +1,12 @@
 // Port of lib/ui/settings_screen/settings_backup_screen.dart (the Openreads backup section; the
-// CSV section comes with P5A-9).
+// CSV section is csv-section.tsx).
 // Deviations (plans/phase-5a.md): a backup is built first, then downloaded or shared (contract 6;
 // "Create cloud backup" is the Share button, decision 9); the file is picked before the question
 // (decision 8); a copy of the library is kept before every restore (contract 7); storage status
 // and the backup reminder switch are new; the v1 to v2 migration is not ported.
 import RestoreIcon from '@mui/icons-material/Restore';
 import SaveIcon from '@mui/icons-material/Save';
-import {
-  Box,
-  Button,
-  LinearProgress,
-  ListItem,
-  ListItemText,
-  Stack,
-  Switch,
-  Typography,
-} from '@mui/material';
+import { Box, Button, ListItem, ListItemText, Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { useNavigate } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
@@ -33,17 +24,19 @@ import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useSnackbar } from '../app-shell/snackbar-context';
 import { Announcer } from './announcer';
-import { BackupReady, JobFailed, RestoreDone } from './backup-result';
+import { BackupReady, JobFailed, JobProgress, RestoreDone } from './backup-result';
+import { CsvSection } from './csv-section';
 import { downloadFile } from './download-file';
+import { RUNNING } from './job-running';
 import { RestoreConfirmDialog } from './restore-confirm-dialog';
 import { Section, Tile } from './settings-parts';
 import { waitingSx } from './waiting-sx';
 
-const RUNNING: Readonly<Record<JobKind, StringKey>> = {
-  backup: 'bookshelf_creating_backup',
-  'csv-export': 'bookshelf_exporting_csv',
-  restore: 'bookshelf_restoring',
-  'csv-import': 'bookshelf_importing',
+const DONE: Readonly<Record<JobKind, StringKey>> = {
+  backup: 'bookshelf_backup_created',
+  'csv-export': 'bookshelf_csv_created',
+  restore: 'restore_successfull',
+  'csv-import': 'import_successful',
 };
 
 /** What the user is asked before a restore. */
@@ -105,8 +98,13 @@ export function SettingsBackupScreen() {
   const input = useRef<HTMLInputElement>(null);
   const createTile = useRef<HTMLButtonElement>(null);
   const restoreTile = useRef<HTMLButtonElement>(null);
+  /** "Restore without a copy" goes away: the focus moves once the dialog has let go of it. */
+  const focusRestoreTile = useRef(false);
   const reminderId = useId();
-  const busy = job !== null;
+  /** A CSV file is being read: not a job, but the other actions wait all the same. */
+  const [reading, setReading] = useState(false);
+  const working = job !== null;
+  const busy = working || reading;
 
   // A build is cancelled and a ready file dropped with the screen; a restore goes on.
   useEffect(() => () => jobs.getState().leaveScreen(), [jobs]);
@@ -125,7 +123,7 @@ export function SettingsBackupScreen() {
 
   // Read again after every job: a restore makes a new copy.
   useEffect(() => {
-    if (busy) return;
+    if (working) return;
     let live = true;
     openSafetyCopy(lib).then(
       (found) => live && setCopy(found),
@@ -134,7 +132,7 @@ export function SettingsBackupScreen() {
     return () => {
       live = false;
     };
-  }, [lib, busy]);
+  }, [lib, working]);
 
   const createBackup = () => {
     createTile.current?.focus(); // "Create again" goes away with its report
@@ -194,10 +192,10 @@ export function SettingsBackupScreen() {
   const done = report?.status === 'done' ? report : null;
   const announcement = job
     ? t(RUNNING[job.kind])
-    : done?.kind === 'backup'
-      ? t('bookshelf_backup_created')
-      : done?.kind === 'restore'
-        ? t('restore_successfull')
+    : reading
+      ? t('bookshelf_reading_file')
+      : done
+        ? t(DONE[done.kind])
         : '';
   const dismiss = (next: HTMLButtonElement | null) => {
     next?.focus(); // the close button goes away with the report
@@ -238,13 +236,8 @@ export function SettingsBackupScreen() {
         <input ref={input} type="file" hidden onChange={pick} data-testid="restore-input" />
 
         <Stack spacing={1} sx={{ px: 2, minWidth: 0 }}>
-          {job && (
-            <Box data-testid="job-progress">
-              <LinearProgress aria-label={t(RUNNING[job.kind])} />
-              <Typography sx={{ mt: 1, textAlign: 'center', fontWeight: 'bold' }}>
-                {t(RUNNING[job.kind])}
-              </Typography>
-            </Box>
+          {(job?.kind === 'backup' || job?.kind === 'restore') && (
+            <JobProgress label={RUNNING[job.kind]} />
           )}
           {done?.kind === 'backup' && (
             <BackupReady
@@ -333,7 +326,7 @@ export function SettingsBackupScreen() {
           </Section>
         )}
 
-        {/* The CSV section (export and the four imports) goes here: P5A-9. */}
+        <CsvSection reading={reading} onReading={setReading} />
 
         <Section title={t('bookshelf_storage_title')}>
           {storage && (
@@ -357,11 +350,16 @@ export function SettingsBackupScreen() {
         question={questionText}
         note={questionNote}
         action={t(question?.skipSafetyCopy ? 'bookshelf_restore_without_copy' : 'restore_backup')}
+        blocked={confirmOpen && job ? RUNNING[job.kind] : null}
+        onClosed={() => {
+          if (focusRestoreTile.current) restoreTile.current?.focus();
+          focusRestoreTile.current = false;
+        }}
         onCancel={() => setConfirmOpen(false)}
         onConfirm={() => {
           if (!question || !confirmOpen) return; // a second click while the dialog fades out
           setConfirmOpen(false);
-          if (question.skipSafetyCopy) restoreTile.current?.focus(); // the pressed button goes away
+          focusRestoreTile.current = question.skipSafetyCopy;
           void jobs
             .getState()
             .restore(question.source, { skipSafetyCopy: question.skipSafetyCopy });

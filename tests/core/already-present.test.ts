@@ -98,7 +98,11 @@ describe('importBooksNotPresent', () => {
       'Trashed',
     ]);
     expect(events).toEqual(['books']);
-    expect(await repo.importBooksNotPresent([book('Here')])).toEqual({ ids: [], present: 1 });
+    expect(await repo.importBooksNotPresent([book('Here')])).toEqual({
+      ids: [],
+      present: 1,
+      trashed: 0,
+    });
     expect(events).toEqual(['books']); // nothing written, no event
   });
 
@@ -109,7 +113,7 @@ describe('importBooksNotPresent', () => {
     const adding = repo.insertBook(book('New')); // holds the lock first
     const importing = repo.importBooksNotPresent(file);
     await adding;
-    expect(await importing).toEqual({ ids: [], present: 1 });
+    expect(await importing).toEqual({ ids: [], present: 1, trashed: 0 });
   });
 
   it('imports 40,000 books with their own uuids', async () => {

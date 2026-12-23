@@ -3,6 +3,7 @@
 // unnoticed.
 import { canonicalIsbn } from '../../../resources/open-library-ids';
 import { removeDiacritics } from '../helpers';
+import { runAtOnce } from '../in-slices';
 
 export interface PresenceKey {
   title: string;
@@ -23,10 +24,32 @@ function nameKey({ title, author }: PresenceKey): string | null {
  * once, here, so books of the same file are never compared with each other.
  */
 export function presenceIn(library: Iterable<PresenceKey>): (book: PresenceKey) => boolean {
+  return runAtOnce(presenceSteps(library));
+}
+
+/** `books` apart: those the library has and the others. Yields between books (in-slices.ts). */
+export function* splitByPresence<T extends PresenceKey>(
+  library: Iterable<PresenceKey>,
+  books: readonly T[],
+): Generator<void, { fresh: T[]; present: T[] }> {
+  const isPresent = yield* presenceSteps(library);
+  const fresh: T[] = [];
+  const present: T[] = [];
+  for (const book of books) {
+    (isPresent(book) ? present : fresh).push(book);
+    yield;
+  }
+  return { fresh, present };
+}
+
+function* presenceSteps(
+  library: Iterable<PresenceKey>,
+): Generator<void, (book: PresenceKey) => boolean> {
   const isbns = new Set<string>();
   const names = new Set<string>();
   const namesWithoutIsbn = new Set<string>();
   for (const book of library) {
+    yield;
     const isbn = canonicalIsbn(book.isbn);
     const name = nameKey(book);
     if (isbn !== null) isbns.add(isbn);

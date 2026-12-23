@@ -7,6 +7,7 @@ import type { ExportReport } from '../core/helpers/backup/backup-export';
 import type { RestoreReport } from '../core/helpers/backup/backup-import';
 import type { SkippedRow } from '../core/helpers/backup/csv-import-common';
 import type { Book } from '../model/book';
+import { contentRevision } from '../resources/content-revision';
 import { Repository } from '../resources/repository';
 import type { BackupReminderState } from './backup-reminder-store';
 
@@ -24,6 +25,8 @@ export type JobResult =
       ids: readonly number[];
       /** Left out because the library has them already. */
       present: number;
+      /** How many of `ids` the file marks as deleted: they are in the trash. */
+      trashed: number;
       skipped: readonly SkippedRow[];
     };
 export type JobReport =
@@ -41,6 +44,8 @@ export interface ReadyFile {
   data: File;
   /** What the reminder needs once the file is saved; null for a CSV file, which is no backup. */
   backup: { revision: number; at: number } | null;
+  /** The content revision a CSV file was made from, to say when the library has changed since. */
+  revision?: number;
 }
 
 /** A running restore must not look finished: with the page closed now, it might not happen. */
@@ -154,6 +159,7 @@ export function createLibraryJobStore(
       buildCsv: () =>
         runOther('csv-export', async () => {
           const { exportCsv } = await import('../core/helpers/backup/csv-export');
+          const revision = await contentRevision(lib.db); // before reading, as for a backup
           const { name, bytes } = await exportCsv(new Repository(lib));
           return {
             result: { kind: 'csv-export', name },
@@ -162,6 +168,7 @@ export function createLibraryJobStore(
               name,
               data: fileOf(bytes, name, 'text/csv'),
               backup: null,
+              revision,
             },
           };
         }),
@@ -181,10 +188,14 @@ export function createLibraryJobStore(
       importBooks: (books, { skipPresent, skipped }) =>
         runOther('csv-import', async () => {
           const repo = new Repository(lib);
-          const { ids, present } = skipPresent
+          const written = skipPresent
             ? await repo.importBooksNotPresent(books)
-            : { ids: await repo.importAdditionalBooks(books), present: 0 };
-          return { result: { kind: 'csv-import', ids, present, skipped } };
+            : {
+                ids: await repo.importAdditionalBooks(books),
+                present: 0,
+                trashed: books.filter((b) => b.deleted).length,
+              };
+          return { result: { kind: 'csv-import', ...written, skipped } };
         }),
       fileSaved(file) {
         if (file.backup) reminder.getState().recordBackup(file.backup.revision, file.backup.at);

@@ -1,8 +1,9 @@
 // What the last backup or restore did: the ready file with Download and Share, the restore's
 // report, or why it failed. Ports the sharing of `_startCreatingCloudBackup`
 // (lib/ui/settings_screen/settings_backup_screen.dart); Dart reports the rest in snackbars, which
-// cannot hold what the web has to say (plans/phase-5a.md contracts 5 to 7).
-import { Alert, Box, Button, Stack, Typography } from '@mui/material';
+// cannot hold what the web has to say (plans/phase-5a.md contracts 5 to 7). The CSV reports
+// (csv-result.tsx) reuse the buttons and boxes here.
+import { Alert, Box, Button, LinearProgress, Stack, Typography } from '@mui/material';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { RestoreReport } from '../../core/helpers/backup/backup-import';
 import { t, type StringKey } from '../../core/i18n/en';
@@ -11,8 +12,17 @@ import { useAppLibrary } from '../app-shell/app-stores';
 import { backupErrorText, unreadableEntryTexts } from './backup-errors';
 import { downloadFile } from './download-file';
 
+export function JobProgress({ label }: { label: StringKey }) {
+  return (
+    <Box data-testid="job-progress">
+      <LinearProgress aria-label={t(label)} />
+      <Typography sx={{ mt: 1, textAlign: 'center', fontWeight: 'bold' }}>{t(label)}</Typography>
+    </Box>
+  );
+}
+
 /** Long lists scroll inside the box; long names wrap. */
-function Lines({ children }: { children: ReactNode }) {
+export function Lines({ children }: { children: ReactNode }) {
   return (
     <Box
       // Safari does not let the keyboard into a scrolling box by itself.
@@ -58,30 +68,20 @@ function useTitles(ids: readonly number[]): string {
   return titles?.ids === ids ? titles.text : '…';
 }
 
-interface ReadyProps {
-  report: Extract<JobReport, { status: 'done' }> & { kind: 'backup' };
+interface FileActionsProps {
   /** Null once the screen was left: the report then offers to create it again. */
   file: ReadyFile | null;
   /** The library changed since the file was created. */
   outdated: boolean;
   onSaved: (file: ReadyFile) => void;
   onCreateAgain: () => void;
-  onClose: () => void;
 }
 
-export function BackupReady({
-  report,
-  file,
-  outdated,
-  onSaved,
-  onCreateAgain,
-  onClose,
-}: ReadyProps) {
+/** Download and Share for the ready bytes of a backup or CSV file. */
+export function FileActions({ file, outdated, onSaved, onCreateAgain }: FileActionsProps) {
   const shareable = file?.data ?? null;
   const offerShare = useMemo(() => shareable !== null && canShare(shareable), [shareable]);
   const [shareFailed, setShareFailed] = useState<File | null>(null);
-  const { books, covers, missingCovers } = report.report;
-  const titles = useTitles(missingCovers);
 
   const download = () => {
     if (!file || !shareable) return;
@@ -103,22 +103,7 @@ export function BackupReady({
   };
 
   return (
-    <Alert
-      severity="success"
-      role="group"
-      aria-label={t('bookshelf_backup_created')}
-      data-testid="backup-report"
-      onClose={onClose}
-      slotProps={{ closeButton: { 'aria-label': t('bookshelf_close') } }}
-      sx={{ '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}
-    >
-      <Lines>
-        <div>{t('bookshelf_backup_created')}</div>
-        <div>{report.name}</div>
-        <div>{t('bookshelf_report_books', [books])}</div>
-        <div>{t('bookshelf_report_covers', [covers])}</div>
-        {missingCovers.length > 0 && <div>{t('bookshelf_backup_missing_covers', [titles])}</div>}
-      </Lines>
+    <>
       {file && outdated && (
         <Typography variant="body2" sx={{ mt: 1, fontWeight: 'bold' }}>
           {t('bookshelf_file_outdated')}
@@ -148,6 +133,37 @@ export function BackupReady({
           {t('bookshelf_share_failed')}
         </Typography>
       )}
+    </>
+  );
+}
+
+interface ReadyProps extends FileActionsProps {
+  report: Extract<JobReport, { status: 'done' }> & { kind: 'backup' };
+  onClose: () => void;
+}
+
+export function BackupReady({ report, onClose, ...actions }: ReadyProps) {
+  const { books, covers, missingCovers } = report.report;
+  const titles = useTitles(missingCovers);
+
+  return (
+    <Alert
+      severity="success"
+      role="group"
+      aria-label={t('bookshelf_backup_created')}
+      data-testid="backup-report"
+      onClose={onClose}
+      slotProps={{ closeButton: { 'aria-label': t('bookshelf_close') } }}
+      sx={{ '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}
+    >
+      <Lines>
+        <div>{t('bookshelf_backup_created')}</div>
+        <div>{report.name}</div>
+        <div>{t('bookshelf_report_books', [books])}</div>
+        <div>{t('bookshelf_report_covers', [covers])}</div>
+        {missingCovers.length > 0 && <div>{t('bookshelf_backup_missing_covers', [titles])}</div>}
+      </Lines>
+      <FileActions {...actions} />
     </Alert>
   );
 }

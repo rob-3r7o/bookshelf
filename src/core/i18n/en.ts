@@ -635,18 +635,29 @@ export const en = {
   bookshelf_entry_duplicate_id: 'Book {}: has the same ID as another book.',
   // CSV errors (`wrong-format` uses `csv_not_valid`) and skipped rows (row number, column).
   bookshelf_csv_error_not_text: 'This file is not a text file in UTF-8. Nothing was imported.',
-  bookshelf_csv_error_empty: 'This file is empty. Nothing was imported.',
+  bookshelf_csv_error_empty: 'This file contains no books. Nothing was imported.',
   bookshelf_csv_error_short_row: 'Row {} is incomplete. Nothing was imported.',
+  bookshelf_csv_error_unclosed_quote:
+    'A quote opened in row {} is never closed. Nothing was imported.',
+  bookshelf_csv_error_too_large:
+    'This file is larger than {} MB, which is too large to import. Nothing was imported.',
   bookshelf_csv_row_missing_column: 'Row {}: the column "{}" is missing.',
   bookshelf_csv_row_missing_value: 'Row {}: there is no value for "{}".',
   bookshelf_csv_row_unreadable: 'Row {}: could not be read.',
+  bookshelf_csv_row_separator: 'Row {}: the text contains "@@@@@", which a backup cannot store.',
+  /** What is wrong with a row, and its title. */
+  bookshelf_csv_row_titled: '{} Title: {}',
   // CSV import summary and result.
   bookshelf_import_summary: 'Import summary',
   bookshelf_import_found: 'Books found: {}',
   bookshelf_import_skipped_rows: 'Rows that cannot be imported: {}',
   bookshelf_import_present: 'Books that seem to be in your library already: {}',
   bookshelf_import_skip_present: 'Skip books already in the library',
+  bookshelf_import_trashed: 'Marked as deleted in the file; they go to the trash: {}',
+  bookshelf_import_shelf: 'Books on the shelf "{}" are imported as not finished.',
+  bookshelf_import_no_not_finished: 'No shelf was chosen as not finished.',
   bookshelf_import_confirm: 'Import',
+  bookshelf_import_no_shelf: 'None of these',
   bookshelf_import_added: 'Books added: {}',
   bookshelf_import_left_out: 'Books skipped because they are already in the library: {}',
   // Missing covers. Counts; the last two take a duration ("5 minutes", "4:59").

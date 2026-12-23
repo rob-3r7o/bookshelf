@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 // P5A-6: the list order and default tags screens. Dragging is covered by the e2e spec.
-import { act, cleanup, fireEvent, screen, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { newBookDefaults } from '../../src/ui/search-ol-screen/new-book-defaults';
@@ -86,11 +86,14 @@ describe('Default tags screen', () => {
       stores.library.setState({ tags: ['classic', 'owned'] });
       stores.defaultTags.getState().updateTag('mine');
     });
-    expect(chips()).toEqual([
-      ['mine', 'true'],
-      ['classic', 'false'],
-      ['owned', 'false'],
-    ]);
+    // Waits: the screen can be in the DOM a moment before React has subscribed to the stores.
+    await waitFor(() =>
+      expect(chips()).toEqual([
+        ['mine', 'true'],
+        ['classic', 'false'],
+        ['owned', 'false'],
+      ]),
+    );
     const group = screen.getByRole('group', { name: 'Default tags for new books' });
     const chip = (name: string) => within(group).getByRole('button', { name });
     fireEvent.click(chip('owned'));

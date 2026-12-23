@@ -4,7 +4,8 @@
 // The only data API for screens and importers. Every write holds the library lock
 // (`bookshelf:library`), so it never interleaves with a restore, export or cover cleanup.
 // Every committed write emits one event on the library's shared LibraryEvents. Covers: P1-1b.
-import { presenceIn, type PresenceKey } from '../core/helpers/backup/already-present';
+import { splitByPresence, type PresenceKey } from '../core/helpers/backup/already-present';
+import { runInSlices } from '../core/helpers/in-slices';
 import { withLibraryLock, type Library } from '../core/helpers/backup/backup-general';
 import type { BookFormat } from '../core/constants/enums/book-format';
 import {
@@ -182,12 +183,16 @@ export class Repository {
    * Imports only the books that are not in the library yet, decided under the lock so a book added
    * since the summary was shown is seen too. Trashed books do not count as present.
    */
-  importBooksNotPresent = async (books: Book[]): Promise<{ ids: number[]; present: number }> => {
+  importBooksNotPresent = async (
+    books: Book[],
+  ): Promise<{ ids: number[]; present: number; trashed: number }> => {
     const result = await withLibraryLock(async () => {
-      const isPresent = presenceIn(await this.getPresenceKeys());
-      const fresh = books.filter((b) => !isPresent(b));
+      const keys = await this.getPresenceKeys();
+      const { fresh, present } = await runInSlices(splitByPresence(keys, books));
       const ids = await this.dbController.createBooks(fresh);
-      return { ids, present: books.length - fresh.length };
+      // Books a file marks as deleted go to the trash: counted apart for the report.
+      const trashed = fresh.filter((b) => b.deleted).length;
+      return { ids, present: present.length, trashed };
     });
     if (result.ids.length > 0) this.lib.events.emit({ kind: 'books' });
     return result;

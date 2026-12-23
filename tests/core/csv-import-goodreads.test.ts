@@ -424,7 +424,7 @@ describe('fatal vs per-row', () => {
     const ok = file([base]);
     const shortRow = 'Book,Title';
     const text = new TextDecoder().decode(ok);
-    expect(() => parseGoodreadsCsv(bytes(`${text}${shortRow}\r\n`))).toThrow(/Row 2/);
+    expect(() => parseGoodreadsCsv(bytes(`${text}${shortRow}\r\n`))).toThrow(/Row 3/);
     const [header, row1] = text.trim().split('\r\n') as [string, string];
     expect(() => parseGoodreadsCsv(bytes([header, shortRow, row1].join('\r\n')))).toThrow(
       CsvImportError,
@@ -444,7 +444,7 @@ describe('fatal vs per-row', () => {
     );
     expect(r.books.map((b) => b.title)).toEqual(['Good']);
     expect(r.skipped).toHaveLength(1);
-    expect(r.skipped[0]!.row).toBe(1);
+    expect(r.skipped[0]!.row).toBe(2);
     expect(r.skipped[0]!.reason).toMatch(/My Review/);
   });
 
@@ -495,7 +495,7 @@ describe('fatal vs per-row', () => {
       ]),
     );
     expect(r.books.map((b) => b.title)).toEqual(['one', 'three']);
-    expect(r.skipped.map((s) => s.row)).toEqual([2]);
+    expect(r.skipped.map((s) => s.row)).toEqual([3]);
   });
 
   it('a BOM at the start of the file is ignored', () => {

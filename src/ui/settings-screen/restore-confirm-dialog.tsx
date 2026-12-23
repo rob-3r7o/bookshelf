@@ -10,15 +10,17 @@ import {
   DialogTitle,
 } from '@mui/material';
 import { useId } from 'react';
-import { t } from '../../core/i18n/en';
+import { t, type StringKey } from '../../core/i18n/en';
 
 export function RestoreConfirmDialog({
   open,
   question,
   note,
   action,
+  blocked,
   onCancel,
   onConfirm,
+  onClosed,
 }: {
   open: boolean;
   /** Names what is restored and the number of books now. */
@@ -27,8 +29,12 @@ export function RestoreConfirmDialog({
   note: string | null;
   /** The confirming button's text. */
   action: string;
+  /** A job that is running: the restore waits for it. */
+  blocked: StringKey | null;
   onCancel: () => void;
   onConfirm: () => void;
+  /** The dialog is gone, and with it its hold on the focus. */
+  onClosed: () => void;
 }) {
   const titleId = useId();
   const textId = useId();
@@ -38,6 +44,7 @@ export function RestoreConfirmDialog({
       onClose={onCancel}
       aria-labelledby={titleId}
       aria-describedby={textId}
+      slotProps={{ transition: { onExited: onClosed } }}
       fullWidth
       maxWidth="xs"
     >
@@ -50,12 +57,17 @@ export function RestoreConfirmDialog({
             <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>{note}</DialogContentText>
           )}
         </div>
+        {blocked && (
+          <DialogContentText role="status" sx={{ mt: 1 }}>
+            {t(blocked)}
+          </DialogContentText>
+        )}
       </DialogContent>
       <DialogActions sx={{ flexWrap: 'wrap' }}>
         <Button autoFocus onClick={onCancel}>
           {t('cancel')}
         </Button>
-        <Button color="error" onClick={onConfirm}>
+        <Button color="error" disabled={blocked !== null} onClick={onConfirm}>
           {action}
         </Button>
       </DialogActions>

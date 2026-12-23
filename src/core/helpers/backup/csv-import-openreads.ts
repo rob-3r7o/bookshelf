@@ -12,6 +12,9 @@
 // importer: the CSV decoder drops them.
 //
 // Deviation: Dart's catch shows a snackbar per skipped row; we collect `{ row, reason }`.
+// Deviations (P5A-9): a file ending inside quotes is refused and a row with `@@@@@` is skipped
+// (csv-import-common.ts). With `;` as delimiter, a `rating` of `4,5` is 4.5 (a spreadsheet
+// re-save in a locale with a decimal comma); Dart reads no rating there.
 //
 // Integers: Dart's `int` is 64-bit; ours is exact only up to 2^53 - 1. A pages or publication_year
 // value outside Number.MIN_SAFE_INTEGER..MAX_SAFE_INTEGER is treated as unparseable (null), like
@@ -21,12 +24,16 @@ import { Book } from '../../../model/book';
 import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
-import { decodeCsv } from '../csv/csv';
+import type { CsvRecords } from '../csv/csv';
 import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
+import { runAtOnce } from '../in-slices';
 import {
   decodeCsvBytes,
+  decodeCsvFile,
   CsvColumnError,
+  readableCell,
   skippedRow,
+  storable,
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
@@ -37,13 +44,13 @@ const BOM = String.fromCharCode(0xfeff); // U+FEFF
 export type OpenreadsCsvOptions = CsvParseOptions;
 
 /** Dart `_convertCSV`: BOM stripped, `;` used when the header has `;` and no `,`. */
-export function convertOpenreadsCsv(csvString: string): string[][] {
+export function convertOpenreadsCsv(csvString: string): CsvRecords & { delimiter: ',' | ';' } {
   // Excel's "CSV UTF-8" adds a BOM, which would hide the 'title' column.
   if (csvString.startsWith(BOM)) csvString = csvString.substring(1);
   const headerEnd = csvString.indexOf('\n');
   const header = headerEnd !== -1 ? csvString.substring(0, headerEnd) : csvString;
   const delimiter = header.includes(';') && !header.includes(',') ? ';' : ',';
-  return decodeCsv(csvString, { fieldDelimiter: delimiter });
+  return { ...decodeCsvFile(csvString, { fieldDelimiter: delimiter }), delimiter };
 }
 
 /** Dart `_parseCSV` without the insert. Throws `CsvImportError` for invalid UTF-8. */
@@ -51,15 +58,24 @@ export function parseOpenreadsCsv(
   csvBytes: Uint8Array,
   options: OpenreadsCsvOptions = {},
 ): CsvParseResult {
+  return runAtOnce(openreadsCsvSteps(csvBytes, options));
+}
+
+/** `parseOpenreadsCsv`, yielding between rows (in-slices.ts). */
+export function* openreadsCsvSteps(
+  csvBytes: Uint8Array,
+  options: OpenreadsCsvOptions = {},
+): Generator<void, CsvParseResult> {
   const clock = options.clock ?? Date.now;
-  const csv = convertOpenreadsCsv(decodeCsvBytes(csvBytes));
+  const { rows: csv, numbers, delimiter } = convertOpenreadsCsv(decodeCsvBytes(csvBytes));
   const books: Book[] = [];
   const skipped: SkippedRow[] = [];
   for (let i = 1; i < csv.length; i++) {
+    yield;
     try {
-      books.push(parseBook(i, csv, clock));
+      books.push(storable(parseBook(i, csv, delimiter === ';', clock)));
     } catch (e) {
-      skipped.push(skippedRow(i, e));
+      skipped.push(skippedRow(numbers[i]!, e, readableCell(csv, i, 'title')));
     }
   }
   return { books, skipped };
@@ -81,12 +97,12 @@ function cell(i: number, csv: string[][], field: string): string {
   const index = (csv[0] as string[]).indexOf(field);
   const row = csv[i] as string[];
   if (index < 0 || index >= row.length) {
-    throw new CsvColumnError(index < 0 ? 'missing-column' : 'missing-value', field, i);
+    throw new CsvColumnError(index < 0 ? 'missing-column' : 'missing-value', field);
   }
   return row[index] as string;
 }
 
-function parseBook(i: number, csv: string[][], clock: () => number): Book {
+function parseBook(i: number, csv: string[][], decimalComma: boolean, clock: () => number): Book {
   // Same order as the arguments of the Dart `Book(...)` call.
   const title = cell(i, csv, 'title');
   const subtitle = cell(i, csv, 'subtitle');
@@ -95,7 +111,7 @@ function parseBook(i: number, csv: string[][], clock: () => number): Book {
   const status = getStatus(i, csv);
   const favourite = boolField(i, csv, 'favourite');
   const deleted = boolField(i, csv, 'deleted');
-  const rating = getRating(i, csv);
+  const rating = getRating(i, csv, decimalComma);
   const pages = getIntField(i, csv, 'pages');
   const publisher = getPublisher(i, csv);
   const publicationYear = getIntField(i, csv, 'publication_year');
@@ -161,8 +177,9 @@ function getReadingDates(i: number, csv: string[][]): Reading[] {
  * Dart `(rating * 2).round() * 5` on `double.tryParse`: 4.5 -> 45. NaN/Infinity make `round()`
  * throw, which skips the row.
  */
-function getRating(i: number, csv: string[][]): number | null {
-  const rating = dartDoubleTryParse(cell(i, csv, 'rating'));
+function getRating(i: number, csv: string[][], decimalComma: boolean): number | null {
+  const value = cell(i, csv, 'rating');
+  const rating = dartDoubleTryParse(decimalComma ? value.replace(',', '.') : value);
   if (rating === null) return null;
   return dartRound(rating * 2) * 5;
 }

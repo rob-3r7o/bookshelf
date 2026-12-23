@@ -249,7 +249,7 @@ describe('readings and dates', () => {
         const r = only({ [col]: bad });
         expect(r.books, `${col}=${bad}`).toEqual([]);
         expect(r.skipped).toHaveLength(1);
-        expect(r.skipped[0]!.row).toBe(1);
+        expect(r.skipped[0]!.row).toBe(2);
       }
     }
   });
@@ -340,7 +340,7 @@ describe('fatal vs per-row', () => {
   it('a file that is not a BookWyrm export skips every row instead of failing', () => {
     const r = parseBookwyrmCsv(bytes('Book Id,Title\r\n1,Dune\r\n2,Emma\r\n'));
     expect(r.books).toEqual([]);
-    expect(r.skipped.map((s) => s.row)).toEqual([1, 2]);
+    expect(r.skipped.map((s) => s.row)).toEqual([2, 3]);
     expect(r.skipped[0]!.reason).toContain('title');
   });
 
@@ -386,7 +386,7 @@ describe('fatal vs per-row', () => {
     const r = parseBookwyrmCsv(bytes([header, 'Short,Row', ok].join('\r\n')));
     expect(r.books.map((b) => b.title)).toEqual(['Good']);
     expect(r.skipped).toHaveLength(1);
-    expect(r.skipped[0]!.row).toBe(1);
+    expect(r.skipped[0]!.row).toBe(2);
   });
 
   it('PER ROW: a row cut after the required columns but before the shelf/date columns is skipped', () => {
@@ -438,7 +438,7 @@ describe('fatal vs per-row', () => {
       ]),
     );
     expect(r.books.map((b) => b.title)).toEqual(['one', 'three']);
-    expect(r.skipped.map((s) => s.row)).toEqual([2]);
+    expect(r.skipped.map((s) => s.row)).toEqual([3]);
   });
 });
 

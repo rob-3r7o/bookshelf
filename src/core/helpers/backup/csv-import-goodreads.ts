@@ -30,6 +30,8 @@
 // split into 3 parts is ignored (Date Added then falls back to the clock).
 //
 // Deviation: Dart shows a snackbar per skipped row; we collect `{ row, reason }`.
+// Deviations (P5A-9): a file ending inside quotes is refused and a row with `@@@@@` is skipped
+// (csv-import-common.ts).
 //
 // Integers: Dart's `int` is 64-bit; ours is exact only up to 2^53 - 1. A value outside
 // Number.MIN_SAFE_INTEGER..MAX_SAFE_INTEGER in Number of Pages, Year Published or a date part is
@@ -41,17 +43,21 @@ import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
 import { dartTrim } from '../dart-string';
-import { decodeCsv } from '../csv/csv';
+import type { CsvRecords } from '../csv/csv';
 import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
 import {
   CsvImportError,
   decodeCsvBytes,
+  decodeCsvFile,
   CsvColumnError,
+  readableCell,
   skippedRow,
+  storable,
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
 } from './csv-import-common';
+import { runAtOnce } from '../in-slices';
 
 export interface GoodreadsCsvOptions extends CsvParseOptions {
   /**
@@ -71,13 +77,21 @@ export interface GoodreadsParseResult extends CsvParseResult {
 
 /** `utf8.decode` + `Csv(autoDetect: false).decode`. Throws `CsvImportError` for an empty file. */
 export function decodeGoodreadsCsv(csvBytes: Uint8Array): string[][] {
-  const csv = decodeCsv(decodeCsvBytes(csvBytes));
-  if (csv.length === 0) throw new CsvImportError('empty', 'The file is empty.');
-  return csv;
+  return decodeRecords(csvBytes).rows;
+}
+
+function decodeRecords(csvBytes: Uint8Array): CsvRecords {
+  const records = decodeCsvFile(decodeCsvBytes(csvBytes));
+  if (records.rows.length === 0) throw new CsvImportError('empty', 'The file is empty.');
+  return records;
 }
 
 /** Dart `_getNotFinishedShelfPropositions`. Throws `CsvImportError` where Dart's pre-scan throws. */
-export function goodreadsNotFinishedShelfPropositions(csv: string[][]): string[] {
+export function goodreadsNotFinishedShelfPropositions(
+  csv: string[][],
+  /** `CsvRecords.numbers`, to name a short row. */
+  numbers?: readonly number[],
+): string[] {
   const headers = csv[0];
   if (headers === undefined) throw new CsvImportError('empty', 'The file is empty.');
   const propositions: string[] = [];
@@ -85,12 +99,14 @@ export function goodreadsNotFinishedShelfPropositions(csv: string[][]): string[]
   for (let i = 1; i < csv.length; i++) {
     const row = csv[i] as string[];
     if (index < 0 || index >= row.length) {
+      const number = numbers?.[i] ?? i + 1;
+      const title = readableCell(csv, i, 'Title');
       throw new CsvImportError(
         index < 0 ? 'wrong-format' : 'short-row',
         index < 0
           ? 'The file has no "Exclusive Shelf" column.'
-          : `Row ${i} has no "Exclusive Shelf" value.`,
-        index < 0 ? [] : [i],
+          : `Row ${number} has no "Exclusive Shelf" value.`,
+        index < 0 ? [] : title === '' ? [number] : [number, title],
       );
     }
     const exclusiveShelf = row[index] as string;
@@ -124,11 +140,20 @@ export function parseGoodreadsCsv(
   csvBytes: Uint8Array,
   options: GoodreadsCsvOptions = {},
 ): GoodreadsParseResult {
-  const clock = options.clock ?? Date.now;
-  const csv = decodeGoodreadsCsv(csvBytes);
-  const headers = csv[0] as string[];
+  return runAtOnce(goodreadsCsvSteps(csvBytes, options));
+}
 
-  const propositions = goodreadsNotFinishedShelfPropositions(csv);
+/** `parseGoodreadsCsv`, yielding between rows (in-slices.ts). */
+export function* goodreadsCsvSteps(
+  csvBytes: Uint8Array,
+  options: GoodreadsCsvOptions = {},
+): Generator<void, GoodreadsParseResult> {
+  const clock = options.clock ?? Date.now;
+  const { rows: csv, numbers } = decodeRecords(csvBytes);
+  const headers = csv[0] as string[];
+  yield;
+
+  const propositions = goodreadsNotFinishedShelfPropositions(csv, numbers);
   let notFinishedShelf = defaultNotFinishedShelf(propositions);
   if (notFinishedShelf === null && propositions.length > 0) {
     const chosen = options.notFinishedShelf ?? null;
@@ -138,10 +163,11 @@ export function parseGoodreadsCsv(
   const books: Book[] = [];
   const skipped: SkippedRow[] = [];
   for (let i = 1; i < csv.length; i++) {
+    yield;
     try {
-      books.push(parseBook(i, csv, headers, notFinishedShelf, clock));
+      books.push(storable(parseBook(i, csv, headers, notFinishedShelf, clock)));
     } catch (e) {
-      skipped.push(skippedRow(i, e));
+      skipped.push(skippedRow(numbers[i]!, e, readableCell(csv, i, 'Title')));
     }
   }
   return { books, skipped, propositions, notFinishedShelf };
@@ -163,7 +189,7 @@ function cell(i: number, csv: string[][], headers: string[], name: string): stri
   const index = headers.indexOf(name);
   const row = csv[i] as string[];
   if (index < 0 || index >= row.length) {
-    throw new CsvColumnError(index < 0 ? 'missing-column' : 'missing-value', name, i);
+    throw new CsvColumnError(index < 0 ? 'missing-column' : 'missing-value', name);
   }
   return row[index] as string;
 }

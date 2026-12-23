@@ -254,7 +254,7 @@ describe('parseOpenreadsCsv: older and re-saved files', () => {
         title: 'Ünïcödé Tïtle – 日本',
         author: 'Zoë Müller',
         status: BookStatus.inProgress,
-        rating: null, // "4,5": Dart's double.tryParse does not accept a decimal comma
+        rating: 45, // "4,5": read with `;` as delimiter, unlike Dart (csv-import-openreads.ts)
       },
     ]);
   });
@@ -400,7 +400,7 @@ describe('parseOpenreadsCsv: per-row skips (Dart try/catch per book)', () => {
     const text = [noIsbn, row(), row()].join('\n');
     const r = parseOpenreadsCsv(bytes(text));
     expect(r.books).toEqual([]);
-    expect(r.skipped.map((s) => s.row)).toEqual([1, 2]);
+    expect(r.skipped.map((s) => s.row)).toEqual([2, 3]);
     expect(r.skipped[0]!.reason).toMatch(/isbn/);
   });
 
@@ -437,10 +437,11 @@ describe('parseOpenreadsCsv: per-row skips (Dart try/catch per book)', () => {
     expect(r.books.map((b) => b.title)).toEqual(['Before', 'After']);
     expect(r.skipped).toEqual([
       {
-        row: 2,
+        row: 3,
         code: 'missing-value',
         column: expect.any(String) as string,
-        reason: expect.stringContaining('Row 2') as string,
+        title: 'Short',
+        reason: expect.stringContaining('Row 3') as string,
       },
     ]);
   });
@@ -449,11 +450,11 @@ describe('parseOpenreadsCsv: per-row skips (Dart try/catch per book)', () => {
     expect(parseOpenreadsCsv(bytes(csvOf(row() + ',extra,cells'))).books).toHaveLength(1);
   });
 
-  it('row numbers count decoded rows (the Dart loop index), empty lines excluded', () => {
+  it('row numbers are those of a spreadsheet: header 1, empty rows counted', () => {
     const text = csvOf(row(), '', ',,,,,', row({ readings: 'x|y|z' }));
     const r = parseOpenreadsCsv(bytes(text));
     expect(r.books).toHaveLength(1);
-    expect(r.skipped.map((s) => s.row)).toEqual([2]);
+    expect(r.skipped.map((s) => s.row)).toEqual([5]);
   });
 
   it('a duplicated header name uses the first column (Dart indexOf)', () => {

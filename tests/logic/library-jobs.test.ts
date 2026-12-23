@@ -178,6 +178,7 @@ describe('library jobs', () => {
       kind: 'csv-import',
       ids: [2],
       present: 1,
+      trashed: 0,
       skipped,
     });
     await jobs.getState().importBooks(books, { skipPresent: false, skipped: [] });

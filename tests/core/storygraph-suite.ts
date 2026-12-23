@@ -290,7 +290,7 @@ export function registerStoryGraphTests(): void {
       expect(() => parseStoryGraphCsv(bytes(`${reordered}\n${ok}\n${short}`))).toThrow(
         CsvImportError,
       );
-      expect(() => parseStoryGraphCsv(bytes(`${reordered}\n${short}\n${ok}`))).toThrow(/Row 1/);
+      expect(() => parseStoryGraphCsv(bytes(`${reordered}\n${short}\n${ok}`))).toThrow(/Row 2/);
     });
 
     it('PER ROW: a row too short for another column is skipped, the rest import', () => {
@@ -300,10 +300,11 @@ export function registerStoryGraphTests(): void {
       expect(r.books.map((b) => b.title)).toEqual(['A', 'C']);
       expect(r.skipped).toEqual([
         {
-          row: 2,
+          row: 3,
           code: 'missing-value',
           column: 'Authors',
-          reason: 'Row 2 has no value for "Authors"',
+          title: 'B',
+          reason: 'Row 3 has no value for "Authors"',
         },
       ]);
     });
@@ -326,14 +327,21 @@ export function registerStoryGraphTests(): void {
       expect(r.skipped).toHaveLength(1);
     });
 
-    it('rows with an empty title (also after HTML cleanup) are dropped silently', () => {
+    it('rows with an empty title (also after HTML cleanup) are reported, unlike Dart', () => {
       const r = parseStoryGraphCsv(
         bytes(
           `${header}\n${row({ Title: '   ' })}\n${row({ Title: '<br><p></p>' })}\n${row({ Title: 'Kept' })}`,
         ),
       );
       expect(r.books.map((b) => b.title)).toEqual(['Kept']);
-      expect(r.skipped).toEqual([]);
+      expect(r.skipped).toEqual(
+        [2, 3].map((n) => ({
+          row: n,
+          code: 'missing-value',
+          column: 'Title',
+          reason: `Row ${n} has no value for "Title"`,
+        })),
+      );
     });
 
     it('missing optional columns are not errors: everything but title/status is defaulted', () => {
