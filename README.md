@@ -32,7 +32,7 @@ installed.
 - **Year summary.** A 1080×1920 PNG poster to download, or to share where the browser supports
   sharing files. It shows up to 52 books; its totals cover the whole year. "Show only books with
   covers" goes by the book's cover flag, so a cover file that cannot be read shows a title tile and
-  the counts stay the same. The poster text is in English; other languages are planned.
+  the counts stay the same. The poster has its own language choice.
 
 Performance and bundle measurements: [docs/phase-4-p4-9-results.md](docs/phase-4-p4-9-results.md).
 Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).

@@ -7,6 +7,10 @@ import { fontStatus } from '../../src/core/themes/font-status';
 import { renderRoutes } from './helpers/app-harness';
 import { setViewportWidth } from './helpers/viewport';
 
+// Loaded on demand by the app. Loaded here first, so that no test waits for a cold import.
+await import('../../src/ui/settings-screen/settings-apperance-screen');
+await import('../../src/ui/settings-screen/settings-accent-screen');
+
 beforeEach(() => {
   setViewportWidth(390);
   window.history.replaceState({ idx: 0 }, '');
