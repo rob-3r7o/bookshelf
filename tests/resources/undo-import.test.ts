@@ -74,14 +74,16 @@ async function undo(lib: TestLibrary) {
   const last = await undoableImport(lib.db);
   return last && undoImport(lib, last.id);
 }
+/** `now`: the date of the books by default, so that only what `change` does can be noticed. */
 const saveInForm = async (
   repo: Repository,
   id: number,
   change: (form: ReturnType<ReturnType<typeof createEditBookDraft>['getState']>) => void,
+  now = clock,
 ) => {
   const form = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
   change(form.getState());
-  expect(await form.getState().save(repo, clock)).toEqual({ kind: 'saved', id });
+  expect(await form.getState().save(repo, now)).toEqual({ kind: 'saved', id });
 };
 
 afterEach(() => {
@@ -202,13 +204,11 @@ describe('undoing an import', () => {
     expect(titles(lib)).toEqual(['Mine', 'Mine too']);
   });
 
-  it('removes a book with the cover it was given, and leaves the covers of others', async () => {
+  it('removes a book with its downloaded cover, and leaves the covers of others', async () => {
     const { lib, repo, ids } = await imported();
     await repo.saveCovers(new Map([[1, { bytes: jpeg(9), blurHash: 'LMINE0000000' }]]));
     await repo.saveCovers(new Map([[ids[0]!, { bytes: jpeg(1), blurHash: 'LTEST0000000' }]]));
-    await saveInForm(repo, ids[1]!, (f) => f.setCover(jpeg(2), 'LTEST0000000'));
-    await repo.updateBookWithCover((await repo.getBook(ids[1]!))!, { kind: 'remove' });
-    await saveInForm(repo, ids[2]!, (f) => f.setCover(jpeg(3), null));
+    await repo.saveCovers(new Map([[ids[2]!, { bytes: jpeg(3), blurHash: null }]]));
     const [missing] = await repo.listBooksMissingBlurHash(0, 9);
     await repo.setBlurHashesIfCoversUnchanged([{ ...missing!, blurHash: 'LTEST0000001' }]);
     expect(coverFiles(lib)).toHaveLength(3);
@@ -216,6 +216,20 @@ describe('undoing an import', () => {
     expect(coverFiles(lib).map(([, bytes]) => bytes)).toEqual([jpeg(9)]);
     expect(lib.sql.select('SELECT book_id FROM web_covers')).toEqual([{ book_id: 1 }]);
     expect(await repo.readCover(1)).toEqual(jpeg(9));
+  });
+
+  it("keeps a book whose cover is the user's own, with the cover", async () => {
+    const { lib, repo, ids } = await imported();
+    await repo.saveCovers(new Map([[ids[0]!, { bytes: jpeg(1), blurHash: 'LTEST0000000' }]]));
+    const later = () => at.epochMs + 1;
+    await saveInForm(repo, ids[0]!, (f) => f.setCover(jpeg(2), 'LTEST0000001'), later); // a better one
+    await saveInForm(repo, ids[1]!, (f) => f.setCover(jpeg(3), 'LTEST0000002'), later);
+    await softDeleteBook(repo, ids[1]!);
+    expect(await undoableImport(lib.db)).toMatchObject({ unchanged: 1, changed: 2 });
+    expect(await undo(lib)).toEqual({ removed: 1, kept: 2 });
+    expect(titles(lib)).toEqual(['Mine', 'Mine too', 'One', 'Two']);
+    expect(await repo.readCover(ids[0]!)).toEqual(jpeg(2));
+    expect(await repo.readCover(ids[1]!)).toEqual(jpeg(3));
   });
 
   it('succeeds when a cover file cannot be removed: it goes with the next cleanup', async () => {
@@ -428,12 +442,16 @@ describe('the books of every kind of CSV file', () => {
     ['storygraph_2026.csv', importStoryGraphCsv],
     ['bookwyrm-synthetic.csv', importBookwyrmCsv],
     ['bookwyrm-old-export.csv', importBookwyrmCsv],
-  ])('%s: unchanged with a cover from the form, and changed by an edit', async (name, run) => {
+  ])('%s: unchanged with a downloaded cover, and changed by an edit', async (name, run) => {
     const csv = new Uint8Array(readFileSync(path.join('tests/fixtures/csv', name)));
     const { lib, repo } = await setup();
     const { ids } = await run(repo, csv);
     expect(ids.length).toBeGreaterThan(0);
-    for (const id of ids) await saveInForm(repo, id, (f) => f.setCover(jpeg(1), 'LTEST0000000'));
+    await repo.saveCovers(new Map(ids.map((id) => [id, { bytes: jpeg(1), blurHash: null }])));
+    for (const id of ids) {
+      await toggleFavourite(repo, id); // and back: every save writes the whole book
+      await toggleFavourite(repo, id);
+    }
     expect(await undoableImport(lib.db)).toMatchObject({ unchanged: ids.length, changed: 0 });
     for (const id of ids) await saveInForm(repo, id, (f) => f.setNotes('Mine now'));
     expect(await undoableImport(lib.db)).toBeNull();

@@ -5,10 +5,11 @@
 export const BOOK_FINGERPRINT = 'book_fingerprint';
 
 /**
- * No change of the book: what it is known by (compared on its own), the trash, the cover with its
- * blurhash, and the date the app sets when it saves. Every other column counts.
+ * No change of the book: what it is known by (compared on its own), the trash, and the cover with
+ * its blurhash, which the app downloads by itself. Every other column counts. A cover that the user
+ * gave it counts through `date_modified`: the edit form sets that, a download does not.
  */
-const NOT_COUNTED = ['id', 'uuid', 'deleted', 'has_cover', 'blur_hash', 'date_modified'];
+const NOT_COUNTED = ['id', 'uuid', 'deleted', 'has_cover', 'blur_hash'];
 
 /** `columns`: those the table has now, so that one added by a later version counts too. */
 export function fingerprintSql(columns: readonly string[]): string {
@@ -19,7 +20,7 @@ export function fingerprintSql(columns: readonly string[]): string {
 /** `json`: the columns of one row. */
 export function bookFingerprint(json: string): string {
   const row = JSON.parse(json) as Record<string, string | number | null>;
-  // Saving a book, for example with a cover, sorts its readings and drops the number of no series.
+  // Any save, for example as a favourite, sorts the readings and drops the number of no series.
   if (typeof row.readings === 'string') row.readings = row.readings.split(';').sort().join(';');
   if (!row.bs_series) row.bs_series_number = null;
   const said = Object.entries(row)

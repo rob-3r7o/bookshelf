@@ -32,7 +32,7 @@ async function oneBook() {
 }
 
 describe('the fingerprint of a book', () => {
-  it('is changed by every column but the cover, the trash, the last save and the identity', async () => {
+  it('is changed by every column but the cover, the trash and the identity', async () => {
     const { sql, fingerprint } = await oneBook();
     const before = await fingerprint();
     const unnoticed: string[] = [];
@@ -45,7 +45,7 @@ describe('the fingerprint of a book', () => {
       expect(await fingerprint(), column).toBe(before);
     }
     expect(unnoticed.sort()).toEqual(
-      ['blur_hash', 'date_modified', 'deleted', 'has_cover', 'id', 'uuid'], // no others
+      ['blur_hash', 'deleted', 'has_cover', 'id', 'uuid'], // no others
     );
   });
 
