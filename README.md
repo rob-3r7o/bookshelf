@@ -24,8 +24,8 @@ can be downloaded from Settings.
 - **Quotes.** Save passages from a book, with the page if you like. A page has all of them and searches
   them by their words, title or author.
 
-Openreads has none of these. It can read a backup that contains them, but leaves them out, so they are
-lost if you go on in Openreads and come back with a backup from there.
+Openreads has none of these, nor monthly goals. It can read a backup that contains them, but leaves
+them out, so they are lost if you go on in Openreads and come back with a backup from there.
 
 ## Statistics and goals
 
@@ -39,8 +39,9 @@ installed.
   Pages come from the book as it is now. These are the rules of Openreads.
 - **Charts.** Finished books and pages by month, stacked by paper, e-book and audiobook, each with a
   data table. Negative page counts from imported data are drawn below zero, not hidden.
-- **Goals.** A books goal, a pages goal or both for each year. Changing or removing a goal asks for
-  confirmation.
+- **Goals.** A books goal, a pages goal or both for each year, and the same for each month: the card
+  shows this month's progress and how many months reached the goal. Changing or removing a goal asks
+  for confirmation.
 - **Pace.** For the current year, how far a goal is ahead of or behind an even pace. Today does not
   count yet, and less than one book or page counts as on schedule.
 - **Reading habits.** The authors and tags you read most, pages a day while reading a book, months in a
