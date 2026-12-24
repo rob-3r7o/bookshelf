@@ -5,7 +5,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { BookFormat } from '../../core/constants/enums/book-format';
 import type { BookStatus } from '../../core/constants/enums/book-status';
 import { dartIntTryParse } from '../../core/helpers/csv/dart-number';
-import type { Book } from '../../model/book';
+import { normalizeSeries, seriesNumberOrNull, type Book } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
 import { Reading } from '../../model/reading';
 import type { ReadingTime } from '../../model/reading-time';
@@ -113,6 +113,9 @@ export interface EditBookState {
   setOLID(v: string): void;
   setPublisher(v: string): void;
   setPages(v: string): void;
+  setSeries(v: string): void;
+  /** What is no number clears it. */
+  setSeriesNumber(v: string): void;
   setPublicationYear(v: string): void;
   setMyReview(v: string): void;
   setNotes(v: string): void;
@@ -140,6 +143,12 @@ export interface EditBookState {
 
 const emptyToNull = (v: string) => (v.length > 0 ? v : null);
 const TAG_SEPARATOR = '|||||';
+
+/** The series without spaces around it; no number without a series. */
+function withCleanSeries(book: Book): Book {
+  const series = book.series === null ? null : normalizeSeries(book.series);
+  return book.copyWith({ series, seriesNumber: series === null ? null : book.seriesNumber });
+}
 
 /** Tag normalisation (decision 5): no '|' (Dart removes it), trimmed, never empty. */
 export function normalizeTag(tag: string): string | null {
@@ -263,6 +272,9 @@ export function createEditBookDraft(
       setISBN: (v) => edit((b) => b.copyWith({ isbn: emptyToNull(v) })),
       setOLID: (v) => edit((b) => b.copyWith({ olid: emptyToNull(v) })),
       setPublisher: (v) => edit((b) => b.copyWith({ publisher: emptyToNull(v) })),
+      setSeries: (v) => edit((b) => b.copyWith({ series: emptyToNull(v) })),
+      setSeriesNumber: (v) =>
+        edit((b) => b.copyWith({ seriesNumber: v === '' ? null : seriesNumberOrNull(Number(v)) })),
       setPages: (v) => {
         if (v.length === 0) return edit((b) => b.copyWith({ pages: null }));
         const n = dartIntTryParse(v); // Dart int.parse: the field only accepts digits
@@ -418,7 +430,8 @@ export function createEditBookDraft(
       },
       save: (repo, clock, opts = {}) =>
         finishSave(opts, async () => {
-          const { draft, mode, baseRev, coverAction } = get();
+          const { mode, baseRev, coverAction } = get();
+          const draft = withCleanSeries(get().draft);
           if (mode === 'new') {
             const id = await repo.addBook(draft, coverAction);
             set({ dirty: false });
@@ -435,8 +448,10 @@ export function createEditBookDraft(
         }),
       overwrite: (repo, clock, opts = {}) =>
         finishSave(opts, async () => {
-          const { draft, coverAction } = get();
-          const book = draft.copyWith({ dateModified: DartDateTime.now(clock) });
+          const { coverAction } = get();
+          const book = withCleanSeries(get().draft).copyWith({
+            dateModified: DartDateTime.now(clock),
+          });
           // The revision comes from the same locked write, so it always matches this content.
           const res = await repo.overwriteBook(book, coverAction);
           if (res.kind === 'missing') return { kind: 'missing' };

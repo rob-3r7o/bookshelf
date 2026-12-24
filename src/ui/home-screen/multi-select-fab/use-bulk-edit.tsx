@@ -1,4 +1,4 @@
-// Port of the actions of lib/ui/home_screen/widgets/multi_select_fab.dart: the four bulk edits of
+// Port of the actions of lib/ui/home_screen/widgets/multi_select_fab.dart: the bulk edits of
 // the global selection through the Repository (one lock, one transaction, one event each).
 // Every action applies to ALL selected books, visible or not; after it those books are taken out
 // of the selection and a snackbar reports the result. The Delete key opens the delete
@@ -7,13 +7,14 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { BookFormat } from '../../../core/constants/enums/book-format';
+import { normalizeSeries } from '../../../model/book';
 import { useAppStores } from '../../app-shell/app-stores';
 import { useShortcut } from '../../app-shell/shortcuts-context';
 import { useSnackbar } from '../../app-shell/snackbar-context';
 import { useRepository } from '../../app-shell/use-repository';
 import { BulkDeleteDialog, BulkFormatDialog, BulkTextDialog } from './bulk-edit-dialogs';
 
-export type BulkAction = 'format' | 'publisher' | 'author' | 'delete';
+export type BulkAction = 'format' | 'publisher' | 'author' | 'series' | 'delete';
 
 interface OpenDialog {
   action: BulkAction;
@@ -75,7 +76,7 @@ export function useBulkEdit({ selecting, hidden }: { selecting: boolean; hidden:
           }
         />
       ) : null}
-      {dialog.action === 'author' || dialog.action === 'publisher' ? (
+      {dialog.action === 'author' || dialog.action === 'publisher' || dialog.action === 'series' ? (
         <BulkTextDialog
           key={dialog.serial}
           open={dialog.open}
@@ -85,7 +86,9 @@ export function useBulkEdit({ selecting, hidden }: { selecting: boolean; hidden:
             void run((ids) =>
               dialog.action === 'author'
                 ? repo.bulkUpdateBookAuthor(ids, value)
-                : repo.bulkUpdateBookPublisher(ids, value),
+                : dialog.action === 'publisher'
+                  ? repo.bulkUpdateBookPublisher(ids, value)
+                  : repo.bulkUpdateBookSeries(ids, normalizeSeries(value)!),
             )
           }
         />

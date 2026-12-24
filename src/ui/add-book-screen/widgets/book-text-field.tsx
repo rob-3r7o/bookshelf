@@ -35,7 +35,7 @@ export interface BookTextFieldProps {
   counter?: boolean;
   /** Keeps what the user typed from being stored, e.g. digits only. */
   filter?: (text: string) => string;
-  inputMode?: 'text' | 'numeric';
+  inputMode?: 'text' | 'numeric' | 'decimal';
   /** A code or a number: left to right in every language. */
   ltr?: boolean;
   autoCapitalize?: 'none' | 'sentences' | 'words' | 'characters';

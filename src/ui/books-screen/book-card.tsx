@@ -31,6 +31,7 @@ import { paths } from '../app-shell/routes';
 import { BookCover } from './book-cover';
 import { ratingLabels } from '../common/rating-labels';
 import { ProgressLine } from '../common/progress-line';
+import { seriesText } from '../common/series-text';
 
 export interface BookCardHandlers {
   /** Click on the card's link; the collection decides between opening and selecting. */
@@ -327,6 +328,14 @@ function BookCardImpl(props: BookCardProps) {
             >
               <bdi>{book.author}</bdi>
             </Typography>
+            {book.series !== null ? (
+              <Typography
+                color="text.secondary"
+                sx={{ fontSize: compact ? '0.6875rem' : '0.75rem', overflowWrap: 'anywhere' }}
+              >
+                <bdi>{seriesText(book)}</bdi>
+              </Typography>
+            ) : null}
             {publisher !== null ? (
               <Typography
                 color="text.secondary"

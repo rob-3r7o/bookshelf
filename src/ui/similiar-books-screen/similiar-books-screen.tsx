@@ -6,7 +6,9 @@
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
 import { useParams } from 'react-router';
 import { t } from '../../core/i18n/en';
+import { summarizeSeries } from '../../logic/series';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { SeriesNext } from '../series-screen/series-next';
 import type { SimilarKind } from '../app-shell/routes';
 import { BookCollection } from '../books-screen/book-collection';
 import { sims } from './strings';
@@ -19,8 +21,12 @@ export function SimilarBooksScreen({ kind }: { kind: SimilarKind }) {
 }
 
 function SimilarTitle({ kind, value }: { kind: SimilarKind; value: string }) {
-  const label =
-    kind === 'author' ? `${t('author')}: ` : kind === 'publisher' ? `${t('publisher')}: ` : '';
+  const label = {
+    tag: '',
+    author: `${t('author')}: `,
+    publisher: `${t('publisher')}: `,
+    series: `${t('bookshelf_series')}: `,
+  }[kind];
   const valueSx =
     kind === 'tag'
       ? { border: 1, borderColor: 'divider', borderRadius: 4, px: 1.5, py: 0.25, fontSize: '1rem' }
@@ -55,17 +61,24 @@ function SimilarBooks({ kind, value }: { kind: SimilarKind; value: string }) {
             </Box>
           )
         ) : (
-          <BookCollection
-            books={books}
-            totalCount={books.length}
-            selectedTag={kind === 'tag' ? value : undefined}
-            focusKey={`similar:${kind}:${value}`}
-            empty={
-              <Box sx={{ p: 6, textAlign: 'center' }} data-testid="similar-empty">
-                <Typography>{sims('noBooks')}</Typography>
+          <>
+            {kind === 'series' && books.length > 0 ? (
+              <Box sx={{ px: 2, pt: 1.5 }} data-testid="series-summary">
+                <SeriesNext series={summarizeSeries(books)} />
               </Box>
-            }
-          />
+            ) : null}
+            <BookCollection
+              books={books}
+              totalCount={books.length}
+              selectedTag={kind === 'tag' ? value : undefined}
+              focusKey={`similar:${kind}:${value}`}
+              empty={
+                <Box sx={{ p: 6, textAlign: 'center' }} data-testid="similar-empty">
+                  <Typography>{sims('noBooks')}</Typography>
+                </Box>
+              }
+            />
+          </>
         )}
       </Box>
     </>

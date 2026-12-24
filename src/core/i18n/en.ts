@@ -779,6 +779,20 @@ export const en = {
   bookshelf_progress_page_label: 'Page you are on',
   bookshelf_progress_percent_label: 'Percentage read',
   bookshelf_progress_range: 'Enter a whole number from 0 to {}.',
+  // Series. A numbered book: series name, number in it.
+  bookshelf_series: 'Series',
+  bookshelf_series_all: 'Series',
+  bookshelf_series_number: 'Number in the series',
+  bookshelf_series_numbered: '{} #{}',
+  bookshelf_series_finished: '{} of {} finished',
+  bookshelf_series_next: 'Next: {}',
+  bookshelf_series_current: 'Reading now: {}',
+  bookshelf_series_complete: 'You have finished them all.',
+  bookshelf_series_empty:
+    'No series yet. Edit a book and fill in its series, or select several books and set it for all of them.',
+  bookshelf_series_change: 'Change series',
+  bookshelf_series_enter: 'Enter series',
+  bookshelf_series_cannot_be_empty: 'Series cannot be empty',
 } as const;
 
 export type Dictionary = typeof en;

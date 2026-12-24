@@ -500,4 +500,18 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_progress_page_label: 'Aktuelle Seite',
   bookshelf_progress_percent_label: 'Gelesene Prozent',
   bookshelf_progress_range: 'Gib eine ganze Zahl von 0 bis {} ein.',
+  // Series. A numbered book: series name, number in it.
+  bookshelf_series: 'Reihe',
+  bookshelf_series_all: 'Reihen',
+  bookshelf_series_number: 'Nummer in der Reihe',
+  bookshelf_series_numbered: '{}, Band {}',
+  bookshelf_series_finished: '{} von {} gelesen',
+  bookshelf_series_next: 'Als Nächstes: {}',
+  bookshelf_series_current: 'Lese ich gerade: {}',
+  bookshelf_series_complete: 'Du hast alle gelesen.',
+  bookshelf_series_empty:
+    'Noch keine Reihen. Bearbeite ein Buch und gib seine Reihe ein, oder wähle mehrere Bücher aus und lege sie für alle fest.',
+  bookshelf_series_change: 'Reihe ändern',
+  bookshelf_series_enter: 'Reihe eingeben',
+  bookshelf_series_cannot_be_empty: 'Die Reihe darf nicht leer sein',
 };

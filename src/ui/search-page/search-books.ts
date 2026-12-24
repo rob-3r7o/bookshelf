@@ -8,11 +8,13 @@ import type { Book } from '../../model/book';
 
 const cache = new WeakMap<Book, readonly string[]>();
 
-/** Normalized title, subtitle and author, computed once per book object. */
+/** Normalized title, subtitle, author and series (Bookshelf only), computed once per book object. */
 function searchable(book: Book): readonly string[] {
   let fields = cache.get(book);
   if (!fields) {
-    fields = [book.title, book.subtitle ?? '', book.author].map(normalizeForSearch);
+    fields = [book.title, book.subtitle ?? '', book.author, book.series ?? ''].map(
+      normalizeForSearch,
+    );
     cache.set(book, fields);
   }
   return fields;

@@ -71,6 +71,15 @@ export const appRoutes: RouteObject[] = [
           { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
           { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
           { path: 'similar/publisher/:value', element: <SimilarBooksScreen kind="publisher" /> },
+          { path: 'similar/series/:value', element: <SimilarBooksScreen kind="series" /> },
+          {
+            path: 'series',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading_books" />,
+            lazy: async () => ({
+              Component: (await loadScreen(() => import('../series-screen/series-screen')))
+                .SeriesScreen,
+            }),
+          },
           { path: 'display', element: <DisplayScreen /> },
           { path: 'statistics', element: <StatisticsScreen /> },
           {

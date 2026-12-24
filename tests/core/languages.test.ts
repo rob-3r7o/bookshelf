@@ -96,6 +96,7 @@ describe("Bookshelf's own texts", () => {
       'crop_ratio_2_3',
       'crop_ratio_3_4',
       'goal_percentage',
+      'series_all',
       'stats_chart_total',
       'summary_brand',
     ],

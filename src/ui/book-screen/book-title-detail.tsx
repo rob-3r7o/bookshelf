@@ -5,6 +5,7 @@ import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
 import type { Book } from '../../model/book';
 import { paths } from '../app-shell/routes';
+import { seriesText } from '../common/series-text';
 import { sortedTagChips } from './sorted-tags';
 
 const wrapAnywhere = { overflowWrap: 'anywhere' } as const;
@@ -20,6 +21,17 @@ export function BookTitleDetail({ book }: { book: Book }) {
         <Typography sx={{ color: 'text.secondary', ...wrapAnywhere }}>
           <bdi>{book.subtitle}</bdi>
         </Typography>
+      ) : null}
+      {book.series !== null ? (
+        <MuiLink
+          component={Link}
+          to={paths.similar('series', book.series)}
+          underline="hover"
+          sx={{ display: 'inline-block', ...wrapAnywhere }}
+          data-testid="series-link"
+        >
+          <bdi>{seriesText(book)}</bdi>
+        </MuiLink>
       ) : null}
       <Divider sx={{ my: 1 }} />
       <MuiLink
