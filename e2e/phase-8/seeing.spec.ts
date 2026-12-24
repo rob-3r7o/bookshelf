@@ -119,7 +119,7 @@ for (const [width, locale] of [
       ] as const) {
         await opener.click();
         await expect(buttons).toHaveCount(count);
-        expect(await layoutProblems(page)).toEqual([]);
+        await expect.poll(() => layoutProblems(page)).toEqual([]); // once it has come to rest
         for (const button of await buttons.all()) {
           const { x, width: w } = (await button.boundingBox())!;
           expect(x).toBeGreaterThanOrEqual(0);

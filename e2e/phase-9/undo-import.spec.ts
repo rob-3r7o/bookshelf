@@ -172,8 +172,9 @@ for (const vp of [
         }
         await expect(target).toBeFocused();
       };
-      await tabTo(importTile(page));
+      // Well before the key: the browser closes a file dialog that nobody listens for yet.
       const chooser = page.waitForEvent('filechooser');
+      await tabTo(importTile(page));
       await page.keyboard.press('Enter');
       await (
         await chooser
