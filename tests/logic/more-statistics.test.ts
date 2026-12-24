@@ -99,6 +99,15 @@ describe('pages per day', () => {
         { pages: 100, read: [['2026-01-10', '2026-01-01']] },
       ),
     ).toBeNull());
+  it('leaves out a date with a mistyped year instead of giving no number at all', () =>
+    expect(
+      pages(
+        'all',
+        { pages: 300, read: [['2026-01-01', '2026-01-10']] },
+        { pages: 100, read: [['2025-01-01', '20255-01-09']] },
+        { pages: 100, read: [['20255-01-01', '2026-01-09']] },
+      ),
+    ).toBe(30));
   it('is of the year it was finished in', () =>
     expect(pages(2025, { pages: 300, read: [['2026-01-01', '2026-01-10']] })).toBeNull());
 });

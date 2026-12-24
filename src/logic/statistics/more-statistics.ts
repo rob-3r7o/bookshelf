@@ -116,7 +116,8 @@ export function indexReadings(books: readonly Book[]): ReadingIndex {
       for (const b of [all, of(finishDate.year)]) {
         times.set(b, (times.get(b) ?? 0) + 1);
         b.months.add(finishDate.year * 12 + finishDate.month - 1);
-        if (from === null || to < from || !book.pages) continue;
+        // Not `to < from`: a mistyped year such as 20255 has no day number (NaN).
+        if (from === null || !(to >= from) || !book.pages) continue;
         b.periods.push([from, to]);
         b.pages += book.pages;
       }
