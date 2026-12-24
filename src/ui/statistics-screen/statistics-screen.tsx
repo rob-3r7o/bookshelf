@@ -29,7 +29,8 @@ import {
 import type { BookRecordStat } from '../../model/book-yearly-stat';
 import { ReadingTime } from '../../model/reading-time';
 import { compareYears } from '../../logic/statistics/compare-years';
-import { useAppStores, useStatistics } from '../app-shell/app-stores';
+import { indexReadings } from '../../logic/statistics/more-statistics';
+import { useAppStores, useLibrary, useStatistics } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
@@ -201,6 +202,9 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
         : null,
     [state.statistics, selected, compare, today],
   );
+  // Here, because the cards are made anew for every year.
+  const books = useLibrary((s) => s.books);
+  const readings = useMemo(() => indexReadings(books), [books]);
   const others = finishedYears.filter((y) => y !== selected);
   const goalYear = selected === 'all' ? currentYear : selected;
   const goalKey = `${selected}/${goalYear}`;
@@ -356,7 +360,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
               <PeriodCards
                 period={period}
                 coverById={state.statistics!.coverById}
-                more={<MoreStatisticsCards year={selected} today={today} />}
+                more={<MoreStatisticsCards readings={readings} year={selected} today={today} />}
               />
             </Box>
           </>

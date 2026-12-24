@@ -4,12 +4,11 @@ import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
 import { t, type StringKey } from '../../../core/i18n/en';
 import {
-  indexReadings,
   moreStatistics,
   type Ranked,
+  type ReadingIndex,
   type Streak,
 } from '../../../logic/statistics/more-statistics';
-import { useLibrary } from '../../app-shell/app-stores';
 import { paths } from '../../app-shell/routes';
 
 function MoreCard({ label, children }: { label: StringKey; children: ReactNode }) {
@@ -93,10 +92,16 @@ function StreakCard({
   );
 }
 
-export function MoreStatisticsCards({ year, today }: { year: number | 'all'; today: Date }) {
-  const books = useLibrary((s) => s.books);
-  const index = useMemo(() => indexReadings(books), [books]);
-  const more = useMemo(() => moreStatistics(index, year, today), [index, year, today]);
+export function MoreStatisticsCards({
+  readings,
+  year,
+  today,
+}: {
+  readings: ReadingIndex;
+  year: number | 'all';
+  today: Date;
+}) {
+  const more = useMemo(() => moreStatistics(readings, year, today), [readings, year, today]);
   const current = year === 'all' || year === today.getFullYear();
   return (
     <>
