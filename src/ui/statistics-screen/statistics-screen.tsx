@@ -223,6 +223,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
         sx={{
           py: 3,
           minWidth: 0,
+          overflowWrap: 'break-word',
           // A long word at a large text size, such as the German for "average", is not cut off. Only
           // then with hyphens: they also part words that would fit on the next line.
           '& h2, & h3': {

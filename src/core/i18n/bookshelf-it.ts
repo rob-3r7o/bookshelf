@@ -172,7 +172,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_stats_no_dated_readings: 'Non ci sono letture finite in questo anno.',
   bookshelf_stats_all_explanation:
     'Contano solo i libri che ora hanno lo stato Finito. "Tutti" conta ogni lettura con una data di completamento e aggiunge uno per ogni libro senza letture. Le letture non finite non si aggiungono a questi totali.',
-  bookshelf_stats_select_year: 'Anno delle statistiche',
+  bookshelf_stats_select_year: 'Anno',
   bookshelf_stats_invalid_year:
     "Le statistiche di quell'anno non sono disponibili. Sono mostrati tutti gli anni.",
   bookshelf_stats_chart_data_show: 'Mostra la tabella dei dati mensili',

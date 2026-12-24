@@ -174,7 +174,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_stats_no_dated_readings: "Il n'y a aucune lecture terminée pour cette année.",
   bookshelf_stats_all_explanation:
     "Seuls les livres actuellement au statut «\u00a0Fini\u00a0» comptent. «\u00a0Tout\u00a0» compte chaque lecture ayant une date de fin et en ajoute une pour chaque livre sans lecture. Les lectures inachevées n'ajoutent rien à ces totaux.",
-  bookshelf_stats_select_year: 'Année des statistiques',
+  bookshelf_stats_select_year: 'Année',
   bookshelf_stats_invalid_year:
     'Les statistiques de cette année sont indisponibles. Toutes les années sont affichées.',
   bookshelf_stats_chart_data_show: 'Afficher les données mensuelles',
@@ -481,7 +481,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_progress_unit: 'Compter en',
   bookshelf_progress_unit_page: 'Pages',
   bookshelf_progress_unit_percent: 'Pourcentage',
-  bookshelf_progress_page_label: 'Page où vous en êtes',
+  bookshelf_progress_page_label: 'Page actuelle',
   bookshelf_progress_percent_label: 'Pourcentage lu',
   bookshelf_progress_range: 'Saisissez un nombre entier de 0 à {}.',
   // Series. A numbered book: series name, number in it.

@@ -35,7 +35,7 @@ for (const viewport of [
       await button.focus();
       await page.keyboard.press('Enter');
       const dialog = page.getByRole('dialog', { name: 'Reading progress' });
-      await expect(dialog.getByLabel('Page you are on')).toBeFocused();
+      await expect(dialog.getByLabel('Current page')).toBeFocused();
       await page.keyboard.type('150');
       await page.keyboard.press('Enter');
       await expect(dialog).toBeHidden();
@@ -63,7 +63,7 @@ for (const viewport of [
       await restoreLibrary(page, BOOKS);
       await page.goto('/book/2');
       await page.getByTestId('update-progress').click();
-      await page.getByLabel('Page you are on').fill('200');
+      await page.getByLabel('Current page').fill('200');
       await page.getByRole('button', { name: 'Save' }).click();
       const rate = page.getByRole('dialog', { name: 'Rate this book' });
       await expect(rate).toBeVisible();

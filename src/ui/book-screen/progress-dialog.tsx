@@ -86,7 +86,13 @@ export function ProgressDialog({
           value={unit}
           onChange={(_, next: ProgressNow['unit'] | null) => changeUnit(next)}
           aria-label={t('bookshelf_progress_unit')}
-          sx={{ mb: 2, mt: 0.5 }}
+          // One below the other when large text leaves no room side by side.
+          sx={{
+            mb: 2,
+            mt: 0.5,
+            flexWrap: 'wrap',
+            '& > button': { flex: '1 0 auto', width: 'auto' },
+          }}
         >
           <ToggleButton value="page">{t('bookshelf_progress_unit_page')}</ToggleButton>
           <ToggleButton value="percent">{t('bookshelf_progress_unit_percent')}</ToggleButton>

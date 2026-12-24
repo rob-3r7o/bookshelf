@@ -775,7 +775,7 @@ export const en = {
   bookshelf_progress_unit: 'Count in',
   bookshelf_progress_unit_page: 'Pages',
   bookshelf_progress_unit_percent: 'Percent',
-  bookshelf_progress_page_label: 'Page you are on',
+  bookshelf_progress_page_label: 'Current page',
   bookshelf_progress_percent_label: 'Percentage read',
   bookshelf_progress_range: 'Enter a whole number from 0 to {}.',
   // Series. A numbered book: series name, number in it.

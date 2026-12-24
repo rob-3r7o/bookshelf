@@ -1,5 +1,6 @@
 // P9-5: the authors and tags read most, pages per day, months and days in a row.
 import { expect, test } from '../fixtures';
+import { fontIsThere, useFont, WIDE_FONT } from '../helpers/font';
 import { useLanguage } from '../helpers/language';
 import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
@@ -61,16 +62,25 @@ for (const viewport of [
   });
 }
 
-// The longest words: "Durchschnittliche Seitenzahl" in a card, "Année des statistiques" on a field.
-for (const tag of ['de-DE', 'fr-FR'])
-  test(`320 px and twice the text size, ${tag}: nothing is cut off`, async ({ page }) => {
+// The longest words: "Durchschnittliche Seitenzahl" in a card, "Statistiques" in the bottom bar.
+for (const [tag, font] of [
+  ['de-DE', null],
+  ['de-DE', WIDE_FONT],
+  ['fr-FR', null],
+  ['fr-FR', WIDE_FONT],
+] as const)
+  test(`320 px and twice the text size, ${tag}, ${font ?? 'system font'}: nothing is cut off`, async ({
+    page,
+  }) => {
     await page.setViewportSize({ width: 320, height: 700 });
     await useLanguage(page, tag);
+    await useFont(page, font);
     await page.goto('/');
     await restoreLibrary(page, BOOKS);
     for (const path of ['/statistics', '/statistics?year=2020']) {
       await page.goto(path);
       await expect(page.getByTestId('top-author')).toBeVisible();
+      await fontIsThere(page, font);
       await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
       await expect.poll(() => layoutProblems(page), path).toEqual([]);
     }

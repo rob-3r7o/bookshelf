@@ -67,7 +67,7 @@ describe('the book screen', () => {
     const repo = await setup({});
     expect(screen.getByTestId('update-progress').textContent).toBe('Add progress');
     await openDialog();
-    type('Page you are on', '120');
+    type('Current page', '120');
     save();
     expect((await screen.findByTestId('progress-line')).textContent).toBe('Page 120 of 300 · 40%');
     expect(await stored(repo)).toMatch(/^\d{4}-\d\d-\d\d\|120$/);
@@ -81,11 +81,11 @@ describe('the book screen', () => {
     const repo = await setup({});
     await openDialog();
     for (const wrong of ['', '301', '-1', '12.5', 'abc']) {
-      type('Page you are on', wrong);
+      type('Current page', wrong);
       screen.getByRole('button', { name: 'Save' }).focus();
       save();
-      expect(screen.getByLabelText('Page you are on').getAttribute('aria-invalid')).toBe('true');
-      expect(document.activeElement).toBe(screen.getByLabelText('Page you are on'));
+      expect(screen.getByLabelText('Current page').getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(screen.getByLabelText('Current page'));
     }
     expect(screen.getByText('Enter a whole number from 0 to 300.')).toBeTruthy();
     expect(await stored(repo)).toBeNull();
@@ -94,7 +94,7 @@ describe('the book screen', () => {
   it('changes between pages and percentage and keeps the place', async () => {
     const repo = await setup({ progress: parseProgress('2026-01-01|150') });
     await openDialog();
-    expect(screen.getByLabelText<HTMLInputElement>('Page you are on').value).toBe('150');
+    expect(screen.getByLabelText<HTMLInputElement>('Current page').value).toBe('150');
     fireEvent.click(screen.getByRole('button', { name: 'Percent' }));
     expect(screen.getByLabelText<HTMLInputElement>('Percentage read').value).toBe('50');
     type('Percentage read', '60');
@@ -111,7 +111,7 @@ describe('the book screen', () => {
   it('goes on to finishing the book at its last page', async () => {
     const repo = await setup({});
     await openDialog();
-    type('Page you are on', '300');
+    type('Current page', '300');
     save();
     await screen.findByRole('dialog', { name: 'Rate this book' });
     fireEvent.click(screen.getByRole('button', { name: 'Skip' }));

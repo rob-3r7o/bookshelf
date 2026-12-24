@@ -1,5 +1,6 @@
 // For people who need larger text or Windows' high contrast mode.
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { fontIsThere, useFont, WIDE_FONT } from '../helpers/font';
 import { useLanguage } from '../helpers/language';
 import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary } from '../helpers/library';
@@ -101,17 +102,21 @@ test('large text: the chosen year does not lie under the arrow', async ({ page }
   await expect.poll(room).toBeGreaterThanOrEqual(0);
 });
 
-for (const [width, locale] of [
-  [320, 'de-DE'],
-  [320, 'fr-FR'],
-  [600, 'fr-FR'],
+for (const [width, locale, font] of [
+  [320, 'de-DE', null],
+  [320, 'de-DE', WIDE_FONT],
+  [320, 'fr-FR', null],
+  [320, 'fr-FR', WIDE_FONT],
+  [600, 'fr-FR', null],
 ] as const) {
-  test.describe(`large text, ${width} px, ${locale}`, () => {
+  test.describe(`large text, ${width} px, ${locale}, ${font ?? 'system font'}`, () => {
     test.use({ viewport: { width, height: 740 }, locale });
 
     test('the buttons of a dialog are whole, apart and on the screen', async ({ page }) => {
+      await useFont(page, font);
       await restoreLibrary(page, [reading]);
       await page.goto(`/book/${reading.id}`);
+      await fontIsThere(page, font);
       await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
       const buttons = page.getByRole('dialog').getByRole('button');
       for (const [opener, count] of [
