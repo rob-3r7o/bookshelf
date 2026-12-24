@@ -100,8 +100,10 @@ describe('bulk edit', () => {
       select('Alpha');
       fireEvent.click(screen.getByRole('button', { name: button }));
       const dialog = await screen.findByRole('dialog', { name: button });
+      within(dialog).getByRole('button', { name: 'Save' }).focus();
       fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
       expect(within(dialog).getByText(message)).toBeTruthy();
+      expect(document.activeElement).toBe(within(dialog).getByRole('textbox', { name: field }));
       fireEvent.change(within(dialog).getByRole('textbox', { name: field }), {
         target: { value: '   ' },
       });

@@ -59,7 +59,13 @@ export function BulkSpeedDial({ onAction }: { onAction: (action: BulkAction) => 
       ariaLabel={t('selected')}
       data-testid="bulk-speed-dial"
       icon={<SpeedDialIcon icon={<EditIcon />} />}
-      sx={{ position: 'fixed', right: 16, bottom: ABOVE_BOTTOM_NAV }}
+      sx={{
+        position: 'fixed',
+        right: 16,
+        bottom: ABOVE_BOTTOM_NAV,
+        // Closer together in a low window (two apps on one screen): the last one has to fit too.
+        '@media (max-height: 460px)': { '& .MuiSpeedDialAction-fab': { my: 0.25 } },
+      }}
     >
       {ACTIONS.map(({ action, label, icon }) => (
         <SpeedDialAction

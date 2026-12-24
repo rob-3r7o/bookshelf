@@ -81,6 +81,16 @@ for (const viewport of [
         await action.click();
       }
       const dialog = page.getByRole('dialog', { name: 'Change series' });
+      // The name of the field moves up onto its border: there is room for it.
+      const name = dialog.locator('label');
+      await expect(name).toHaveAttribute('data-shrink', 'true');
+      expect(
+        await name.evaluate(async (label) => {
+          await Promise.all(label.getAnimations().map((move) => move.finished));
+          const body = label.closest('form')!.parentElement!;
+          return label.getBoundingClientRect().top - body.getBoundingClientRect().top;
+        }),
+      ).toBeGreaterThanOrEqual(-1); // of its line, which is taller than its letters
       await dialog.getByRole('button', { name: 'Save' }).click();
       await expect(dialog).toContainText('Series cannot be empty');
       await dialog.getByLabel('Enter series').fill('Night Shelf');
@@ -94,3 +104,13 @@ for (const viewport of [
     });
   });
 }
+
+test('the menu of the selection, with one action more, fits in a low window', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 400 }); // two apps on one screen
+  await restoreLibrary(page, BOOKS);
+  await page.goto('/?list=for-later');
+  await page.getByRole('checkbox', { name: 'Select Paper Tides' }).click();
+  await page.getByTestId('bulk-speed-dial').getByRole('button', { name: 'Selected' }).click();
+  await page.getByTestId('bulk-delete').click({ timeout: 5000 });
+  await expect(page.getByTestId('bulk-delete-dialog')).toBeVisible();
+});
