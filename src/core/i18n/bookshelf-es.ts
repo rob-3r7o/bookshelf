@@ -499,7 +499,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_stats_top_authors: 'Autores más leídos',
   bookshelf_stats_top_tags: 'Etiquetas más leídas',
   bookshelf_stats_pages_per_day: 'Páginas por día de lectura',
-  bookshelf_stats_pages_per_day_about: 'De los libros con páginas, fecha de inicio y fecha de fin.',
+  bookshelf_stats_pages_per_day_about:
+    'De los libros con páginas, fecha de inicio y fecha de finalización.',
   bookshelf_stats_months_in_a_row: 'Meses seguidos con un libro terminado',
   bookshelf_stats_days_in_a_row: 'Días seguidos con progreso anotado',
   bookshelf_stats_streak_longest: 'Récord: {}',
