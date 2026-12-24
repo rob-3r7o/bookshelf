@@ -36,7 +36,13 @@ export interface ResponsiveSheetProps {
 function SheetHeader({ id, title, onClose }: { id: string; title: string; onClose: () => void }) {
   return (
     <Stack direction="row" sx={{ alignItems: 'center', px: 3, pt: 2, pb: 1 }}>
-      <Typography id={id} variant="h6" component="h2" sx={{ flex: 1 }}>
+      <Typography
+        id={id}
+        variant="h6"
+        component="h2"
+        // A long word in large text must not push the button off the screen.
+        sx={{ flex: 1, minWidth: 0, hyphens: 'auto', overflowWrap: 'anywhere' }}
+      >
         {title}
       </Typography>
       <IconButton aria-label={t('bookshelf_close')} onClick={onClose} edge="end">
@@ -65,7 +71,12 @@ export function ResponsiveSheet({
     </Box>
   );
   const footer = actions ? (
-    <Stack direction="row" spacing={1} sx={{ justifyContent: 'flex-end', px: 3, pb: 2, pt: 1 }}>
+    <Stack
+      direction="row"
+      spacing={1}
+      useFlexGap
+      sx={{ flexWrap: 'wrap', justifyContent: 'flex-end', px: 3, pb: 2, pt: 1 }}
+    >
       {actions}
     </Stack>
   ) : null;
