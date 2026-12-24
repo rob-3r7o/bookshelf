@@ -46,7 +46,9 @@ export function QuotesCard({ book }: { book: Book }) {
       to === 'add' ? add.current : list.current?.querySelectorAll('button')[indexOfQuote(book, to)];
     if (!button) return; // not back yet
     focusNext.current = null;
-    button.focus({ preventScroll });
+    // Not at once: the closed dialog has just given the focus back to its own button, and Safari
+    // scrolls a moment after that to whatever has the focus by then, also with `preventScroll`.
+    setTimeout(() => button.focus({ preventScroll }));
   });
 
   /** False when it could not be saved; the reader has been told. */

@@ -73,7 +73,7 @@ it('after a delete it goes to "Add quote", after an undo to the quote, back at i
   remove.focus();
   fireEvent.click(remove);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  expect(document.activeElement).toBe(screen.getByTestId('add-quote'));
+  await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('add-quote')));
 
   const undo = await screen.findByRole('button', { name: 'Undo' });
   undo.focus();
