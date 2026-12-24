@@ -66,6 +66,9 @@ export function BulkSpeedDial({ onAction }: { onAction: (action: BulkAction) => 
           }}
           aria-label={label()}
           data-testid={`bulk-${action}`}
+          // Pressing the mouse on a label would take the focus from the dial, which closes it before
+          // the button is let go: the click would then land on the page below.
+          onMouseDown={(event) => event.preventDefault()}
           onClick={() => {
             setOpen(false);
             onAction(action);
