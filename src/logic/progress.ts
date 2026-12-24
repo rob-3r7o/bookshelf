@@ -114,8 +114,11 @@ export function estimatedFinish(book: Progressing, today: Date): DartDateTime | 
     from = windowStart;
     base = fraction(before, book.pages);
   } else if (startDay !== null && startDay <= dayNumber(run[0]!.day)) {
-    from = startDay;
-    base = 0;
+    from = Math.max(startDay, windowStart);
+    // What was read before the window, at an even pace up to the first entry.
+    const share = (from - startDay) / (dayNumber(run[0]!.day) - startDay + 1);
+    const first = fraction(run[0]!, book.pages);
+    base = share === 0 ? 0 : first === null ? null : first * share;
   } else {
     from = dayNumber(run[0]!.day) + 1;
     base = fraction(run[0]!, book.pages);

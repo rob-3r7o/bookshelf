@@ -139,6 +139,15 @@ describe('estimatedFinish', () => {
     expect(iso(estimatedFinish(resumed, at('2026-12-24')))).toBe('2027-01-08');
   });
 
+  it('counts the last 30 days only, also when the first note came long after the start', () => {
+    // Page 50 after half a year, then 100 pages in four days.
+    const late = book('2026-12-20|50;2026-12-24|150', start('2026-06-01'));
+    expect(iso(estimatedFinish(late, at('2026-12-24')))).toBe('2027-01-08');
+    // One note says no more than the pace since the start: half of it in 78 days.
+    const once = book('2026-12-24|100', start('2026-10-08'));
+    expect(iso(estimatedFinish(once, at('2026-12-24')))).toBe('2027-03-12');
+  });
+
   it('needs two entries without a start date', () => {
     expect(estimatedFinish(book('2026-12-24|100'), at('2026-12-24'))).toBeNull();
     expect(iso(estimatedFinish(book('2026-12-20|50;2026-12-22|100'), at('2026-12-22')))).toBe(
