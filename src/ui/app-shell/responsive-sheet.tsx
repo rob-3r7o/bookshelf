@@ -21,6 +21,8 @@ import { useLayout } from './use-layout';
 export interface ResponsiveSheetProps {
   open: boolean;
   onClose: () => void;
+  /** The drawer or dialog has faded out, and with it its hold on the focus. */
+  onClosed?: () => void;
   /** Visible heading; also the accessible name of the dialog. */
   title: string;
   children: ReactNode;
@@ -55,6 +57,7 @@ function SheetHeader({ id, title, onClose }: { id: string; title: string; onClos
 export function ResponsiveSheet({
   open,
   onClose,
+  onClosed,
   title,
   children,
   actions,
@@ -64,6 +67,7 @@ export function ResponsiveSheet({
 }: ResponsiveSheetProps) {
   const layout = useLayout();
   const titleId = useId();
+  const transition = { onExited: () => onClosed?.() };
   const header = <SheetHeader id={titleId} title={title} onClose={onClose} />;
   const body = (
     <Box sx={{ px: 3, pb: actions ? 1 : 3, overflowY: 'auto', overscrollBehavior: 'contain' }}>
@@ -99,6 +103,7 @@ export function ResponsiveSheet({
         onClose={onClose}
         data-testid={testId}
         slotProps={{
+          transition,
           paper: {
             role: 'dialog',
             'aria-modal': true,
@@ -122,6 +127,7 @@ export function ResponsiveSheet({
       maxWidth={maxWidth}
       aria-labelledby={titleId}
       data-testid={testId}
+      slotProps={{ transition }}
     >
       {header}
       <DialogContent sx={{ pt: 1 }}>{children}</DialogContent>

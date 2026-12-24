@@ -42,6 +42,9 @@ export function stubStores(lib: Library = stubLibrary()) {
   return stores;
 }
 
+// jsdom has no layout and does not have this; the list calls it when it is opened again.
+Element.prototype.scrollIntoView ??= () => undefined;
+
 export function renderRoutes(
   initialEntries: string[],
   routes: RouteObject[] = appRoutes,

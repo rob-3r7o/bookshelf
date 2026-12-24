@@ -182,6 +182,19 @@ export function BookCollection({
     const index = focusedId === null ? undefined : indexOfId.get(focusedId);
     focusedRow.current = index === undefined ? null : Math.floor(index / columns);
   }, [focusedId, indexOfId, columns]);
+  // The book that had the focus has left the list, for example deleted: the next one gets it.
+  const focusedIndex = useRef<number | null>(null);
+  useEffect(() => {
+    const index = focusedId === null ? undefined : indexOfId.get(focusedId);
+    if (index === undefined && focusedIndex.current !== null) {
+      const next = ids[Math.min(focusedIndex.current, ids.length - 1)];
+      if (document.activeElement === document.body)
+        containerRef.current
+          ?.querySelector<HTMLElement>(`[data-book-link="${next}"]`)
+          ?.focus({ preventScroll: true });
+    }
+    focusedIndex.current = index ?? null;
+  }, [focusedId, indexOfId, ids]);
   const tabStopId =
     focusedId !== null && renderedIds.has(focusedId)
       ? focusedId
