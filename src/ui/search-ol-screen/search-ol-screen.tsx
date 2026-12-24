@@ -59,6 +59,7 @@ import {
   type OlSearchTypeChoice,
 } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { InlineBanner } from '../common/inline-banner';
 import { olFailureKey } from '../common/ol-failure-text';
 import { useOnline } from '../common/use-online';
@@ -69,9 +70,11 @@ import { readIsbnSearchOutcome } from './isbn-search-outcome';
 import { SearchTypeChips } from './search-type-chips';
 
 // The scanner (camera + wasm decoder) loads when first opened, not with this page.
-const ScannerDialog = lazy(() =>
-  import('../barcode-scanner-screen/scanner-dialog').then((m) => ({ default: m.ScannerDialog })),
-);
+const ScannerDialog = lazy(async () => ({
+  default: (
+    await loadScreen(() => import('../barcode-scanner-screen/scanner-dialog'), DialogLoadError)
+  ).ScannerDialog,
+}));
 
 export const OL_SEARCH_MAX_LENGTH = 99;
 const WRITE_ID = 'bookshelfOlSearchWrite';

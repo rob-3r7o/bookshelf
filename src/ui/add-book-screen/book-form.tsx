@@ -18,7 +18,9 @@ import AddIcon from '@mui/icons-material/Add';
 import BookIcon from '@mui/icons-material/Book';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
 import CalendarMonthIcon from '@mui/icons-material/CalendarMonth';
+import CollectionsBookmarkIcon from '@mui/icons-material/CollectionsBookmark';
 import DescriptionIcon from '@mui/icons-material/Description';
+import FormatListNumberedIcon from '@mui/icons-material/FormatListNumbered';
 import KeyboardIcon from '@mui/icons-material/Keyboard';
 import LibraryBooksIcon from '@mui/icons-material/LibraryBooks';
 import NoteAltIcon from '@mui/icons-material/NoteAlt';
@@ -27,12 +29,13 @@ import PersonIcon from '@mui/icons-material/Person';
 import PublicIcon from '@mui/icons-material/Public';
 import RateReviewIcon from '@mui/icons-material/RateReview';
 import SubtitlesIcon from '@mui/icons-material/Subtitles';
-import { lazy, Suspense, useEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from 'react';
 import { useNavigate } from 'react-router';
 import { useStore, type StoreApi } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import type { EditBookState, SaveOptions, SaveResult } from '../../logic/cubit/edit-book-cubit';
+import { seriesNames } from '../../logic/series';
 import { useLibrary } from '../app-shell/app-stores';
 import { focusAfter } from '../common/focus-after';
 import { paths } from '../app-shell/routes';
@@ -45,6 +48,7 @@ import { useRepository } from '../app-shell/use-repository';
 import { useUnsavedChangesGuard } from '../app-shell/use-unsaved-changes';
 import { ConflictDialog, type ConflictKind } from './conflict-dialog';
 import { PendingCoverDialog } from './pending-cover-dialog';
+import type { ScannerDialog } from '../barcode-scanner-screen/scanner-dialog';
 import { ab } from './strings';
 import { BookRatingBar } from './widgets/book-rating-bar';
 import { BookStatusRow } from './widgets/book-status-row';
@@ -53,11 +57,6 @@ import { BookTypeDropdown } from './widgets/book-type-dropdown';
 import { CoverViewEdit } from './widgets/cover-view-edit';
 import { ReadingRow } from './widgets/reading-row';
 import { TagsTextField } from './widgets/tags-text-field';
-
-// Load the camera and decoder only when the ISBN scan action is opened.
-const ScannerDialog = lazy(() =>
-  import('../barcode-scanner-screen/scanner-dialog').then((m) => ({ default: m.ScannerDialog })),
-);
 
 export type FormMode = 'new' | 'edit' | 'duplicate';
 
@@ -69,12 +68,17 @@ const TITLE: Record<FormMode, StringKey> = {
 
 /** Dart `Constants.maxLongTextLength`. */
 const MAX_LONG_TEXT = 50000;
+/** A whole number or one with two decimals, `2.5`; a comma is a point. */
+const seriesNumberOnly = (text: string) =>
+  /^\d{0,4}(\.\d{0,2})?/.exec(text.replace(',', '.'))?.[0] ?? '';
 const digitsOnly = (text: string) => text.replace(/\D/g, '');
 /** Dart `FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,4}'))`: an optional minus and 4 digits. */
 const yearOnly = (text: string) => /^-?\d{0,4}/.exec(text)?.[0] ?? '';
 
+/** As wide as the form, also with a long word in large text: that one breaks. */
 function Section({ children }: { children: ReactNode }) {
-  return <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>{children}</Box>;
+  const sx = { gridTemplateColumns: 'minmax(0, 1fr)', overflowWrap: 'anywhere' };
+  return <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0, ...sx }}>{children}</Box>;
 }
 
 function SaveButton({
@@ -136,6 +140,8 @@ export function BookForm({
   const authors = useLibrary((s) => s.authors);
   const publishers = useLibrary((s) => s.publishers);
   const allTags = useLibrary((s) => s.tags);
+  const allBooks = useLibrary((s) => s.books);
+  const allSeriesNames = useMemo(() => seriesNames(allBooks), [allBooks]);
 
   const draft = useStore(store, (s) => s.draft);
   const saving = useStore(store, (s) => s.saving);
@@ -143,9 +149,23 @@ export function BookForm({
   const actions = store.getState();
 
   const [tagText, setTagText] = useState('');
-  const [scannerOpened, setScannerOpened] = useState(false);
+  const [Scanner, setScanner] = useState<typeof ScannerDialog | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const scanButton = useRef<HTMLButtonElement>(null);
+  /** The camera and the decoder load when they are first needed; without them the form stays. */
+  const openScanner = () => {
+    setScannerOpen(true);
+    if (Scanner) return;
+    import('../barcode-scanner-screen/scanner-dialog').then(
+      (loaded) => setScanner(() => loaded.ScannerDialog),
+      (error: unknown) => {
+        console.error('The scanner could not be loaded', error);
+        if (unmounted.current) return;
+        setScannerOpen(false);
+        notifier.notify(t('bookshelf_screen_load_failed'), { replace: true });
+      },
+    );
+  };
   const addReading = useRef<HTMLButtonElement>(null);
   // A chosen cover file is decoded and resized asynchronously: until it is in the draft, saving
   // waits for it, and leaving counts as discarding it.
@@ -199,6 +219,9 @@ export function BookForm({
   const [pagesText, setPagesText] = useState(draft.pages === null ? '' : String(draft.pages));
   const [yearText, setYearText] = useState(
     draft.publicationYear === null ? '' : String(draft.publicationYear),
+  );
+  const [seriesNumberText, setSeriesNumberText] = useState(
+    draft.seriesNumber === null ? '' : String(draft.seriesNumber),
   );
   const [invalid, setInvalid] = useState<'title' | 'author' | null>(null);
   const [conflict, setConflict] = useState<ConflictKind | null>(null);
@@ -388,6 +411,44 @@ export function BookForm({
               inputRef={authorRef}
               testId="field-author"
             />
+            <Box
+              sx={{
+                display: 'grid',
+                gap: 1.5,
+                gridTemplateColumns: 'repeat(auto-fit, minmax(190px, 1fr))',
+              }}
+            >
+              <BookTextField
+                label={t('bookshelf_series')}
+                icon={<CollectionsBookmarkIcon color="primary" />}
+                value={draft.series ?? ''}
+                onChange={(v) => actions.setSeries(v)}
+                maxLength={255}
+                lines="wrap"
+                autoCapitalize="words"
+                suggestions={allSeriesNames}
+                readOnly={locked}
+                testId="field-series"
+              />
+              {draft.series !== null ? (
+                <BookTextField
+                  label={t('bookshelf_series_number')}
+                  icon={<FormatListNumberedIcon color="primary" />}
+                  value={seriesNumberText}
+                  onChange={(v) => {
+                    setSeriesNumberText(v);
+                    actions.setSeriesNumber(v);
+                  }}
+                  maxLength={7}
+                  filter={seriesNumberOnly}
+                  // With a point: a book between two others is 2.5.
+                  inputMode="decimal"
+                  readOnly={locked}
+                  ltr
+                  testId="field-series-number"
+                />
+              ) : null}
+            </Box>
           </Section>
 
           <Section>
@@ -529,10 +590,7 @@ export function BookForm({
                       aria-label={t('add_scan')}
                       data-testid="isbn-scan-button"
                       disabled={locked}
-                      onClick={() => {
-                        setScannerOpened(true);
-                        setScannerOpen(true);
-                      }}
+                      onClick={openScanner}
                     >
                       <CameraAltIcon />
                     </IconButton>
@@ -656,18 +714,16 @@ export function BookForm({
           void navigate(paths.home, { replace: true });
         }}
       />
-      {scannerOpened ? (
-        <Suspense fallback={null}>
-          <ScannerDialog
-            open={scannerOpen}
-            onScanned={(isbn) => {
-              if (!store.getState().saving && !locked) store.getState().setISBN(isbn);
-              setScannerOpen(false);
-            }}
-            onClose={() => setScannerOpen(false)}
-            returnFocusTo={() => scanButton.current}
-          />
-        </Suspense>
+      {Scanner ? (
+        <Scanner
+          open={scannerOpen}
+          onScanned={(isbn) => {
+            if (!store.getState().saving && !locked) store.getState().setISBN(isbn);
+            setScannerOpen(false);
+          }}
+          onClose={() => setScannerOpen(false)}
+          returnFocusTo={() => scanButton.current}
+        />
       ) : null}
     </>
   );

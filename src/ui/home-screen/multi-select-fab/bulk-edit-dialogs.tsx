@@ -4,6 +4,7 @@
 // changed too: actions always apply to the whole selection.
 import {
   Alert,
+  Box,
   Button,
   Dialog,
   DialogActions,
@@ -14,7 +15,7 @@ import {
   RadioGroup,
   TextField,
 } from '@mui/material';
-import { useState, type FormEvent, type ReactNode } from 'react';
+import { useRef, useState, type FormEvent, type ReactNode } from 'react';
 import { BookFormat } from '../../../core/constants/enums/book-format';
 import { t, type StringKey } from '../../../core/i18n/en';
 import { ResponsiveSheet } from '../../app-shell/responsive-sheet';
@@ -94,6 +95,20 @@ export function BulkFormatDialog({
   );
 }
 
+const TEXTS: Record<BulkTextKind, Record<'title' | 'label' | 'empty', StringKey>> = {
+  author: { title: 'change_books_author', label: 'enter_author', empty: 'author_cannot_be_empty' },
+  publisher: {
+    title: 'change_books_publisher',
+    label: 'enter_publisher',
+    empty: 'bookshelf_publisher_cannot_be_empty',
+  },
+  series: {
+    title: 'bookshelf_series_change',
+    label: 'bookshelf_series_enter',
+    empty: 'bookshelf_series_cannot_be_empty',
+  },
+};
+
 export function BulkTextDialog({
   open,
   onClose,
@@ -104,16 +119,16 @@ export function BulkTextDialog({
 }: DialogProps & { kind: BulkTextKind; onSubmit: (value: string) => void }) {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const title = kind === 'author' ? t('change_books_author') : t('change_books_publisher');
-  const label = kind === 'author' ? t('enter_author') : t('enter_publisher');
-  const emptyMessage =
-    kind === 'author' ? t('author_cannot_be_empty') : t('bookshelf_publisher_cannot_be_empty');
+  const field = useRef<HTMLInputElement>(null);
+  const texts = TEXTS[kind];
+  const title = t(texts.title);
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     const value = normalizeBulkText(text);
     if (value === null) {
-      setError(emptyMessage); // nothing is written
+      setError(t(texts.empty)); // nothing is written
+      field.current?.focus();
       return;
     }
     onSubmit(value);
@@ -135,12 +150,14 @@ export function BulkTextDialog({
         </>
       }
     >
-      <form id={`bulk-${kind}-form`} onSubmit={submit} noValidate>
+      {/* The room for the field's label, which stands on its border. */}
+      <Box component="form" id={`bulk-${kind}-form`} onSubmit={submit} noValidate sx={{ pt: 1 }}>
         <HiddenNote hidden={hidden} />
         <TextField
           autoFocus
           fullWidth
-          label={label}
+          inputRef={field}
+          label={t(texts.label)}
           value={text}
           error={error !== null}
           helperText={error ?? undefined}
@@ -150,7 +167,7 @@ export function BulkTextDialog({
           }}
           slotProps={{ htmlInput: { maxLength: 255 } }}
         />
-      </form>
+      </Box>
     </ResponsiveSheet>
   );
 }

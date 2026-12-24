@@ -7,6 +7,7 @@ import {
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
+import { loadSafetyCopy } from '../../src/resources/safety-copy';
 import { makeBackup, bookEntry } from '../helpers/synthetic-backup';
 import { unzipSync, strFromU8 } from 'fflate';
 
@@ -143,5 +144,113 @@ describe('guarded challenge edits', () => {
     expect(await lib.challenges.load()).toBeNull();
     lib.sql.select("INSERT INTO web_meta(key,value) VALUES ('reading_challenges','broken')");
     await expect(lib.challenges.getSnapshot()).rejects.toThrow();
+  });
+});
+
+describe('monthly goals', () => {
+  const plain = '{"year":2025,"books":20,"pages":null}|||||{"year":2026,"books":30,"pages":9000}';
+  const monthly = { books: 2, pages: 500 };
+  const of = async (lib: TestLibrary, year: number) =>
+    (await lib.challenges.list()).find((c) => c.year === year)?.toJSON();
+  const file = async (lib: TestLibrary) =>
+    strFromU8(unzipSync((await createBackup(lib)).bytes)['challenges.backup']!);
+
+  it('leaves the bytes as they were when no month has a target', async () => {
+    const lib = await memoryLibrary();
+    await lib.challenges.change(2025, 20, null, null);
+    await lib.challenges.change(2026, 30, 9000, { books: null, pages: null });
+    expect(await lib.challenges.load()).toBe(plain);
+    expect(await file(lib)).toBe(plain);
+    const snapshot = await lib.challenges.getSnapshot();
+    await lib.challenges.changeIfUnchanged(2026, 30, 9000, snapshot, { books: 0, pages: null });
+    expect(await lib.challenges.load()).toBe(plain);
+  });
+
+  it('writes it last in the year, also without a yearly target', async () => {
+    const lib = await memoryLibrary();
+    await lib.challenges.change(2026, null, null, monthly);
+    expect(await lib.challenges.load()).toBe(
+      '{"year":2026,"books":null,"pages":null,"monthly":{"books":2,"pages":500}}',
+    );
+  });
+
+  it('change() with three arguments keeps the monthly goal of that year', async () => {
+    const lib = await memoryLibrary();
+    await lib.challenges.change(2025, 1, null, { books: 9, pages: null });
+    await lib.challenges.change(2026, 30, null, monthly);
+    await lib.challenges.change(2026, 40, 100);
+    expect(await of(lib, 2026)).toEqual({ year: 2026, books: 40, pages: 100, monthly });
+    await lib.challenges.change(2026, null, null);
+    expect(await of(lib, 2026)).toEqual({ year: 2026, books: null, pages: null, monthly });
+    expect((await of(lib, 2025))!.monthly).toEqual({ books: 9, pages: null });
+  });
+
+  it('keeps one half of a goal while the other changes, and removes it on null', async () => {
+    const lib = await memoryLibrary();
+    await lib.challenges.change(2026, 30, 9000, monthly);
+    const save = async (
+      ...args: [
+        number | null,
+        number | null,
+        ({ books: number | null; pages: number | null } | null)?,
+      ]
+    ) => {
+      const snapshot = await lib.challenges.getSnapshot();
+      const [books, pages, next] = args;
+      expect(await lib.challenges.changeIfUnchanged(2026, books, pages, snapshot, next)).toBe(
+        'saved',
+      );
+      return of(lib, 2026);
+    };
+    expect(await save(31, null)).toEqual({ year: 2026, books: 31, pages: null, monthly });
+    expect(await save(31, null, { books: null, pages: 800 })).toEqual({
+      year: 2026,
+      books: 31,
+      pages: null,
+      monthly: { books: null, pages: 800 },
+    });
+    expect(await save(31, null, null)).toEqual({ year: 2026, books: 31, pages: null });
+  });
+
+  it('leaves the text of other years alone, damaged monthly goals included', async () => {
+    const lib = await memoryLibrary();
+    const other = '{"year":2025, "books":3,"pages":null,"monthly":{"books":"x"}}';
+    await lib.challenges.save(`${other}|||||{"year":2026,"books":1,"pages":null,"monthly":7}`);
+    expect((await lib.challenges.list()).map((c) => c.monthly)).toEqual([null, null]);
+    await lib.challenges.change(2026, 2, null);
+    expect(await lib.challenges.load()).toBe(`${other}|||||{"year":2026,"books":2,"pages":null}`);
+  });
+
+  it('keeps the monthly goal of the entry that is shown when a year is there twice', async () => {
+    const lib = await memoryLibrary();
+    await lib.challenges.save(
+      '{"year":2026,"books":1,"pages":null,"monthly":{"books":1,"pages":null}}|||||' +
+        '{"year":2026,"books":2,"pages":null,"monthly":{"books":2,"pages":null}}',
+    );
+    await lib.challenges.change(2026, 3, null);
+    expect(await lib.challenges.load()).toBe(
+      '{"year":2026,"books":3,"pages":null,"monthly":{"books":1,"pages":null}}',
+    );
+  });
+
+  it('goes into a backup file and comes back, and the safety copy holds it', async () => {
+    const source = await memoryLibrary();
+    await source.challenges.change(2025, 20, null);
+    await source.challenges.change(2026, 30, null, monthly);
+    const { bytes } = await createBackup(source);
+    const written = strFromU8(unzipSync(bytes)['challenges.backup']!);
+    expect(written).toBe(await source.challenges.load());
+    expect(written).toContain('"monthly":{"books":2,"pages":500}');
+
+    const target = await memoryLibrary();
+    await target.challenges.change(2024, null, null, { books: 4, pages: null });
+    const before = await target.challenges.load();
+    await restoreBackup(target, bytes);
+    expect(await target.challenges.load()).toBe(written);
+    expect(await of(target, 2026)).toEqual({ year: 2026, books: 30, pages: null, monthly });
+    expect(await file(target)).toBe(written);
+
+    await restoreBackup(target, (await loadSafetyCopy(target))!.bytes, { skipSafetyCopy: true });
+    expect(await target.challenges.load()).toBe(before);
   });
 });

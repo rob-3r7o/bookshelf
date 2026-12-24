@@ -20,7 +20,9 @@
 // value outside Number.MIN_SAFE_INTEGER..MAX_SAFE_INTEGER is treated as unparseable (null), like
 // any other invalid number here, instead of being stored rounded (see dartIntTryParse).
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
-import { Book } from '../../../model/book';
+import { Book, normalizeSeries, seriesNumberOrNull } from '../../../model/book';
+import { parseProgress } from '../../../model/progress-entry';
+import { parseQuotes } from '../../../model/quote';
 import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
@@ -145,7 +147,20 @@ function parseBook(i: number, csv: string[][], decimalComma: boolean, clock: () 
     readings,
     dateAdded,
     dateModified,
+    series: normalizeSeries(extra(i, csv, 'series')),
+    seriesNumber: seriesNumber(extra(i, csv, 'series_number'), decimalComma),
+    progress: parseProgress(extra(i, csv, 'progress')),
+    quotes: parseQuotes(extra(i, csv, 'quotes')),
   });
+}
+
+/** A column only Bookshelf writes (csv-export.ts), and not always; '' without it. */
+function extra(i: number, csv: string[][], field: string): string {
+  return csv[i]?.[csv[0]!.indexOf(field)] ?? '';
+}
+
+function seriesNumber(value: string, decimalComma: boolean): number | null {
+  return seriesNumberOrNull(dartDoubleTryParse(decimalComma ? value.replace(',', '.') : value));
 }
 
 function nonEmptyOrNull(s: string): string | null {

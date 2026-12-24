@@ -1,3 +1,4 @@
+import { EXTRA_COLUMNS } from '../../src/model/book';
 import { describe, expect, it } from 'vitest';
 import {
   CREATE_BOOKS_TABLE,
@@ -23,11 +24,11 @@ async function dbAtVersion(v: number): Promise<SqlDb> {
 }
 
 describe('openBooksDatabase — fresh', () => {
-  it('creates schema v9 (plus the web uuid column)', async () => {
+  it('creates schema v9 (plus the web columns)', async () => {
     const db = await memoryDb();
     open(db);
     expect(getUserVersion(db)).toBe(DATABASE_VERSION);
-    expect(columns(db)).toEqual([...columnsOf(CREATE_BOOKS_TABLE), 'uuid']);
+    expect(columns(db)).toEqual([...columnsOf(CREATE_BOOKS_TABLE), 'uuid', ...EXTRA_COLUMNS]);
   });
 
   it('is idempotent on reopen', async () => {
@@ -35,7 +36,7 @@ describe('openBooksDatabase — fresh', () => {
     open(db);
     db.exec("INSERT INTO booksTable (title, author, status) VALUES ('a', 'b', 0)");
     open(db);
-    expect(columns(db)).toEqual([...columnsOf(CREATE_BOOKS_TABLE), 'uuid']);
+    expect(columns(db)).toEqual([...columnsOf(CREATE_BOOKS_TABLE), 'uuid', ...EXTRA_COLUMNS]);
     expect(db.select('SELECT COUNT(*) AS n FROM booksTable')[0]?.n).toBe(1);
   });
 });
@@ -45,7 +46,7 @@ describe.each([1, 2, 3, 4, 5, 6, 7, 8])('openBooksDatabase — upgrade from v%i'
     const db = await dbAtVersion(from);
     open(db);
     expect(getUserVersion(db)).toBe(9);
-    expect(columns(db)).toEqual([...expectedUpgradedColumns(from), 'uuid']);
+    expect(columns(db)).toEqual([...expectedUpgradedColumns(from), 'uuid', ...EXTRA_COLUMNS]);
   });
 
   it('keeps rows and fills new columns like Dart', async () => {

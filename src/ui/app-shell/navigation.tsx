@@ -32,7 +32,20 @@ export function BottomNav({ section }: { section: Section }) {
       elevation={3}
       sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 'appBar', borderRadius: 0 }}
     >
-      <BottomNavigation showLabels value={section} sx={{ height: BOTTOM_NAV_HEIGHT }}>
+      <BottomNavigation
+        showLabels
+        value={section}
+        sx={{
+          height: BOTTOM_NAV_HEIGHT,
+          // In large text a long word takes more than its half, and the letters stop growing where
+          // it would push the other one off the screen.
+          '& .MuiBottomNavigationAction-root': { minWidth: 'max-content', px: 0.5 },
+          '& .MuiBottomNavigationAction-label': {
+            fontSize: 'min(0.75rem, 7vw)',
+            '&.Mui-selected': { fontSize: 'min(0.875rem, 7vw)' },
+          },
+        }}
+      >
         {BOTTOM_NAV_ITEMS.map(({ section: s, path, label, Icon }) => (
           <BottomNavigationAction
             key={s}

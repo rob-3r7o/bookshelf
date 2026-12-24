@@ -14,6 +14,7 @@ import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
 import {
   finishReading,
+  noteProgress,
   restoreBook,
   deleteBookPermanentlyIfStillDeleted,
   softDeleteBook,
@@ -38,6 +39,8 @@ import { BookStatusDetail } from './book-status-detail';
 import { BookTitleDetail } from './book-title-detail';
 import { CoverView } from './cover-view';
 import { QuickRatingDialog } from './quick-rating-dialog';
+import { QuotesCard } from './quotes-card';
+import { ReadingProgress } from './reading-progress';
 import { parseBookId } from './parse-book-id';
 import { bs } from './strings';
 
@@ -136,15 +139,18 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
     statusRef.current?.focus();
   }, [book.status]);
 
-  async function run(action: () => Promise<unknown>, onFailure?: () => void) {
+  /** False when the action failed; the reader has been told. */
+  async function run(action: () => Promise<unknown>, onFailure?: () => void): Promise<boolean> {
     setBusy(true);
     try {
       await action();
+      return true;
     } catch (error) {
       console.error('Book action failed', error);
       refocusStatus.current = false;
       onFailure?.();
       notifier.notify(bs('actionFailed'));
+      return false;
     } finally {
       setBusy(false);
     }
@@ -225,6 +231,13 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
               onChangeStatus={changeStatus}
               onToggleFavourite={() => void run(() => toggleFavourite(repo, id))}
             />
+            <ReadingProgress
+              book={book}
+              busy={busy}
+              onSave={(now) => run(() => noteProgress(repo, id, now, Date.now))}
+              // At the end of the book the next question is the one of the Finish button.
+              onEnd={() => setRating(true)}
+            />
           </Card>
           <Card testId="details-card">
             <BookDetail title={t('book_format')} text={t(FORMAT_LABEL[book.bookFormat])} />
@@ -265,6 +278,9 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
               ) : null}
             </>
           ) : null}
+          <Card>
+            <QuotesCard book={book} />
+          </Card>
           <Box sx={{ mt: 1.25 }}>
             <BookDetailDateAddedUpdated
               dateAdded={book.dateAdded}

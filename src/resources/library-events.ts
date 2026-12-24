@@ -6,8 +6,14 @@ export type LibraryEventKind = 'books' | 'covers' | 'challenges' | 'all';
  * `revision` increases by one per event: a request started at an older revision may be stale.
  * `ids` lists the books a write touched; absent means "anything may have changed" (restore,
  * removeAllBooks, imports of unknown size, challenges).
+ * `undone`: an import was undone, and `ids` are its books, now gone for good.
  */
-export type LibraryEvent = { kind: LibraryEventKind; revision: number; ids?: readonly number[] };
+export type LibraryEvent = {
+  kind: LibraryEventKind;
+  revision: number;
+  ids?: readonly number[];
+  undone?: boolean;
+};
 
 /** True when `event` may affect book `id` (it lists it, or lists nothing = global). */
 export const eventAffects = (event: LibraryEvent, id: number): boolean =>
@@ -30,11 +36,9 @@ export class LibraryEvents {
   }
 
   /** Called after a write has committed. Listener errors are logged, never rethrown. */
-  emit(change: { kind: LibraryEventKind; ids?: readonly number[] }): void {
-    const event: LibraryEvent =
-      change.ids === undefined
-        ? { kind: change.kind, revision: ++this.rev }
-        : { kind: change.kind, revision: ++this.rev, ids: Object.freeze([...change.ids]) };
+  emit(change: Omit<LibraryEvent, 'revision'>): void {
+    const event: LibraryEvent = { ...change, revision: ++this.rev };
+    if (change.ids) event.ids = Object.freeze([...change.ids]);
     for (const listener of [...this.listeners]) {
       try {
         const result: unknown = listener(event);

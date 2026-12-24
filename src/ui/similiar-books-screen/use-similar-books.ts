@@ -2,8 +2,10 @@
 // event (latest request wins, like the library store), so an edit, delete or restore elsewhere
 // shows up here. The matching rules live in the repository (database_controler.dart:223-267):
 // tags compare exactly (case and accents matter), authors and publishers after
-// `normalizeForSearch`, ordered by `publication_year ASC`, with no home sort or filter.
+// `normalizeForSearch`, ordered by `publication_year ASC`, with no home sort or filter. A series
+// (Bookshelf only) is in reading order.
 import { useEffect, useState } from 'react';
+import { booksOfSeries } from '../../logic/series';
 import type { Book } from '../../model/book';
 import { Repository } from '../../resources/repository';
 import { useAppLibrary } from '../app-shell/app-stores';
@@ -40,7 +42,9 @@ export function useSimilarBooks(kind: SimilarKind, value: string): SimilarState 
         ? repo.getBooksWithSameTag(value)
         : kind === 'author'
           ? repo.getBooksWithSameAuthor(value)
-          : repo.getBooksWithSamePublisher(value);
+          : kind === 'publisher'
+            ? repo.getBooksWithSamePublisher(value)
+            : repo.getAllNotDeletedBooks().then((books) => booksOfSeries(books, value));
     const load = async () => {
       const token = ++latest;
       try {

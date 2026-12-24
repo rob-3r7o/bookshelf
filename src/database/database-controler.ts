@@ -6,6 +6,7 @@ import type { AsyncDb } from '../core/helpers/backup/backup-general';
 import { bookFormatToBookType, type BookFormat } from '../core/constants/enums/book-format';
 import { normalizeForSearch } from '../core/helpers/helpers';
 import { Book } from '../model/book';
+import { forgetLastImport, rememberImport } from './last-import';
 import type { SqlBind, SqlRow, SqlStatement } from './sql-db';
 
 // Same validation as restore: case-insensitive, compared lowercase.
@@ -25,7 +26,7 @@ export function insertBookStatement(book: Book): SqlStatement {
 }
 
 /**
- * UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`),
+ * UPDATE every column of `book.toRow()` where id matches (Dart `db.update(..., where: id)`),
  * except `has_cover` (only cover actions change it, contract 3) and `uuid` (a book's identity
  * never changes once stored, contract 1). `keepBlurHash` leaves `blur_hash` out too: the hash
  * follows the cover, so a write that keeps the stored cover keeps its stored hash (Phase 3
@@ -36,13 +37,13 @@ export function updateBookStatement(
   { keepBlurHash = false }: { keepBlurHash?: boolean } = {},
 ): SqlStatement {
   if (book.id === null) throw new Error('updateBook needs a book id');
-  const entries = Object.entries(book.toJSON()).filter(
+  const entries = Object.entries(book.toRow()).filter(
     ([k]) =>
       k !== 'id' && k !== 'has_cover' && k !== 'uuid' && !(keepBlurHash && k === 'blur_hash'),
   );
   return {
     sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
-    bind: [...entries.map(([, v]) => v as string | number | null), book.id],
+    bind: [...entries.map(([, v]) => v), book.id],
   };
 }
 
@@ -161,14 +162,22 @@ export class DatabaseController {
   }
 
   async removeAllBooks(): Promise<number> {
-    return (await this.db.batch([{ sql: 'DELETE FROM booksTable' }])).changes[0]!;
+    const { changes } = await this.db.batch([{ sql: 'DELETE FROM booksTable' }, forgetLastImport]);
+    return changes[0]!;
   }
 
-  /** One transaction, like Dart's `batch.commit()`. */
-  async createBooks(books: Book[]): Promise<number[]> {
+  /** One transaction, like Dart's `batch.commit()`; `after` are the last statements in it. */
+  async createBooks(books: Book[], after: SqlStatement[] = []): Promise<number[]> {
     if (books.length === 0) return [];
     const ready = await this.withInsertableUuids(books.map((b) => b.copyWith({ hasCover: false })));
-    return (await this.db.batch(ready.map(insertBookStatement))).lastInsertRowids;
+    const { lastInsertRowids } = await this.db.batch([...ready.map(insertBookStatement), ...after]);
+    return lastInsertRowids.slice(0, ready.length);
+  }
+
+  /** Bookshelf addition: `createBooks` for an import, which can be undone (last-import.ts). */
+  async importBooks(books: Book[]): Promise<number[]> {
+    if (books.length === 0) return [];
+    return this.createBooks(books, [await rememberImport(this.db)]);
   }
 
   async deleteBooks(ids: Set<number>): Promise<number[]> {
@@ -221,6 +230,19 @@ export class DatabaseController {
         [...ids].map((id) => ({
           sql: 'UPDATE booksTable SET publisher = ? WHERE id = ?',
           bind: [publisher, id],
+        })),
+      )
+    ).changes;
+  }
+
+  /** Bookshelf addition: the series of every id, in one transaction; their numbers stay. */
+  async bulkUpdateBookSeries(ids: Set<number>, series: string): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET bs_series = ? WHERE id = ?',
+          bind: [series, id],
         })),
       )
     ).changes;

@@ -16,7 +16,6 @@ import { openLibrarySearchPath } from './routes';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
 import { SettingsScreen } from '../settings-screen/settings-screen';
-import { StatisticsScreen } from '../statistics-screen/statistics-screen';
 
 /** The book form is large and not needed to show the library, so it loads apart. */
 const loadBookForm = () => import('../add-book-screen/add-book-screen');
@@ -24,6 +23,9 @@ const bookForm = (screen: 'NewBookScreen' | 'EditBookScreen' | 'DuplicateBookScr
   hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
   lazy: async () => ({ Component: (await loadScreen(loadBookForm))[screen] }),
 });
+
+/** So are the statistics, which are one tap away from the start on a phone. */
+const loadStatistics = () => import('../statistics-screen/statistics-screen');
 
 /** So are the searches in Open Library, with all that reads its answers. */
 const loadOlSearch = () => import('../search-ol-screen/search-ol-screen');
@@ -71,8 +73,31 @@ export const appRoutes: RouteObject[] = [
           { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
           { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
           { path: 'similar/publisher/:value', element: <SimilarBooksScreen kind="publisher" /> },
+          { path: 'similar/series/:value', element: <SimilarBooksScreen kind="series" /> },
+          {
+            path: 'series',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading_books" />,
+            lazy: async () => ({
+              Component: (await loadScreen(() => import('../series-screen/series-screen')))
+                .SeriesScreen,
+            }),
+          },
+          {
+            path: 'quotes',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({
+              Component: (await loadScreen(() => import('../quotes-screen/quotes-screen')))
+                .QuotesScreen,
+            }),
+          },
           { path: 'display', element: <DisplayScreen /> },
-          { path: 'statistics', element: <StatisticsScreen /> },
+          {
+            path: 'statistics',
+            hydrateFallbackElement: <LoadingText text="bookshelf_stats_loading" />,
+            lazy: async () => ({
+              Component: (await loadScreen(loadStatistics)).StatisticsScreen,
+            }),
+          },
           {
             path: 'statistics/year/:year',
             hydrateFallbackElement: <LoadingText text="bookshelf_stats_loading" />,
@@ -136,11 +161,12 @@ export const appRoutes: RouteObject[] = [
 ];
 
 /**
- * Fetches the screens for adding a book as soon as the app is on screen: opening them is then
+ * Fetches the statistics and the screens for adding a book as soon as the app is on screen: opening them is then
  * immediate, and works when the connection goes away. A failure is not final, the route tries again.
  */
-export function preloadAddScreens() {
-  for (const load of [loadBookForm, loadOlSearch, loadOlEditions]) load().catch(() => undefined);
+export function preloadScreens() {
+  for (const load of [loadBookForm, loadStatistics, loadOlSearch, loadOlEditions])
+    load().catch(() => undefined);
 }
 
 let browserRouter: ReturnType<typeof createBrowserRouter> | undefined;

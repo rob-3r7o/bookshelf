@@ -1,6 +1,7 @@
 // Minimal synchronous SQL surface used by the data layer inside the DB worker.
 // Implemented over sqlite-wasm's oo1.DB, both in the browser (OPFS) and in Node tests (memory).
 import type { Database, Sqlite3Static } from '@sqlite.org/sqlite-wasm';
+import { BOOK_FINGERPRINT, bookFingerprint } from './book-fingerprint';
 
 export type SqlValue = string | number | bigint | Uint8Array | null;
 export type SqlRow = Record<string, SqlValue>;
@@ -46,6 +47,13 @@ export function sqlDbFromOo1(db: Database, sqlite3?: Sqlite3Static): SqlDb {
     );
     if (rc !== capi.SQLITE_OK) throw new Error(`sqlite3_set_authorizer failed: ${rc}`);
   }
+  db.createFunction({
+    name: BOOK_FINGERPRINT,
+    arity: 1,
+    deterministic: true,
+    directOnly: true,
+    xFunc: (_context, row) => bookFingerprint(row as string),
+  });
 
   const control = (sql: string) => {
     controlAllowed = true;

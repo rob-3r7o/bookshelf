@@ -1,0 +1,117 @@
+// Series, progress and quotes (web schema 7): the database, backups and CSV keep them.
+import { describe, expect, it } from 'vitest';
+import { BookStatus } from '../../src/core/constants/enums/enums';
+import { csvExportRows, CSV_EXPORT_HEADER } from '../../src/core/helpers/backup/csv-export';
+import { buildCsvExport } from '../../src/core/helpers/backup/csv-export';
+import { seriesOf } from '../../src/core/helpers/backup/csv-import-goodreads';
+import { parseOpenreadsCsv } from '../../src/core/helpers/backup/csv-import-openreads';
+import { Book, type BookInit } from '../../src/model/book';
+import { DartDateTime } from '../../src/model/dart-date-time';
+import { Repository } from '../../src/resources/repository';
+import { memoryLibrary } from '../helpers/library';
+
+const date = DartDateTime.parse('2026-12-01T00:00:00.000');
+const book = (init: Partial<BookInit> = {}) =>
+  new Book({
+    title: 'The Well of Ascension',
+    author: 'A. Writer',
+    status: BookStatus.inProgress,
+    readings: [],
+    dateAdded: date,
+    dateModified: date,
+    ...init,
+  });
+const extras: Partial<BookInit> = {
+  series: 'Mistborn',
+  seriesNumber: 2.5,
+  progress: [
+    { day: '2026-12-01', unit: 'page', value: 10 },
+    { day: '2026-12-02', unit: 'percent', value: 45 },
+  ],
+  quotes: [{ text: 'One; "two",\nthree', page: 12, added: '2026-12-02T10:00:00.000Z' }],
+};
+const extrasOf = ({ series, seriesNumber, progress, quotes }: Book) => ({
+  series,
+  seriesNumber,
+  progress,
+  quotes,
+});
+
+describe('series, progress and quotes', () => {
+  it('are not in the JSON of a book without them', () => {
+    expect(Object.keys(book().toJSON()).filter((key) => key.startsWith('bs_'))).toEqual([]);
+  });
+
+  it('survive JSON', () => {
+    const json = JSON.parse(JSON.stringify(book(extras).toJSON())) as Record<string, unknown>;
+    expect(extrasOf(Book.fromJSON(json))).toEqual(extras);
+  });
+
+  it('never make a book unreadable when damaged', () => {
+    const json = { ...book().toJSON(), id: 1 } as Record<string, unknown>;
+    const damaged = { bs_series: 5, bs_series_number: 'x', bs_progress: [], bs_quotes: '{"a":' };
+    expect(extrasOf(Book.fromJSON({ ...json, ...damaged }))).toEqual({
+      series: null,
+      seriesNumber: null,
+      progress: [],
+      quotes: [],
+    });
+  });
+
+  it('are saved, and cleared by an update without them', async () => {
+    const repo = new Repository(await memoryLibrary());
+    const id = await repo.insertBook(book(extras));
+    const saved = (await repo.getBook(id))!;
+    expect(extrasOf(saved)).toEqual(extras);
+    await repo.updateBook(
+      saved.copyWith({ series: null, seriesNumber: null, progress: [], quotes: [] }),
+    );
+    expect(extrasOf((await repo.getBook(id))!)).toEqual(extrasOf(book()));
+  });
+
+  it('refuses the backup separator in them', async () => {
+    const repo = new Repository(await memoryLibrary());
+    await expect(repo.insertBook(book({ series: 'a@@@@@b' }))).rejects.toThrow(/@@@@@/);
+  });
+
+  it('sets the series of many books at once and keeps their numbers', async () => {
+    const repo = new Repository(await memoryLibrary());
+    const first = await repo.insertBook(book({ seriesNumber: 1 }));
+    const second = await repo.insertBook(book({ series: 'Old' }));
+    await repo.bulkUpdateBookSeries(new Set([first, second]), 'New');
+    expect((await repo.getBook(first))!).toMatchObject({ series: 'New', seriesNumber: 1 });
+    expect((await repo.getBook(second))!.series).toBe('New');
+  });
+});
+
+describe('CSV', () => {
+  it('has the columns only when a book uses them', () => {
+    expect(csvExportRows([book()])[0]).toEqual([...CSV_EXPORT_HEADER]);
+    const rows = csvExportRows([book(), book(extras)]);
+    expect(rows[0]!.slice(-4)).toEqual(['series', 'series_number', 'progress', 'quotes']);
+    expect(rows[1]!.slice(-4)).toEqual(['', '', '', '']);
+  });
+
+  it('reads back what it wrote', () => {
+    const { books, skipped } = parseOpenreadsCsv(buildCsvExport([book(extras), book()]));
+    expect(skipped).toEqual([]);
+    expect(books.map(extrasOf)).toEqual([extras, extrasOf(book())]);
+  });
+
+  it('finds the series in a Goodreads title', () => {
+    expect(seriesOf('The Final Empire (Mistborn, #1)')).toEqual({
+      series: 'Mistborn',
+      seriesNumber: 1,
+    });
+    expect(seriesOf('Edgedancer (The Stormlight Archive, #2.5)')).toEqual({
+      series: 'The Stormlight Archive',
+      seriesNumber: 2.5,
+    });
+    expect(seriesOf('Guards! Guards! (Discworld, #8; City Watch, #1)')).toEqual({
+      series: 'Discworld',
+      seriesNumber: 8,
+    });
+    expect(seriesOf('Dune (Collected Edition)')).toEqual({});
+    expect(seriesOf('Dune')).toEqual({});
+  });
+});

@@ -11,8 +11,10 @@ import type { BookFormat } from '../../core/constants/enums/book-format';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { Book } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
+import type { Quote } from '../../model/quote';
 import { Reading } from '../../model/reading';
 import type { Repository } from '../../resources/repository';
+import { withProgress } from '../progress';
 
 export type Clock = () => number;
 
@@ -38,7 +40,7 @@ export function newBookDraftSource(status: BookStatus, bookFormat: BookFormat, c
 /**
  * Duplicate (decision 5): title + " copy" (Dart `copy_book` key), readings emptied, rating null
  * (Dart stored 0), not deleted (duplicating from Trash gives a normal book), new uuid, dates now;
- * status, favourite and tags kept. The cover is copied by the caller with a `set` action.
+ * status, favourite and tags kept; progress and quotes stay with the original. The cover is copied by the caller with a `set` action.
  */
 export function duplicateDraftSource(source: Book, clock: Clock): Book {
   const now = DartDateTime.now(clock);
@@ -48,6 +50,8 @@ export function duplicateDraftSource(source: Book, clock: Clock): Book {
     title: `${source.title} ${t('copy_book')}`,
     readings: [],
     rating: null,
+    progress: [],
+    quotes: [],
     deleted: false,
     hasCover: false,
     dateAdded: now,
@@ -122,6 +126,49 @@ export const finishReading = (repo: Repository, id: number, rating: number | nul
           readings: withFirstReading(b, { finishDate: today(clock) }),
         }),
   );
+
+/** Where the reader is today, in a book in progress; false when it is not in progress any more. */
+export const noteProgress = (
+  repo: Repository,
+  id: number,
+  now: { unit: 'page' | 'percent'; value: number },
+  clock: Clock,
+) =>
+  applyToCurrent(repo, id, (b) =>
+    b.status !== BookStatus.inProgress
+      ? null
+      : b.copyWith({ progress: withProgress(b, now, new Date(clock())) }),
+  );
+
+/** The stored quote that `quote` was read from: another tab may have moved or changed it. */
+export const indexOfQuote = (book: Book, quote: Quote): number =>
+  book.quotes.findIndex(
+    (q) => q.added === quote.added && q.text === quote.text && q.page === quote.page,
+  );
+
+export const addQuote = (repo: Repository, id: number, quote: Quote) =>
+  applyToCurrent(repo, id, (b) => b.copyWith({ quotes: [...b.quotes, quote] }));
+
+/** False when the quote is not there any more, or not as it was. */
+export const changeQuote = (repo: Repository, id: number, old: Quote, next: Quote) =>
+  applyToCurrent(repo, id, (b) => {
+    const at = indexOfQuote(b, old);
+    return at < 0 ? null : b.copyWith({ quotes: b.quotes.map((q, i) => (i === at ? next : q)) });
+  });
+
+export const removeQuote = (repo: Repository, id: number, quote: Quote) =>
+  applyToCurrent(repo, id, (b) => {
+    const at = indexOfQuote(b, quote);
+    return at < 0 ? null : b.copyWith({ quotes: b.quotes.filter((_, i) => i !== at) });
+  });
+
+/** Undoes `removeQuote`, at the place it had; once, even if Undo was pressed twice. */
+export const restoreQuote = (repo: Repository, id: number, quote: Quote, index: number) =>
+  applyToCurrent(repo, id, (b) => {
+    if (indexOfQuote(b, quote) >= 0) return b;
+    const at = index < 0 ? b.quotes.length : index;
+    return b.copyWith({ quotes: [...b.quotes.slice(0, at), quote, ...b.quotes.slice(at)] });
+  });
 
 export const toggleFavourite = (repo: Repository, id: number) =>
   applyToCurrent(repo, id, (b) => b.copyWith({ favourite: !b.favourite }));

@@ -38,6 +38,7 @@ const DONE: Readonly<Record<JobKind, StringKey>> = {
   'csv-export': 'bookshelf_csv_created',
   restore: 'restore_successfull',
   'csv-import': 'import_successful',
+  'undo-import': 'bookshelf_import_undone',
 };
 
 /** What the user is asked before a restore. */

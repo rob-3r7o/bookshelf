@@ -93,7 +93,8 @@ export function coverLookups(book: { isbn: string | null; olid: string | null })
  * One run over the books without a cover (all of them, or `ids`). Every book stays pending until
  * it has a final outcome. When Open Library throttles, requests in flight finish, the throttled
  * books go back to pending, and the run goes on after 5 minutes; if it is throttled again before
- * any other answer, it waits for `continueNow`. A committed restore ends the run.
+ * any other answer, it waits for `continueNow`. A committed restore ends the run. The books of an
+ * undone import leave it, unless they have their outcome already.
  */
 export function startMissingCovers(
   deps: MissingCoversDeps,
@@ -128,9 +129,12 @@ export function startMissingCovers(
   };
   const unsubscribe = deps.events.subscribe((event) => {
     if (event.kind === 'all') end('restored');
+    else if (event.undone) forget(event.ids ?? []);
   });
 
   const pending: Item[] = [];
+  /** Books of an undone import. */
+  const gone = new Set<number>();
   /** Books whose edition has no cover: they are not asked for by edition again after a pause. */
   const editionTried = new Set<number>();
   const needsIsbn = (item: Item) => {
@@ -144,7 +148,7 @@ export function startMissingCovers(
   const list = async (ids: readonly number[] | undefined) => {
     const items = await deps.repo.listBooksMissingCovers(ids);
     for (const item of items) {
-      if (known.has(item.id)) continue;
+      if (known.has(item.id) || gone.has(item.id)) continue;
       known.add(item.id);
       pending.push(item);
       progress.total++;
@@ -158,10 +162,31 @@ export function startMissingCovers(
     if (ended === null) throw e;
   });
 
+  const leave = (item: Item) => {
+    progress.total--;
+    if (needsIsbn(item)) progress.lookups--;
+  };
+  /** Back to pending, unless it is gone meanwhile. */
+  const putBack = (items: readonly Item[]) => {
+    for (const item of items) {
+      if (gone.has(item.id)) leave(item);
+      else pending.push(item);
+    }
+  };
+  const forget = (ids: readonly number[]) => {
+    for (const id of ids) gone.add(id);
+    putBack(pending.splice(0));
+    report();
+    if (pending.length === 0) endWait?.(); // there is nothing left to wait for
+  };
+
   const finish = (item: Item, outcome: Outcome) => {
-    progress[outcome]++;
-    progress.done++;
-    if (outcome === 'found') progress.written = [item.id, ...progress.written];
+    if (gone.has(item.id)) leave(item);
+    else {
+      progress[outcome]++;
+      progress.done++;
+      if (outcome === 'found') progress.written = [item.id, ...progress.written];
+    }
     report();
   };
 
@@ -254,7 +279,7 @@ export function startMissingCovers(
             // At the end: the editions of the other books come first.
             editionTried.add(item.id);
             progress.lookups++;
-            pending.push(item);
+            putBack([item]);
             report();
           } else finish(item, outcome);
         }
@@ -264,7 +289,7 @@ export function startMissingCovers(
     await Promise.all(Array.from({ length: n }, worker));
     if (pause === null) for (const u of unsure) finish(u.item, 'failed');
     else again.push(...unsure.map((u) => u.item));
-    pending.push(...again);
+    putBack(again);
     pending.sort(inOrder);
     return {
       pause: pause as MissingCoversWait['reason'] | null,
@@ -320,6 +345,7 @@ export function startMissingCovers(
         if (answered) resumedFromThrottle = false;
         continue;
       }
+      if (pending.length === 0) continue; // all gone: nothing to wait for
       const again = pause === 'throttled' && resumedFromThrottle && !answered;
       const waited = await waitFor({
         reason: pause,

@@ -71,6 +71,7 @@ const SELECTED = [
   '[role="tab"][aria-selected="true"]',
   '[role="radio"][aria-checked="true"]',
   '.MuiButton-root[aria-pressed="true"]',
+  '.MuiToggleButton-root[aria-pressed="true"]',
   '.MuiChip-root[aria-pressed="true"]',
   'label:has(> input[type="radio"]:checked)',
 ];
@@ -145,6 +146,19 @@ export function buildTheme(look: ThemeLook) {
       MuiSelect: { styleOverrides: { select: { '&&&&': { paddingRight: 'calc(8px + 1.5rem)' } } } },
       MuiAppBar: { defaultProps: { color: 'inherit', elevation: 0 } },
       MuiButton: { styleOverrides: { root: { textTransform: 'none' } } },
+      // MUI's own grey is too light to read on the paper colour. Two words side by side fit on a
+      // small phone in large text too, with little room beside them and without capitals.
+      MuiToggleButton: {
+        styleOverrides: {
+          root: {
+            color: 'var(--mui-palette-text-secondary)',
+            paddingInline: 4,
+            textTransform: 'none',
+          },
+        },
+      },
+      // Long words or large text: the buttons that do not fit go onto a line of their own.
+      MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', rowGap: 8 } } },
       MuiBottomNavigation: { styleOverrides: { root: navigation } },
       // Only the navigation rail and drawer are permanent; sheets and side panels keep their colour.
       MuiDrawer: {

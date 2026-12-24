@@ -28,6 +28,7 @@ export function BookRatingBar({
       data-testid="rating-bar"
       sx={{
         display: 'flex',
+        flexWrap: 'wrap',
         alignItems: 'center',
         justifyContent: 'center',
         bgcolor: 'action.hover',

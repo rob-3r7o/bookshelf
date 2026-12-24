@@ -16,6 +16,7 @@ import type { PrefStorage } from '../../src/logic/persist';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { Repository } from '../../src/resources/repository';
+import { undoableImport } from '../../src/resources/undo-import';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, makeBackup } from '../helpers/synthetic-backup';
 
@@ -183,6 +184,51 @@ describe('library jobs', () => {
     });
     await jobs.getState().importBooks(books, { skipPresent: false, skipped: [] });
     expect(jobs.getState().report).toMatchObject({ ids: [3, 4], present: 0 });
+  });
+
+  it('undoing an import: how many books went and how many stayed', async () => {
+    const { jobs, lib, repo } = await setup();
+    await jobs.getState().importBooks([book('a'), book('b')], { skipPresent: true, skipped: [] });
+    const { id } = (await undoableImport(lib.db))!;
+    await repo.bulkUpdateBookAuthor(new Set([id]), 'Other');
+    expect(await jobs.getState().undoImport(id)).toBe(true);
+    expect(jobs.getState().report).toEqual({
+      status: 'done',
+      kind: 'undo-import',
+      removed: 1,
+      kept: 1,
+    });
+    expect((await repo.getAllBooks()).map((b) => b.title)).toEqual(['one', 'a']);
+    // Asked twice: the second time there is nothing left to undo.
+    expect(await jobs.getState().undoImport(id)).toBe(false);
+    expect(jobs.getState().report).toMatchObject({ status: 'failed', kind: 'undo-import' });
+    expect(await repo.getAllBooks()).toHaveLength(2);
+  });
+
+  it('undoing an import runs alone, and goes on when the screen is left', async () => {
+    const { jobs, lib, repo } = await setup();
+    await jobs.getState().importBooks([book('a')], { skipPresent: true, skipped: [] });
+    const { id } = (await undoableImport(lib.db))!;
+    const release = await holdLock();
+    const undoing = jobs.getState().undoImport(id);
+    expect(jobs.getState()).toMatchObject({ job: { kind: 'undo-import' }, report: null });
+    expect(await jobs.getState().undoImport(id)).toBe(false);
+    expect(await jobs.getState().restore({ from: 'file', file: pickedFile(9) })).toBe(false);
+    expect(await jobs.getState().buildBackup()).toBe(false);
+    jobs.getState().leaveScreen();
+    await release();
+    expect(await undoing).toBe(true);
+    expect(jobs.getState()).toMatchObject({ job: null, report: { removed: 1, kept: 0 } });
+    expect((await repo.getAllBooks()).map((b) => b.title)).toEqual(['one']);
+
+    await jobs.getState().importBooks([book('b')], { skipPresent: true, skipped: [] });
+    const next = (await undoableImport(lib.db))!;
+    const releaseAgain = await holdLock();
+    const restoring = jobs.getState().restore({ from: 'file', file: pickedFile(9) });
+    expect(await jobs.getState().undoImport(next.id)).toBe(false);
+    await releaseAgain();
+    await restoring;
+    expect((await repo.getAllBooks()).map((b) => b.id)).toEqual([9]);
   });
 
   it('the safety copy: none yet, then swapping back and forth', async () => {
@@ -500,6 +546,20 @@ describe('missing covers store', () => {
     await new Promise((r) => setTimeout(r, 30));
     expect(store.getState().phase).toBe('restored');
     expect(download).not.toHaveBeenCalled();
+  });
+
+  it('an import undone while the run for its covers is loading: no book is touched', async () => {
+    const download = vi.fn(() => Promise.resolve(found));
+    const { store, jobs, repo, ids, phase } = await covers(download, 2);
+    const late = await repo.importAdditionalBooks([book('late', '1000000050')]);
+    await repo.deleteBooksAndCovers(new Set(ids));
+    store.getState().addImported(ids);
+    store.getState().addImported(late); // queued
+    expect(await jobs.getState().undoImport(late[0]!)).toBe(true);
+    await phase('finished');
+    expect(store.getState().progress).toMatchObject({ total: 0, done: 0, written: [] });
+    expect(download).not.toHaveBeenCalled();
+    expect((await repo.getAllBooks()).map((b) => b.title)).toEqual(['one']);
   });
 
   it('an import during a run, during its wait, and with no run', async () => {

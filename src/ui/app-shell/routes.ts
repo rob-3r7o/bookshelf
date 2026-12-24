@@ -4,7 +4,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import type { CsvFormat } from '../settings-screen/csv-read';
 
-export type SimilarKind = 'tag' | 'author' | 'publisher';
+export type SimilarKind = 'tag' | 'author' | 'publisher' | 'series';
 
 export const paths = {
   home: '/',
@@ -19,8 +19,10 @@ export const paths = {
   share: '/add/share',
   /** Editions of a work; the card passes `?title=&author=&year=&status=`, see `openLibraryEditionsPath`. */
   openLibraryEditions: (work: string) => `/add/work/${encodeURIComponent(work)}/editions`,
+  series: '/series',
+  quotes: '/quotes',
   trash: '/trash',
-  /** `value` is any text (tag, author, publisher); it is encoded here, never by the caller. */
+  /** `value` is any text (tag, author, publisher, series); it is encoded here, never by the caller. */
   similar: (kind: SimilarKind, value: string) => `/similar/${kind}/${encodeURIComponent(value)}`,
   display: '/display',
   statistics: '/statistics',

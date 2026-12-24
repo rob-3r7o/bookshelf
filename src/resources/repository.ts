@@ -163,6 +163,14 @@ export class Repository {
       () => touched,
     );
   };
+  bulkUpdateBookSeries = (ids: Set<number>, series: string) => {
+    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
+    const touched = [...s];
+    return this.write(
+      (c) => c.bulkUpdateBookSeries(s, series),
+      () => touched,
+    );
+  };
   bulkSetDeleted = (ids: Set<number>, deleted: boolean) => {
     const s = new Set(ids); // snapshot: the caller may change its set meanwhile
     const touched = [...s];
@@ -177,7 +185,7 @@ export class Repository {
    * one; here it is one transaction (all or nothing) under one lock.
    */
   /** Imports emit a global event (contract 2): their size is unbounded. */
-  importAdditionalBooks = (books: Book[]) => this.write((c) => c.createBooks(books));
+  importAdditionalBooks = (books: Book[]) => this.write((c) => c.importBooks(books));
 
   /**
    * Imports only the books that are not in the library yet, decided under the lock so a book added
@@ -189,7 +197,7 @@ export class Repository {
     const result = await withLibraryLock(async () => {
       const keys = await this.getPresenceKeys();
       const { fresh, present } = await runInSlices(splitByPresence(keys, books));
-      const ids = await this.dbController.createBooks(fresh);
+      const ids = await this.dbController.importBooks(fresh);
       // Books a file marks as deleted go to the trash: counted apart for the report.
       const trashed = fresh.filter((b) => b.deleted).length;
       return { ids, present: present.length, trashed };
@@ -353,23 +361,28 @@ export class Repository {
 
   /**
    * The conflict dialog's explicit "Overwrite": save without the revision check, returning the
-   * revision this write produced — read under the same lock, so it can't belong to a later write.
+   * revision this write produced — read under the same lock, so it can't belong to a later write —
+   * and the book as it was saved: progress and quotes stay as stored, since the form does not show
+   * them and its user cannot know that they changed.
    */
   overwriteBook = async (
     input: Book,
     cover: CoverAction,
-  ): Promise<{ kind: 'saved'; rev: number } | { kind: 'missing' }> => {
-    const book = input.copyWith({});
-    if (book.id === null) throw new Error('overwriteBook needs a book id');
-    const id = book.id;
-    let result = { kind: 'missing' } as { kind: 'saved'; rev: number } | { kind: 'missing' };
+  ): Promise<{ kind: 'saved'; rev: number; book: Book } | { kind: 'missing' }> => {
+    const draft = input.copyWith({});
+    if (draft.id === null) throw new Error('overwriteBook needs a book id');
+    const id = draft.id;
+    let result = { kind: 'missing' } as
+      { kind: 'saved'; rev: number; book: Book } | { kind: 'missing' };
     await withLibraryLock(async () => {
-      if ((await this.dbController.getBookRev(id)) === null) return;
+      const stored = await this.dbController.getBook(id);
+      if (stored === null) return;
+      const book = draft.copyWith({ progress: stored.progress, quotes: stored.quotes });
       await this.lib.db.batch([
         updateBookStatement(book, keepsHash(cover)),
         ...(await this.coverStatements(id, cover)),
       ]);
-      result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))! };
+      result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))!, book };
       await collectCoverGarbageQuietly(this.lib);
     });
     if (result.kind === 'saved') this.lib.events.emit({ kind: 'books', ids: [id] });

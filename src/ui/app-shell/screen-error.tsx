@@ -9,7 +9,7 @@ import { t } from '../../core/i18n/en';
 import { AppStoresContext } from './app-stores';
 import { reloadOnce } from './reload-once';
 import { ScreenAppBar } from './screen-app-bar';
-import { ScreenLoadError } from './screen-load-error';
+import { DialogLoadError, ScreenLoadError } from './screen-load-error';
 
 export function ScreenError() {
   const error = useRouteError();
@@ -37,8 +37,9 @@ export function ScreenError() {
   }, [error, stores]);
   const retry = () => {
     // The router asks for the code again; the rest of the app stays as it is. After a crash only
-    // a fresh start is safe.
-    if (notLoaded) void navigate(location, { replace: true, state: location.state as unknown });
+    // a fresh start is safe, and a dialog needs one too.
+    if (notLoaded && !(error instanceof DialogLoadError))
+      void navigate(location, { replace: true, state: location.state as unknown });
     else window.location.reload();
   };
   return (

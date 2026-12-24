@@ -96,8 +96,10 @@ export function SearchPage() {
   const writeQuery = useRef(() => {
     const q = queryRef.current;
     if (q === synced.current) return;
-    // A navigation the page has not rendered yet wins: it will replace the field when it lands.
-    if (routerRef.current && routerRef.current.state.location.key !== lastKey.current) return;
+    // A navigation the page has not rendered yet wins: it will replace the field when it lands. So
+    // does one to a page whose code is still loading: this would call it off.
+    const now = routerRef.current?.state;
+    if (now && (now.location.key !== lastKey.current || now.navigation.state !== 'idle')) return;
     synced.current = q;
     // Unique across mounts and reloads: history entries keep their state.
     const id = crypto.randomUUID();

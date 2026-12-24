@@ -1,7 +1,7 @@
 # Bookshelf
 
 A web app to keep track of the books you read: finished, in progress, for later and unfinished, with
-ratings, notes, tags and reading dates. It works offline, on phones and computers, and can be
+ratings, notes, tags, reading dates, progress, series and quotes. It works offline, on phones and computers, and can be
 installed. There is no account and no server: the library is stored in your browser, so make backups.
 
 ## Adding books
@@ -13,6 +13,19 @@ or let you add it manually. Cover options include loading an image from your dev
 rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
 covers but no blurhash are backfilled in the background. Covers missing from books with an ISBN
 can be downloaded from Settings.
+
+## Progress, series and quotes
+
+- **Progress.** Note the page or the percentage you have reached in a book. The app shows how far you
+  are and when you are likely to finish, from your pace over the last 30 days at most.
+- **Series.** A book can have a series and a number in it. A page lists all series and says what to
+  read next in each; a series shows its books in reading order. Goodreads imports take the series
+  out of titles such as "Title (Series, #2)".
+- **Quotes.** Save passages from a book, with the page if you like. A page has all of them and searches
+  them by their words, title or author.
+
+Openreads has none of these, nor monthly goals. It can read a backup that contains them, but leaves
+them out, so they are lost if you go on in Openreads and come back with a backup from there.
 
 ## Statistics and goals
 
@@ -26,10 +39,13 @@ installed.
   Pages come from the book as it is now. These are the rules of Openreads.
 - **Charts.** Finished books and pages by month, stacked by paper, e-book and audiobook, each with a
   data table. Negative page counts from imported data are drawn below zero, not hidden.
-- **Goals.** A books goal, a pages goal or both for each year. Changing or removing a goal asks for
-  confirmation.
+- **Goals.** A books goal, a pages goal or both for each year, and the same for each month: the card
+  shows this month's progress and how many months reached the goal. Changing or removing a goal asks
+  for confirmation.
 - **Pace.** For the current year, how far a goal is ahead of or behind an even pace. Today does not
   count yet, and less than one book or page counts as on schedule.
+- **Reading habits.** The authors and tags you read most, pages a day while reading a book, months in a
+  row with a finished book, and days in a row with progress noted.
 - **Comparing years.** A year can be compared with another: totals, averages and finished books by
   month. While one of them is not over, books are also counted up to the same day in both.
 - **Year summary.** A 1080×1920 PNG poster to download, or to share where the browser supports
@@ -54,7 +70,8 @@ backup and restore, appearance, language, diagnostics, and third-party licences 
   last backup is over 30 days old or was never made. It can be turned off.
 - **CSV.** Export to CSV, or import from Openreads, Goodreads, BookWyrm or StoryGraph. A summary
   comes first, and books that seem to be in the library already are skipped unless you say
-  otherwise.
+  otherwise. The last import can be undone for 30 days: its books are removed, except those you have
+  changed since or given a cover of your own.
 - **Appearance.** Light, dark or system theme, AMOLED black, an accent colour, 15 fonts and the
   rating as stars or a number. A font is downloaded when you choose it, then works offline.
 - **Missing covers.** Downloaded from Open Library, by edition when the book has one, else by ISBN.

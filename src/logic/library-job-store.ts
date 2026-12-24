@@ -11,7 +11,7 @@ import { contentRevision } from '../resources/content-revision';
 import { Repository } from '../resources/repository';
 import type { BackupReminderState } from './backup-reminder-store';
 
-export type JobKind = 'backup' | 'csv-export' | 'restore' | 'csv-import';
+export type JobKind = 'backup' | 'csv-export' | 'restore' | 'csv-import' | 'undo-import';
 
 /** What a restore reads; a `File` is only a handle, so keeping it costs nothing. */
 export type RestoreSource = { from: 'file'; file: File } | { from: 'safety-copy' };
@@ -28,7 +28,9 @@ export type JobResult =
       /** How many of `ids` the file marks as deleted: they are in the trash. */
       trashed: number;
       skipped: readonly SkippedRow[];
-    };
+    }
+  /** `kept`: books of the import that were changed since. */
+  | { kind: 'undo-import'; removed: number; kept: number };
 export type JobReport =
   | ({ status: 'done' } & JobResult)
   /** `error` is a `BackupError` with a code, or anything else: a generic text. */
@@ -67,6 +69,8 @@ export interface LibraryJobState {
     books: Book[],
     opts: { skipPresent: boolean; skipped: readonly SkippedRow[] },
   ): Promise<boolean>;
+  /** `id`: the import the user was asked about (`UndoableImport`). */
+  undoImport(id: number): Promise<boolean>;
   /** A download of `file` started, or sharing it succeeded. */
   fileSaved(file: ReadyFile): void;
   dismissReport(): void;
@@ -196,6 +200,11 @@ export function createLibraryJobStore(
                 trashed: books.filter((b) => b.deleted).length,
               };
           return { result: { kind: 'csv-import', ...written, skipped } };
+        }),
+      undoImport: (id) =>
+        runOther('undo-import', async () => {
+          const { undoImport } = await import('../resources/undo-import');
+          return { result: { kind: 'undo-import', ...(await undoImport(lib, id)) } };
         }),
       fileSaved(file) {
         if (file.backup) reminder.getState().recordBackup(file.backup.revision, file.backup.at);

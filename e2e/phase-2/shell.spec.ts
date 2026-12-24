@@ -57,6 +57,8 @@ for (const vp of VIEWPORTS) {
         await page.getByRole('button', { name: 'More actions' }).click();
         await expect(page.getByRole('menuitem')).toHaveText([
           'Sort / filter',
+          'Series',
+          'Quotes',
           'Trash',
           'Display',
           'Settings',

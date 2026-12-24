@@ -1,7 +1,7 @@
 // Contract 6 through the real route table (memory history): every route renders, similar values
 // survive encoding, ?list= precedence, tab changes replace the query, Back falls back to home.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { paths } from '../../src/ui/app-shell/routes';
 import { renderRoutes } from './helpers/app-harness';
@@ -12,6 +12,9 @@ afterEach(() => {
   cleanup();
   window.history.replaceState(null, '');
 });
+
+// Loaded when it is first opened: not a wait of the first test that shows it.
+beforeAll(() => import('../../src/ui/statistics-screen/statistics-screen'), 30_000);
 
 describe('route table', () => {
   const cases: [string, string][] = [
@@ -185,7 +188,7 @@ describe('navigation chrome by width', () => {
     renderRoutes(['/']);
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
-    expect(items).toEqual(['Sort / filter', 'Trash', 'Display', 'Settings']);
+    expect(items).toEqual(['Sort / filter', 'Series', 'Quotes', 'Trash', 'Display', 'Settings']);
   });
 });
 

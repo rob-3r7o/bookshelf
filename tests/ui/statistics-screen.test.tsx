@@ -292,6 +292,7 @@ describe('statistics screen', () => {
           books,
           pages,
           expect.objectContaining({ raw: initial }),
+          { books: null, pages: null },
         );
         expect(raw).toBe(JSON.stringify({ year: 2030, books, pages }));
         const bar = screen.getByRole('progressbar');

@@ -1,11 +1,12 @@
 // Port of lib/ui/settings_screen/settings_backup_screen.dart, its CSV section.
 // Deviations (plans/phase-5a.md): the file is built first, then downloaded or shared (contract 6);
 // an import shows a summary before it writes and can leave out books that are here already
-// (decision 3, contract 8); any file can be picked (contract 7).
+// (decision 3, contract 8); any file can be picked (contract 7); the last import can be undone.
 import FileDownloadIcon from '@mui/icons-material/FileDownload';
+import UndoIcon from '@mui/icons-material/Undo';
 import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { Box, Stack } from '@mui/material';
-import { useEffect, useRef, useState, type ChangeEvent } from 'react';
+import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
 import {
   CsvImportError,
@@ -22,15 +23,18 @@ import {
   useLibraryJobs,
 } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
+import { mirrorInRtl } from '../common/rtl';
 import { focusOnArrival } from './arrival-focus';
 import { JobProgress } from './backup-result';
 import { csvErrorText, skippedRowText } from './csv-errors';
 import { CSV_IMPORTS } from './csv-import-titles';
 import { CsvImportDialogs, type PendingImport } from './csv-import-dialogs';
 import { importSteps, NothingToImportError, type CsvFormat } from './csv-read';
-import { CsvFailed, CsvReady, ImportDone } from './csv-result';
+import { CsvFailed, CsvReady, ImportDone, UndoDone } from './csv-result';
 import { RUNNING } from './job-running';
 import { Section, Tile } from './settings-parts';
+import { UndoImportDialog } from './undo-import-dialog';
+import { importDate, useUndoableImport } from './use-undoable-import';
 
 /** Lets the page paint before the parser holds the thread. */
 const painted = () =>
@@ -68,6 +72,11 @@ export function CsvSection({
   const status = useRef<HTMLDivElement>(null);
   /** The latest pick; an older one, or one of a screen that was left, is dropped. */
   const turn = useRef(0);
+  const last = useUndoableImport();
+  /** The import that the user is asked about. */
+  const [asked, setAsked] = useState<number | null>(null);
+  /** What opened that question, unless it goes away with the answer. */
+  const undoButton = useRef<HTMLElement | null>(null);
   const busy = job !== null || reading;
 
   useEffect(() => {
@@ -82,23 +91,28 @@ export function CsvSection({
   }, []);
 
   const exporting = job?.kind === 'csv-export';
-  const importing = job?.kind === 'csv-import';
+  const importing = job?.kind === 'csv-import' || job?.kind === 'undo-import';
   const done = report?.status === 'done' ? report : null;
   const failed =
-    report?.status === 'failed' && (report.kind === 'csv-export' || report.kind === 'csv-import')
+    report?.status === 'failed' && report.kind !== 'backup' && report.kind !== 'restore'
       ? report
       : null;
 
+  /** The report of an import offers to undo it; without one the entry below the imports does. */
+  const reported = done?.kind === 'csv-import' && done.ids.length > 0;
+  const undoInReport = last !== null && reported && done.ids.includes(last.id);
+
   // What appears below the tiles may be off a phone's screen; not on returning to this one.
-  const csvReport = done?.kind === 'csv-export' || done?.kind === 'csv-import' ? done : failed;
+  const csvReport = done && done.kind !== 'backup' && done.kind !== 'restore' ? done : failed;
   const shown =
     problem ?? (reading ? 'reading' : null) ?? (exporting || importing ? job : null) ?? csvReport;
-  const seen = useRef(shown);
+  const seen = useRef({ shown, here: false });
   useEffect(() => {
-    if (seen.current === shown) return;
-    seen.current = shown;
+    // The button to undo comes a moment after its report.
+    if (seen.current.shown === shown && !(seen.current.here && undoInReport)) return;
+    seen.current = { shown, here: true };
     if (shown) status.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [shown]);
+  }, [shown, undoInReport]);
 
   const exportCsv = () => {
     exportTile.current?.focus(); // "Create again" goes away with its report
@@ -193,6 +207,10 @@ export function CsvSection({
     jobs.getState().leaveScreen(); // nothing runs: this only drops the ready file
   };
   const importTile = () => importTiles.current[lastFormat.current];
+  const askUndo = (e: MouseEvent<HTMLElement>) => {
+    undoButton.current = e.currentTarget;
+    setAsked(last?.id ?? null);
+  };
   const csvFile = file?.kind === 'csv-export' ? file : null;
 
   return (
@@ -219,6 +237,21 @@ export function CsvSection({
             onClick={() => inputs.current[format]?.click()}
           />
         ))}
+        {last && !reported && (
+          <Tile
+            icon={<UndoIcon sx={mirrorInRtl} />}
+            title={t('bookshelf_undo_import')}
+            description={
+              <>
+                {importDate(last)}
+                <br />
+                {t('bookshelf_report_books', [last.unchanged])}
+              </>
+            }
+            disabled={busy}
+            onClick={askUndo}
+          />
+        )}
       </Section>
       {/* No `accept`, as for a restore. */}
       {CSV_IMPORTS.map(([format]) => (
@@ -255,6 +288,7 @@ export function CsvSection({
           {done?.kind === 'csv-import' && (
             <ImportDone
               report={done}
+              busy={busy}
               onCovers={() => {
                 missingCovers.getState().addImported(done.ids);
                 jobs.getState().dismissReport();
@@ -264,8 +298,12 @@ export function CsvSection({
                 jobs.getState().dismissReport();
                 void navigate(paths.home);
               }}
+              onUndo={undoInReport ? askUndo : null}
               onClose={() => dismiss(importTile())}
             />
+          )}
+          {done?.kind === 'undo-import' && (
+            <UndoDone report={done} onClose={() => dismiss(importTile())} />
           )}
           {failed && (
             <CsvFailed
@@ -296,6 +334,22 @@ export function CsvSection({
         onCancel={cancelImport}
         onConfirm={startImport}
         onClosed={() => setPending(null)}
+      />
+      <UndoImportDialog
+        last={last?.id === asked ? last : null}
+        blocked={asked !== null && job ? RUNNING[job.kind] : null}
+        onCancel={() => setAsked(null)}
+        onConfirm={(id) => {
+          if (asked === null) return; // a second click while the dialog fades out
+          setAsked(null);
+          undoButton.current = null;
+          void jobs.getState().undoImport(id);
+        }}
+        onClosed={() => {
+          setAsked(null); // it also closes when the import can no longer be undone
+          // Without scrolling: the report is below.
+          if (!undoButton.current?.isConnected) importTile()?.focus({ preventScroll: true });
+        }}
       />
     </>
   );

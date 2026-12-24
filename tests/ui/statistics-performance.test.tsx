@@ -1,6 +1,7 @@
 import { act, cleanup, screen } from '@testing-library/react';
 import { expect, it, vi } from 'vitest';
 import * as computation from '../../src/logic/statistics/compute-statistics';
+import * as readings from '../../src/logic/statistics/more-statistics';
 import { mixedLibrary } from '../helpers/statistics-workload';
 import { renderRoutes, stubStores } from './helpers/app-harness';
 
@@ -33,6 +34,7 @@ it('switches mounted Statistics periods without another query or aggregation', a
     .filter((b) => !b.deleted)
     .map((b) => ({ ...b.toJSON(), has_cover: 0 }));
   const compute = vi.spyOn(computation, 'computeStatistics');
+  const index = vi.spyOn(readings, 'indexReadings');
   const select = vi.fn((sql: string) => Promise.resolve(sql.includes('deleted = 0') ? books : []));
   const { router, stores } = renderRoutes(['/statistics'], undefined, undefined, (lib) => {
     lib.db.select = select;
@@ -58,10 +60,12 @@ it('switches mounted Statistics periods without another query or aggregation', a
       ).toBe(String(period.metrics.finishedBooks));
     }
     expect(compute).toHaveBeenCalledTimes(1);
+    expect(index).toHaveBeenCalledTimes(1);
     expect(select).not.toHaveBeenCalled();
   } finally {
     cleanup();
     stop();
     compute.mockRestore();
+    index.mockRestore();
   }
 });

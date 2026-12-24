@@ -18,7 +18,7 @@ import {
 } from '../app-shell/app-stores';
 import { LIST_PARAM, listSlug, resolveActiveList } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
-import { useLayout } from '../app-shell/use-layout';
+import { useLayout, useLowWindow } from '../app-shell/use-layout';
 import { BookCollection } from '../books-screen/book-collection';
 import { BackupReminderBanner } from './backup-reminder-banner';
 import { useBackupReminderBanner } from './use-backup-reminder-banner';
@@ -42,6 +42,8 @@ const LIST_LABELS: Record<BookStatus, StringKey> = {
 
 export function HomeScreen() {
   const layout = useLayout();
+  /** The actions for selected books: in a menu above the bottom bar, else in the top bar. */
+  const actionsInMenu = !useLowWindow() && layout === 'phone';
   const [params, setParams] = useSearchParams();
   const location = useLocation();
   const order = useBookListsOrder((s) => s.order);
@@ -121,7 +123,7 @@ export function HomeScreen() {
           count={selectedIds.size}
           hidden={hidden}
           onClear={clearSelection}
-          actions={layout !== 'phone' ? <BulkToolbarButtons onAction={openAction} /> : undefined}
+          actions={actionsInMenu ? undefined : <BulkToolbarButtons onAction={openAction} />}
         />
       ) : (
         <HomeAppBar onOpenSortFilter={() => setSheetOpen(true)} filtersActive={filterCount > 0} />
@@ -193,7 +195,7 @@ export function HomeScreen() {
           />
         ) : null}
       </Box>
-      {selecting && layout === 'phone' ? (
+      {selecting && actionsInMenu ? (
         <BulkSpeedDial onAction={openAction} />
       ) : (
         <HomeAddMenu status={active} panelWidth={panelWidth} />

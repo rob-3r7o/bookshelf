@@ -14,6 +14,7 @@ import {
 import { cleanupCoverGenerations } from '../../src/resources/storage-cleanup';
 import type { Library } from '../../src/core/helpers/backup/backup-general';
 import { Book } from '../../src/model/book';
+import { Repository } from '../../src/resources/repository';
 import { asyncDb, memoryLibrary, type TestLibrary, onSafetyCopy } from '../helpers/library';
 import { hasRealBackup, readRealBackup } from '../helpers/real-fixture';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
@@ -173,6 +174,18 @@ describe('restoreBackup — synthetic', () => {
     expect((await restoreBackup(lib, makeBackup({ booksText: text }))).books).toBe(2);
   });
 
+  it('does not split a text that has the legacy separator in it, as two tags in braces do', async () => {
+    const lib = await memoryLibrary();
+    const braces = { tags: '{a}|||||{b}', notes: 'ends with a "quote" and \\' };
+    for (const separator of ['@@@@@', '|||||']) {
+      const booksText = [bookEntry(1, braces), bookEntry(2)]
+        .map((b) => JSON.stringify(b))
+        .join(separator);
+      expect((await restoreBackup(lib, makeBackup({ booksText }))).books).toBe(2);
+      expect(lib.sql.select('SELECT tags, notes FROM booksTable WHERE id = 1')).toEqual([braces]);
+    }
+  });
+
   it('refuses a backup with unreadable entries, listing them', async () => {
     const lib = await seeded();
     const before = await snapshot(lib);
@@ -284,6 +297,17 @@ describe('createBackup', () => {
     expect(report.missingCovers).toEqual([1]);
     const entry = parseBackup(bytes).books.find((b) => b.id === 1);
     expect(entry?.hasCover).toBe(false);
+  });
+
+  it('keeps texts whole where Openreads splits the books, inside a text too', async () => {
+    const lib = await memoryLibrary();
+    const tags = '{a}|||||{b}|||||{c}';
+    await new Repository(lib).insertBook(Book.fromJSON(bookEntry(1, { tags })));
+    const { bytes } = await createBackup(lib);
+    const entries = strFromU8(unzipSync(bytes)['books.backup']!)
+      .replaceAll('}|||||{', '}@@@@@{')
+      .split('@@@@@');
+    expect(entries.map((e) => (JSON.parse(e) as { tags: string }).tags)).toEqual([tags]);
   });
 
   it('includes uuids and the version line Openreads checks', async () => {

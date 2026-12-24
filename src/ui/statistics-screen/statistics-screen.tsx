@@ -17,7 +17,7 @@ import {
   Select,
   Typography,
 } from '@mui/material';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useToday } from './use-current-local-year';
 import { BookStatus } from '../../core/constants/enums/book-status';
@@ -29,12 +29,14 @@ import {
 import type { BookRecordStat } from '../../model/book-yearly-stat';
 import { ReadingTime } from '../../model/reading-time';
 import { compareYears } from '../../logic/statistics/compare-years';
-import { useAppStores, useStatistics } from '../app-shell/app-stores';
+import { indexReadings } from '../../logic/statistics/more-statistics';
+import { useAppStores, useLibrary, useStatistics } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { LazyReadStatsByMonth } from './widgets/lazy-read-stats-by-month';
 import { averageValue } from './widgets/average-value';
+import { MoreStatisticsCards } from './widgets/more-statistics-cards';
 import { YearComparisonCard } from './widgets/year-comparison-card';
 import { ReadingGoalCard } from './widgets/reading-goal-card';
 import { BookCover } from '../books-screen/book-cover';
@@ -109,7 +111,10 @@ function RecordCard({
 function PeriodCards({
   period,
   coverById,
+  more,
 }: {
+  /** The cards after the ones of Openreads. */
+  more: ReactNode;
   period: StatisticsPeriod;
   coverById: ReadonlyMap<number, boolean>;
 }) {
@@ -156,6 +161,7 @@ function PeriodCards({
         hasCover={coverById.get(m.slowestBook?.bookId ?? -1) ?? false}
         time
       />
+      {more}
     </Box>
   );
 }
@@ -196,6 +202,9 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
         : null,
     [state.statistics, selected, compare, today],
   );
+  // Here, because the cards are made anew for every year.
+  const books = useLibrary((s) => s.books);
+  const readings = useMemo(() => indexReadings(books), [books]);
   const others = finishedYears.filter((y) => y !== selected);
   const goalYear = selected === 'all' ? currentYear : selected;
   const goalKey = `${selected}/${goalYear}`;
@@ -208,7 +217,21 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
   return (
     <>
       <ScreenAppBar title={t('statistics')} actions={<SettingsOverflowMenu />} />
-      <Container data-testid="route-statistics" maxWidth="lg" sx={{ py: 3, minWidth: 0 }}>
+      <Container
+        data-testid="route-statistics"
+        maxWidth="lg"
+        sx={{
+          py: 3,
+          minWidth: 0,
+          overflowWrap: 'break-word',
+          // A long word at a large text size, such as the German for "average", is not cut off. Only
+          // then with hyphens: they also part words that would fit on the next line.
+          '& h2, & h3': {
+            overflowWrap: 'anywhere',
+            '@media (max-width: 22rem)': { hyphens: 'auto' },
+          },
+        }}
+      >
         {goalRestored && (
           <Box role="alert">
             <Typography>{t('bookshelf_goal_restored_conflict')}</Typography>
@@ -243,7 +266,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
         {state.status === 'ready-empty' && <Typography>{t('add_books_and_come_back')}</Typography>}
         {period && years && (
           <>
-            <FormControl sx={{ minWidth: 180, maxWidth: '100%', mb: 3 }}>
+            <FormControl sx={{ minWidth: 'min(11.25rem, 100%)', maxWidth: '100%', mb: 3 }}>
               <InputLabel id="statistics-year-label">{t('bookshelf_stats_select_year')}</InputLabel>
               <Select
                 labelId="statistics-year-label"
@@ -262,7 +285,9 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
               </Select>
             </FormControl>
             {selected !== 'all' && others.length > 0 && (
-              <FormControl sx={{ minWidth: 180, maxWidth: '100%', mb: 3, ml: { sm: 2 } }}>
+              <FormControl
+                sx={{ minWidth: 'min(11.25rem, 100%)', maxWidth: '100%', mb: 3, ml: { sm: 2 } }}
+              >
                 <InputLabel id="statistics-compare-label" shrink>
                   {t('bookshelf_compare_with')}
                 </InputLabel>
@@ -302,7 +327,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 period={
                   selected === 'all' ? statisticsForYear(state.statistics!, currentYear) : period
                 }
-                today={goalYear === currentYear ? today : null}
+                today={today}
                 snapshot={state.goals!}
                 generation={state.generation}
                 onEditStart={() => setEditing({ generation: state.generation, key: goalKey })}
@@ -333,7 +358,11 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 </Button>
               )}
               {comparison && <YearComparisonCard comparison={comparison} />}
-              <PeriodCards period={period} coverById={state.statistics!.coverById} />
+              <PeriodCards
+                period={period}
+                coverById={state.statistics!.coverById}
+                more={<MoreStatisticsCards readings={readings} year={selected} today={today} />}
+              />
             </Box>
           </>
         )}

@@ -1,18 +1,22 @@
 // What a CSV export or import did: the exported file with Download and Share, what an import wrote and the
-// question about covers, or why it failed. Ports `showRestoreMissingCoversDialog`
+// question about covers, what undoing it removed, or why it failed. Ports `showRestoreMissingCoversDialog`
 // (lib/core/helpers/backup/backup_general.dart), which is asked in the report instead of a dialog,
 // so that it waits for a user who has left the screen (plans/phase-5a.md contracts 5 and 8).
 import { Alert, Button, Stack, Typography } from '@mui/material';
-import { useId, type ReactNode } from 'react';
+import { useId, type MouseEvent, type ReactNode } from 'react';
 import { t } from '../../core/i18n/en';
 import type { JobReport, ReadyFile } from '../../logic/library-job-store';
 import { FileActions, Lines } from './backup-result';
 import { skippedRowText } from './csv-errors';
+import { waitingSx } from './waiting-sx';
 
 type Done<K> = Extract<JobReport, { status: 'done' }> & { kind: K };
 
 const closeButton = () => ({ closeButton: { 'aria-label': t('bookshelf_close') } });
-const alertSx = { '& .MuiAlert-message': { minWidth: 0, flex: 1 } } as const;
+/** Long words wrap: with large text on a small phone they do not fit beside the two icons. */
+const alertSx = {
+  '& .MuiAlert-message': { minWidth: 0, flex: 1, overflowWrap: 'anywhere' },
+} as const;
 
 export function CsvReady({
   report,
@@ -47,13 +51,18 @@ export function CsvReady({
 
 export function ImportDone({
   report,
+  busy,
   onCovers,
   onNoCovers,
+  onUndo,
   onClose,
 }: {
   report: Done<'csv-import'>;
+  busy: boolean;
   onCovers: () => void;
   onNoCovers: () => void;
+  /** Null when this import cannot be undone (any more). */
+  onUndo: ((e: MouseEvent<HTMLElement>) => void) | null;
   onClose: () => void;
 }) {
   const questionId = useId();
@@ -99,6 +108,46 @@ export function ImportDone({
           </Stack>
         </Stack>
       )}
+      {onUndo && (
+        <Button
+          variant="outlined"
+          color="inherit"
+          aria-haspopup="dialog"
+          aria-disabled={busy || undefined}
+          sx={[waitingSx, { mt: 2 }]}
+          onClick={(e) => {
+            if (busy) return;
+            e.currentTarget.focus();
+            onUndo(e);
+          }}
+        >
+          {t('bookshelf_undo_import')}
+        </Button>
+      )}
+    </Alert>
+  );
+}
+
+export function UndoDone({
+  report,
+  onClose,
+}: {
+  report: Done<'undo-import'>;
+  onClose: () => void;
+}) {
+  return (
+    <Alert
+      severity="success"
+      role="group"
+      aria-label={t('bookshelf_import_undone')}
+      data-testid="undo-report"
+      onClose={onClose}
+      slotProps={closeButton()}
+      sx={alertSx}
+    >
+      <div>{t('bookshelf_import_undone')}</div>
+      <div>{t('bookshelf_import_undone_removed', [report.removed])}</div>
+      {report.kept > 0 && <div>{t('bookshelf_undo_import_keeps', [report.kept])}</div>}
     </Alert>
   );
 }

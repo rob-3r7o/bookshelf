@@ -14,6 +14,7 @@ import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import type { LibraryEvent } from '../../src/resources/library-events';
 import { Repository } from '../../src/resources/repository';
+import { undoImport } from '../../src/resources/undo-import';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
@@ -653,6 +654,111 @@ describe('throttling, network errors and appending', () => {
     await settle();
     expect(await t.run.done).toMatchObject({ total: 2, found: 2 });
   });
+
+  describe('an import that is undone', () => {
+    /** Answers when told to. */
+    const later = () => {
+      const answers: ((r: CoverDownloadResult) => void)[] = [];
+      const answer = () => new Promise<CoverDownloadResult>((r) => void answers.push(r));
+      return { answers, answer };
+    };
+    const covers = (lib: TestLibrary) => [...lib.covers.files.values()].flatMap((m) => [...m]);
+
+    it('takes its books out of the run; those done before still count', async () => {
+      const { answers, answer } = later();
+      const t = await start(6, (n) => (n <= 1 ? found() : answer()), { concurrency: 2 });
+      await settle();
+      expect(t.requests).toEqual([1, 2, 3]);
+      const own = await t.repo.insertBooks([book('own', isbnOf(50))]);
+      t.run.append(own);
+      await settle();
+      expect(t.last()).toMatchObject({ total: 7, lookups: 7, done: 1 });
+
+      expect(await undoImport(t.lib, t.ids[0]!)).toEqual({ removed: 6, kept: 0 });
+      expect(t.last()).toMatchObject({ total: 4, lookups: 4, done: 1, found: 1 });
+      for (const release of answers.splice(0)) release(found()); // they were under way
+      await settle();
+      expect(t.last()).toMatchObject({ total: 2, lookups: 2, done: 1, skipped: 0 });
+      expect(t.requests).toEqual([1, 2, 3, 50]);
+      answers[0]!(found());
+      await settle();
+      expect(await t.run.done).toMatchObject({
+        total: 2,
+        done: 2,
+        found: 2,
+        written: [own[0], t.ids[0]],
+        ended: 'finished',
+      });
+      expect((await t.repo.getAllBooks()).map((b) => b.title)).toEqual(['own']);
+      expect(covers(t.lib)).toHaveLength(1);
+      expect(t.lib.sql.select('SELECT book_id FROM web_covers')).toEqual([{ book_id: own[0] }]);
+    });
+
+    it('keeps in it the books that stay because they were changed', async () => {
+      const { answers, answer } = later();
+      const t = await start(3, answer, { concurrency: 1 });
+      await settle();
+      await t.repo.bulkUpdateBookAuthor(new Set([t.ids[2]!]), 'B');
+      await undoImport(t.lib, t.ids[0]!);
+      answers[0]!(found());
+      await settle();
+      expect(t.requests).toEqual([1, 3]);
+      answers[1]!(found());
+      await settle();
+      expect(await t.run.done).toMatchObject({ total: 1, found: 1, written: [t.ids[2]] });
+    });
+
+    it('ends a wait that nothing is left for', async () => {
+      const t = await start(3, () => error('throttled'));
+      await settle();
+      expect(t.last().wait).not.toBeNull();
+      await undoImport(t.lib, t.ids[0]!);
+      await settle();
+      expect(await t.run.done).toMatchObject({ total: 0, done: 0, wait: null, ended: 'finished' });
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it.each(['throttled', 'network', 'server'] as const)(
+      'and answers that come later (%s) start no wait and count for nothing',
+      async (reason) => {
+        const { answers, answer } = later();
+        const t = await start(6, answer);
+        await settle();
+        await undoImport(t.lib, t.ids[0]!);
+        for (const release of answers) release(error(reason));
+        await settle();
+        expect(await t.run.done).toMatchObject({
+          total: 0,
+          lookups: 0,
+          done: 0,
+          failed: 0,
+          ended: 'finished',
+        });
+        expect(t.requests).toHaveLength(4);
+      },
+    );
+
+    it('while its books are being listed: they do not come in any more', async () => {
+      const { lib, repo } = await setup();
+      const ids = await repo.importAdditionalBooks([book('a', ISBN_A)]);
+      let go!: () => void;
+      const gate = new Promise<void>((r) => (go = r));
+      const download = vi.fn(() => Promise.resolve(found()));
+      const slow = {
+        listBooksMissingCovers: async (only?: readonly number[]) => {
+          const items = await repo.listBooksMissingCovers(only);
+          await gate;
+          return items;
+        },
+        setCoverIfStillMissing: repo.setCoverIfStillMissing,
+      };
+      const run = startMissingCovers({ ...deps(repo, download), repo: slow }, { ids });
+      await undoImport(lib, ids[0]!);
+      go();
+      expect(await run.done).toMatchObject({ total: 0, done: 0, ended: 'finished' });
+      expect(download).not.toHaveBeenCalled();
+    });
+  });
 });
 
 it('40,000 ids fit in one list query', async () => {
@@ -703,6 +809,21 @@ describe('covers by Open Library edition', () => {
     const res = await downloadMissingCovers(deps(repo, download, { concurrency: 1 }));
     expect(targets).toEqual([{ edition: EDITION }, { isbn: ISBN_A }]);
     expect(res).toMatchObject({ found: 2, skipped: 1, lookups: 1 });
+  });
+
+  it('a book of an undone import is not asked for by ISBN after its edition', async () => {
+    const { lib, repo } = await setup();
+    const [id] = await repo.importAdditionalBooks([book('a', ISBN_A, { olid: EDITION })]);
+    const targets: CoverTarget[] = [];
+    const res = await downloadMissingCovers(
+      deps(repo, async (target) => {
+        targets.push(target);
+        await undoImport(lib, id!);
+        return { kind: 'not-found' };
+      }),
+    );
+    expect(targets).toEqual([{ edition: EDITION }]);
+    expect(res).toMatchObject({ total: 0, lookups: 0, notFound: 0, ended: 'finished' });
   });
 
   it('a book given another edition meanwhile is skipped', async () => {
