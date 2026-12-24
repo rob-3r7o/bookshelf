@@ -7,10 +7,13 @@ import { formatDate } from '../../core/i18n/dates';
 import { t } from '../../core/i18n/en';
 import { estimatedFinish, readingPosition } from '../../logic/progress';
 import type { Book } from '../../model/book';
+import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { ProgressLine } from '../common/progress-line';
+import { isolate } from '../common/rtl';
 
+// Gone after an update of the app: the page is then loaded again, as for a screen.
 const ProgressDialog = lazy(async () => ({
-  default: (await import('./progress-dialog')).ProgressDialog,
+  default: (await loadScreen(() => import('./progress-dialog'), DialogLoadError)).ProgressDialog,
 }));
 
 export interface ProgressNow {
@@ -46,7 +49,7 @@ export function ReadingProgress({
             sx={{ mt: 0.75 }}
             data-testid="progress-estimate"
           >
-            {t('bookshelf_progress_estimate', [formatDate(estimate)])}
+            {t('bookshelf_progress_estimate', [isolate(formatDate(estimate))])}
           </Typography>
         ) : null}
       </Box>

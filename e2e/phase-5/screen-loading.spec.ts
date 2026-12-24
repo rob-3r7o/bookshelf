@@ -1,5 +1,6 @@
 // A screen whose code cannot be fetched says so, and loads once the connection is back.
 import { expect, test } from '../fixtures';
+import { restoreLibrary } from '../helpers/library';
 
 test.use({ serviceWorkers: 'block' });
 
@@ -49,3 +50,43 @@ test('a tab left open during an update loads the new version by itself, at the s
   expect(new URL(page.url()).pathname).toBe('/book/new');
   expect(await page.evaluate(() => 'oldTab' in window)).toBe(false);
 });
+
+for (const [dialog, button] of [
+  ['progress-dialog', 'update-progress'],
+  ['quote-dialog', 'add-quote'],
+] as const) {
+  test(`so does a tab that opens the ${dialog} after an update`, async ({ page }) => {
+    await restoreLibrary(page, [{ id: 1, title: 'Tides', status: 1 }]);
+    let gone = true;
+    await page.route(new RegExp(`/assets/${dialog}-.*\\.js$`), (route) =>
+      gone ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue(),
+    );
+    await page.goto('/book/1');
+    const open = page.getByTestId(button);
+    await expect(open).toBeVisible();
+    await page.route(/\/book\/1$/, (route) => {
+      gone = false;
+      return route.continue();
+    });
+    await open.click();
+    await expect.poll(() => gone).toBe(false);
+    await open.click();
+    await expect(page.getByTestId(dialog)).toBeVisible();
+  });
+
+  test(`the ${dialog} opens once the connection is back`, async ({ page }) => {
+    await restoreLibrary(page, [{ id: 1, title: 'Tides', status: 1 }]);
+    await page.goto('/book/1');
+    // The page has just been loaded again by itself: that is not tried twice.
+    await page.evaluate(() => sessionStorage.setItem('bookshelf:reloaded-at', String(Date.now())));
+    const code = new RegExp(`/assets/${dialog}-.*\\.js$`);
+    await page.route(code, (route) => route.abort('internetdisconnected'));
+    await page.getByTestId(button).click();
+    const error = page.getByTestId('screen-error');
+    await expect(error).toContainText('This page could not be loaded.');
+    await page.unroute(code);
+    await error.getByRole('button', { name: 'Try again' }).click();
+    await page.getByTestId(button).click();
+    await expect(page.getByTestId(dialog)).toBeVisible();
+  });
+}

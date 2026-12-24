@@ -9,7 +9,7 @@ function positionText({ page, percent }: ReadingPosition, pages: number | null):
   const share = percent === null ? null : t('bookshelf_goal_percentage', [percent]);
   if (page === null) return share ?? '';
   const place =
-    pages === null
+    pages === null || pages <= 0
       ? t('bookshelf_progress_page', [page])
       : t('bookshelf_progress_page_of', [page, pages]);
   return share === null ? place : `${place} · ${share}`;

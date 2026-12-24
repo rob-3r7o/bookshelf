@@ -1,6 +1,6 @@
 // Asks for the page or the percentage the reader has reached. Loaded when it is first opened.
 import { Button, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
-import { useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent } from 'react';
 import { t } from '../../core/i18n/en';
 import { currentRun, readingPosition } from '../../logic/progress';
 import type { Book } from '../../model/book';
@@ -26,6 +26,7 @@ export function ProgressDialog({
   const [text, setText] = useState(last ? String(last.value) : '');
   const [invalid, setInvalid] = useState(false);
   const [saving, setSaving] = useState(false);
+  const field = useRef<HTMLInputElement>(null);
   const pages = book.pages !== null && book.pages > 0 ? book.pages : null;
   const max = unit === 'percent' ? 100 : (pages ?? MAX_PAGE);
 
@@ -51,6 +52,7 @@ export function ProgressDialog({
     const value = /^\d{1,6}$/.test(text.trim()) ? Number(text.trim()) : NaN;
     if (!(value <= max)) {
       setInvalid(true);
+      field.current?.focus();
       return;
     }
     setSaving(true);
@@ -92,6 +94,7 @@ export function ProgressDialog({
         <TextField
           autoFocus
           fullWidth
+          inputRef={field}
           label={t(
             unit === 'page' ? 'bookshelf_progress_page_label' : 'bookshelf_progress_percent_label',
           )}

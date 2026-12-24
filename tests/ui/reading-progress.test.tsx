@@ -22,7 +22,10 @@ beforeEach(() => {
   setViewportWidth(1440);
   window.scrollTo = () => undefined;
 });
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  document.documentElement.removeAttribute('dir');
+});
 
 async function setup(init: Partial<BookInit>) {
   const lib = await memoryLibrary();
@@ -79,8 +82,10 @@ describe('the book screen', () => {
     await openDialog();
     for (const wrong of ['', '301', '-1', '12.5', 'abc']) {
       type('Page you are on', wrong);
+      screen.getByRole('button', { name: 'Save' }).focus();
       save();
       expect(screen.getByLabelText('Page you are on').getAttribute('aria-invalid')).toBe('true');
+      expect(document.activeElement).toBe(screen.getByLabelText('Page you are on'));
     }
     expect(screen.getByText('Enter a whole number from 0 to 300.')).toBeTruthy();
     expect(await stored(repo)).toBeNull();
@@ -122,12 +127,20 @@ describe('the book screen', () => {
       return DartDateTime.local(d.getFullYear(), d.getMonth() + 1, d.getDate());
     };
     const iso = day(0).toIso8601String().slice(0, 10);
-    await setup({
+    const book = {
       readings: [new Reading(day(4), null)],
       progress: parseProgress(`${iso}|150`),
-    });
+    };
+    await setup(book);
     expect(screen.getByTestId('progress-estimate').textContent).toMatch(
       /^At this pace you will finish on .+ \d+, \d{4}\.$/,
+    );
+    cleanup();
+    // An Arabic date in the English sentence stays in one piece.
+    document.documentElement.dir = 'rtl';
+    await setup(book);
+    expect(screen.getByTestId('progress-estimate').textContent).toMatch(
+      /finish on \u2068.+ \d+, \d{4}\u2069\.$/,
     );
   });
 
@@ -143,8 +156,8 @@ describe('ProgressLine', () => {
     return screen.queryByTestId('progress-line')?.textContent;
   };
   it('shows nothing without progress', () => expect(line({})).toBeUndefined());
-  it('shows the page alone when the pages are not known', () => {
-    expect(line({ pages: null, progress: parseProgress('2026-01-01|40') })).toBe('Page 40');
+  it.each([null, 0])('shows the page alone when the pages are not known (%s)', (pages) => {
+    expect(line({ pages, progress: parseProgress('2026-01-01|40') })).toBe('Page 40');
     expect(screen.queryByRole('progressbar')).toBeNull();
   });
   it('shows the percentage alone when that was given', () =>
