@@ -82,6 +82,14 @@ export const appRoutes: RouteObject[] = [
                 .SeriesScreen,
             }),
           },
+          {
+            path: 'quotes',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({
+              Component: (await loadScreen(() => import('../quotes-screen/quotes-screen')))
+                .QuotesScreen,
+            }),
+          },
           { path: 'display', element: <DisplayScreen /> },
           {
             path: 'statistics',

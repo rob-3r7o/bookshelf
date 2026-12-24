@@ -20,6 +20,7 @@ export const paths = {
   /** Editions of a work; the card passes `?title=&author=&year=&status=`, see `openLibraryEditionsPath`. */
   openLibraryEditions: (work: string) => `/add/work/${encodeURIComponent(work)}/editions`,
   series: '/series',
+  quotes: '/quotes',
   trash: '/trash',
   /** `value` is any text (tag, author, publisher, series); it is encoded here, never by the caller. */
   similar: (kind: SimilarKind, value: string) => `/similar/${kind}/${encodeURIComponent(value)}`,

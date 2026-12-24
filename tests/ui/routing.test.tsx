@@ -188,7 +188,7 @@ describe('navigation chrome by width', () => {
     renderRoutes(['/']);
     fireEvent.click(await screen.findByRole('button', { name: 'More actions' }));
     const items = (await screen.findAllByRole('menuitem')).map((i) => i.textContent);
-    expect(items).toEqual(['Sort / filter', 'Series', 'Trash', 'Display', 'Settings']);
+    expect(items).toEqual(['Sort / filter', 'Series', 'Quotes', 'Trash', 'Display', 'Settings']);
   });
 });
 

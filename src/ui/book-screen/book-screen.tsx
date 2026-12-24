@@ -39,6 +39,7 @@ import { BookStatusDetail } from './book-status-detail';
 import { BookTitleDetail } from './book-title-detail';
 import { CoverView } from './cover-view';
 import { QuickRatingDialog } from './quick-rating-dialog';
+import { QuotesCard } from './quotes-card';
 import { ReadingProgress } from './reading-progress';
 import { parseBookId } from './parse-book-id';
 import { bs } from './strings';
@@ -277,6 +278,9 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
               ) : null}
             </>
           ) : null}
+          <Card>
+            <QuotesCard book={book} />
+          </Card>
           <Box sx={{ mt: 1.25 }}>
             <BookDetailDateAddedUpdated
               dateAdded={book.dateAdded}

@@ -1,0 +1,113 @@
+// P9-4: quotes from the book screen, their page and its search.
+import { expect, test, type Page } from '../fixtures';
+import { restoreLibrary, type BookSpec } from '../helpers/library';
+
+const quotes = (...texts: string[]) =>
+  JSON.stringify(
+    texts.map((text, i) => ({ text, page: i + 1, added: `2026-0${i + 1}-01T00:00:00.000Z` })),
+  );
+const BOOKS: BookSpec[] = [
+  { id: 1, title: 'Low Tide', status: 0 },
+  {
+    id: 2,
+    title: 'Paper Tides',
+    status: 1,
+    extra: { bs_quotes: quotes('The harbour slept.', 'L’été, encore une fois.') },
+  },
+];
+const openMenu = async (page: Page) => {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'More actions' }).click();
+  await page.getByRole('menuitem', { name: 'Quotes' }).click();
+};
+
+for (const viewport of [
+  { width: 360, height: 740 },
+  { width: 1440, height: 900 },
+]) {
+  test.describe(`${viewport.width}x${viewport.height}`, () => {
+    test.use({ viewport });
+    test.beforeEach(async ({ page }) => {
+      await page.goto('/');
+      await restoreLibrary(page, BOOKS);
+    });
+
+    test('add with the keyboard, change, delete and undo', async ({ page }) => {
+      await page.goto('/book/1');
+      const add = page.getByTestId('add-quote');
+      await add.focus();
+      await page.keyboard.press('Enter');
+      const dialog = page.getByRole('dialog', { name: 'Add quote' });
+      const words = dialog.getByLabel('Quote', { exact: true });
+      await expect(words).toBeFocused();
+      await page.keyboard.press('Control+Enter');
+      await expect(dialog).toContainText('Enter the quote first.');
+      await page.keyboard.type('All rivers know the way.');
+      await page.keyboard.press('Tab');
+      await page.keyboard.type('p. 42');
+      await page.keyboard.press('Enter');
+      await expect(dialog).toBeHidden();
+      await expect(add).toBeFocused();
+      const quote = page.getByTestId('quote');
+      await expect(quote).toHaveText('All rivers know the way.Page 42');
+
+      await quote.getByRole('button', { name: 'Edit quote' }).click();
+      const edit = page.getByRole('dialog', { name: 'Edit quote' });
+      await edit.getByLabel('Quote', { exact: true }).fill('All rivers lie.');
+      await edit.getByRole('button', { name: 'Save' }).click();
+      await expect(quote).toHaveText('All rivers lie.Page 42');
+
+      await quote.getByRole('button', { name: 'Edit quote' }).click();
+      await edit.getByRole('button', { name: 'Delete quote' }).click();
+      await expect(quote).toHaveCount(0);
+      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(quote).toHaveText('All rivers lie.Page 42');
+      await page.reload();
+      await expect(quote).toHaveText('All rivers lie.Page 42');
+    });
+
+    test('what was typed is not lost by closing or going back', async ({ page }) => {
+      await page.goto('/');
+      await page.goto('/book/1');
+      await page.getByTestId('add-quote').click();
+      const dialog = page.getByRole('dialog', { name: 'Add quote' });
+      await dialog.getByLabel('Quote', { exact: true }).fill('A long passage');
+      const question = page.getByRole('dialog', { name: 'Discard changes?' });
+      await page.keyboard.press('Escape');
+      await expect(question).toBeVisible();
+      await question.getByRole('button', { name: 'Keep editing' }).click();
+      await expect(dialog.getByLabel('Quote', { exact: true })).toHaveValue('A long passage');
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await question.getByRole('button', { name: 'Discard' }).click();
+      await expect(dialog).toBeHidden();
+      await expect(page.getByTestId('quote')).toHaveCount(0);
+    });
+
+    test('all of them are on one page, searched without accents', async ({ page }) => {
+      await openMenu(page);
+      await expect(page.getByRole('heading', { level: 1, name: 'Quotes' })).toBeVisible();
+      const quote = page.getByTestId('quote');
+      await expect(page.getByTestId('quote-text')).toHaveText([
+        'L’été, encore une fois.',
+        'The harbour slept.',
+      ]);
+      const field = page.getByRole('textbox', { name: 'Search in quotes' });
+      await field.fill('ete encore');
+      await expect(quote).toHaveCount(1);
+      await expect(page.getByRole('status').filter({ hasText: 'Quotes: 1' })).toBeVisible();
+      await expect(page).toHaveURL(/\?q=ete/);
+      await quote.getByRole('link').click();
+      await expect(page).toHaveURL(/\/book\/2$/);
+      await page.goBack();
+      await expect(field).toHaveValue('ete encore');
+      await expect(quote).toHaveCount(1);
+      await field.fill('zzz');
+      await expect(page.getByText('No quotes found.')).toBeVisible();
+      expect(
+        await page.evaluate(
+          () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
+        ),
+      ).toBe(true);
+    });
+  });
+}

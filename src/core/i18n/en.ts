@@ -802,6 +802,21 @@ export const en = {
   bookshelf_stats_days_in_a_row: 'Days in a row with progress noted',
   bookshelf_stats_streak_longest: 'Longest: {}',
   bookshelf_stats_streak_now: 'Now: {}',
+  // Quotes: passages saved from a book, and the page that searches them.
+  bookshelf_quotes: 'Quotes',
+  bookshelf_quote_add: 'Add quote',
+  bookshelf_quote_edit: 'Edit quote',
+  bookshelf_quote_text: 'Quote',
+  bookshelf_quote_page: 'Page (optional)',
+  bookshelf_quote_empty: 'Enter the quote first.',
+  bookshelf_quote_delete: 'Delete quote',
+  bookshelf_quote_deleted: 'Quote deleted.',
+  bookshelf_undo: 'Undo',
+  bookshelf_quotes_search: 'Search in quotes',
+  bookshelf_quotes_count: 'Quotes: {}',
+  bookshelf_quotes_empty: 'No quotes yet. Open a book and add one.',
+  bookshelf_quotes_not_found: 'No quotes found.',
+  bookshelf_quotes_show_more: 'Show more',
 } as const;
 
 export type Dictionary = typeof en;

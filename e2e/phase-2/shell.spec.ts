@@ -58,6 +58,7 @@ for (const vp of VIEWPORTS) {
         await expect(page.getByRole('menuitem')).toHaveText([
           'Sort / filter',
           'Series',
+          'Quotes',
           'Trash',
           'Display',
           'Settings',

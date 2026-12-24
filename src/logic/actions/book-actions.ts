@@ -11,6 +11,7 @@ import type { BookFormat } from '../../core/constants/enums/book-format';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { Book } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
+import type { Quote } from '../../model/quote';
 import { Reading } from '../../model/reading';
 import type { Repository } from '../../resources/repository';
 import { withProgress } from '../progress';
@@ -138,6 +139,35 @@ export const noteProgress = (
       ? null
       : b.copyWith({ progress: withProgress(b, now, new Date(clock())) }),
   );
+
+/** The stored quote that `quote` was read from: another tab may have moved or changed it. */
+const indexOfQuote = (book: Book, quote: Quote): number =>
+  book.quotes.findIndex(
+    (q) => q.added === quote.added && q.text === quote.text && q.page === quote.page,
+  );
+
+export const addQuote = (repo: Repository, id: number, quote: Quote) =>
+  applyToCurrent(repo, id, (b) => b.copyWith({ quotes: [...b.quotes, quote] }));
+
+/** False when the quote is not there any more, or not as it was. */
+export const changeQuote = (repo: Repository, id: number, old: Quote, next: Quote) =>
+  applyToCurrent(repo, id, (b) => {
+    const at = indexOfQuote(b, old);
+    return at < 0 ? null : b.copyWith({ quotes: b.quotes.map((q, i) => (i === at ? next : q)) });
+  });
+
+export const removeQuote = (repo: Repository, id: number, quote: Quote) =>
+  applyToCurrent(repo, id, (b) => {
+    const at = indexOfQuote(b, quote);
+    return at < 0 ? null : b.copyWith({ quotes: b.quotes.filter((_, i) => i !== at) });
+  });
+
+/** Undoes `removeQuote`, at the place it had. */
+export const restoreQuote = (repo: Repository, id: number, quote: Quote, index: number) =>
+  applyToCurrent(repo, id, (b) => {
+    const at = index < 0 ? b.quotes.length : index;
+    return b.copyWith({ quotes: [...b.quotes.slice(0, at), quote, ...b.quotes.slice(at)] });
+  });
 
 export const toggleFavourite = (repo: Repository, id: number) =>
   applyToCurrent(repo, id, (b) => b.copyWith({ favourite: !b.favourite }));

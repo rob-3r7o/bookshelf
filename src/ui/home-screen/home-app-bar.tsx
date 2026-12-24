@@ -28,6 +28,7 @@ export function HomeAppBar({
   const openSheetAfterClose = useRef(false);
   const items = [
     { to: paths.series, label: t('bookshelf_series_all') },
+    { to: paths.quotes, label: t('bookshelf_quotes') },
     ...(layout === 'phone' ? [{ to: paths.trash, label: t('bookshelf_trash') }] : []),
     { to: paths.display, label: t('display') },
     ...(layout === 'phone' ? [{ to: paths.settings, label: t('settings') }] : []),
