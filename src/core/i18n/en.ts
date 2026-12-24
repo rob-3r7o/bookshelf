@@ -72,8 +72,8 @@ export const en = {
   only_editions_with_covers: 'Show only editions with covers',
   try_again: 'Try again',
   // Scanner-only strings
-  bookshelf_scanner_torch_on: 'Torch on',
-  bookshelf_scanner_torch_off: 'Torch off',
+  bookshelf_scanner_torch_on: 'Turn torch on',
+  bookshelf_scanner_torch_off: 'Turn torch off',
   bookshelf_scanner_close: 'Close scanner',
   bookshelf_scanner_manual_label: 'Type the ISBN instead',
   bookshelf_scanner_invalid_isbn: 'Enter a valid 13-digit ISBN starting with 978 or 979',
@@ -544,7 +544,7 @@ export const en = {
   start_button: 'START',
   try_downloading_covers: 'Do you want to try downloading missing covers for imported books?',
   // About and licences (Bookshelf only from here on).
-  bookshelf_licence_name: 'GNU General Public Licence v2.0',
+  bookshelf_licence_name: 'GNU General Public License v2.0',
   bookshelf_third_party_licences: 'Third-party licences',
   bookshelf_licences_load_failed: 'Could not load the licences.',
   bookshelf_licences_notice: 'Notice',

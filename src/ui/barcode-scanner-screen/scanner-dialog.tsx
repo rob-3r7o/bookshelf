@@ -311,7 +311,8 @@ function ScannerBody({ open, titleId, onScanned, onClose, forceFallback }: BodyP
             {t('add_scan')}
           </Typography>
           {torchAvailable && (
-            <Button color="inherit" onClick={toggleTorch} aria-pressed={torchOn}>
+            // The label says what it does next, so it is no pressed button as well.
+            <Button color="inherit" onClick={toggleTorch}>
               {torchOn ? t('bookshelf_scanner_torch_off') : t('bookshelf_scanner_torch_on')}
             </Button>
           )}

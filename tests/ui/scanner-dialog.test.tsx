@@ -246,7 +246,9 @@ describe('camera', () => {
     const first = renderDialog();
     const toggle = await screen.findByRole('button', { name: t('bookshelf_scanner_torch_on') });
     fireEvent.click(toggle);
-    await screen.findByRole('button', { name: t('bookshelf_scanner_torch_off') });
+    const off = await screen.findByRole('button', { name: t('bookshelf_scanner_torch_off') });
+    // "Turn torch off, pressed" would say two things.
+    expect(off.hasAttribute('aria-pressed')).toBe(false);
     expect(withTorch.tracks[0]?.applyConstraints).toHaveBeenCalledWith({
       advanced: [{ torch: true }],
     });

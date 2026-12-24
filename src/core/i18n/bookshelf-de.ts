@@ -22,8 +22,8 @@ export const bookshelfDe: BookshelfTexts = {
 
   bookshelf_language_load_failed:
     'Die Sprache konnte nicht geladen werden. Prüfe deine Verbindung, lade die Seite neu und versuche es erneut.',
-  bookshelf_scanner_torch_on: 'Licht an',
-  bookshelf_scanner_torch_off: 'Licht aus',
+  bookshelf_scanner_torch_on: 'Licht einschalten',
+  bookshelf_scanner_torch_off: 'Licht ausschalten',
   bookshelf_scanner_close: 'Scanner schließen',
   bookshelf_scanner_manual_label: 'Oder ISBN eintippen',
   bookshelf_scanner_invalid_isbn:
