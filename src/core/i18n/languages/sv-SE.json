@@ -191,6 +191,8 @@
   "apperance": "Utseende",
   "about": "Om",
   "version": "Version",
+  "source_code": "Källkod",
+  "source_code_description": "Visa på GitHub",
   "licence": "Licens",
   "default_books_format": "Standardbokformat",
   "tabs_order": "Boklistornas ordning",

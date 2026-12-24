@@ -192,6 +192,8 @@
   "apperance": "Izgled",
   "about": "O",
   "version": "Verzija",
+  "source_code": "Izvorni kod",
+  "source_code_description": "Pogledaj na Githubu",
   "licence": "Licenca",
   "default_books_format": "Zadani format knjiga",
   "tabs_order": "Redoslijed popisa knjiga",

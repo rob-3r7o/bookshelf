@@ -190,6 +190,8 @@
   "apperance": "Weergave",
   "about": "Over",
   "version": "Versie",
+  "source_code": "Broncode",
+  "source_code_description": "Bekijk op GitHub",
   "licence": "Licentie",
   "default_books_format": "Standaard boekformaat",
   "tabs_order": "Boekenlijsten volgorde",

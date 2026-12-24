@@ -180,6 +180,8 @@
   "apperance": "المظهر",
   "about": "عن التطبيق",
   "version": "الإصدار",
+  "source_code": "كود المصدر",
+  "source_code_description": "العرض على Github",
   "licence": "الترخيص",
   "tabs_order": "ترتيب اللوائح",
   "download_missing_covers": "تنزيل الاخلفة المفقودة",

@@ -189,6 +189,8 @@
   "apperance": "Εμφάνιση",
   "about": "Σχετικά",
   "version": "Έκδοση",
+  "source_code": "Πηγαίος κώδικας",
+  "source_code_description": "Δείτε στο GitHub",
   "licence": "Άδεια",
   "default_books_format": "Προεπιλεγμένη μορφή βιβλίων",
   "tabs_order": "Σειρά λιστών βιβλίων",

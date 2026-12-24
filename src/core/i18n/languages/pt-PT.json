@@ -198,6 +198,8 @@
   "apperance": "Aspeto",
   "about": "Acerca",
   "version": "Versão",
+  "source_code": "Código-fonte",
+  "source_code_description": "Ver no GitHub",
   "licence": "Licença",
   "default_books_format": "Formato dos livros por defeito",
   "tabs_order": "Ordem das listas",

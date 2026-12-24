@@ -181,6 +181,8 @@
   "apperance": "दिखावट",
   "about": "बारे में",
   "version": "संस्करण",
+  "source_code": "सोर्स कोड",
+  "source_code_description": "GitHub पर देखें",
   "licence": "लाइसेंस",
   "default_books_format": "डिफ़ॉल्ट पुस्तकों का प्रारूप",
   "tabs_order": "पुस्तक सूचियाँ क्रम",

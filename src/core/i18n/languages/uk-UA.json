@@ -186,6 +186,8 @@
   "apperance": "Оформлення",
   "about": "Про застосунок",
   "version": "Версія",
+  "source_code": "Вихідний код",
+  "source_code_description": "Переглянути на GitHub",
   "licence": "Ліцензія",
   "default_books_format": "Стандартний формат книг",
   "tabs_order": "Порядок списків книг",

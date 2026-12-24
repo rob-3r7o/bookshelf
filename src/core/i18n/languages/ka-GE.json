@@ -111,6 +111,8 @@
   "apperance": "გარეგნობა",
   "about": "შესახებ",
   "version": "ვერსია",
+  "source_code": "წყაროს კოდი",
+  "source_code_description": "ნახვა GitHub-ზე",
   "licence": "ლიცენზია",
   "tabs_order": "წიგნის სიების მოწესრიგება",
   "backup_and_restore": "სარეზერვო ასლის შექმნა და აღდგენა",

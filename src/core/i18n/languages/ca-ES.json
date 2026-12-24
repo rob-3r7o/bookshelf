@@ -182,6 +182,8 @@
   "apperance": "Aparença",
   "about": "Quant a",
   "version": "Versió",
+  "source_code": "Codi font",
+  "source_code_description": "Mostra al GitHub",
   "licence": "Llicència",
   "default_books_format": "Format per defecte dels llibres",
   "tabs_order": "Ordre de les llistes de llibres",

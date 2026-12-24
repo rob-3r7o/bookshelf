@@ -199,6 +199,8 @@
   "apperance": "Внешний вид",
   "about": "О приложении",
   "version": "Версия",
+  "source_code": "Исходный код",
+  "source_code_description": "Просмотреть на GitHub",
   "licence": "Лицензия",
   "default_books_format": "Формат книг по умолчанию",
   "tabs_order": "Порядок книг",

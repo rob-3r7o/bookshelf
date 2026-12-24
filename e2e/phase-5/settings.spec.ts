@@ -36,7 +36,8 @@ const SCREENS = [
 const ROUTES = [...SCREENS, ['', '/settings/accent', 'accent', 'Select accent color']] as const;
 
 const EXTERNAL = [
-  ['Licence', 'https://github.com/mateusz-bak/openreads/blob/master/LICENSE'],
+  ['Source code', 'https://github.com/rob-3r7o/bookshelf'],
+  ['Licence', 'https://github.com/rob-3r7o/bookshelf/blob/main/LICENSE'],
   ['Openreads source code', 'https://github.com/mateusz-bak/openreads'],
   ['Sponsor the author of Openreads', 'https://github.com/sponsors/mateusz-bak'],
 ] as const;
