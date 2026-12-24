@@ -830,6 +830,15 @@ export const en = {
   bookshelf_goal_month_pages: 'Pages finished this month',
   bookshelf_goal_months_books: 'Months with the book goal reached: {}\u00a0of\u00a0{}',
   bookshelf_goal_months_pages: 'Months with the page goal reached: {}\u00a0of\u00a0{}',
+  // Undoing the last CSV import: the question (its date, what goes, what stays) and the report.
+  bookshelf_undo_import: 'Undo last import',
+  bookshelf_undo_import_question: 'Delete the books imported on {}?',
+  bookshelf_undo_import_removes: 'Books that will be deleted for good: {}',
+  bookshelf_undo_import_keeps: 'Books that stay because they were changed since: {}',
+  bookshelf_undo_import_again: 'You can import the file again at any time.',
+  bookshelf_undoing_import: 'Undoing the import…',
+  bookshelf_import_undone: 'Import undone',
+  bookshelf_import_undone_removed: 'Books deleted for good: {}',
 } as const;
 
 export type Dictionary = typeof en;

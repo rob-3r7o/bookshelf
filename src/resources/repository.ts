@@ -185,7 +185,7 @@ export class Repository {
    * one; here it is one transaction (all or nothing) under one lock.
    */
   /** Imports emit a global event (contract 2): their size is unbounded. */
-  importAdditionalBooks = (books: Book[]) => this.write((c) => c.createBooks(books));
+  importAdditionalBooks = (books: Book[]) => this.write((c) => c.importBooks(books));
 
   /**
    * Imports only the books that are not in the library yet, decided under the lock so a book added
@@ -197,7 +197,7 @@ export class Repository {
     const result = await withLibraryLock(async () => {
       const keys = await this.getPresenceKeys();
       const { fresh, present } = await runInSlices(splitByPresence(keys, books));
-      const ids = await this.dbController.createBooks(fresh);
+      const ids = await this.dbController.importBooks(fresh);
       // Books a file marks as deleted go to the trash: counted apart for the report.
       const trashed = fresh.filter((b) => b.deleted).length;
       return { ids, present: present.length, trashed };

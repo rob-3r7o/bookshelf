@@ -6,6 +6,7 @@ import type { AsyncDb } from '../core/helpers/backup/backup-general';
 import { bookFormatToBookType, type BookFormat } from '../core/constants/enums/book-format';
 import { normalizeForSearch } from '../core/helpers/helpers';
 import { Book } from '../model/book';
+import { forgetLastImport, rememberImport } from './last-import';
 import type { SqlBind, SqlRow, SqlStatement } from './sql-db';
 
 // Same validation as restore: case-insensitive, compared lowercase.
@@ -161,14 +162,22 @@ export class DatabaseController {
   }
 
   async removeAllBooks(): Promise<number> {
-    return (await this.db.batch([{ sql: 'DELETE FROM booksTable' }])).changes[0]!;
+    const { changes } = await this.db.batch([{ sql: 'DELETE FROM booksTable' }, forgetLastImport]);
+    return changes[0]!;
   }
 
-  /** One transaction, like Dart's `batch.commit()`. */
-  async createBooks(books: Book[]): Promise<number[]> {
+  /** One transaction, like Dart's `batch.commit()`; `after` are the last statements in it. */
+  async createBooks(books: Book[], after: SqlStatement[] = []): Promise<number[]> {
     if (books.length === 0) return [];
     const ready = await this.withInsertableUuids(books.map((b) => b.copyWith({ hasCover: false })));
-    return (await this.db.batch(ready.map(insertBookStatement))).lastInsertRowids;
+    const { lastInsertRowids } = await this.db.batch([...ready.map(insertBookStatement), ...after]);
+    return lastInsertRowids.slice(0, ready.length);
+  }
+
+  /** Bookshelf addition: `createBooks` for an import, which can be undone (last-import.ts). */
+  async importBooks(books: Book[]): Promise<number[]> {
+    if (books.length === 0) return [];
+    return this.createBooks(books, [await rememberImport(this.db)]);
   }
 
   async deleteBooks(ids: Set<number>): Promise<number[]> {

@@ -309,8 +309,10 @@ describe('the import report', () => {
     render(
       <ImportDone
         report={{ status: 'done', kind: 'csv-import', ids, present: 0, trashed, skipped: [] }}
+        busy={false}
         onCovers={() => {}}
         onNoCovers={() => {}}
+        onUndo={null}
         onClose={() => {}}
       />,
     );

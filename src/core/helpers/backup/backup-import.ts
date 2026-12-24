@@ -7,6 +7,7 @@ import { coverFileName } from '../../../resources/cover-store';
 import { strFromU8 } from 'fflate';
 import { removeOtherCoverGenerations } from '../../../resources/storage-cleanup';
 import { insertBookStatement } from '../../../database/database-controler';
+import { forgetLastImport } from '../../../database/last-import';
 import { Book } from '../../../model/book';
 import {
   parseChallenges,
@@ -451,6 +452,7 @@ async function replaceLibrary(
   const statements: SqlStatement[] = [
     { sql: 'DELETE FROM booksTable' },
     { sql: 'DELETE FROM web_covers' },
+    forgetLastImport,
   ];
   try {
     for (const [id, cover] of parsed.covers) {

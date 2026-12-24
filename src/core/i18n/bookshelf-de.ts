@@ -551,4 +551,13 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_goal_month_pages: 'Diesen Monat gelesene Seiten',
   bookshelf_goal_months_books: 'Monate mit erreichtem Bücherziel: {}\u00a0von\u00a0{}',
   bookshelf_goal_months_pages: 'Monate mit erreichtem Seitenziel: {}\u00a0von\u00a0{}',
+  // Undoing the last CSV import: the question (its date, what goes, what stays) and the report.
+  bookshelf_undo_import: 'Letzten Import rückgängig machen',
+  bookshelf_undo_import_question: 'Die am {} importierten Bücher löschen?',
+  bookshelf_undo_import_removes: 'Bücher, die endgültig gelöscht werden: {}',
+  bookshelf_undo_import_keeps: 'Bücher, die bleiben, weil sie seitdem geändert wurden: {}',
+  bookshelf_undo_import_again: 'Du kannst die Datei jederzeit erneut importieren.',
+  bookshelf_undoing_import: 'Import wird rückgängig gemacht…',
+  bookshelf_import_undone: 'Import rückgängig gemacht',
+  bookshelf_import_undone_removed: 'Endgültig gelöschte Bücher: {}',
 };
