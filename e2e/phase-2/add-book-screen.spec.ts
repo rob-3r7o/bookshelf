@@ -503,6 +503,8 @@ for (const vp of VIEWPORTS) {
       await page.keyboard.press('Tab'); // author
       await expect(combo(page, 'Enter the author')).toBeFocused();
       await page.keyboard.type('Key Author');
+      await page.keyboard.press('Tab');
+      await expect(page.getByLabel('Series', { exact: true })).toBeFocused();
       // The status group: Tab enters it, arrow keys choose.
       await page.keyboard.press('Tab');
       const checked = page.getByTestId('status-row').getByRole('radio', { checked: true });
