@@ -64,7 +64,6 @@ describe("Bookshelf's own texts", () => {
       'diagnostics_online',
       'diagnostics_report_heading',
       'goal_percentage',
-      'licence_name',
       'summary_brand',
     ],
     'de-DE': [
