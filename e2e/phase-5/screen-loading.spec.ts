@@ -90,3 +90,43 @@ for (const [dialog, button] of [
     await expect(page.getByTestId(dialog)).toBeVisible();
   });
 }
+
+const SCANNER = /\/assets\/scanner-dialog-.*\.js$/;
+
+test('so does the page whose scanner is opened after an update', async ({ page }) => {
+  let gone = true;
+  await page.route(SCANNER, (route) =>
+    gone ? route.fulfill({ status: 404, body: 'Not found' }) : route.continue(),
+  );
+  await page.goto('/');
+  const scan = async () => {
+    await page.getByRole('button', { name: 'Add book', exact: true }).click();
+    await page.getByRole('menuitem', { name: 'Scan a barcode' }).click();
+  };
+  await page.route(/:\d+\/$/, (route) => {
+    gone = false;
+    return route.continue();
+  });
+  await scan();
+  await expect.poll(() => gone).toBe(false);
+  await scan();
+  await expect(page.getByRole('button', { name: 'Close scanner' })).toBeVisible();
+});
+
+test('a book form whose scanner cannot be loaded keeps what was typed', async ({ page }) => {
+  await page.goto('/book/new');
+  const title = page.getByRole('textbox', { name: 'Enter the title' });
+  await title.fill('Half a Garden');
+  await page.route(SCANNER, (route) => route.abort('internetdisconnected'));
+  const scan = page.getByTestId('isbn-scan-button');
+  await scan.click();
+  await expect(page.getByText('This page could not be loaded.')).toBeVisible();
+  await expect(title).toHaveValue('Half a Garden');
+  await expect(scan).toBeFocused();
+
+  await page.unroute(SCANNER);
+  await scan.click();
+  await page.getByRole('button', { name: 'Close scanner' }).click();
+  await expect(scan).toBeFocused();
+  await expect(title).toHaveValue('Half a Garden');
+});

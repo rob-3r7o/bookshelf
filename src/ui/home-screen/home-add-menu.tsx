@@ -14,15 +14,18 @@ import { useAppStores } from '../app-shell/app-stores';
 import { ABOVE_BOTTOM_NAV } from '../app-shell/navigation';
 import { ResponsiveMenu } from '../app-shell/responsive-menu';
 import { bookNewPath, listSlug, openLibrarySearchPath } from '../app-shell/routes';
+import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
 import { useStaleDialogHistory } from '../barcode-scanner-screen/use-dialog-history';
 import { isbnSearchState } from '../search-ol-screen/isbn-search-outcome';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
 
-const ScannerDialog = lazy(() =>
-  import('../barcode-scanner-screen/scanner-dialog').then((m) => ({ default: m.ScannerDialog })),
-);
+const ScannerDialog = lazy(async () => ({
+  default: (
+    await loadScreen(() => import('../barcode-scanner-screen/scanner-dialog'), DialogLoadError)
+  ).ScannerDialog,
+}));
 
 export function HomeAddMenu({ status, panelWidth }: { status: BookStatus; panelWidth: number }) {
   const layout = useLayout();
