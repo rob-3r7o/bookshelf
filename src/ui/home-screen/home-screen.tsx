@@ -2,7 +2,7 @@
 // (list tabs, which replace lib/ui/books_screen/widgets/book_tag_chip.dart; the active list with sort and filters applied, selection mode). Bulk-edit actions,
 // the sort/filter panel and the display screen come with their own tasks.
 import { Box, Button, Tab, Tabs, Typography } from '@mui/material';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
@@ -23,6 +23,7 @@ import { BookCollection } from '../books-screen/book-collection';
 import { BackupReminderBanner } from './backup-reminder-banner';
 import { useBackupReminderBanner } from './use-backup-reminder-banner';
 import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-empty';
+import { focusList } from './focus-list';
 import { HomeAppBar } from './home-app-bar';
 import { HomeAddMenu } from './home-add-menu';
 import { SortFilterSheet } from './sort-bottom-sheet/sort-bottom-sheet';
@@ -88,11 +89,13 @@ export function HomeScreen() {
   // The side panel (>= 1200 px) does not cover the list: the page makes room for it.
   const panelWidth = sheetOpen && layout === 'desktop' ? SIDE_PANEL_WIDTH : 0;
 
+  const activeTabId = `list-tab-${listSlug(active)}`;
+
   // The list waits for the backup reminder's answer, so that its banner never pushes it down.
   const banner = useBackupReminderBanner(status === 'ready', total);
   const laterBackup = () => {
     // The banner goes away with its button: the focus goes to the list's tab.
-    document.getElementById(`list-tab-${listSlug(active)}`)?.focus();
+    document.getElementById(activeTabId)?.focus();
     backupReminder.getState().snooze();
   };
 
@@ -104,7 +107,20 @@ export function HomeScreen() {
     return n;
   }, [books, selectedIds]);
   const clearSelection = () => selectedStore.getState().clear();
-  const { openAction, dialogs } = useBulkEdit({ selecting, hidden });
+  const { openAction, dialogs } = useBulkEdit({
+    selecting,
+    hidden,
+    onClosed: () => {
+      if (!selecting) focusList(activeTabId);
+    },
+  });
+  const wasSelecting = useRef(selecting);
+  useEffect(() => {
+    // Not while a dialog has the focus: then the list gets it when that one is gone.
+    const lost = document.activeElement === document.body;
+    if (wasSelecting.current && !selecting && lost) focusList(activeTabId);
+    wasSelecting.current = selecting;
+  }, [selecting, activeTabId]);
   useShortcut('Escape', clearSelection, { enabled: selecting });
   const selectionHistory = useSelectionHistory(selecting, clearSelection);
 

@@ -21,6 +21,7 @@ import { setViewportWidth } from './helpers/viewport';
 beforeEach(() => {
   setViewportWidth(1000);
   window.scrollTo = () => undefined;
+  Element.prototype.scrollIntoView = () => undefined; // jsdom has none
 });
 afterEach(cleanup);
 
@@ -57,6 +58,61 @@ const select = (title: string) =>
   fireEvent.click(screen.getByRole('checkbox', { name: `Select ${title}` }));
 const stored = async (repo: Repository, title: string) =>
   (await repo.getAllNotDeletedBooks()).find((b) => b.title === title);
+
+const focused = () => document.activeElement;
+const link = (title: string) => screen.getByRole('link', { name: new RegExp(title) });
+
+describe('the focus after a selection', () => {
+  const finish = async (dialog: HTMLElement, button: string) => {
+    fireEvent.click(within(dialog).getByRole('button', { name: button }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  };
+
+  it('goes to the book it was on, also when its author has changed', async () => {
+    await setup();
+    link('Beta').focus();
+    fireEvent.keyDown(link('Beta'), { key: ' ' });
+    const button = screen.getByRole('button', { name: 'Change books author' });
+    button.focus();
+    fireEvent.click(button);
+    const dialog = await screen.findByRole('dialog');
+    fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'New' } });
+    await finish(dialog, 'Save');
+    await waitFor(() => expect(focused()).toBe(link('Beta')));
+  });
+
+  it('goes back to the button when nothing was done', async () => {
+    await setup();
+    select('Beta');
+    const button = screen.getByRole('button', { name: 'Change books author' });
+    button.focus();
+    fireEvent.click(button);
+    await finish(await screen.findByRole('dialog'), 'Cancel');
+    expect(focused()).toBe(button);
+  });
+
+  it('goes to another book after a delete, and to the tab when none is left', async () => {
+    await setup();
+    link('Beta').focus();
+    fireEvent.keyDown(link('Beta'), { key: ' ' });
+    fireEvent.keyDown(link('Beta'), { key: 'Delete' });
+    await finish(await screen.findByRole('dialog'), 'Yes');
+    await waitFor(() => expect(focused()?.hasAttribute('data-book-link')).toBe(true));
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    fireEvent.keyDown(document.body, { key: 'Delete' });
+    await finish(await screen.findByRole('dialog'), 'Yes');
+    await waitFor(() => expect(focused()).toBe(screen.getByRole('tab', { name: /Finished/ })));
+  });
+
+  it('goes to a book when the button that ends the selection is gone', async () => {
+    await setup();
+    select('Gamma');
+    const clear = screen.getByRole('button', { name: 'Clear selection' });
+    clear.focus();
+    fireEvent.click(clear);
+    await waitFor(() => expect(focused()?.hasAttribute('data-book-link')).toBe(true));
+  });
+});
 
 describe('bulk edit', () => {
   it('changes the publisher of the selected books and clears the selection', async () => {

@@ -211,6 +211,12 @@ for (const vp of VIEWPORTS) {
       await expect(snackbar(page)).toBeVisible();
       await expect(link(page, title!)).toHaveCount(0);
       await expect(selectionCount(page)).toHaveCount(0);
+      // The keyboard goes on in the list.
+      const focused = page.locator('[data-book-link]:focus-visible');
+      await expect(focused).toBeInViewport();
+      const next = await focused.getAttribute('aria-label');
+      await page.keyboard.press('ArrowDown');
+      await expect(focused).not.toHaveAttribute('aria-label', next!);
     });
 
     test('keyboard only: reach a bulk action from the selection, fill the dialog, save', async ({
@@ -250,6 +256,59 @@ for (const vp of VIEWPORTS) {
       const after = await rows(page);
       expect(after[Number(id)]!.author).toBe('Typed Author');
       await expect(selectionCount(page)).toHaveCount(0);
+      await expect(page.locator(`[data-book-link="${id}"]:focus-visible`)).toBeInViewport();
+    });
+
+    test('in a long list the page stays where it is, and a click leaves no focus ring', async ({
+      page,
+    }) => {
+      const many = Array.from({ length: 60 }, (_, i) => ({ id: i + 1, title: `Book ${i + 1}` }));
+      await restoreLibrary(
+        page,
+        many.map((book) => ({ ...book, status: 0, finishYear: 2024 })),
+      );
+      const cards = page.getByTestId('book-card');
+      await expect(cards.first()).toBeVisible();
+      await page.mouse.move(vp.width / 2, vp.height / 2);
+      await page.mouse.wheel(0, 1500);
+      // Scrolled, and the rows on the way measured.
+      let last = -1;
+      await expect
+        .poll(async () => {
+          const before = last;
+          last = await page.evaluate(() => Math.round(window.scrollY));
+          return last > 1000 && last === before;
+        })
+        .toBe(true);
+      // By its place: a locator would first scroll to the row that is drawn above the screen.
+      const middle = await page.locator('[data-book-link]').evaluateAll((links) => {
+        const boxes = links.map((link) => link.getBoundingClientRect());
+        const box = boxes.find(({ top }) => top > window.innerHeight / 3)!;
+        return { x: box.left + box.width / 2, y: box.top + box.height / 2 };
+      });
+      await page.keyboard.down('Control');
+      await page.mouse.click(middle.x, middle.y);
+      await page.keyboard.up('Control');
+      await expect(selectionCount(page)).toHaveText('1 selected');
+      await chooseAction(page, 'Delete books');
+      // What the user sees: how far down the book before it is.
+      const chosen = page.getByTestId('book-card').filter({ has: page.locator(':checked') });
+      const above = await chosen.evaluate((card) => {
+        const links = [...document.querySelectorAll('[data-book-link]')];
+        const index = links.findIndex((link) => card.contains(link));
+        return links[index - 1]!.getAttribute('data-book-link');
+      });
+      const place = () =>
+        page
+          .locator(`[data-book-link="${above}"]`)
+          .evaluate((link) => Math.round(link.getBoundingClientRect().top));
+      const before = await place();
+      const dialog = page.getByRole('dialog', { name: 'Delete selected books?' });
+      await dialog.getByRole('button', { name: 'Yes' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(page.locator('[data-book-link]:focus')).toBeInViewport();
+      await expect(page.locator('[data-book-link]:focus-visible')).toHaveCount(0);
+      expect(await place()).toBe(before);
     });
 
     test('no horizontal scroll with a dialog open', async ({ page }) => {

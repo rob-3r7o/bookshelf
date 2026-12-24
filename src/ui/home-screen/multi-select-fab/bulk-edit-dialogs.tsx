@@ -40,6 +40,7 @@ function HiddenNote({ hidden }: { hidden: number }) {
 interface DialogProps {
   open: boolean;
   onClose: () => void;
+  onClosed: () => void;
   hidden: number;
   /** True while the write is running: the buttons wait and the dialog cannot be dismissed. */
   busy: boolean;
@@ -48,6 +49,7 @@ interface DialogProps {
 export function BulkFormatDialog({
   open,
   onClose,
+  onClosed,
   hidden,
   busy,
   onSubmit,
@@ -61,6 +63,7 @@ export function BulkFormatDialog({
     <ResponsiveSheet
       open={open}
       onClose={onClose}
+      onClosed={onClosed}
       title={t('change_book_format')}
       data-testid="bulk-format-dialog"
       actions={
@@ -112,6 +115,7 @@ const TEXTS: Record<BulkTextKind, Record<'title' | 'label' | 'empty', StringKey>
 export function BulkTextDialog({
   open,
   onClose,
+  onClosed,
   hidden,
   busy,
   kind,
@@ -137,6 +141,7 @@ export function BulkTextDialog({
     <ResponsiveSheet
       open={open}
       onClose={onClose}
+      onClosed={onClosed}
       title={title}
       data-testid={`bulk-${kind}-dialog`}
       actions={
@@ -175,6 +180,7 @@ export function BulkTextDialog({
 export function BulkDeleteDialog({
   open,
   onClose,
+  onClosed,
   hidden,
   busy,
   onConfirm,
@@ -183,6 +189,7 @@ export function BulkDeleteDialog({
     <Dialog
       open={open}
       onClose={onClose}
+      slotProps={{ transition: { onExited: onClosed } }}
       aria-labelledby="bulk-delete-title"
       data-testid="bulk-delete-dialog"
     >

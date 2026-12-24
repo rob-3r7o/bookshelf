@@ -23,7 +23,16 @@ interface OpenDialog {
   serial: number;
 }
 
-export function useBulkEdit({ selecting, hidden }: { selecting: boolean; hidden: number }): {
+export function useBulkEdit({
+  selecting,
+  hidden,
+  onClosed,
+}: {
+  selecting: boolean;
+  hidden: number;
+  /** A dialog is gone, and with it its hold on the focus. */
+  onClosed: () => void;
+}): {
   openAction: (action: BulkAction) => void;
   dialogs: ReactNode;
 } {
@@ -63,7 +72,7 @@ export function useBulkEdit({ selecting, hidden }: { selecting: boolean; hidden:
   };
 
   // Cancel, the close button, Esc and a click on the backdrop do nothing while the write runs.
-  const common = { hidden, busy, onClose: busy ? () => undefined : close };
+  const common = { hidden, busy, onClose: busy ? () => undefined : close, onClosed };
   const dialogs = dialog ? (
     <>
       {dialog.action === 'format' ? (
