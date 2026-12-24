@@ -1,4 +1,5 @@
 import { expect, test, type Page } from './fixtures';
+import { WEB_SCHEMA_VERSION } from '../src/database/web-migrations';
 import type { BookshelfTestHooks } from '../src/dev/test-hooks';
 
 declare global {
@@ -22,7 +23,7 @@ test('data written to the database survives a reload', async ({ page }) => {
   await openApp(page);
   const info = await page.evaluate(() => window.__bookshelf!.db.info);
   expect(info.userVersion).toBe(9);
-  expect(info.webSchemaVersion).toBe(6);
+  expect(info.webSchemaVersion).toBe(WEB_SCHEMA_VERSION);
   expect(info.vfs).toBe('bookshelf-sahpool');
 
   await page.evaluate(() =>
