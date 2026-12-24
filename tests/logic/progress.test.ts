@@ -81,6 +81,40 @@ describe('a book read more than once', () => {
     ).toBe('2026-01-05|150;2026-01-10|end;2026-12-02|12;2026-12-03|30');
   });
 
+  it('starts anew when the finish was put back to a day before the last entry', () => {
+    // Finished on the 11th or later, corrected to the 10th, begun again in December.
+    const readings: [string, string | null][] = [
+      ['2026-12-01', null],
+      ['2026-01-01', '2026-01-10'],
+    ];
+    for (const log of [
+      '2026-01-05|150;2026-01-11|190',
+      '2026-01-11|190',
+      '2026-01-13|200',
+      '2026-01-13|100%',
+    ]) {
+      const lastDay = log.slice(log.lastIndexOf(';') + 1, log.lastIndexOf('|'));
+      const again = book(log, readings);
+      expect(currentRun(again), log).toEqual([]);
+      const progress = withProgress(again, { unit: 'page', value: 100 }, at('2026-12-05'));
+      expect(progressToString(progress)).toBe(`${log};${lastDay}|end;2026-12-05|100`);
+      const noted = { ...again, progress };
+      expect(readingPosition(noted)?.page).toBe(100);
+      expect(iso(estimatedFinish(noted, at('2026-12-05')))).toBe('2026-12-10');
+    }
+    // Until it is begun again, it is still the reading that was corrected.
+    expect(currentRun(book('2026-01-11|200', [['2026-01-01', '2026-01-10']]))).toHaveLength(1);
+  });
+
+  it('goes on where it was when a book is only taken up again', () => {
+    // Read once long ago; the second time given up on page 60, and begun again later.
+    const resumed = book('2026-11-05|60', [
+      ['2026-12-01', null],
+      ['2020-01-01', '2020-02-01'],
+    ]);
+    expect(readingPosition(resumed)?.page).toBe(60);
+  });
+
   it('shows an update made on the day of a finish that was a mistake', () => {
     const same = book('', [['2026-12-01', '2026-12-24']]);
     const progress = withProgress(same, { unit: 'page', value: 40 }, at('2026-12-24'));

@@ -26,6 +26,18 @@ const latestFinish = (book: Progressing): number | null => {
   return date === null ? null : dayNumber(dayOf(date));
 };
 
+/** The day the reading under way began; null when there is none, or its start is not known. */
+const openStart = (book: Progressing): number | null => {
+  const date = book.readings.find((r) => r.finishDate === null)?.startDate ?? null;
+  return date === null ? null : dayNumber(dayOf(date));
+};
+
+/** From 0 to 1; null when a page is known but not how many there are. */
+function fraction(entry: ProgressEntry, pages: number | null): number | null {
+  if (entry.unit === 'percent') return entry.value / 100;
+  return pages === null || pages <= 0 ? null : Math.min(1, entry.value / pages);
+}
+
 /** The entries of the reading under way: those of an earlier, finished one do not count. */
 export function currentRun(book: Progressing): readonly ProgressEntry[] {
   const end = lastIndex(book.progress, (entry) => entry.unit === 'end');
@@ -33,17 +45,18 @@ export function currentRun(book: Progressing): readonly ProgressEntry[] {
   const last = run.at(-1);
   if (!last) return [];
   const finish = latestFinish(book);
-  const finishedSince =
-    finish !== null &&
-    finish >= dayNumber(last.day) &&
-    !(end >= 0 && dayNumber(book.progress[end]!.day) >= finish);
-  return finishedSince ? [] : run;
-}
-
-/** From 0 to 1; null when a page is known but not how many there are. */
-function fraction(entry: ProgressEntry, pages: number | null): number | null {
-  if (entry.unit === 'percent') return entry.value / 100;
-  return pages === null || pages <= 0 ? null : Math.min(1, entry.value / pages);
+  // A finish up to the day of the mark belongs to what was read before it.
+  const finishedSince = (day: number) =>
+    finish !== null && finish >= day && !(end >= 0 && dayNumber(book.progress[end]!.day) >= finish);
+  const lastDay = dayNumber(last.day);
+  if (finishedSince(lastDay)) return [];
+  // Noted after midnight, the finish put back to the evening before, and begun again since.
+  const start = openStart(book);
+  const again = start !== null && start > lastDay;
+  const ended =
+    finishedSince(Math.min(dayNumber(run[0]!.day), lastDay - 1)) ||
+    fraction(last, book.pages) === 1;
+  return again && ended ? [] : run;
 }
 
 export interface ReadingPosition {
@@ -104,8 +117,7 @@ export function estimatedFinish(book: Progressing, today: Date): DartDateTime | 
   // Today counts once something was noted for it.
   const until = dayNumber(last.day) >= now ? now : now - 1;
   const windowStart = until - PACE_DAYS + 1;
-  const started = book.readings.find((r) => r.finishDate === null)?.startDate ?? null;
-  const startDay = started === null ? null : dayNumber(dayOf(started));
+  const startDay = openStart(book);
 
   let from: number;
   let base: number | null;
