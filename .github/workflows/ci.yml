@@ -37,6 +37,8 @@ jobs:
     name: e2e ${{ matrix.browser }}${{ matrix.browser != 'chromium' && format(' {0}', matrix.shard) || '' }}
     runs-on: ubuntu-latest
     timeout-minutes: 75
+    env:
+      PAINT: 'keyboard selection and library event paint'
     strategy:
       fail-fast: false
       matrix:
@@ -55,8 +57,13 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx playwright install --with-deps ${{ matrix.browser }}
+      # Paint times first and with nothing beside them: two tests at a time disturb each other.
+      - name: Paint times
+        if: matrix.browser == 'chromium'
+        run: npx playwright test --project=chromium --workers=1 --grep "$PAINT"
       - name: Browser tests
-        run: npx playwright test ${{ matrix.browser == 'chromium' && '--project=chromium --project=chromium-camera' || format('--project={0} --shard={1}', matrix.browser, matrix.shard) }}
+        if: ${{ !cancelled() }}
+        run: npx playwright test ${{ matrix.browser == 'chromium' && '--project=chromium --project=chromium-camera --grep-invert "$PAINT"' || format('--project={0} --shard={1}', matrix.browser, matrix.shard) }}
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
