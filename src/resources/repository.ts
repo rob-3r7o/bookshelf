@@ -163,6 +163,14 @@ export class Repository {
       () => touched,
     );
   };
+  bulkUpdateBookSeries = (ids: Set<number>, series: string) => {
+    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
+    const touched = [...s];
+    return this.write(
+      (c) => c.bulkUpdateBookSeries(s, series),
+      () => touched,
+    );
+  };
   bulkSetDeleted = (ids: Set<number>, deleted: boolean) => {
     const s = new Set(ids); // snapshot: the caller may change its set meanwhile
     const touched = [...s];

@@ -10,10 +10,15 @@
 // Decided (P5A-9), as in Dart: text starting with `=`, `+`, `-` or `@` is written as it is, though
 // a spreadsheet may read such a cell as a formula.
 //
+// Series, progress and quotes, which Openreads does not have, are columns at the end, and only when
+// some book has one of them (plans/phase-9.md contract 3): it finds columns by name.
+//
 // File name: Dart uses `Openreads-<y>_<m>_<d>-<h>_<m>_<s>.csv` (local time, no zero padding);
 // ours uses the `Bookshelf-` prefix like backupFileName in backup-general.ts.
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
 import type { Book } from '../../../model/book';
+import { progressToString } from '../../../model/progress-entry';
+import { quotesToString } from '../../../model/quote';
 import type { Repository } from '../../../resources/repository';
 import { encodeCsv, utf8Bytes } from '../csv/csv';
 import { dartDoubleToString } from '../csv/dart-number';
@@ -40,6 +45,17 @@ export const CSV_EXPORT_HEADER = [
   'date_added',
   'date_modified',
 ] as const;
+/** Bookshelf only; `progress` and `quotes` as they are stored. */
+export const CSV_EXTRA_HEADER = ['series', 'series_number', 'progress', 'quotes'] as const;
+
+function extraCells(book: Book): string[] {
+  return [
+    book.series ?? '',
+    book.seriesNumber !== null ? String(book.seriesNumber) : '',
+    progressToString(book.progress) ?? '',
+    quotesToString(book.quotes) ?? '',
+  ];
+}
 
 /** Dart `_prepareCSVExportFileName`, with our prefix. */
 export function csvExportFileName(now: Date): string {
@@ -79,8 +95,10 @@ function formatName(format: BookFormat): string {
 
 /** The header row and one row per given book (the caller decides which books). */
 export function csvExportRows(books: readonly Book[]): string[][] {
-  const rows: string[][] = [[...CSV_EXPORT_HEADER]];
-  for (const book of books) {
+  const extras = books.map(extraCells);
+  const withExtras = extras.some((cells) => cells.some((cell) => cell !== ''));
+  const rows: string[][] = [[...CSV_EXPORT_HEADER, ...(withExtras ? CSV_EXTRA_HEADER : [])]];
+  for (const [i, book] of books.entries()) {
     rows.push([
       book.title,
       book.subtitle ?? '',
@@ -102,6 +120,7 @@ export function csvExportRows(books: readonly Book[]): string[][] {
       book.readings.length > 0 ? book.readings.map((r) => r.toString()).join(';') : '',
       book.dateAdded.toIso8601String(),
       book.dateModified.toIso8601String(),
+      ...(withExtras ? extras[i]! : []),
     ]);
   }
   return rows;

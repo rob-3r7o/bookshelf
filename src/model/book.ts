@@ -8,6 +8,8 @@ import {
   type BookType,
 } from '../core/constants/enums/enums';
 import { DartDateTime } from './dart-date-time';
+import { parseProgress, progressToString, type ProgressEntry } from './progress-entry';
+import { parseQuotes, quotesToString, type Quote } from './quote';
 import { Reading } from './reading';
 
 /** Row of `booksTable` / one entry of `books.backup`, in Dart's `toJSON()` key order. */
@@ -37,7 +39,20 @@ export interface BookJSON {
   date_modified: string;
   /** Bookshelf only (web schema 1). Openreads ignores it on import and drops it on export. */
   uuid?: string;
+  // Bookshelf only (web schema 7), and in a backup only when the book has them.
+  bs_series?: string;
+  bs_series_number?: number;
+  bs_progress?: string;
+  bs_quotes?: string;
 }
+
+/** The columns of web schema 7, in the order they are written. */
+export const EXTRA_COLUMNS = [
+  'bs_series',
+  'bs_series_number',
+  'bs_progress',
+  'bs_quotes',
+] as const satisfies readonly (keyof BookJSON)[];
 
 /** Tags are stored as one string joined by this separator. */
 export const TAG_SEPARATOR = '|||||';
@@ -67,6 +82,10 @@ export interface BookInit {
   dateAdded: DartDateTime;
   dateModified: DartDateTime;
   uuid?: string | null;
+  series?: string | null;
+  seriesNumber?: number | null;
+  progress?: readonly ProgressEntry[];
+  quotes?: readonly Quote[];
 }
 
 export class Book {
@@ -94,6 +113,11 @@ export class Book {
   dateAdded: DartDateTime;
   dateModified: DartDateTime;
   uuid: string | null;
+  /** The series the book belongs to, and its number in it (up to two decimals). */
+  series: string | null;
+  seriesNumber: number | null;
+  progress: readonly ProgressEntry[];
+  quotes: readonly Quote[];
 
   constructor(init: BookInit) {
     this.id = init.id ?? null;
@@ -120,6 +144,10 @@ export class Book {
     this.dateAdded = init.dateAdded;
     this.dateModified = init.dateModified;
     this.uuid = init.uuid ?? null;
+    this.series = init.series ?? null;
+    this.seriesNumber = init.seriesNumber ?? null;
+    this.progress = init.progress ?? [];
+    this.quotes = init.quotes ?? [];
   }
 
   static empty(
@@ -175,6 +203,10 @@ export class Book {
           ? DartDateTime.parse(str(json.date_modified, 'date_modified'))
           : DartDateTime.now(clock),
       uuid: strOrNull(json.uuid, 'uuid'),
+      series: typeof json.bs_series === 'string' ? normalizeSeries(json.bs_series) : null,
+      seriesNumber: seriesNumberOrNull(json.bs_series_number),
+      progress: parseProgress(json.bs_progress),
+      quotes: parseQuotes(json.bs_quotes),
     });
   }
 
@@ -206,7 +238,19 @@ export class Book {
       date_modified: this.dateModified.toIso8601String(),
     };
     if (includeUuid && this.uuid !== null) json.uuid = this.uuid;
+    if (this.series !== null) json.bs_series = this.series;
+    if (this.seriesNumber !== null) json.bs_series_number = this.seriesNumber;
+    const progress = progressToString(this.progress);
+    if (progress !== null) json.bs_progress = progress;
+    const quotes = quotesToString(this.quotes);
+    if (quotes !== null) json.bs_quotes = quotes;
     return json;
+  }
+
+  /** `toJSON()` with every column of web schema 7, null when empty: an update must clear them. */
+  toRow(): Record<string, string | number | null> {
+    const none = Object.fromEntries(EXTRA_COLUMNS.map((column) => [column, null]));
+    return { ...none, ...this.toJSON() };
   }
 
   copyWith(changes: Partial<BookInit>): Book {
@@ -243,8 +287,23 @@ export class Book {
       dateAdded: this.dateAdded,
       dateModified: this.dateModified,
       uuid: this.uuid,
+      series: this.series,
+      seriesNumber: this.seriesNumber,
+      progress: this.progress,
+      quotes: this.quotes,
     };
   }
+}
+
+/** One line without spaces around it; null when nothing is left. */
+export function normalizeSeries(text: string): string | null {
+  return text.replace(/\s+/g, ' ').trim() || null;
+}
+
+/** From 0 to 9999.99, two decimals at most; anything else is no number. */
+export function seriesNumberOrNull(v: unknown): number | null {
+  if (typeof v !== 'number' || !(v >= 0 && v < 10000)) return null;
+  return Math.round(v * 100) / 100;
 }
 
 function parseReadingsFromJson(json: Record<string, unknown>): Reading[] {

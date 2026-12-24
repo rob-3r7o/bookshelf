@@ -25,7 +25,7 @@ export function insertBookStatement(book: Book): SqlStatement {
 }
 
 /**
- * UPDATE every column of `book.toJSON()` where id matches (Dart `db.update(..., where: id)`),
+ * UPDATE every column of `book.toRow()` where id matches (Dart `db.update(..., where: id)`),
  * except `has_cover` (only cover actions change it, contract 3) and `uuid` (a book's identity
  * never changes once stored, contract 1). `keepBlurHash` leaves `blur_hash` out too: the hash
  * follows the cover, so a write that keeps the stored cover keeps its stored hash (Phase 3
@@ -36,13 +36,13 @@ export function updateBookStatement(
   { keepBlurHash = false }: { keepBlurHash?: boolean } = {},
 ): SqlStatement {
   if (book.id === null) throw new Error('updateBook needs a book id');
-  const entries = Object.entries(book.toJSON()).filter(
+  const entries = Object.entries(book.toRow()).filter(
     ([k]) =>
       k !== 'id' && k !== 'has_cover' && k !== 'uuid' && !(keepBlurHash && k === 'blur_hash'),
   );
   return {
     sql: `UPDATE booksTable SET ${entries.map(([k]) => `${k} = ?`).join(', ')} WHERE id = ?`,
-    bind: [...entries.map(([, v]) => v as string | number | null), book.id],
+    bind: [...entries.map(([, v]) => v), book.id],
   };
 }
 
@@ -221,6 +221,19 @@ export class DatabaseController {
         [...ids].map((id) => ({
           sql: 'UPDATE booksTable SET publisher = ? WHERE id = ?',
           bind: [publisher, id],
+        })),
+      )
+    ).changes;
+  }
+
+  /** Bookshelf addition: the series of every id, in one transaction; their numbers stay. */
+  async bulkUpdateBookSeries(ids: Set<number>, series: string): Promise<number[]> {
+    if (ids.size === 0) return [];
+    return (
+      await this.db.batch(
+        [...ids].map((id) => ({
+          sql: 'UPDATE booksTable SET bs_series = ? WHERE id = ?',
+          bind: [series, id],
         })),
       )
     ).changes;

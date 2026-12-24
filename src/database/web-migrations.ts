@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 6;
+export const WEB_SCHEMA_VERSION = 7;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -30,7 +30,12 @@ const TEXT_COLUMNS = [
   'date_added',
   'date_modified',
 ];
-const containsSeparator = `instr(${TEXT_COLUMNS.map((c) => `coalesce(NEW.${c}, '')`).join(" || ' ' || ")}, '@@@@@') > 0`;
+/** The text columns of migration 7. */
+const EXTRA_TEXT_COLUMNS = ['bs_series', 'bs_progress', 'bs_quotes'];
+const separatorTriggerSql = (when: 'INSERT' | 'UPDATE', columns: readonly string[]) =>
+  `CREATE TRIGGER IF NOT EXISTS booksTable_no_separator_${when.toLowerCase()} BEFORE ${when} ON booksTable ` +
+  `WHEN instr(${columns.map((c) => `coalesce(NEW.${c}, '')`).join(" || ' ' || ")}, '@@@@@') > 0 ` +
+  `BEGIN SELECT RAISE(ABORT, ${SEPARATOR_ERROR}); END`;
 const SEPARATOR_ERROR = "'Book text cannot contain @@@@@ (it would break backups)'";
 
 const webMigrations: Record<number, (db: SqlDb) => void> = {
@@ -52,12 +57,8 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   // 2: contract 6, text that can't be represented in a v5 backup is rejected at save time.
   2: (db) => {
     // IF NOT EXISTS: development databases from 0251eaa already have the triggers at version 1.
-    for (const when of ['INSERT', 'UPDATE']) {
-      db.exec(
-        `CREATE TRIGGER IF NOT EXISTS booksTable_no_separator_${when.toLowerCase()} BEFORE ${when} ON booksTable ` +
-          `WHEN ${containsSeparator} BEGIN SELECT RAISE(ABORT, ${SEPARATOR_ERROR}); END`,
-      );
-    }
+    for (const when of ['INSERT', 'UPDATE'] as const)
+      db.exec(separatorTriggerSql(when, TEXT_COLUMNS));
   },
   // 3: copy-on-write covers. web_covers names each book's cover file in the current generation;
   // has_cover = 1 <=> a row exists. Rows follow book deletion (all delete paths, incl. restore).
@@ -119,18 +120,17 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   6: (db) => {
     db.exec("INSERT OR IGNORE INTO web_meta (key, value) VALUES ('content_revision', '1')");
     db.exec(`INSERT OR IGNORE INTO web_meta (key, value) VALUES ('library_id', ${SQL_UUID_V4})`);
-    const bump =
-      "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'content_revision'; END";
-    const columns = columnsExceptBlurHash(db).join(', ');
+    const bump = CONTENT_BUMP;
     for (const [name, change] of [
       ['insert', 'INSERT'],
-      ['update', `UPDATE OF ${columns}`],
       ['delete', 'DELETE'],
     ] as const) {
       db.exec(
         `CREATE TRIGGER IF NOT EXISTS web_content_book_${name} AFTER ${change} ON booksTable ${bump}`,
       );
     }
+    db.exec('DROP TRIGGER IF EXISTS web_content_book_update');
+    db.exec(contentUpdateTriggerSql(db));
     for (const [name, change, row] of [
       ['insert', 'INSERT', 'NEW'],
       ['update', 'UPDATE', 'NEW'],
@@ -142,18 +142,43 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
       );
     }
   },
+  // 7: series, reading progress and quotes (plans/phase-9.md contract 1). The prefix keeps them
+  // apart from any column Openreads adds. The triggers that name columns are made again.
+  7: (db) => {
+    const present = new Set(columnsOf(db));
+    for (const [column, type] of [
+      ['bs_series', 'TEXT'],
+      ['bs_series_number', 'REAL'],
+      ['bs_progress', 'TEXT'],
+      ['bs_quotes', 'TEXT'],
+    ] as const)
+      if (!present.has(column)) db.exec(`ALTER TABLE booksTable ADD ${column} ${type}`);
+    db.exec('DROP TRIGGER IF EXISTS web_book_rev_update');
+    db.exec(revUpdateTriggerSql(db));
+    db.exec('DROP TRIGGER IF EXISTS web_content_book_update');
+    db.exec(contentUpdateTriggerSql(db));
+    for (const when of ['INSERT', 'UPDATE'] as const) {
+      db.exec(`DROP TRIGGER IF EXISTS booksTable_no_separator_${when.toLowerCase()}`);
+      db.exec(separatorTriggerSql(when, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS]));
+    }
+  },
 };
+
+const CONTENT_BUMP =
+  "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'content_revision'; END";
+
+/** `web_content_book_update` on every booksTable column except blur_hash (migration 6). */
+const contentUpdateTriggerSql = (db: SqlDb): string =>
+  `CREATE TRIGGER web_content_book_update AFTER UPDATE OF ${columnsExceptBlurHash(db).join(', ')} ON booksTable ${CONTENT_BUMP}`;
 
 const REV_BUMP =
   "UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'book_rev_seq'; " +
   'INSERT OR REPLACE INTO web_book_rev (book_id, rev) ' +
   "VALUES (NEW.id, (SELECT CAST(value AS INTEGER) FROM web_meta WHERE key = 'book_rev_seq'));";
 
-const columnsExceptBlurHash = (db: SqlDb) =>
-  db
-    .select('PRAGMA table_info(booksTable)')
-    .map((r) => String(r.name))
-    .filter((c) => c !== 'blur_hash');
+const columnsOf = (db: SqlDb) =>
+  db.select('PRAGMA table_info(booksTable)').map((r) => String(r.name));
+const columnsExceptBlurHash = (db: SqlDb) => columnsOf(db).filter((c) => c !== 'blur_hash');
 
 /** `web_book_rev_update` on every booksTable column except blur_hash (migration 5). */
 function revUpdateTriggerSql(db: SqlDb): string {

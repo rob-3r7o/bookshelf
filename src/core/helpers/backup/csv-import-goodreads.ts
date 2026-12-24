@@ -38,7 +38,7 @@
 // treated as invalid: `int.parse` throws, so the row is skipped instead of storing a rounded value
 // (see dartIntTryParse).
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
-import { Book } from '../../../model/book';
+import { Book, normalizeSeries, seriesNumberOrNull } from '../../../model/book';
 import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
@@ -217,6 +217,7 @@ function parseBook(
   const dateAdded = getDateAdded(i, csv, h, clock);
   return new Book({
     title,
+    ...seriesOf(title),
     author,
     isbn,
     publisher,
@@ -231,6 +232,16 @@ function parseBook(
     dateAdded,
     dateModified: DartDateTime.now(clock),
   });
+}
+
+/**
+ * Goodreads has the series in the title: "The Final Empire (Mistborn, #1)". The title stays as it is,
+ * as in Openreads; the series is filled in too (not in Dart). Of two series, the first.
+ */
+export function seriesOf(title: string): { series?: string | null; seriesNumber?: number | null } {
+  const match = /\(([^()]+?),?\s+#(\d+(?:\.\d+)?)(?:;[^()]*)?\)\s*$/.exec(title);
+  if (!match) return {};
+  return { series: normalizeSeries(match[1]!), seriesNumber: seriesNumberOrNull(Number(match[2])) };
 }
 
 function nonEmptyOrNull(s: string): string | null {
