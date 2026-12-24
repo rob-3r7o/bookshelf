@@ -79,7 +79,6 @@ describe("Bookshelf's own texts", () => {
       'diagnostics_browser',
       'diagnostics_offline',
       'diagnostics_online',
-      'licence_name',
       'month_april',
       'month_august',
       'month_november',

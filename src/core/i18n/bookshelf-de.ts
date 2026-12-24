@@ -270,7 +270,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_summary_sort_direction: 'Sortierrichtung',
   bookshelf_summary_image_theme: 'Design des Posters',
   bookshelf_summary_brand: 'Bookshelf',
-  bookshelf_licence_name: 'GNU General Public Licence v2.0',
+  bookshelf_licence_name: 'GNU General Public License v2.0',
   bookshelf_third_party_licences: 'Lizenzen von Drittanbietern',
   bookshelf_licences_load_failed: 'Die Lizenzen konnten nicht geladen werden.',
   bookshelf_licences_notice: 'Hinweis',
