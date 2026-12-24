@@ -1,5 +1,5 @@
 // P9-4: quotes from the book screen, their page and its search.
-import { expect, test, type Page } from '../fixtures';
+import { expect, test, type Locator, type Page } from '../fixtures';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
 
 const quotes = (...texts: string[]) =>
@@ -192,20 +192,27 @@ for (const viewport of [
 test.describe('while the next page is still loading', () => {
   test.use({ serviceWorkers: 'block' });
 
-  test('writing the search into the address does not call it off', async ({ page }) => {
-    await restoreLibrary(page, BOOKS);
-    let arrives = () => undefined as void;
-    const code = new Promise<void>((resolve) => (arrives = resolve));
-    await page.route(/\/assets\/statistics-screen-.*\.js$/, async (route) => {
-      await code;
-      await route.continue();
+  const pages: [string, (page: Page) => Locator][] = [
+    ['/quotes', (page) => page.getByRole('textbox', { name: 'Search in quotes' })],
+    ['/search', (page) => page.getByTestId('search-input')],
+  ];
+  for (const [path, field] of pages)
+    test(`writing the search of ${path} into the address does not call it off`, async ({
+      page,
+    }) => {
+      await restoreLibrary(page, BOOKS);
+      let arrives = () => undefined as void;
+      const code = new Promise<void>((resolve) => (arrives = resolve));
+      await page.route(/\/assets\/statistics-screen-.*\.js$/, async (route) => {
+        await code;
+        await route.continue();
+      });
+      await page.goto(path);
+      await field(page).fill('harbour');
+      await page.getByRole('link', { name: 'Statistics' }).click();
+      await page.waitForTimeout(400);
+      arrives();
+      await expect(page.getByRole('heading', { level: 1, name: 'Statistics' })).toBeVisible();
+      await expect(page).toHaveURL(/\/statistics$/);
     });
-    await page.goto('/quotes');
-    await page.getByRole('textbox', { name: 'Search in quotes' }).fill('harbour');
-    await page.getByRole('link', { name: 'Statistics' }).click();
-    await page.waitForTimeout(400);
-    arrives();
-    await expect(page.getByRole('heading', { level: 1, name: 'Statistics' })).toBeVisible();
-    await expect(page).toHaveURL(/\/statistics$/);
-  });
 });
