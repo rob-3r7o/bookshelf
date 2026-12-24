@@ -107,7 +107,6 @@ describe("Bookshelf's own texts", () => {
       'crop_ratio_1_1',
       'crop_ratio_2_3',
       'crop_ratio_3_4',
-      'licence_name',
       'progress_page',
       'progress_unit_page',
       'stats_chart_format',

@@ -166,7 +166,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Impossible de télécharger la couverture. Vous pouvez toujours en ajouter une vous-même.',
   bookshelf_cover_editions: "Couvertures d'autres éditions",
   bookshelf_cover_editions_no_id:
-    "Pour trouver d'autres éditions, saisissez d'abord un ISBN ou un identifiant Open Library pour ce livre.",
+    "Pour trouver d'autres éditions, saisissez d'abord un ISBN ou un ID Open Library pour ce livre.",
   bookshelf_cover_editions_finding: 'Recherche du livre',
   bookshelf_stats_loading: 'Chargement des statistiques',
   bookshelf_stats_updating: 'Mise à jour des statistiques…',
@@ -174,7 +174,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_stats_error: 'Impossible de charger les statistiques.',
   bookshelf_stats_no_dated_readings: "Il n'y a aucune lecture terminée pour cette année.",
   bookshelf_stats_all_explanation:
-    "Seuls les livres actuellement au statut «\u00a0Fini\u00a0» comptent. «\u00a0Tout\u00a0» compte chaque lecture ayant une date de fin et ajoute un pour chaque livre sans lecture. Les lectures inachevées n'ajoutent rien à ces totaux.",
+    "Seuls les livres actuellement au statut «\u00a0Fini\u00a0» comptent. «\u00a0Tout\u00a0» compte chaque lecture ayant une date de fin et en ajoute une pour chaque livre sans lecture. Les lectures inachevées n'ajoutent rien à ces totaux.",
   bookshelf_stats_select_year: 'Année des statistiques',
   bookshelf_stats_invalid_year:
     'Les statistiques de cette année sont indisponibles. Toutes les années sont affichées.',
@@ -254,7 +254,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_summary_sort_direction: 'Sens du tri',
   bookshelf_summary_image_theme: "Thème de l'affiche",
   bookshelf_summary_brand: 'Bookshelf',
-  bookshelf_licence_name: 'GNU General Public Licence v2.0',
+  bookshelf_licence_name: 'GNU General Public License v2.0',
   bookshelf_third_party_licences: 'Licences tierces',
   bookshelf_licences_load_failed: 'Impossible de charger les licences.',
   bookshelf_licences_notice: 'Avis',
