@@ -1,7 +1,7 @@
 # Bookshelf
 
 A web app to keep track of the books you read: finished, in progress, for later and unfinished, with
-ratings, notes, tags and reading dates. It works offline, on phones and computers, and can be
+ratings, notes, tags, reading dates, progress, series and quotes. It works offline, on phones and computers, and can be
 installed. There is no account and no server: the library is stored in your browser, so make backups.
 
 ## Adding books
@@ -13,6 +13,19 @@ or let you add it manually. Cover options include loading an image from your dev
 rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
 covers but no blurhash are backfilled in the background. Covers missing from books with an ISBN
 can be downloaded from Settings.
+
+## Progress, series and quotes
+
+- **Progress.** Note the page or the percentage you have reached in a book. The app shows how far you
+  are and when you are likely to finish, from your pace over the last 30 days at most.
+- **Series.** A book can have a series and a number in it. A page lists all series with their books in
+  reading order, and a book shows the next one to read. Goodreads imports take the series out of
+  titles such as "Title (Series, #2)".
+- **Quotes.** Save passages from a book, with the page if you like. A page has all of them and searches
+  them by their words, title or author.
+
+Openreads has none of these. It can read a backup that contains them, but leaves them out, so they are
+lost if you go on in Openreads and come back with a backup from there.
 
 ## Statistics and goals
 
@@ -30,6 +43,8 @@ installed.
   confirmation.
 - **Pace.** For the current year, how far a goal is ahead of or behind an even pace. Today does not
   count yet, and less than one book or page counts as on schedule.
+- **Reading habits.** The authors and tags you read most, pages a day while reading a book, months in a
+  row with a finished book, and days in a row with progress noted.
 - **Comparing years.** A year can be compared with another: totals, averages and finished books by
   month. While one of them is not over, books are also counted up to the same day in both.
 - **Year summary.** A 1080×1920 PNG poster to download, or to share where the browser supports
