@@ -40,9 +40,11 @@ for (const viewport of [
       const dialog = page.getByRole('dialog', { name: 'Add quote' });
       const words = dialog.getByLabel('Quote', { exact: true });
       await expect(words).toBeFocused();
+      await expect(dialog).toContainText('0 / 5000');
       await page.keyboard.press('Control+Enter');
       await expect(dialog).toContainText('Enter the quote first.');
       await page.keyboard.type('All rivers know the way.');
+      await expect(dialog).toContainText('24 / 5000');
       await page.keyboard.press('Tab');
       await page.keyboard.type('p. 42');
       await page.keyboard.press('Enter');
@@ -50,20 +52,51 @@ for (const viewport of [
       await expect(add).toBeFocused();
       const quote = page.getByTestId('quote');
       await expect(quote).toHaveText('All rivers know the way.Page 42');
+      const pencil = quote.getByRole('button', { name: 'Edit quote' });
+      await expect(pencil).toHaveAccessibleDescription(/^All rivers know the way\./);
 
-      await quote.getByRole('button', { name: 'Edit quote' }).click();
+      await pencil.click();
       const edit = page.getByRole('dialog', { name: 'Edit quote' });
       await edit.getByLabel('Quote', { exact: true }).fill('All rivers lie.');
       await edit.getByRole('button', { name: 'Save' }).click();
       await expect(quote).toHaveText('All rivers lie.Page 42');
 
-      await quote.getByRole('button', { name: 'Edit quote' }).click();
+      await pencil.click();
       await edit.getByRole('button', { name: 'Delete quote' }).click();
       await expect(quote).toHaveCount(0);
-      await page.getByRole('button', { name: 'Undo' }).click();
+      await expect(add).toBeFocused();
+      await page.keyboard.press('Tab');
+      await expect(page.getByRole('button', { name: 'Undo' })).toBeFocused();
+      await page.keyboard.press('Enter');
       await expect(quote).toHaveText('All rivers lie.Page 42');
+      await expect(pencil).toBeFocused();
       await page.reload();
       await expect(quote).toHaveText('All rivers lie.Page 42');
+    });
+
+    test('deleting one of many leaves the page where it is', async ({ page }) => {
+      const many = Array.from({ length: 9 }, (_, i) => `Passage ${i + 1}.\n\nOf three lines.`);
+      await restoreLibrary(page, [
+        { id: 1, title: 'Low Tide', status: 0, extra: { bs_quotes: quotes(...many) } },
+      ]);
+      await page.goto('/book/1');
+      const quote = page.getByTestId('quote');
+      const add = page.getByTestId('add-quote');
+      const remove = page.getByRole('button', { name: 'Delete quote' });
+      await quote.first().getByRole('button').click();
+      const place = () => page.evaluate(() => Math.round(window.scrollY));
+      const before = await place();
+      await remove.click();
+      await expect(quote).toHaveCount(8);
+      await expect(add).toBeFocused();
+      expect(await place()).toBe(before);
+
+      // With the keyboard the page goes along: the focus has to be seen.
+      await quote.first().getByRole('button').click();
+      await remove.press('Enter');
+      await expect(quote).toHaveCount(7);
+      await expect(add).toBeFocused();
+      await expect(add).toBeInViewport();
     });
 
     test('what was typed is not lost by closing or going back', async ({ page }) => {
@@ -108,6 +141,71 @@ for (const viewport of [
           () => document.documentElement.scrollWidth <= document.documentElement.clientWidth,
         ),
       ).toBe(true);
+      // As on the search page of the books.
+      await field.press('Escape');
+      await expect(field).toHaveValue('');
+      await expect(field).toBeFocused();
+      await expect(quote).toHaveCount(2);
+    });
+
+    test('the place in a long list is kept, and the end of it can be reached with the keyboard', async ({
+      page,
+    }) => {
+      await restoreLibrary(
+        page,
+        Array.from({ length: 120 }, (_, i) => ({
+          id: i + 1,
+          title: `Book ${i + 1}`,
+          status: 0,
+          extra: { bs_quotes: quotes(`Passage ${i + 1}, about the tide.`) },
+        })),
+      );
+      await page.goto('/quotes');
+      const quote = page.getByTestId('quote');
+      const more = page.getByRole('button', { name: 'Show more' });
+      await expect(quote).toHaveCount(50);
+      await more.click();
+      await expect(quote).toHaveCount(100);
+      const link = quote.nth(90).getByRole('link');
+      await link.scrollIntoViewIfNeeded();
+      const place = () => page.evaluate(() => Math.round(window.scrollY));
+      const before = await place();
+      await page.waitForTimeout(400); // the visit is noted a moment later
+      await link.click();
+      await expect(page.getByRole('heading', { level: 1, name: 'Book 91' })).toBeVisible();
+      await page.goBack();
+      await expect(link).toBeFocused();
+      expect(Math.abs((await place()) - before)).toBeLessThanOrEqual(2);
+      await page.reload();
+      await expect(quote).toHaveCount(100);
+
+      // The last ones: the button goes away, the first that was added takes the focus.
+      await more.focus();
+      await page.keyboard.press('Enter');
+      await expect(quote).toHaveCount(120);
+      await expect(more).toHaveCount(0);
+      await expect(quote.nth(100).getByRole('link')).toBeFocused();
     });
   });
 }
+
+test.describe('while the next page is still loading', () => {
+  test.use({ serviceWorkers: 'block' });
+
+  test('writing the search into the address does not call it off', async ({ page }) => {
+    await restoreLibrary(page, BOOKS);
+    let arrives = () => undefined as void;
+    const code = new Promise<void>((resolve) => (arrives = resolve));
+    await page.route(/\/assets\/statistics-screen-.*\.js$/, async (route) => {
+      await code;
+      await route.continue();
+    });
+    await page.goto('/quotes');
+    await page.getByRole('textbox', { name: 'Search in quotes' }).fill('harbour');
+    await page.getByRole('link', { name: 'Statistics' }).click();
+    await page.waitForTimeout(400);
+    arrives();
+    await expect(page.getByRole('heading', { level: 1, name: 'Statistics' })).toBeVisible();
+    await expect(page).toHaveURL(/\/statistics$/);
+  });
+});

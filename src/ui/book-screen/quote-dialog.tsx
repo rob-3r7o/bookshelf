@@ -1,7 +1,7 @@
 // Writes or changes a quote. Loaded when it is first opened. A passage takes a while to type, so
 // closing with changes asks first, and so does leaving the page.
 import { Button, Stack, TextField } from '@mui/material';
-import { useRef, useState, type FormEvent } from 'react';
+import { useRef, useState, type FormEvent, type MouseEvent } from 'react';
 import { useLocation, type Blocker } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { QUOTE_MAX_LENGTH, type Quote } from '../../model/quote';
@@ -19,7 +19,7 @@ export function QuoteDialog({
   quote: Quote | null;
   onClose: () => void;
   onSave: (text: string, page: number | null) => Promise<void>;
-  onDelete?: (() => Promise<void>) | undefined;
+  onDelete?: ((event: MouseEvent) => Promise<void>) | undefined;
 }) {
   const before = { text: quote?.text ?? '', page: quote?.page == null ? '' : String(quote.page) };
   const [text, setText] = useState(before.text);
@@ -75,7 +75,7 @@ export function QuoteDialog({
               <Button
                 color="error"
                 disabled={saving}
-                onClick={() => void run(onDelete)}
+                onClick={(event) => void run(() => onDelete(event))}
                 sx={{ mr: 'auto' }}
               >
                 {t('bookshelf_quote_delete')}
@@ -108,7 +108,16 @@ export function QuoteDialog({
             label={t('bookshelf_quote_text')}
             value={text}
             error={empty}
-            helperText={empty ? t('bookshelf_quote_empty') : undefined}
+            helperText={
+              empty ? (
+                t('bookshelf_quote_empty')
+              ) : (
+                // As under the long texts of the book form: what is over the limit is cut off.
+                <bdi>
+                  {text.length} / {QUOTE_MAX_LENGTH}
+                </bdi>
+              )
+            }
             onChange={(event) => {
               setText(event.target.value);
               setEmpty(false);
@@ -117,7 +126,10 @@ export function QuoteDialog({
               // As in the book form.
               if (event.key === 'Enter' && (event.ctrlKey || event.metaKey)) submit(event);
             }}
-            slotProps={{ htmlInput: { maxLength: QUOTE_MAX_LENGTH, dir: 'auto' } }}
+            slotProps={{
+              htmlInput: { maxLength: QUOTE_MAX_LENGTH, dir: 'auto' },
+              formHelperText: { sx: { textAlign: empty ? undefined : 'end' } },
+            }}
           />
           <TextField
             label={t('bookshelf_quote_page')}

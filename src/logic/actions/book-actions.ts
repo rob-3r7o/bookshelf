@@ -141,7 +141,7 @@ export const noteProgress = (
   );
 
 /** The stored quote that `quote` was read from: another tab may have moved or changed it. */
-const indexOfQuote = (book: Book, quote: Quote): number =>
+export const indexOfQuote = (book: Book, quote: Quote): number =>
   book.quotes.findIndex(
     (q) => q.added === quote.added && q.text === quote.text && q.page === quote.page,
   );
