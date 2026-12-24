@@ -455,7 +455,7 @@ export function createEditBookDraft(
           // The revision comes from the same locked write, so it always matches this content.
           const res = await repo.overwriteBook(book, coverAction);
           if (res.kind === 'missing') return { kind: 'missing' };
-          set({ draft: book, baseRev: res.rev, coverAction: { kind: 'keep' }, dirty: false });
+          set({ draft: res.book, baseRev: res.rev, coverAction: { kind: 'keep' }, dirty: false });
           return { kind: 'saved', id: book.id! };
         }),
     };

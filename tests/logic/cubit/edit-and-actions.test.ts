@@ -3,10 +3,12 @@ import { describe, expect, it } from 'vitest';
 import { BookFormat } from '../../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../../src/core/constants/enums/book-status';
 import {
+  addQuote,
   deleteBookPermanently,
   duplicateDraftSource,
   finishReading,
   newBookDraftSource,
+  noteProgress,
   restoreBook,
   softDeleteBook,
   startReading,
@@ -359,6 +361,24 @@ describe('P2-2c review fixes', () => {
     edit.getState().setNotes('mine again');
     expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');
     expect((await repo.getBook(id))?.notes).toBe('tab 3');
+  });
+
+  it('an overwrite leaves the quotes and the progress noted meanwhile, which the form does not show', async () => {
+    const { repo } = await setup();
+    const id = await repo.insertBook(base('x', { status: BookStatus.inProgress }));
+    const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
+    const quote = { text: 'Kept', page: 3, added: '2026-12-15T10:00:00.000Z' };
+    await addQuote(repo, id, quote);
+    await noteProgress(repo, id, { unit: 'page', value: 12 }, clock);
+    const noted = { quotes: [quote], progress: [{ day: '2026-12-15', unit: 'page', value: 12 }] };
+    edit.getState().setNotes('mine');
+    expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');
+    expect((await edit.getState().overwrite(repo, clock)).kind).toBe('saved');
+    expect(await repo.getBook(id)).toMatchObject({ notes: 'mine', ...noted });
+    // Nor does the same form undo them when it saves again.
+    edit.getState().setNotes('mine again');
+    expect((await edit.getState().save(repo, clock)).kind).toBe('saved');
+    expect(await repo.getBook(id)).toMatchObject({ notes: 'mine again', ...noted });
   });
 
   it('edits made while a save is pending are ignored (draft read-only), not silently lost', async () => {

@@ -361,23 +361,28 @@ export class Repository {
 
   /**
    * The conflict dialog's explicit "Overwrite": save without the revision check, returning the
-   * revision this write produced — read under the same lock, so it can't belong to a later write.
+   * revision this write produced — read under the same lock, so it can't belong to a later write —
+   * and the book as it was saved: progress and quotes stay as stored, since the form does not show
+   * them and its user cannot know that they changed.
    */
   overwriteBook = async (
     input: Book,
     cover: CoverAction,
-  ): Promise<{ kind: 'saved'; rev: number } | { kind: 'missing' }> => {
-    const book = input.copyWith({});
-    if (book.id === null) throw new Error('overwriteBook needs a book id');
-    const id = book.id;
-    let result = { kind: 'missing' } as { kind: 'saved'; rev: number } | { kind: 'missing' };
+  ): Promise<{ kind: 'saved'; rev: number; book: Book } | { kind: 'missing' }> => {
+    const draft = input.copyWith({});
+    if (draft.id === null) throw new Error('overwriteBook needs a book id');
+    const id = draft.id;
+    let result = { kind: 'missing' } as
+      { kind: 'saved'; rev: number; book: Book } | { kind: 'missing' };
     await withLibraryLock(async () => {
-      if ((await this.dbController.getBookRev(id)) === null) return;
+      const stored = await this.dbController.getBook(id);
+      if (stored === null) return;
+      const book = draft.copyWith({ progress: stored.progress, quotes: stored.quotes });
       await this.lib.db.batch([
         updateBookStatement(book, keepsHash(cover)),
         ...(await this.coverStatements(id, cover)),
       ]);
-      result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))! };
+      result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))!, book };
       await collectCoverGarbageQuietly(this.lib);
     });
     if (result.kind === 'saved') this.lib.events.emit({ kind: 'books', ids: [id] });
