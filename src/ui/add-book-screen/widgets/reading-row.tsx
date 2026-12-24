@@ -42,7 +42,7 @@ export function ReadingRow({
       sx={{ p: 1.5, borderRadius: 3, display: 'flex', gap: 1, alignItems: 'flex-start' }}
     >
       <Box sx={{ flex: 1, minWidth: 0, display: 'grid', gap: 1.5 }}>
-        <Typography variant="subtitle2" component="h3">
+        <Typography variant="subtitle2" component="h2">
           {ab('bookshelf_reading_heading', [index + 1])}
         </Typography>
         <Box
