@@ -105,12 +105,22 @@ for (const viewport of [
   });
 }
 
-test('the menu of the selection, with one action more, fits in a low window', async ({ page }) => {
-  await page.setViewportSize({ width: 360, height: 400 }); // two apps on one screen
-  await restoreLibrary(page, BOOKS);
-  await page.goto('/?list=for-later');
-  await page.getByRole('checkbox', { name: 'Select Paper Tides' }).click();
-  await page.getByTestId('bulk-speed-dial').getByRole('button', { name: 'Selected' }).click();
-  await page.getByTestId('bulk-delete').click({ timeout: 5000 });
-  await expect(page.getByTestId('bulk-delete-dialog')).toBeVisible();
-});
+// Two apps on one screen, and a small phone held sideways: the menu of the selection would not fit.
+for (const [width, height] of [
+  [360, 400],
+  [568, 320],
+] as const)
+  test(`${width}x${height}: a low window has the actions of the selection in the top bar`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height });
+    await restoreLibrary(page, BOOKS);
+    await page.goto('/?list=for-later');
+    await page.getByRole('checkbox', { name: 'Select Paper Tides' }).click();
+    await expect(page.getByTestId('bulk-speed-dial')).toHaveCount(0);
+    for (const action of ['format', 'publisher', 'author', 'series', 'delete']) {
+      await expect(page.getByTestId(`bulk-${action}`)).toBeInViewport({ ratio: 1 });
+    }
+    await page.getByTestId('bulk-delete').click();
+    await expect(page.getByTestId('bulk-delete-dialog')).toBeVisible();
+  });
