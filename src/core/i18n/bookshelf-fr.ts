@@ -33,8 +33,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_filtered_empty: 'Aucun livre ne correspond aux filtres actuels.',
   bookshelf_clear_filters: 'Effacer les filtres',
   bookshelf_unsaved_changes_title: 'Abandonner les modifications\u00a0?',
-  bookshelf_unsaved_changes_body:
-    'Les modifications de ce livre ne sont pas enregistrées. Si vous quittez maintenant, elles seront perdues.',
+  bookshelf_unsaved_changes_body: 'Vos modifications ne sont pas enregistrées et seront perdues.',
   bookshelf_unsaved_discard: 'Abandonner',
   bookshelf_unsaved_keep: 'Continuer à modifier',
   bookshelf_remove_cover: 'Retirer la couverture',

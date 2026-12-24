@@ -48,8 +48,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_filtered_empty: 'Keine Bücher passen zu den aktuellen Filtern.',
   bookshelf_clear_filters: 'Filter zurücksetzen',
   bookshelf_unsaved_changes_title: 'Änderungen verwerfen?',
-  bookshelf_unsaved_changes_body:
-    'Deine Änderungen an diesem Buch sind nicht gespeichert. Wenn du die Seite jetzt verlässt, gehen sie verloren.',
+  bookshelf_unsaved_changes_body: 'Deine Änderungen sind nicht gespeichert und gehen verloren.',
   bookshelf_unsaved_discard: 'Verwerfen',
   bookshelf_unsaved_keep: 'Weiter bearbeiten',
   bookshelf_remove_cover: 'Titelbild entfernen',

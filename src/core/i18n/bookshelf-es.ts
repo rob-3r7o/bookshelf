@@ -33,8 +33,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_filtered_empty: 'Ningún libro coincide con los filtros actuales.',
   bookshelf_clear_filters: 'Quitar filtros',
   bookshelf_unsaved_changes_title: '¿Descartar los cambios?',
-  bookshelf_unsaved_changes_body:
-    'Tienes cambios sin guardar en este libro. Si sales ahora, los perderás.',
+  bookshelf_unsaved_changes_body: 'Tus cambios no están guardados y se perderán.',
   bookshelf_unsaved_discard: 'Descartar',
   bookshelf_unsaved_keep: 'Seguir editando',
   bookshelf_remove_cover: 'Quitar portada',
@@ -478,7 +477,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_progress_unit: 'Contar en',
   bookshelf_progress_unit_page: 'Páginas',
   bookshelf_progress_unit_percent: 'Porcentaje',
-  bookshelf_progress_page_label: 'Página en la que estás',
+  bookshelf_progress_page_label: 'Página actual',
   bookshelf_progress_percent_label: 'Porcentaje leído',
   bookshelf_progress_range: 'Introduce un número entero entre 0 y {}.',
   // Series. A numbered book: series name, number in it.

@@ -213,8 +213,7 @@ export const en = {
   bookshelf_filtered_empty: 'No books match the current filters.',
   bookshelf_clear_filters: 'Clear filters',
   bookshelf_unsaved_changes_title: 'Discard changes?',
-  bookshelf_unsaved_changes_body:
-    'You have unsaved changes to this book. Leaving now will lose them.',
+  bookshelf_unsaved_changes_body: 'Your changes are not saved and will be lost.',
   bookshelf_unsaved_discard: 'Discard',
   bookshelf_unsaved_keep: 'Keep editing',
   bookshelf_remove_cover: 'Remove cover',

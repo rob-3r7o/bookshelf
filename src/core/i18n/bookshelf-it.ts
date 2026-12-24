@@ -34,8 +34,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_filtered_empty: 'Nessun libro corrisponde ai filtri attuali.',
   bookshelf_clear_filters: 'Rimuovi i filtri',
   bookshelf_unsaved_changes_title: 'Annullare le modifiche?',
-  bookshelf_unsaved_changes_body:
-    'Le modifiche a questo libro non sono salvate. Se esci adesso andranno perse.',
+  bookshelf_unsaved_changes_body: 'Le modifiche non sono salvate e andranno perse.',
   bookshelf_unsaved_discard: 'Esci senza salvare',
   bookshelf_unsaved_keep: 'Continua a modificare',
   bookshelf_remove_cover: 'Rimuovi la copertina',
@@ -313,14 +312,14 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_backup_missing_covers: 'Copertine illeggibili, che non sono nel backup: {}',
   bookshelf_restore_confirm_file: 'Ripristinare "{}"? Libri che hai adesso: {}.',
   bookshelf_restore_confirm_safety_copy:
-    'Ripristinare la copia di sicurezza del {}? Libri che hai adesso: {}.',
+    'Ripristinare la copia di sicurezza con data {}? Libri che hai adesso: {}.',
   bookshelf_restore_replaces_copy:
-    'I tuoi libri attuali prenderanno il posto della copia di sicurezza del {}. Se quella copia ti serve ancora, scaricala prima.',
+    'I tuoi libri attuali prenderanno il posto della copia di sicurezza con data {}. Se quella copia ti serve ancora, scaricala prima.',
   bookshelf_restore_without_copy: 'Ripristina senza copia',
   bookshelf_restore_without_copy_warning: 'Non potrai recuperare i libri che hai adesso.',
   bookshelf_safety_copy: 'Copia di sicurezza',
   bookshelf_safety_copy_description:
-    "I tuoi libri com'erano prima di un ripristino, salvati il {}. La copia è solo in questo browser.",
+    "I tuoi libri com'erano prima di un ripristino, salvati in data {}. La copia è solo in questo browser.",
   bookshelf_download_safety_copy: 'Scarica la copia di sicurezza',
   bookshelf_restore_safety_copy: 'Ripristina la copia di sicurezza',
   bookshelf_restore_missing_covers: 'Copertine che mancano nel file: {}',
@@ -526,7 +525,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_goal_months_pages: "Mesi con l'obiettivo di pagine raggiunto: {}\u00a0su\u00a0{}",
   // Undoing the last CSV import: the question (its date, what goes, what stays) and the report.
   bookshelf_undo_import: "Annulla l'ultima importazione",
-  bookshelf_undo_import_question: 'Eliminare i libri importati il {}?',
+  bookshelf_undo_import_question: 'Eliminare i libri importati in data {}?',
   bookshelf_undo_import_removes: 'Libri che verranno eliminati per sempre: {}',
   bookshelf_undo_import_keeps: 'Libri che restano perché sono stati modificati dopo: {}',
   bookshelf_undo_import_again: 'Puoi importare di nuovo il file quando vuoi.',
