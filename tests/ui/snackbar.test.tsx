@@ -36,7 +36,7 @@ describe('snackbar queue', () => {
     expect(screen.queryByText('first')).toBeNull();
   });
 
-  it('runs the action and closes', async () => {
+  it('runs the action once, also after a double click, and closes', async () => {
     const onAction = vi.fn();
     render(
       <SnackbarProvider>
@@ -47,7 +47,9 @@ describe('snackbar queue', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Close' }));
     const undo = await screen.findByText('Undo');
     fireEvent.click(undo);
+    fireEvent.click(undo); // still there while the message fades away
     expect(onAction).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(screen.queryByText('Undo')).toBeNull());
   });
 
   it('replace dismisses the message on screen at once; queued messages still follow', async () => {

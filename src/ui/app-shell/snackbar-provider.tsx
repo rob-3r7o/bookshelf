@@ -72,6 +72,7 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
                 color="inherit"
                 size="small"
                 onClick={() => {
+                  if (!open) return; // a second click, while the message fades away
                   current.action?.onClick();
                   setOpen(false);
                 }}
