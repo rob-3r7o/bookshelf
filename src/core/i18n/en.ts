@@ -766,6 +766,19 @@ export const en = {
   bookshelf_reminder_backup_now: 'Back up now',
   bookshelf_reminder_later: 'Later',
   bookshelf_reminder_setting: 'Remind me to back up',
+  // Reading progress: the page or percentage reached, and the day the book will probably be finished.
+  bookshelf_progress_title: 'Reading progress',
+  bookshelf_progress_add: 'Add progress',
+  bookshelf_progress_update: 'Update progress',
+  bookshelf_progress_page: 'Page {}',
+  bookshelf_progress_page_of: 'Page {} of {}',
+  bookshelf_progress_estimate: 'At this pace you will finish on {}.',
+  bookshelf_progress_unit: 'Count in',
+  bookshelf_progress_unit_page: 'Pages',
+  bookshelf_progress_unit_percent: 'Percent',
+  bookshelf_progress_page_label: 'Page you are on',
+  bookshelf_progress_percent_label: 'Percentage read',
+  bookshelf_progress_range: 'Enter a whole number from 0 to {}.',
 } as const;
 
 export type Dictionary = typeof en;

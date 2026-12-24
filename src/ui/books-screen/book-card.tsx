@@ -30,6 +30,7 @@ import { TAG_SEPARATOR, type Book } from '../../model/book';
 import { paths } from '../app-shell/routes';
 import { BookCover } from './book-cover';
 import { ratingLabels } from '../common/rating-labels';
+import { ProgressLine } from '../common/progress-line';
 
 export interface BookCardHandlers {
   /** Click on the card's link; the collection decides between opening and selecting. */
@@ -334,6 +335,7 @@ function BookCardImpl(props: BookCardProps) {
                 <bdi>{publisher}</bdi>
               </Typography>
             ) : null}
+            {book.status === BookStatus.inProgress ? <ProgressLine book={book} small /> : null}
             {book.status === BookStatus.read || attr ? (
               <Box
                 sx={{

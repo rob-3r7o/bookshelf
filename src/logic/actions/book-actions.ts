@@ -13,6 +13,7 @@ import { Book } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
 import { Reading } from '../../model/reading';
 import type { Repository } from '../../resources/repository';
+import { withProgress } from '../progress';
 
 export type Clock = () => number;
 
@@ -38,7 +39,7 @@ export function newBookDraftSource(status: BookStatus, bookFormat: BookFormat, c
 /**
  * Duplicate (decision 5): title + " copy" (Dart `copy_book` key), readings emptied, rating null
  * (Dart stored 0), not deleted (duplicating from Trash gives a normal book), new uuid, dates now;
- * status, favourite and tags kept. The cover is copied by the caller with a `set` action.
+ * status, favourite and tags kept; progress and quotes stay with the original. The cover is copied by the caller with a `set` action.
  */
 export function duplicateDraftSource(source: Book, clock: Clock): Book {
   const now = DartDateTime.now(clock);
@@ -48,6 +49,8 @@ export function duplicateDraftSource(source: Book, clock: Clock): Book {
     title: `${source.title} ${t('copy_book')}`,
     readings: [],
     rating: null,
+    progress: [],
+    quotes: [],
     deleted: false,
     hasCover: false,
     dateAdded: now,
@@ -121,6 +124,19 @@ export const finishReading = (repo: Repository, id: number, rating: number | nul
           ...(rating === null ? {} : { rating }),
           readings: withFirstReading(b, { finishDate: today(clock) }),
         }),
+  );
+
+/** Where the reader is today, in a book in progress; false when it is not in progress any more. */
+export const noteProgress = (
+  repo: Repository,
+  id: number,
+  now: { unit: 'page' | 'percent'; value: number },
+  clock: Clock,
+) =>
+  applyToCurrent(repo, id, (b) =>
+    b.status !== BookStatus.inProgress
+      ? null
+      : b.copyWith({ progress: withProgress(b, now, new Date(clock())) }),
   );
 
 export const toggleFavourite = (repo: Repository, id: number) =>

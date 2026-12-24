@@ -33,10 +33,19 @@ export interface BookSpec {
   cover?: 1 | 2 | 3 | 4;
   /** Overrides the cover's blurhash; `null` = a cover without a hash (v3 restore, Phase 2 edit). */
   blurHash?: string | null;
+  /** Day the reading of a book in progress began, `YYYY-MM-DD`. */
+  started?: string;
+  /** Anything else of the book's JSON, such as `bs_series`. */
+  extra?: Record<string, unknown>;
 }
 
 function bookJson(b: BookSpec) {
-  const start = b.finishYear !== undefined ? `${b.finishYear}-01-01T00:00:00.000` : '';
+  const start =
+    b.finishYear !== undefined
+      ? `${b.finishYear}-01-01T00:00:00.000`
+      : b.started
+        ? `${b.started}T00:00:00.000`
+        : '';
   const finish = b.finishYear !== undefined ? `${b.finishYear}-01-09T00:00:00.000` : '';
   return {
     id: b.id,
@@ -62,6 +71,7 @@ function bookJson(b: BookSpec) {
     readings: start ? `${start}|${finish}|` : '',
     date_added: '2026-01-01T00:00:00',
     date_modified: '2026-01-01T00:00:00',
+    ...b.extra,
   };
 }
 

@@ -468,4 +468,17 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_diagnostics_report_label: 'Texto del informe',
   bookshelf_diagnostics_checking: 'Comprobando…',
   bookshelf_diagnostics_unavailable: 'No disponible',
+  // Reading progress: the page or percentage reached, and the day the book will probably be finished.
+  bookshelf_progress_title: 'Progreso de lectura',
+  bookshelf_progress_add: 'Añadir progreso',
+  bookshelf_progress_update: 'Actualizar progreso',
+  bookshelf_progress_page: 'Página {}',
+  bookshelf_progress_page_of: 'Página {} de {}',
+  bookshelf_progress_estimate: 'A este ritmo terminarás el {}.',
+  bookshelf_progress_unit: 'Contar en',
+  bookshelf_progress_unit_page: 'Páginas',
+  bookshelf_progress_unit_percent: 'Porcentaje',
+  bookshelf_progress_page_label: 'Página en la que estás',
+  bookshelf_progress_percent_label: 'Porcentaje leído',
+  bookshelf_progress_range: 'Introduce un número entero entre 0 y {}.',
 };
