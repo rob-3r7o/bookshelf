@@ -793,6 +793,15 @@ export const en = {
   bookshelf_series_change: 'Change series',
   bookshelf_series_enter: 'Enter series',
   bookshelf_series_cannot_be_empty: 'Series cannot be empty',
+  // More statistics. Streaks: the longest and the one that still goes on, in months or days.
+  bookshelf_stats_top_authors: 'Most read authors',
+  bookshelf_stats_top_tags: 'Most read tags',
+  bookshelf_stats_pages_per_day: 'Pages per day while reading',
+  bookshelf_stats_pages_per_day_about: 'From books with pages, a start date and a finish date.',
+  bookshelf_stats_months_in_a_row: 'Months in a row with a finished book',
+  bookshelf_stats_days_in_a_row: 'Days in a row with progress noted',
+  bookshelf_stats_streak_longest: 'Longest: {}',
+  bookshelf_stats_streak_now: 'Now: {}',
 } as const;
 
 export type Dictionary = typeof en;

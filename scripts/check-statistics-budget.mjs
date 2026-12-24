@@ -23,11 +23,14 @@ function gzipBytes(key) {
 }
 const initial = gzipBytes('index.html');
 const baseline = 324170; // P4-3 original initial JavaScript, 324.17 kB gzip
+const screen = 'src/ui/statistics-screen/statistics-screen.tsx';
+// The Statistics screen itself is lazy since Phase 9; the charts load after it.
 const lazy = [
-  'src/ui/statistics-screen/widgets/read-stats-by-month.tsx',
-  'src/ui/year-summary-screen/year-summary-screen.tsx',
-].reduce((n, key) => {
-  assert(manifest['index.html'].dynamicImports.includes(key), key + ' must remain lazy');
+  ['index.html', screen],
+  [screen, 'src/ui/statistics-screen/widgets/read-stats-by-month.tsx'],
+  ['index.html', 'src/ui/year-summary-screen/year-summary-screen.tsx'],
+].reduce((n, [from, key]) => {
+  assert(manifest[from].dynamicImports.includes(key), key + ' must remain lazy');
   assert(!counted.has(manifest[key].file), key + ' loaded eagerly');
   return n + gzipBytes(key);
 }, 0);

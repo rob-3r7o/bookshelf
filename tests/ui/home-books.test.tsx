@@ -1,6 +1,6 @@
 // P2-6: the home screen around the collection: active list, count, empty states, selection bar.
 import { act, cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { SortType } from '../../src/core/constants/enums/sort-type';
 import type { Book } from '../../src/model/book';
@@ -98,6 +98,9 @@ describe('home lists', () => {
   });
 });
 
+// Loaded when it is first opened: not a wait of the test that goes there.
+beforeAll(() => import('../../src/ui/statistics-screen/statistics-screen'), 30_000);
+
 describe('selection bar', () => {
   const books = [
     makeBook(1, { title: 'A', status: BookStatus.read }),
@@ -132,7 +135,7 @@ describe('selection bar', () => {
     await screen.findByText('A');
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
     await act(() => router.navigate('/statistics'));
-    expect([...stores.selected.getState().ids]).toEqual([]);
+    await waitFor(() => expect([...stores.selected.getState().ids]).toEqual([]));
   });
 
   it('drops selected books that disappear from the library', () => {

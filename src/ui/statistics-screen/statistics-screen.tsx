@@ -17,7 +17,7 @@ import {
   Select,
   Typography,
 } from '@mui/material';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router';
 import { useToday } from './use-current-local-year';
 import { BookStatus } from '../../core/constants/enums/book-status';
@@ -35,6 +35,7 @@ import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { LazyReadStatsByMonth } from './widgets/lazy-read-stats-by-month';
 import { averageValue } from './widgets/average-value';
+import { MoreStatisticsCards } from './widgets/more-statistics-cards';
 import { YearComparisonCard } from './widgets/year-comparison-card';
 import { ReadingGoalCard } from './widgets/reading-goal-card';
 import { BookCover } from '../books-screen/book-cover';
@@ -109,7 +110,10 @@ function RecordCard({
 function PeriodCards({
   period,
   coverById,
+  more,
 }: {
+  /** The cards after the ones of Openreads. */
+  more: ReactNode;
   period: StatisticsPeriod;
   coverById: ReadonlyMap<number, boolean>;
 }) {
@@ -156,6 +160,7 @@ function PeriodCards({
         hasCover={coverById.get(m.slowestBook?.bookId ?? -1) ?? false}
         time
       />
+      {more}
     </Box>
   );
 }
@@ -333,7 +338,11 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 </Button>
               )}
               {comparison && <YearComparisonCard comparison={comparison} />}
-              <PeriodCards period={period} coverById={state.statistics!.coverById} />
+              <PeriodCards
+                period={period}
+                coverById={state.statistics!.coverById}
+                more={<MoreStatisticsCards year={selected} today={today} />}
+              />
             </Box>
           </>
         )}

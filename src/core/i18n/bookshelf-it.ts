@@ -487,4 +487,13 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_series_change: 'Cambia la serie',
   bookshelf_series_enter: 'Inserisci la serie',
   bookshelf_series_cannot_be_empty: 'La serie non può essere vuota',
+  // More statistics. Streaks: the longest and the one that still goes on, in months or days.
+  bookshelf_stats_top_authors: 'Autori più letti',
+  bookshelf_stats_top_tags: 'Etichette più lette',
+  bookshelf_stats_pages_per_day: 'Pagine al giorno durante la lettura',
+  bookshelf_stats_pages_per_day_about: 'Dai libri con pagine, data di inizio e data di fine.',
+  bookshelf_stats_months_in_a_row: 'Mesi di fila con un libro finito',
+  bookshelf_stats_days_in_a_row: "Giorni di fila con l'avanzamento segnato",
+  bookshelf_stats_streak_longest: 'Il più lungo: {}',
+  bookshelf_stats_streak_now: 'Adesso: {}',
 };
