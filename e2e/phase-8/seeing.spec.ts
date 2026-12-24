@@ -1,5 +1,6 @@
 // For people who need larger text or Windows' high contrast mode.
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { useLanguage } from '../helpers/language';
 import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary } from '../helpers/library';
 
@@ -131,6 +132,27 @@ for (const [width, locale] of [
     });
   });
 }
+
+// Long words: "Benutzerdefinierte Lesezeit" beside the button that removes a reading, and a line
+// of the details whose name left nothing for "Libro de tapa blanda".
+for (const locale of ['de-DE', 'es-ES'])
+  test(`large text, 320 px, ${locale}: a book and its form are as wide as the screen`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 320, height: 740 });
+    await restoreLibrary(page, books);
+    await useLanguage(page, locale);
+    for (const path of ['/book/1', '/book/1/edit']) {
+      await page.goto(path);
+      await expect(
+        page.getByTestId(path === '/book/1' ? 'book-detail' : 'reading-row').first(),
+      ).toBeVisible();
+      await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+      await expect
+        .poll(() => page.evaluate(() => document.documentElement.scrollWidth), path)
+        .toBeLessThanOrEqual(320);
+    }
+  });
 
 test('the choice between pages and percent is as easy to read as other text', async ({ page }) => {
   await restoreLibrary(page, [reading]);

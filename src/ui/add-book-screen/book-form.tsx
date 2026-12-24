@@ -75,8 +75,10 @@ const digitsOnly = (text: string) => text.replace(/\D/g, '');
 /** Dart `FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,4}'))`: an optional minus and 4 digits. */
 const yearOnly = (text: string) => /^-?\d{0,4}/.exec(text)?.[0] ?? '';
 
+/** As wide as the form, also with a long word in large text: that one breaks. */
 function Section({ children }: { children: ReactNode }) {
-  return <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0 }}>{children}</Box>;
+  const sx = { gridTemplateColumns: 'minmax(0, 1fr)', overflowWrap: 'anywhere' };
+  return <Box sx={{ display: 'grid', gap: 1.5, minWidth: 0, ...sx }}>{children}</Box>;
 }
 
 function SaveButton({
