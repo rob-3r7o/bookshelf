@@ -488,6 +488,8 @@ export const en = {
   apperance: 'Appearance',
   about: 'About',
   version: 'Version',
+  source_code: 'Source code',
+  source_code_description: 'See on GitHub',
   licence: 'Licence',
   default_books_format: 'Default books format',
   tabs_order: 'Book lists order',

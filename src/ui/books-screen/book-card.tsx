@@ -87,9 +87,9 @@ function SortAttributeView({ attr }: { attr: SortAttribute }) {
   const text = <bdi>{attributeText(attr)}</bdi>;
   if (label === null) return <Typography variant="body2">{text}</Typography>;
   return (
-    <Box sx={{ textAlign: 'right' }}>
-      <Typography sx={{ fontSize: 12 }}>{t(label)}</Typography>
-      <Typography sx={{ fontSize: 13, fontWeight: 'bold' }}>{text}</Typography>
+    <Box sx={{ textAlign: 'right', ml: 'auto' }}>
+      <Typography sx={{ fontSize: '0.75rem' }}>{t(label)}</Typography>
+      <Typography sx={{ fontSize: '0.8125rem', fontWeight: 'bold' }}>{text}</Typography>
     </Box>
   );
 }
@@ -291,7 +291,7 @@ function BookCardImpl(props: BookCardProps) {
                 component="h2"
                 sx={{
                   flex: 1,
-                  fontSize: compact ? 14 : 15,
+                  fontSize: compact ? '0.875rem' : '0.9375rem',
                   fontWeight: 'bold',
                   overflowWrap: 'anywhere',
                 }}
@@ -300,7 +300,7 @@ function BookCardImpl(props: BookCardProps) {
               </Typography>
               {book.favourite ? (
                 <FavoriteIcon
-                  sx={{ fontSize: compact ? 14 : 15, color: 'primary.main' }}
+                  sx={{ fontSize: compact ? '0.875rem' : '0.9375rem', color: 'primary.main' }}
                   titleAccess={t('bookshelf_aria_favourite')}
                 />
               ) : null}
@@ -312,20 +312,24 @@ function BookCardImpl(props: BookCardProps) {
               <Typography
                 dir="auto"
                 color="text.secondary"
-                sx={{ fontSize: compact ? 12 : 13, ...clamp(2) }}
+                sx={{ fontSize: compact ? '0.75rem' : '0.8125rem', ...clamp(2) }}
               >
                 {book.subtitle}
               </Typography>
             ) : null}
             <Typography
-              sx={{ fontSize: compact ? 13 : 14, opacity: 0.8, overflowWrap: 'anywhere' }}
+              sx={{
+                fontSize: compact ? '0.8125rem' : '0.875rem',
+                opacity: 0.8,
+                overflowWrap: 'anywhere',
+              }}
             >
               <bdi>{book.author}</bdi>
             </Typography>
             {publisher !== null ? (
               <Typography
                 color="text.secondary"
-                sx={{ fontSize: compact ? 11 : 12, overflowWrap: 'anywhere' }}
+                sx={{ fontSize: compact ? '0.6875rem' : '0.75rem', overflowWrap: 'anywhere' }}
               >
                 <bdi>{publisher}</bdi>
               </Typography>
@@ -334,9 +338,11 @@ function BookCardImpl(props: BookCardProps) {
               <Box
                 sx={{
                   display: 'flex',
+                  // Large text: a long date goes below the stars, not out of the card.
+                  flexWrap: 'wrap',
                   justifyContent: 'space-between',
                   alignItems: 'center',
-                  gap: 1,
+                  columnGap: 1,
                   mt: 0.5,
                 }}
               >
@@ -396,15 +402,15 @@ function BookCardImpl(props: BookCardProps) {
               justifyContent: 'flex-end',
             }}
           >
-            <Typography dir="auto" sx={{ fontSize: 15, fontWeight: 'bold', ...clamp(5) }}>
+            <Typography dir="auto" sx={{ fontSize: '0.9375rem', fontWeight: 'bold', ...clamp(5) }}>
               {book.title}
             </Typography>
             {book.subtitle ? (
-              <Typography dir="auto" sx={{ fontSize: 13, ...clamp(1) }}>
+              <Typography dir="auto" sx={{ fontSize: '0.8125rem', ...clamp(1) }}>
                 {book.subtitle}
               </Typography>
             ) : null}
-            <Typography dir="auto" sx={{ fontSize: 13, ...clamp(2) }}>
+            <Typography dir="auto" sx={{ fontSize: '0.8125rem', ...clamp(2) }}>
               {book.author}
             </Typography>
           </Box>
@@ -424,11 +430,11 @@ function BookCardImpl(props: BookCardProps) {
                 'linear-gradient(to bottom, rgba(0,0,0,0.06), rgba(0,0,0,0.4) 10%, rgba(0,0,0,0.6) 40%, rgba(0,0,0,0.86))',
             }}
           >
-            <Typography dir="auto" sx={{ fontSize: 12, fontWeight: 'bold', ...clamp(3) }}>
+            <Typography dir="auto" sx={{ fontSize: '0.75rem', fontWeight: 'bold', ...clamp(3) }}>
               {book.title}
             </Typography>
             {book.subtitle ? (
-              <Typography dir="auto" sx={{ fontSize: 10, ...clamp(2) }}>
+              <Typography dir="auto" sx={{ fontSize: '0.625rem', ...clamp(2) }}>
                 {book.subtitle}
               </Typography>
             ) : null}
@@ -437,10 +443,10 @@ function BookCardImpl(props: BookCardProps) {
       </Box>
       {detailed && !titleOver ? (
         <Box sx={{ px: 0.75, py: 0.5 }}>
-          <Typography dir="auto" noWrap sx={{ fontSize: 12, fontWeight: 'bold', ...uiSide }}>
+          <Typography dir="auto" noWrap sx={{ fontSize: '0.75rem', fontWeight: 'bold', ...uiSide }}>
             {book.title}
           </Typography>
-          <Typography dir="auto" noWrap sx={{ fontSize: 12, ...uiSide }}>
+          <Typography dir="auto" noWrap sx={{ fontSize: '0.75rem', ...uiSide }}>
             {book.author}
           </Typography>
         </Box>

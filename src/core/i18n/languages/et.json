@@ -192,6 +192,8 @@
   "apperance": "Välimus",
   "about": "Rakenduse teave",
   "version": "Versioon",
+  "source_code": "Lähtekood",
+  "source_code_description": "Vaata GitHubis",
   "licence": "Litsents",
   "default_books_format": "Vakimisi raamatutüüp",
   "tabs_order": "Raamatuloendite järjestus",

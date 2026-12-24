@@ -190,6 +190,8 @@
   "apperance": "Udseende",
   "about": "Om",
   "version": "Version",
+  "source_code": "Kildekode",
+  "source_code_description": "Se på GitHub",
   "licence": "Licens",
   "default_books_format": "Standard bogformat",
   "tabs_order": "Boglisterækkefølge",

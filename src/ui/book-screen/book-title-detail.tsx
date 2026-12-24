@@ -26,7 +26,7 @@ export function BookTitleDetail({ book }: { book: Book }) {
         component={Link}
         to={paths.similar('author', book.author)}
         underline="hover"
-        sx={{ fontSize: 18, ...wrapAnywhere }}
+        sx={{ fontSize: '1.125rem', ...wrapAnywhere }}
         data-testid="author-link"
       >
         <bdi>{book.author}</bdi>

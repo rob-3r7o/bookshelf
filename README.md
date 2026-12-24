@@ -12,8 +12,7 @@ manual book entry and the rest of the library work offline. The barcode scanner 
 or let you add it manually. Cover options include loading an image from your device, cropping and
 rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
 covers but no blurhash are backfilled in the background. Covers missing from books with an ISBN
-can be downloaded from Settings. Online image search through DuckDuckGo is not available because
-DuckDuckGo blocks automated requests.
+can be downloaded from Settings.
 
 ## Statistics and goals
 
@@ -92,10 +91,6 @@ Bookshelf is a web port of [Openreads](https://github.com/mateusz-bak/openreads)
 - `npm run e2e` — run Playwright tests in Chromium, WebKit, and Firefox
 - `npm run e2e:live` — run tests tagged `@live`
 - `npm run format` — format source files with Prettier
-
-## Deploy
-
-Preview: [https://bookshelf-1ep.pages.dev](https://bookshelf-1ep.pages.dev). GitHub Actions deploys from `main` with dev tools enabled.
 
 ## License
 

@@ -107,7 +107,7 @@ export function WelcomeScreen({ onStart }: { onStart: () => void }) {
           <Typography
             id={choicesId}
             component="h2"
-            sx={{ fontSize: 18, fontWeight: 'bold', mb: 2 }}
+            sx={{ fontSize: '1.125rem', fontWeight: 'bold', mb: 2 }}
           >
             {t('help_to_get_started')}
           </Typography>

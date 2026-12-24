@@ -146,7 +146,7 @@ export function HomeScreen() {
           role="status"
           sx={{ display: 'flex', alignItems: 'center', gap: 1, px: 2, pt: 1 }}
         >
-          <Typography sx={{ fontSize: 13 }} color="text.secondary">
+          <Typography sx={{ fontSize: '0.8125rem' }} color="text.secondary">
             {t('bookshelf_filters_active')}
           </Typography>
           <Button size="small" onClick={clearFilters}>

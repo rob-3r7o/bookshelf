@@ -181,6 +181,8 @@
   "apperance": "Aspect",
   "about": "Despre",
   "version": "Versiune",
+  "source_code": "Cod sursă",
+  "source_code_description": "Vezi pe GitHub",
   "licence": "Licență",
   "default_books_format": "Formatul cărților implicit",
   "tabs_order": "Ordinea listelor de carte",

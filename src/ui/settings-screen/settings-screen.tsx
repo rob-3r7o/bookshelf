@@ -25,8 +25,9 @@ import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { ChoiceDialog, Section, Tile } from './settings-parts';
 import { LanguageTile } from './widgets/language-tile';
 
+const SOURCE_URL = 'https://github.com/rob-3r7o/bookshelf';
+const LICENCE_URL = `${SOURCE_URL}/blob/main/LICENSE`;
 const OPENREADS_URL = 'https://github.com/mateusz-bak/openreads';
-const LICENCE_URL = `${OPENREADS_URL}/blob/master/LICENSE`;
 const SPONSOR_URL = 'https://github.com/sponsors/mateusz-bak';
 
 const FORMATS: [BookFormat, StringKey][] = [
@@ -79,6 +80,12 @@ export function SettingsScreen() {
             </ListItemIcon>
             <ListItemText primary={t('version')} secondary={<bdi>{appVersion}</bdi>} />
           </ListItem>
+          <Tile
+            icon={<CodeIcon />}
+            title={t('source_code')}
+            description={t('source_code_description')}
+            href={SOURCE_URL}
+          />
           <Tile
             icon={<CopyrightIcon />}
             title={t('licence')}

@@ -181,6 +181,8 @@
   "apperance": "표시 방식",
   "about": "정보",
   "version": "버전",
+  "source_code": "소스코드",
+  "source_code_description": "GitHub에서 보기",
   "licence": "라이센스",
   "default_books_format": "기본 책 형식",
   "tabs_order": "책 리스트 순서",

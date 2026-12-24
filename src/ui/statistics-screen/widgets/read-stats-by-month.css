@@ -144,3 +144,9 @@
     overflow: visible;
   }
 }
+/* High contrast mode: the colours of the legend and the bars are what tells them apart. */
+.monthly-chart-swatch,
+.year-comparison-0,
+.year-comparison-1 {
+  forced-color-adjust: none;
+}

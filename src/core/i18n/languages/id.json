@@ -208,6 +208,8 @@
   "apperance": "Tampilan",
   "about": "Tentang",
   "version": "Versi",
+  "source_code": "Kode sumber",
+  "source_code_description": "Lihat di GitHub",
   "licence": "Lisensi",
   "default_books_format": "Format buku yang baru",
   "tabs_order": "Urutan daftar buku",

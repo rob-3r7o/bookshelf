@@ -1,5 +1,5 @@
 // Registry and hook for keyboard shortcuts (provider: shortcuts-provider.tsx).
-import { createContext, useContext, useEffect, useRef } from 'react';
+import { createContext, useContext, useLayoutEffect, useRef } from 'react';
 import type { StringKey } from '../../core/i18n/en';
 import type { ShortcutScope } from './shortcuts';
 
@@ -48,12 +48,12 @@ export function useShortcut(
 ): void {
   const registry = useShortcutRegistry();
   const handlerRef = useRef(handler);
-  useEffect(() => {
+  useLayoutEffect(() => {
     handlerRef.current = handler;
   });
   const { scope = 'global', description, enabled = true } = options;
   const keysId = typeof keys === 'string' ? keys : keys.join('\n');
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!enabled) return undefined;
     return registry.register({
       keys: keysId.split('\n'),

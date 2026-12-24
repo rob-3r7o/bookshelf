@@ -208,6 +208,8 @@
   "apperance": "Vzhled",
   "about": "O Aplikaci",
   "version": "Verze",
+  "source_code": "Zdrojový kód",
+  "source_code_description": "Zobrazit na GitHubu",
   "licence": "Licence",
   "default_books_format": "Výchozí formát knížky",
   "tabs_order": "Řazení seznamů knížek",

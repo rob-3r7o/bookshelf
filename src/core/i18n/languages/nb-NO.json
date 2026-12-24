@@ -192,6 +192,8 @@
   "apperance": "Utseende",
   "about": "Om",
   "version": "Versjon",
+  "source_code": "Kildekode",
+  "source_code_description": "Vis på GitHub",
   "licence": "Lisens",
   "default_books_format": "Forhåndsvalgte bokformat",
   "tabs_order": "Rekkefølge av boklister",

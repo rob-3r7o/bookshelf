@@ -18,9 +18,9 @@ export function NumberOfBooks({ filtered, total }: { filtered: number; total: nu
         pb: 1.25,
       }}
     >
-      <Typography sx={{ fontSize: 12 }}>{filtered}</Typography>
+      <Typography sx={{ fontSize: '0.75rem' }}>{filtered}</Typography>
       {filtered !== total ? (
-        <Typography sx={{ fontSize: 12 }} color="text.secondary">
+        <Typography sx={{ fontSize: '0.75rem' }} color="text.secondary">
           ({total})
         </Typography>
       ) : null}

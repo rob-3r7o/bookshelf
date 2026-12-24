@@ -208,6 +208,8 @@
   "apperance": "Wygląd",
   "about": "O aplikacji",
   "version": "Wersja",
+  "source_code": "Kod źródłowy",
+  "source_code_description": "Zobacz na GitHubie",
   "licence": "Licencja",
   "default_books_format": "Domyślny format książek",
   "tabs_order": "Kolejność list książek",

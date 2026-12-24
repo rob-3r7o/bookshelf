@@ -107,7 +107,7 @@ export function DisplayScreen() {
           ) : null}
           {isGrid ? (
             <Box sx={{ pt: 1 }}>
-              <Typography id="grid-size-label" sx={{ fontSize: 14, fontWeight: 'bold' }}>
+              <Typography id="grid-size-label" sx={{ fontSize: '0.875rem', fontWeight: 'bold' }}>
                 {t('grid_size')} <span data-testid="grid-size-value">({s.gridSize})</span>
               </Typography>
               <Slider

@@ -129,6 +129,8 @@
   "theme_mode_light": "Modu argia",
   "about": "Honi buruz",
   "version": "Bertsioa",
+  "source_code": "Iturburu kodea",
+  "source_code_description": "Ikusi GitHub-en",
   "licence": "Lizentzia",
   "tabs_order": "Liburu-zerrenden ordena",
   "backup_and_restore": "Babeskopia eta leheneratzea",

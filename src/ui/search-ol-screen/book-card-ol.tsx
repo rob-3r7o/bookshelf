@@ -22,10 +22,13 @@ export interface BookCardOlProps {
 function Figure({ value, label }: { value: number; label: string }) {
   return (
     <Box>
-      <Typography component="div" sx={{ fontSize: 14, fontWeight: 'bold', letterSpacing: 1 }}>
+      <Typography
+        component="div"
+        sx={{ fontSize: '0.875rem', fontWeight: 'bold', letterSpacing: 1 }}
+      >
         {value}
       </Typography>
-      <Typography component="div" sx={{ fontSize: 12, letterSpacing: 1 }}>
+      <Typography component="div" sx={{ fontSize: '0.75rem', letterSpacing: 1 }}>
         {label}
       </Typography>
     </Box>
@@ -93,17 +96,22 @@ export function BookCardOl({ doc, onChooseEdition, onAddBook, index }: BookCardO
           // Focus target after a search (first result): not a tab stop.
           tabIndex={-1}
           data-result-index={index}
-          sx={{ fontSize: 15, fontWeight: 'bold', overflowWrap: 'anywhere', outline: 'none' }}
+          sx={{
+            fontSize: '0.9375rem',
+            fontWeight: 'bold',
+            overflowWrap: 'anywhere',
+            outline: 'none',
+          }}
         >
           <bdi>{title}</bdi>
         </Typography>
         {doc.subtitle ? (
-          <Typography sx={{ fontSize: 13, overflowWrap: 'anywhere' }}>
+          <Typography sx={{ fontSize: '0.8125rem', overflowWrap: 'anywhere' }}>
             <bdi>{doc.subtitle}</bdi>
           </Typography>
         ) : null}
         {authors !== '' ? (
-          <Typography sx={{ fontSize: 14, overflowWrap: 'anywhere' }}>
+          <Typography sx={{ fontSize: '0.875rem', overflowWrap: 'anywhere' }}>
             <bdi>{authors}</bdi>
           </Typography>
         ) : null}

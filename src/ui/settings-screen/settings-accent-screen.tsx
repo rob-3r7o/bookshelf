@@ -107,6 +107,7 @@ export function SettingsAccentScreen() {
                 height: 48,
                 borderRadius: '50%',
                 bgcolor: toHex(value),
+                forcedColorAdjust: 'none',
                 color: contrastRatio(value, 0) > contrastRatio(value, 0xffffff) ? '#000' : '#FFF',
                 border: 1,
                 borderColor: 'divider',

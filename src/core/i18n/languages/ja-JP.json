@@ -183,6 +183,8 @@
   "apperance": "表示",
   "about": "アプリについて",
   "version": "バージョン",
+  "source_code": "ソースコード",
+  "source_code_description": "GitHub で見る",
   "licence": "ライセンス",
   "default_books_format": "デフォルトの本の種類",
   "tabs_order": "ブックリストの順番",

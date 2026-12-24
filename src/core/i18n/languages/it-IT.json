@@ -208,6 +208,8 @@
   "apperance": "Aspetto",
   "about": "Informazioni",
   "version": "Versione",
+  "source_code": "Codice sorgente",
+  "source_code_description": "Mostra su GitHub",
   "licence": "Licenza",
   "default_books_format": "Formato libri predefinito",
   "tabs_order": "Ordine liste libri",

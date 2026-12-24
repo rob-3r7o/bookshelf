@@ -173,6 +173,8 @@
   "apperance": "Ulkoasu",
   "about": "Tietoja",
   "version": "Versio",
+  "source_code": "Lähdekoodi",
+  "source_code_description": "Katso GitHubissa",
   "licence": "Lisenssi",
   "tabs_order": "Kirjaluetteloiden järjestys",
   "download_missing_covers": "Lataa puuttuvat kannet",

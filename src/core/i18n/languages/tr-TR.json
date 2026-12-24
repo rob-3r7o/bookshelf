@@ -192,6 +192,8 @@
   "apperance": "Görünüm",
   "about": "Hakkında",
   "version": "Sürüm",
+  "source_code": "Kaynak kodu",
+  "source_code_description": "GitHub'da görün",
   "licence": "Lisans",
   "default_books_format": "Öntanımlı kitap biçimi",
   "tabs_order": "Kitap listeleri sırası",

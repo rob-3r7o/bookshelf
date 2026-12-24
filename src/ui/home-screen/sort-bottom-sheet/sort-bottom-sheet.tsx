@@ -72,7 +72,7 @@ function ChipStrip({
   const id = useId();
   return (
     <Box component="section" aria-labelledby={id} data-testid={testId}>
-      <Typography id={id} component="h3" sx={{ fontSize: 14, fontWeight: 'bold', mb: 1 }}>
+      <Typography id={id} component="h3" sx={{ fontSize: '0.875rem', fontWeight: 'bold', mb: 1 }}>
         {label}
       </Typography>
       <Box role="group" aria-labelledby={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>

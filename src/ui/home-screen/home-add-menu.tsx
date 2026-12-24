@@ -11,7 +11,7 @@ import { t } from '../../core/i18n/en';
 import { lookupIsbn, type LookupIsbnResult } from '../../logic/open-library/lookup-isbn';
 import { toPrefillParams } from '../../logic/open-library/prefill-params';
 import { useAppStores } from '../app-shell/app-stores';
-import { BOTTOM_NAV_HEIGHT } from '../app-shell/navigation';
+import { ABOVE_BOTTOM_NAV } from '../app-shell/navigation';
 import { ResponsiveMenu } from '../app-shell/responsive-menu';
 import { bookNewPath, listSlug, openLibrarySearchPath } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
@@ -97,7 +97,7 @@ export function HomeAddMenu({ status, panelWidth }: { status: BookStatus; panelW
         sx={{
           position: 'fixed',
           right: 16 + panelWidth,
-          bottom: layout === 'phone' ? BOTTOM_NAV_HEIGHT + 16 : 24,
+          bottom: layout === 'phone' ? ABOVE_BOTTOM_NAV : 24,
         }}
       >
         <AddIcon />

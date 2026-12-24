@@ -4,6 +4,7 @@ import CloseIcon from '@mui/icons-material/Close';
 import { Button, IconButton, Snackbar } from '@mui/material';
 import { useCallback, useMemo, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../core/i18n/en';
+import { ABOVE_BOTTOM_NAV } from './navigation';
 import { SnackbarContext, type Notifier, type SnackbarOptions } from './snackbar-context';
 
 interface Entry extends SnackbarOptions {
@@ -63,7 +64,7 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
         onClose={close}
         slotProps={{ transition: { onExited: showNext } }}
         // Above the bottom navigation bar on phones.
-        sx={{ bottom: { xs: 72, sm: 24 } }}
+        sx={{ bottom: { xs: ABOVE_BOTTOM_NAV, sm: 24 } }}
         action={
           <>
             {current?.action ? (

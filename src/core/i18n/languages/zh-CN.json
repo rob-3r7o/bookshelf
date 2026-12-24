@@ -192,6 +192,8 @@
   "apperance": "外观",
   "about": "关于",
   "version": "版本",
+  "source_code": "源码",
+  "source_code_description": "在 GitHub 上查看",
   "licence": "软件许可",
   "default_books_format": "默认书籍格式",
   "tabs_order": "书籍列表排序",
