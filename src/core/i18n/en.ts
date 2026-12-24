@@ -828,8 +828,8 @@ export const en = {
   bookshelf_goal_month_title: 'Monthly goal: {}',
   bookshelf_goal_month_books: 'Books finished this month',
   bookshelf_goal_month_pages: 'Pages finished this month',
-  bookshelf_goal_months_books: 'Months with the book goal reached: {} of {}',
-  bookshelf_goal_months_pages: 'Months with the page goal reached: {} of {}',
+  bookshelf_goal_months_books: 'Months with the book goal reached: {}\u00a0of\u00a0{}',
+  bookshelf_goal_months_pages: 'Months with the page goal reached: {}\u00a0of\u00a0{}',
 } as const;
 
 export type Dictionary = typeof en;

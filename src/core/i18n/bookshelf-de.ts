@@ -549,6 +549,6 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_goal_month_title: 'Monatsziel: {}',
   bookshelf_goal_month_books: 'Diesen Monat gelesene Bücher',
   bookshelf_goal_month_pages: 'Diesen Monat gelesene Seiten',
-  bookshelf_goal_months_books: 'Monate mit erreichtem Bücherziel: {} von {}',
-  bookshelf_goal_months_pages: 'Monate mit erreichtem Seitenziel: {} von {}',
+  bookshelf_goal_months_books: 'Monate mit erreichtem Bücherziel: {}\u00a0von\u00a0{}',
+  bookshelf_goal_months_pages: 'Monate mit erreichtem Seitenziel: {}\u00a0von\u00a0{}',
 };
