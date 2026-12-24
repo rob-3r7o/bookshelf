@@ -18,9 +18,9 @@ can be downloaded from Settings.
 
 - **Progress.** Note the page or the percentage you have reached in a book. The app shows how far you
   are and when you are likely to finish, from your pace over the last 30 days at most.
-- **Series.** A book can have a series and a number in it. A page lists all series with their books in
-  reading order, and a book shows the next one to read. Goodreads imports take the series out of
-  titles such as "Title (Series, #2)".
+- **Series.** A book can have a series and a number in it. A page lists all series and says what to
+  read next in each; a series shows its books in reading order. Goodreads imports take the series
+  out of titles such as "Title (Series, #2)".
 - **Quotes.** Save passages from a book, with the page if you like. A page has all of them and searches
   them by their words, title or author.
 
@@ -70,7 +70,8 @@ backup and restore, appearance, language, diagnostics, and third-party licences 
   last backup is over 30 days old or was never made. It can be turned off.
 - **CSV.** Export to CSV, or import from Openreads, Goodreads, BookWyrm or StoryGraph. A summary
   comes first, and books that seem to be in the library already are skipped unless you say
-  otherwise.
+  otherwise. The last import can be undone for 30 days: its books are removed, except those you have
+  changed since or given a cover of your own.
 - **Appearance.** Light, dark or system theme, AMOLED black, an accent colour, 15 fonts and the
   rating as stars or a number. A font is downloaded when you choose it, then works offline.
 - **Missing covers.** Downloaded from Open Library, by edition when the book has one, else by ISBN.
