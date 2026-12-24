@@ -20,7 +20,7 @@ export const bookshelfEs: BookshelfTexts = {
     '¿Aún no lo lee? Mantén quieto el código de barras dentro del recuadro, enciende la linterna si tienes o escribe el ISBN abajo.',
   bookshelf_scanner_preview: 'Vista previa de la cámara',
   bookshelf_scanner_permission_denied:
-    'Se ha denegado el permiso de la cámara. Permite el acceso a este sitio en la configuración del navegador o escribe el ISBN abajo.',
+    'Se ha denegado el permiso de la cámara. Permite que este sitio acceda a la cámara en la configuración del navegador o escribe el ISBN abajo.',
   bookshelf_scanner_no_camera:
     'No se ha encontrado ninguna cámara utilizable en este dispositivo. Escribe el ISBN abajo.',
   bookshelf_scanner_unsupported:
