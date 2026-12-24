@@ -30,6 +30,19 @@ export default tseslint.config(
     rules: {
       // TypeScript already checks undefined names.
       'no-undef': 'off',
+      // Unbundled, in development and in the tests, the whole package is thousands of files.
+      '@typescript-eslint/no-restricted-imports': [
+        'error',
+        {
+          paths: [
+            {
+              name: '@mui/icons-material',
+              message: "Import an icon by itself: '@mui/icons-material/Add'.",
+              allowTypeImports: true,
+            },
+          ],
+        },
+      ],
     },
   },
   {

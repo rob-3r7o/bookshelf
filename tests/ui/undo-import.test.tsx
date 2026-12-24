@@ -177,7 +177,7 @@ describe('undoing an import from the entry', () => {
     lib.sql.exec("UPDATE web_meta SET value = 'damaged' WHERE key = 'last_import'");
     act(() => lib.events.emit({ kind: 'books' }));
     await waitFor(() => expect(screen.queryByRole('button', { name: UNDO })).toBeNull(), LATER);
-  });
+  }, 15_000); // three imports, and each time the pause between two looks at the library
 
   it('a question about one import never becomes a question about the next', async () => {
     const { show, importBooks, stores, repo } = await setup();

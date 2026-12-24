@@ -1,6 +1,7 @@
 // Port of lib/ui/statistics_screen/widgets/reading_goal_card.dart, with
 // Statistics._buildReadingGoal/_setChallenge. Monthly goals are Bookshelf's own.
-import { Add, Remove } from '@mui/icons-material';
+import Add from '@mui/icons-material/Add';
+import Remove from '@mui/icons-material/Remove';
 import {
   Alert,
   Box,
