@@ -66,6 +66,15 @@ describe('the actions', () => {
     expect(await stored()).toEqual([a, changed, c]);
   });
 
+  it('put a quote back once when Undo is pressed twice', async () => {
+    const [a, b] = [quote('a', '01', 5), quote('b', '02')];
+    const { repo, id, stored } = await setup(a, b);
+    await removeQuote(repo, id, a);
+    const undo = () => restoreQuote(repo, id, a, 0);
+    expect(await Promise.all([undo(), undo()])).toEqual([true, true]);
+    expect(await stored()).toEqual([a, b]);
+  });
+
   it('write nothing when the quote was changed elsewhere', async () => {
     const { repo, id, stored } = await setup(quote('now'));
     expect(await changeQuote(repo, id, quote('before'), quote('mine'))).toBe(false);

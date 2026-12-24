@@ -162,9 +162,10 @@ export const removeQuote = (repo: Repository, id: number, quote: Quote) =>
     return at < 0 ? null : b.copyWith({ quotes: b.quotes.filter((_, i) => i !== at) });
   });
 
-/** Undoes `removeQuote`, at the place it had. */
+/** Undoes `removeQuote`, at the place it had; once, even if Undo was pressed twice. */
 export const restoreQuote = (repo: Repository, id: number, quote: Quote, index: number) =>
   applyToCurrent(repo, id, (b) => {
+    if (indexOfQuote(b, quote) >= 0) return b;
     const at = index < 0 ? b.quotes.length : index;
     return b.copyWith({ quotes: [...b.quotes.slice(0, at), quote, ...b.quotes.slice(at)] });
   });
