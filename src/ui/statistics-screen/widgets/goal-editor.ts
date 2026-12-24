@@ -1,4 +1,4 @@
-export const MAX_GOAL = 999999;
+import { MAX_GOAL } from '../../../model/yearly-challenge';
 
 export function parseGoalInput(value: string): number | null | 'invalid' {
   if (value === '') return null;

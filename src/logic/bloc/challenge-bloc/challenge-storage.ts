@@ -10,7 +10,7 @@ import {
   withLibraryLock,
   type AsyncDb,
 } from '../../../core/helpers/backup/backup-general';
-import { YearlyChallenge } from '../../../model/yearly-challenge';
+import { YearlyChallenge, type MonthlyGoal } from '../../../model/yearly-challenge';
 import type { LibraryEvents } from '../../../resources/library-events';
 
 export const CHALLENGES_META_KEY = 'reading_challenges';
@@ -76,9 +76,9 @@ export class ChallengeStorage {
     books: number | null,
     pages: number | null,
     expected: Pick<ChallengeSnapshot, 'raw' | 'coversGeneration'>,
+    monthly?: MonthlyGoal | null,
   ): Promise<'saved' | 'conflict'> {
-    const entry = JSON.stringify(new YearlyChallenge(year, books, pages));
-    parseChallenges(entry);
+    parseChallenges(JSON.stringify(new YearlyChallenge(year, books, pages)));
     const result = await withLibraryLock(async () => {
       const raw = await this.load();
       if (
@@ -86,32 +86,29 @@ export class ChallengeStorage {
         (await currentCoverGeneration(this.db)) !== expected.coversGeneration
       )
         return 'conflict' as const;
-      const kept =
-        raw === null
-          ? []
-          : raw
-              .split(CHALLENGE_SEPARATOR)
-              .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
-      await this.saveUnlocked([...kept, entry].join(CHALLENGE_SEPARATOR));
+      await this.saveUnlocked(withYear(raw, year, books, pages, monthly));
       return 'saved' as const;
     });
     if (result === 'saved') this.events.emit({ kind: 'challenges' });
     return result;
   }
 
-  /** `ChangeChallengeEvent`: replace the entry for `year` (moved to the end), or add it. */
-  async change(year: number, books: number | null, pages: number | null): Promise<void> {
-    const entry = JSON.stringify(new YearlyChallenge(year, books, pages));
-    parseChallenges(entry); // same validation as save(): integers only
+  /**
+   * `ChangeChallengeEvent`: replace the entry for `year` (moved to the end), or add it. Without
+   * `monthly` the year keeps the monthly goal it has; null removes it.
+   */
+  async change(
+    year: number,
+    books: number | null,
+    pages: number | null,
+    monthly?: MonthlyGoal | null,
+  ): Promise<void> {
+    // The same validation as save(): integers only.
+    parseChallenges(JSON.stringify(new YearlyChallenge(year, books, pages)));
     // Read-modify-write under the library lock: concurrent changes and restores can't
     // overwrite each other.
     await withLibraryLock(async () => {
-      const raw = await this.load();
-      if (raw === null) return this.saveUnlocked(entry);
-      const kept = raw
-        .split(CHALLENGE_SEPARATOR)
-        .filter((s) => YearlyChallenge.fromJSON(parseObject(s)).year !== year);
-      return this.saveUnlocked([...kept, entry].join(CHALLENGE_SEPARATOR));
+      await this.saveUnlocked(withYear(await this.load(), year, books, pages, monthly));
     });
     this.events.emit({ kind: 'challenges' });
   }
@@ -119,6 +116,29 @@ export class ChallengeStorage {
   private async saveUnlocked(raw: string | null): Promise<void> {
     await this.db.batch([saveChallengesStatement(raw)]);
   }
+}
+
+/**
+ * `raw` with the goal of `year` replaced by this one, at the end; the other years keep their text.
+ * `monthly` undefined: the year keeps the monthly goal of its first entry, the one that is shown.
+ */
+function withYear(
+  raw: string | null,
+  year: number,
+  books: number | null,
+  pages: number | null,
+  monthly: MonthlyGoal | null | undefined,
+): string {
+  const entries = (raw === null ? [] : raw.split(CHALLENGE_SEPARATOR)).map((text) => ({
+    text,
+    goal: YearlyChallenge.fromJSON(parseObject(text)),
+  }));
+  const had = entries.find((entry) => entry.goal.year === year)?.goal.monthly ?? null;
+  const next = new YearlyChallenge(year, books, pages, monthly === undefined ? had : monthly);
+  return [
+    ...entries.filter((entry) => entry.goal.year !== year).map((entry) => entry.text),
+    JSON.stringify(next),
+  ].join(CHALLENGE_SEPARATOR);
 }
 
 /** Parse a `reading_challenges` / `challenges.backup` string. Throws on malformed input. */

@@ -817,6 +817,19 @@ export const en = {
   bookshelf_quotes_empty: 'No quotes yet. Open a book and add one.',
   bookshelf_quotes_not_found: 'No quotes found.',
   bookshelf_quotes_show_more: 'Show more',
+  // Monthly goals: the editor, this month's progress and the months reached (of the months that count).
+  bookshelf_goal_add_monthly: 'Add a monthly goal',
+  bookshelf_goal_books_a_month: 'Books a month',
+  bookshelf_goal_pages_a_month: 'Pages a month',
+  bookshelf_goal_increase_monthly_books: 'Increase monthly books goal',
+  bookshelf_goal_decrease_monthly_books: 'Decrease monthly books goal',
+  bookshelf_goal_increase_monthly_pages: 'Increase monthly pages goal',
+  bookshelf_goal_decrease_monthly_pages: 'Decrease monthly pages goal',
+  bookshelf_goal_month_title: 'Monthly goal: {}',
+  bookshelf_goal_month_books: 'Books finished this month',
+  bookshelf_goal_month_pages: 'Pages finished this month',
+  bookshelf_goal_months_books: 'Months with the book goal reached: {} of {}',
+  bookshelf_goal_months_pages: 'Months with the page goal reached: {} of {}',
 } as const;
 
 export type Dictionary = typeof en;

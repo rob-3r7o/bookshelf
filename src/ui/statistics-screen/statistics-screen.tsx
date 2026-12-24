@@ -307,7 +307,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 period={
                   selected === 'all' ? statisticsForYear(state.statistics!, currentYear) : period
                 }
-                today={goalYear === currentYear ? today : null}
+                today={today}
                 snapshot={state.goals!}
                 generation={state.generation}
                 onEditStart={() => setEditing({ generation: state.generation, key: goalKey })}

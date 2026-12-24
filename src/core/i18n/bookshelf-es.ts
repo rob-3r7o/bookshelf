@@ -519,4 +519,17 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_quotes_empty: 'Aún no hay citas. Abre un libro y añade una.',
   bookshelf_quotes_not_found: 'No se han encontrado citas.',
   bookshelf_quotes_show_more: 'Mostrar más',
+  // Monthly goals: the editor, this month's progress and the months reached (of the months that count).
+  bookshelf_goal_add_monthly: 'Añadir un objetivo mensual',
+  bookshelf_goal_books_a_month: 'Libros al mes',
+  bookshelf_goal_pages_a_month: 'Páginas al mes',
+  bookshelf_goal_increase_monthly_books: 'Aumentar el objetivo mensual de libros',
+  bookshelf_goal_decrease_monthly_books: 'Reducir el objetivo mensual de libros',
+  bookshelf_goal_increase_monthly_pages: 'Aumentar el objetivo mensual de páginas',
+  bookshelf_goal_decrease_monthly_pages: 'Reducir el objetivo mensual de páginas',
+  bookshelf_goal_month_title: 'Objetivo mensual: {}',
+  bookshelf_goal_month_books: 'Libros terminados este mes',
+  bookshelf_goal_month_pages: 'Páginas terminadas este mes',
+  bookshelf_goal_months_books: 'Meses con el objetivo de libros cumplido: {} de {}',
+  bookshelf_goal_months_pages: 'Meses con el objetivo de páginas cumplido: {} de {}',
 };
