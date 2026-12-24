@@ -64,6 +64,18 @@ describe('nextInSeries', () => {
   it('is the gap when the last one is finished', () =>
     expect(next(read, forLater, read)).toBe('2'));
   it('is none when all are finished', () => expect(next(read, read)).toBeNull());
+  it('is not another edition of a book that is finished', () => {
+    const [paper, ebook, third] = [
+      book('Two, paper', 'Saga', 2, read),
+      book('Two, e-book', 'Saga', 2),
+      book('Three', 'Saga', 3),
+    ];
+    expect(nextInSeries([paper, ebook, third])?.title).toBe('Three');
+    expect(nextInSeries([ebook, paper, third])?.title).toBe('Three');
+    expect(nextInSeries([paper, ebook])).toBeNull();
+    // Books without a number are different books.
+    expect(nextInSeries([book('A', 'Saga', null, read), book('B', 'Saga')])?.title).toBe('B');
+  });
 });
 
 it('allSeries counts the finished books, by name of the series', () => {

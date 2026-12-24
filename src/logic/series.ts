@@ -36,21 +36,25 @@ export interface Series {
   readonly next: Book | null;
 }
 
+const isFinished = (book: Book) => book.status === BookStatus.read;
+
 /**
  * The first book after the last finished one that is not finished itself; if there is none, the
- * first that was left out.
+ * first that was left out. Another edition of a finished book, one with its number, is not unread.
  */
 export function nextInSeries(ordered: readonly Book[]): Book | null {
-  const unread = (book: Book) => book.status !== BookStatus.read;
+  const finished = new Set(ordered.filter(isFinished).map((book) => book.seriesNumber));
+  const unread = (book: Book) =>
+    !isFinished(book) && (book.seriesNumber === null || !finished.has(book.seriesNumber));
   let after = ordered.length;
-  while (after > 0 && unread(ordered[after - 1]!)) after--;
-  return ordered[after] ?? ordered.find(unread) ?? null;
+  while (after > 0 && !isFinished(ordered[after - 1]!)) after--;
+  return ordered.slice(after).find(unread) ?? ordered.find(unread) ?? null;
 }
 
 const seriesOf = (name: string, books: readonly Book[]): Series => ({
   name,
   books,
-  finished: books.filter((book) => book.status === BookStatus.read).length,
+  finished: books.filter(isFinished).length,
   next: nextInSeries(books),
 });
 
