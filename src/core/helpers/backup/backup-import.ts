@@ -127,7 +127,7 @@ export function unreadableEntry(index: number, e: unknown): SkippedEntry {
 /**
  * The entries of a books.backup file, still encoded, to be decoded one at a time: a v4 file holds the covers as number
  * lists and can be larger than the longest string a browser allows. The first v2 backups' `|||||`
- * separates entries only between braces.
+ * separates entries only between braces, and not inside a text: two tags can be `{a}|||||{b}`.
  */
 export function* splitBookEntries(bytes: Uint8Array): Generator<Uint8Array> {
   const AT = 0x40;
@@ -139,11 +139,20 @@ export function* splitBookEntries(bytes: Uint8Array): Generator<Uint8Array> {
   // The byte order mark is dropped at the start of the file only, as when decoding it whole.
   let start = bytes[0] === 0xef && bytes[1] === 0xbb && bytes[2] === 0xbf ? 3 : 0;
   if (start === bytes.length) return;
+  /** Whether `at` is between the quotation marks of a JSON string. */
+  const inText = (at: number) => {
+    let inside = false;
+    for (let i = start; i < at; i++) {
+      if (bytes[i] === 0x5c) i++;
+      else if (bytes[i] === 0x22) inside = !inside;
+    }
+    return inside;
+  };
   for (let i = start; i < bytes.length; i++) {
     const byte = bytes[i];
     if (byte !== AT && byte !== BAR) continue;
     const between = byte === BAR && i > start && bytes[i - 1] === 0x7d && bytes[i + 5] === 0x7b;
-    if (!isRun(i, byte) || (byte === BAR && !between)) continue;
+    if (!isRun(i, byte) || (byte === BAR && (!between || inText(i)))) continue;
     yield bytes.subarray(start, i);
     start = i + BOOK_SEPARATOR.length;
     i = start - 1;

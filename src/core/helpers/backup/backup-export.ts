@@ -11,6 +11,7 @@ import {
   BackupError,
   CHALLENGES_FILE,
   INFO_FILE,
+  LEGACY_BOOK_SEPARATOR,
   SETTINGS_FILE,
   withLibraryLock,
   type Library,
@@ -78,7 +79,9 @@ export async function createBackupUnlocked(
         report.missingCovers.push(book.id);
       }
     }
-    entries.push(JSON.stringify(out.toJSON()));
+    // Openreads splits at the old separator inside a text too, and two tags in braces make it:
+    // with one character escaped the JSON says the same.
+    entries.push(JSON.stringify(out.toJSON()).replaceAll(LEGACY_BOOK_SEPARATOR, '}\\u007c||||{'));
   }
 
   const text = (s: string): ZipEntry => ({ bytes: strToU8(s), store: false });
