@@ -1,5 +1,7 @@
 // P9-5: the authors and tags read most, pages per day, months and days in a row.
 import { expect, test } from '../fixtures';
+import { useLanguage } from '../helpers/language';
+import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
 
 const finished = (id: number, day: string, extra: Partial<BookSpec> = {}): BookSpec => ({
@@ -58,3 +60,18 @@ for (const viewport of [
     await expect(page).toHaveURL(/\/similar\/author\/Marta%20Ferreira$/);
   });
 }
+
+// The longest words: "Durchschnittliche Seitenzahl" in a card, "Année des statistiques" on a field.
+for (const tag of ['de-DE', 'fr-FR'])
+  test(`320 px and twice the text size, ${tag}: nothing is cut off`, async ({ page }) => {
+    await page.setViewportSize({ width: 320, height: 700 });
+    await useLanguage(page, tag);
+    await page.goto('/');
+    await restoreLibrary(page, BOOKS);
+    for (const path of ['/statistics', '/statistics?year=2020']) {
+      await page.goto(path);
+      await expect(page.getByTestId('top-author')).toBeVisible();
+      await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+      await expect.poll(() => layoutProblems(page), path).toEqual([]);
+    }
+  });

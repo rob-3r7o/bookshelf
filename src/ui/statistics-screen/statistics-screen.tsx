@@ -213,7 +213,20 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
   return (
     <>
       <ScreenAppBar title={t('statistics')} actions={<SettingsOverflowMenu />} />
-      <Container data-testid="route-statistics" maxWidth="lg" sx={{ py: 3, minWidth: 0 }}>
+      <Container
+        data-testid="route-statistics"
+        maxWidth="lg"
+        sx={{
+          py: 3,
+          minWidth: 0,
+          // A long word at a large text size, such as the German for "average", is not cut off. Only
+          // then with hyphens: they also part words that would fit on the next line.
+          '& h2, & h3': {
+            overflowWrap: 'anywhere',
+            '@media (max-width: 22rem)': { hyphens: 'auto' },
+          },
+        }}
+      >
         {goalRestored && (
           <Box role="alert">
             <Typography>{t('bookshelf_goal_restored_conflict')}</Typography>
@@ -248,7 +261,7 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
         {state.status === 'ready-empty' && <Typography>{t('add_books_and_come_back')}</Typography>}
         {period && years && (
           <>
-            <FormControl sx={{ minWidth: 180, maxWidth: '100%', mb: 3 }}>
+            <FormControl sx={{ minWidth: 'min(11.25rem, 100%)', maxWidth: '100%', mb: 3 }}>
               <InputLabel id="statistics-year-label">{t('bookshelf_stats_select_year')}</InputLabel>
               <Select
                 labelId="statistics-year-label"
@@ -267,7 +280,9 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
               </Select>
             </FormControl>
             {selected !== 'all' && others.length > 0 && (
-              <FormControl sx={{ minWidth: 180, maxWidth: '100%', mb: 3, ml: { sm: 2 } }}>
+              <FormControl
+                sx={{ minWidth: 'min(11.25rem, 100%)', maxWidth: '100%', mb: 3, ml: { sm: 2 } }}
+              >
                 <InputLabel id="statistics-compare-label" shrink>
                   {t('bookshelf_compare_with')}
                 </InputLabel>
