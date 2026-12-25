@@ -4,12 +4,14 @@ import type { Polite } from '../../../scripts/discover/http';
 import { indexWorks } from '../../../scripts/discover/match';
 import { pairsText, ratedWorks, readPairs } from '../../../scripts/discover/rated-works';
 import { noState } from '../../../scripts/discover/state';
+import { WITNESS } from '../../../scripts/discover/witness';
 import { rated } from './works';
 
 /** Open Library with a few works; `asked` has the kinds of questions. */
 function library(works: Readonly<Record<number, [title: string, author: string]>>) {
   const asked: string[] = [];
-  const docs = Object.entries(works).map(([id, [title, author]]) => ({
+  const known = { ...works, [WITNESS.work]: ['1984', 'George Orwell'] as const };
+  const docs = Object.entries(known).map(([id, [title, author]]) => ({
     key: `/works/OL${id}W`,
     title,
     author_key: ['OL1A'],

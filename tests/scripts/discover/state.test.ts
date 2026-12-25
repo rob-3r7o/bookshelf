@@ -38,8 +38,19 @@ describe('what the builder remembers', () => {
     expect(readState(stateText(state))).toEqual(state);
   });
 
+  it('forgets the covers of which the first version knew nothing', () => {
+    const state = noState();
+    state.covers.set(7, { title: 'La marée', languages: ['fre'] }).set(8, null);
+    state.facts.set(12, null);
+    const read = readState(stateText(state).replace('"format":2', '"format":1'));
+    expect([...read.covers.keys()]).toEqual([7]);
+    expect(read.facts).toEqual(state.facts);
+    // Only once: from then on it is what Open Library said.
+    expect([...readState(stateText(state)).covers.keys()]).toEqual([7, 8]);
+  });
+
   it('is empty when the file is missing, damaged or of another kind', () => {
-    for (const text of [null, '', '{"format":1', '[]', '{"format":2}', '{"format":1}'])
+    for (const text of [null, '', '{"format":1', '[]', '{"format":3}', '{"format":1}'])
       expect(readState(text)).toEqual(noState());
   });
 

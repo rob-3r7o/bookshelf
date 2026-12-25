@@ -55,7 +55,7 @@ The file is under the licence of goodbooks-10k, CC BY-SA 4.0.
    readers of the most similar rated books like, and the well-known books lead to some of them. Of a
    series a list names only the volume that people begin with, or the next one: the app suggests no
    others.
-6. **The size**: at most 1.5 MB with gzip. The least likely books are left out until it fits.
+6. **The size**: at most 1.5 MB as the site sends it. The least likely books are left out until it fits.
 
 Weights have one scale for the whole file: a weak link of one book is as weak as that of another.
 
@@ -113,7 +113,9 @@ changed, and those that wait. Please read it.
   and then in quarters, after all the others; what is still open is left to the next run, and the
   report says how much that is. With more than 1,000 answers missing, the next catalogue is made
   after a week and not after a month.
-- The same holds when the time is up (`--minutes`), and when a server fails so often that nothing more
+- Now and then its answer is empty although it knows the books. So a question also names one that every
+  source surely has (`witness.ts`): when even that is missing, it was no answer.
+- Questions are also left to the next run when the time is up (`--minutes`), and when a server fails so often that nothing more
   is asked of it. At GitHub that is after 180 minutes: the last question and the writing need the rest
   of the step's 220. Mostly it is done long before; when Open Library is slow, a first run is not.
 - Without the lists of the most read works, or with less than 80% of what Wikidata knows, there is no
