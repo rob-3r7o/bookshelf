@@ -88,13 +88,14 @@ export function tasteOf(books: Books, library: Library, tuning: Tuning): Taste {
   const linked = new Float32Array(books.count);
   let evidence = 0;
   for (const { id, value } of signs) {
-    evidence += Math.max(0, value);
+    evidence += value > 0 ? value : -value * tuning.against;
     if (id >= books.known) continue;
     for (let slot = links.start[id]!; slot < links.start[id + 1]!; slot++)
       linked[links.to[slot]!]! += value * links.there[slot]!;
   }
   const certainty = evidence / (evidence + tuning.evidence);
-  const height = heightOf(linked);
+  // A reader who has only said what they do not want: the links lead to more of that.
+  const height = heightOf(linked) || heightOf(linked.map((value) => -value));
   const perLink = height === 0 ? 0 : (tuning.linked * certainty) / height;
 
   const genres = genresLiked(books, signs, tuning);
