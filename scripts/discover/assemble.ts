@@ -33,7 +33,12 @@ export interface Entry {
 const between = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value));
 
-export function assemble(entries: readonly Entry[], made: string): Catalogue {
+/** `pens`: a pen name and the main name of the same person, for those with books here. */
+export function assemble(
+  entries: readonly Entry[],
+  made: string,
+  pens: readonly (readonly [pen: string, main: string])[] = [],
+): Catalogue {
   const books = [...entries].sort((a, b) => b.readers - a.readers || a.work - b.work);
   const place = new Map(books.map(({ work }, at) => [work, at]));
   const names = () => {
@@ -109,5 +114,10 @@ export function assemble(entries: readonly Entry[], made: string): Catalogue {
       catalogue.also.push([at, title]);
     }
   });
-  return catalogue;
+  // Only for people who have a book here: the other name need not be on any.
+  const shown = new Set(authors.list);
+  const pen = pens
+    .filter((pair) => pair[0] !== pair[1] && pair.some((name) => shown.has(name)))
+    .map((pair): [number, number] => [authors.placeOf(pair[0]), authors.placeOf(pair[1])]);
+  return pen.length === 0 ? catalogue : { ...catalogue, pen };
 }

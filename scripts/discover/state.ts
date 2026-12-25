@@ -4,7 +4,7 @@
 import { askAll } from './ask-all.ts';
 import { RequestFailed } from './http.ts';
 import type { CoverEdition, EditionTitle, LanguageCode } from './open-library.ts';
-import type { Facts, Writer } from './wikidata.ts';
+import type { Facts, PersonNames, Writer } from './wikidata.ts';
 
 /** Everything is asked again after so many months. */
 const MONTHS = 6;
@@ -18,12 +18,16 @@ export interface State {
   works: Map<number, number>;
   /** By work; null when Wikidata does not know it. */
   facts: Map<number, Facts | null>;
+  /** The same of rated books, by Goodreads' number of the work. */
+  ratedFacts: Map<number, Facts | null>;
   /** By language and work; null when there is no edition of its own. */
   editions: Record<LanguageCode, Map<number, EditionTitle | null>>;
   /** The editions that the covers of works are of, by their numbers. */
   covers: Map<number, CoverEdition | null>;
   /** By the author's key at Open Library; null when Wikidata does not know the author. */
   writers: Map<string, Writer | null>;
+  /** The names of authors who have several, by the key; null when Wikidata does not know them. */
+  people: Map<string, PersonNames | null>;
 }
 
 export const noState = (): State => ({
@@ -31,9 +35,11 @@ export const noState = (): State => ({
   open: 0,
   works: new Map(),
   facts: new Map(),
+  ratedFacts: new Map(),
   editions: { en: new Map(), it: new Map(), de: new Map(), fr: new Map(), es: new Map() },
   covers: new Map(),
   writers: new Map(),
+  people: new Map(),
 });
 
 type Saved = {
@@ -42,21 +48,37 @@ type Saved = {
   open: number;
   works: [number, number][];
   facts: [number, Facts | null][];
+  /** Not in the first files. */
+  ratedFacts?: [number, Facts | null][];
   editions: Record<LanguageCode, [number, EditionTitle | null][]>;
   covers: [number, CoverEdition | null][];
   writers: [string, Writer | null][];
+  /** Not in the first files. */
+  people?: [string, PersonNames | null][];
 };
 
-export const stateText = ({ made, open, works, facts, editions, covers, writers }: State): string =>
+export const stateText = ({
+  made,
+  open,
+  works,
+  facts,
+  ratedFacts,
+  editions,
+  covers,
+  writers,
+  people,
+}: State): string =>
   JSON.stringify({
     format: 1,
     made,
     open,
     works: [...works],
     facts: [...facts],
+    ratedFacts: [...ratedFacts],
     editions: Object.fromEntries(Object.entries(editions).map(([code, of]) => [code, [...of]])),
     covers: [...covers],
     writers: [...writers],
+    people: [...people],
   });
 
 /** An empty state for a file that is missing or cannot be used: all of it can be asked again. */
@@ -71,6 +93,7 @@ export function readState(text: string | null): State {
       open: saved.open,
       works: new Map(saved.works),
       facts: new Map(saved.facts),
+      ratedFacts: new Map(saved.ratedFacts),
       editions: {
         en: new Map(en),
         it: new Map(it),
@@ -80,6 +103,7 @@ export function readState(text: string | null): State {
       },
       covers: new Map(saved.covers),
       writers: new Map(saved.writers),
+      people: new Map(saved.people),
     };
   } catch {
     return state;

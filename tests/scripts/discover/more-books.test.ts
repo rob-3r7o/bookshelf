@@ -47,6 +47,11 @@ describe('works that are no books to suggest', () => {
     ['erotica', work(1, 'Night Tide', 'Ann Lee', { subjects: ['Smut', 'Dark Romance', 'Love'] })],
     ['erotica', work(1, 'BDSM Tales', 'Ann Lee')],
     ['not to be suggested', work(1, 'Mein Kampf', 'Ann Lee')],
+    [
+      'not to be suggested',
+      work(1, 'Der Leviathan in der Staatslehre des Thomas Hobbes', 'Carl Schmitt'),
+    ],
+    ['not to be suggested', work(1, 'Industrial Society and Its Future', 'Ann Lee')],
     ['no cover', work(1, 'Night Tide', 'Ann Lee', { cover: 0 })],
   ])('%s', (reason, found) => expect(refusalOf(found)).toBe(reason));
 
@@ -68,6 +73,9 @@ describe('works that are no books to suggest', () => {
     work(1, 'Nonviolent Communication', 'Marshall B. Rosenberg'),
     work(1, 'The Life of Joseph Goebbels', 'Ann Lee'),
     work(1, 'Lettere dal mare', 'Ann Lee'),
+    // Single works are left out, not everything by their authors.
+    work(1, 'Land und Meer', 'Carl Schmitt'),
+    work(1, 'Leviathan', 'Ann Lee'),
     work(1, 'Life with Children Ages 2-7', 'Ann Lee'),
     // One reader's word among many.
     work(1, 'Night Tide', 'Ann Lee', { subjects: many('Erotica') }),
@@ -177,6 +185,10 @@ describe('titles, names and years of libraries', () => {
     expect(of([1998, 1999, 2003])).toBe(1998);
     expect(of([1901, 1998, 1999, 2003])).toBe(1998);
     expect(of([1901, 1998], [1990, 1995, 2001])).toBe(1998);
+    // Several wrong ones, and some among the author's other books as well.
+    expect(
+      of([1657, 1755, 1979, 1980], [1657, 1755, 1973, 1976, 1977, 1978, 1980, 1982, 1985]),
+    ).toBe(1979);
     // A classic that was printed again and again.
     expect(of([1851, 1892, 1920, 1950, 1990])).toBe(1851);
     expect(of([12, 1998])).toBe(1998);

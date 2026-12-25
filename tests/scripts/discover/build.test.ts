@@ -1,12 +1,17 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildCatalogue, type BuildOptions, type Services } from '../../../scripts/discover/build';
+import {
+  buildCatalogue,
+  fillGenres,
+  type BuildOptions,
+  type Services,
+} from '../../../scripts/discover/build';
 import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import { numbersOf } from '../../../scripts/discover/report';
 import { noState, readState, stateText, type State } from '../../../scripts/discover/state';
 import { parseCatalogue, type Catalogue } from '../../../src/model/discover/catalogue';
 import { authorsOf } from '../../../src/model/discover/finder';
-import { genresOf } from '../../../src/model/discover/genres';
+import { genreMask, genresOf } from '../../../src/model/discover/genres';
 
 const TODAY = '2026-12-25';
 
@@ -111,13 +116,14 @@ function world(down: readonly string[] = []): {
   };
   const files: Record<string, string> = {
     books: csv([
-      'book_id goodreads_book_id best_book_id isbn authors original_publication_year original_title title language_code work_ratings_count'.split(
+      'book_id goodreads_book_id best_book_id work_id isbn authors original_publication_year original_title title language_code work_ratings_count'.split(
         ' ',
       ),
       ...RATED.map((book) => [
         book.rated!,
         book.rated! * 1000,
         book.rated! * 1000,
+        book.rated! + 500,
         `${isbn10Of(book.rated!)}0`,
         book.author,
         '2001.0',
@@ -215,11 +221,14 @@ function world(down: readonly string[] = []): {
       }));
     }
     count('facts');
-    if (query.includes('?date') || !query.includes('"OL100W"')) return [];
+    if (query.includes('?date')) return [];
+    // The first book by Goodreads' number; at Open Library's stands a film that nobody asks for.
     return [
-      { ol: value('OL100W'), item: value('Q1'), label: value('The Silver Crown', 'en') },
-      { ol: value('OL100W'), item: value('Q1'), label: value('La corona d’argento', 'it') },
-    ];
+      { id: value('501'), item: value('Q1'), label: value('The Silver Crown', 'en') },
+      { id: value('501'), item: value('Q1'), label: value('La corona d’argento', 'it') },
+      { id: value('OL100W'), item: value('Q2'), label: value('Corona, il film', 'it') },
+      { id: value('OL110W'), item: value('Q3'), label: value('La corona muta', 'it') },
+    ].filter((row) => query.includes(`"${row.id.value}"`));
   };
   const polite = (json: (url: string, ask: Ask) => unknown): Polite => ({
     json: (url, ask = {}) =>
@@ -291,6 +300,7 @@ describe('the catalogue', () => {
     const [crown, river, guide] = [placeOf(100), placeOf(101), placeOf(120)];
     expect(catalogue.titles.it?.[crown]).toBe('La corona d’argento');
     expect(catalogue.titles.it?.[river]).toBe('Il fiume d’argento');
+    expect(catalogue.titles.it?.[placeOf(110)]).toBe('La corona muta');
     expect(catalogue.inSeries.map(([at, , number]) => [at, number])).toEqual([
       [crown, 1],
       [river, 2],
@@ -324,7 +334,7 @@ describe('the catalogue', () => {
   it('asks the second time only for what may have changed', async () => {
     const state = noState();
     const first = await build(state);
-    expect(first.asked).toMatchObject({ isbn: 1, title: 1, facts: 2 });
+    expect(first.asked).toMatchObject({ isbn: 1, title: 1, facts: 4 });
     const second = await build(readState(stateText(state)), { today: '2026-12-26' });
     expect(second.asked.isbn).toBeUndefined();
     expect(second.asked.title).toBeUndefined();
@@ -391,5 +401,30 @@ describe('the catalogue', () => {
     for (const { work } of RATED) expect(catalogue.work).toContain(work);
     // New books were chosen for being new, so they stay longest.
     expect(catalogue.work).toContain(301);
+  });
+});
+
+describe('a book without a genre', () => {
+  const book = (author: string, key: string, ...genres: Parameters<typeof genreMask>[0][]) => ({
+    work: { authors: [{ key, name: author }] },
+    authors: [author],
+    genre: genreMask(genres.flatMap((each) => [...each])),
+  });
+  /** What the first of the books is, after that. */
+  const genreOf = (list: ReturnType<typeof book>[]) => {
+    fillGenres(list);
+    return genresOf(list[0]!.genre);
+  };
+
+  it('gets those that three books of its author have in common', () => {
+    const [none, crime] = [book('Ann Lee', 'OL1A'), book('Ann Lee', 'OL1A', ['crime'])];
+    expect(genreOf([{ ...none }, crime, crime, crime])).toEqual(['crime']);
+    expect(genreOf([{ ...none }, crime, crime])).toEqual([]);
+  });
+
+  it('is never taken for a book for children, nor for one of a namesake', () => {
+    const story = book('Ann Lee', 'OL1A', ['children', 'youngadult', 'fantasy']);
+    expect(genreOf([book('Ann Lee', 'OL1A'), story, story, story])).toEqual(['fantasy']);
+    expect(genreOf([book('Ann Lee', 'OL2A'), story, story, story])).toEqual([]);
   });
 });

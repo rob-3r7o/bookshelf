@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isTranslated,
   cleanTitle,
   isLatin,
   languagesOf,
@@ -140,6 +141,53 @@ describe('titles in other languages', () => {
     });
   });
 
+  it('come from the Wikipedia when the label only repeats the English one, then from an edition', () => {
+    const labels = { en: 'Night Tide', it: 'Night Tide', de: 'Nachtflut', fr: 'Night Tide' };
+    const known = {
+      labels,
+      articles: { it: 'Marea notturna', de: 'Die Flut', fr: 'Night Tide' },
+      editions: {
+        it: { title: 'Un altro titolo', subtitle: '' },
+        fr: { title: 'Marée de nuit', subtitle: '' },
+        es: { title: 'Night Tide', subtitle: '' },
+      },
+    };
+    expect(titles(known)).toEqual({ it: 'Marea notturna', de: 'Nachtflut', fr: 'Marée de nuit' });
+    // So the editions are asked for in French and Spanish.
+    const translated = (['it', 'de', 'fr', 'es'] as const).filter((language) =>
+      isTranslated('Night Tide', known, language),
+    );
+    expect(translated).toEqual(['it', 'de']);
+    expect(isTranslated('Night Tide', null, 'it')).toBe(false);
+    // The checks are the same as for a label.
+    expect(titles({ articles: { it: 'Marea bassa', de: 'Den lille tidevand' } })).toEqual({});
+  });
+
+  it('are not a variant of the English one that everybody else uses', () => {
+    const of = (title: string, labels: Translations['labels'] = { it: 'Night Tide' }) =>
+      titles({ labels, editions: { it: { title, subtitle: '' } } }).it;
+    expect(of('Night Tide racconta')).toBeUndefined();
+    expect(of('Nigt Tide')).toBeUndefined();
+    expect(of('Marea notturna')).toBe('Marea notturna');
+    // Nothing says that it has the English title there.
+    expect(of('Night Tide racconta', {})).toBe('Night Tide racconta');
+  });
+
+  it('may differ from the English one by the article alone', () => {
+    const hobbit = (known: Partial<Translations>) =>
+      translatedTitles(
+        { work: 11, surname: 'lee', title: 'The Hobbit' },
+        { labels: {}, editions: {}, original: '', ...known },
+        () => 11,
+      );
+    expect(
+      hobbit({
+        labels: { it: 'Lo Hobbit', de: 'Hobbit', fr: 'The Hobbit' },
+        editions: { es: { title: 'El hobbit', subtitle: '' } },
+      }),
+    ).toEqual({ it: 'Lo Hobbit', es: 'El hobbit' });
+  });
+
   it('are never those of another book, nor of another language', () => {
     expect(
       titles({
@@ -160,13 +208,22 @@ describe('titles in other languages', () => {
         labels: {
           de: 'Den lille tidevand',
           es: 'Night Tide: The Science of the Harbour',
-          fr: 'Mar\u00c3\u00a9e',
+          fr: 'Mar\u00c3\u00a9e (nouvelle \u00c3dition)',
         },
       }),
     ).toEqual({});
     expect(
       titles({ editions: { de: edition('Het tij'), es: edition('A noite e uma mar\u00e9') } }),
     ).toEqual({});
+    expect(titles({ original: 'Den Lille Pige med Tidevand' })).toEqual({});
+    // Wikidata has the English name of the work in every language, and here it is not the book's.
+    const label = 'The Sound of the Harbour';
+    expect(
+      titles({
+        labels: { en: label, es: label, de: label },
+        editions: { es: edition('El puerto') },
+      }),
+    ).toEqual({ es: 'El puerto' });
     // A French title that the Spanish label repeats.
     expect(
       titles({ labels: { fr: 'Les marées de la nuit', es: 'Les marées de la nuit' } }),
@@ -185,6 +242,37 @@ describe('titles in other languages', () => {
     expect(titles({ labels: { it: 'Night Tide - Siamo noi a dire basta' } })).toEqual({
       it: 'Night Tide - Siamo noi a dire basta',
     });
+  });
+
+  it('are neither Portuguese nor Spanish where another language is meant', () => {
+    const edition = (title: string) => ({ title, subtitle: '' });
+    for (const title of ['Ensaio Sobre a Cegueira', 'Manual do guerreiro', 'As Marés da Noite'])
+      expect(titles({ editions: { es: edition(title), it: edition(title) } }), title).toEqual({});
+    expect(titles({ editions: { fr: edition('La trompeta del cisne') } })).toEqual({});
+    expect(titles({ editions: { it: edition('Il viaggio del mare') } })).toEqual({
+      it: 'Il viaggio del mare',
+    });
+  });
+
+  it('are without the remarks of an edition', () => {
+    const title = (text: string) => plainTitle(text);
+    expect(title('Avversario segreto (traduzione 2022) (lettura Facile, Carattere 12pt)')).toBe(
+      'Avversario segreto',
+    );
+    expect(title("Si salvi chi può; Italian edition of 'The Long Tide'")).toBe('Si salvi chi può');
+    expect(title('Innocent - Nouvelle édition avec bandeau')).toBe('Innocent');
+    expect(title('Ojos de la noche - 146 - 7 - 4ta Edicion')).toBe('Ojos de la noche');
+    expect(title('Das Schwert. ( Ab 12 J.).')).toBe('Das Schwert.');
+    expect(title('Trilogia - 3 romanzi')).toBe('Trilogia - 3 romanzi');
+  });
+
+  it('are repaired when somebody read them with the wrong letters', () => {
+    expect(
+      titles({
+        labels: { fr: 'Mar\u00c3\u00a9e de nuit' },
+        editions: { es: { title: 'La ni\u00c3\u00b1a del mar', subtitle: '' } },
+      }),
+    ).toEqual({ fr: 'Marée de nuit', es: 'La niña del mar' });
   });
 
   it('are without the English one that stands behind them', () => {

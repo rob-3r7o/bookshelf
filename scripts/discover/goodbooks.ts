@@ -19,6 +19,8 @@ export interface SeriesPlace {
 export interface RatedBook {
   /** Number in the ratings, from 1. */
   id: number;
+  /** Goodreads' number of the work; 0 when unknown. */
+  goodreadsWork: number;
   /** Numbers of its editions on Goodreads. */
   goodreads: number[];
   /** ISBN-13, made from the ISBN-10: the file's own ISBN-13 are rounded. Empty when unknown. */
@@ -166,6 +168,7 @@ export function readBooks(books: string, tags: string, bookTags: string): RatedB
     const { title, series } = splitSeries(row('title'));
     return {
       id: wholeNumber(row('book_id')),
+      goodreadsWork: wholeNumber(row('work_id')),
       goodreads: [
         ...new Set([row('goodreads_book_id'), row('best_book_id')].map(wholeNumber)),
       ].filter((id) => id > 0),

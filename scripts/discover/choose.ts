@@ -13,11 +13,17 @@ import {
   NOT_SUGGESTED,
   refusalOf,
   type Refusal,
+  isNeverShown,
 } from './more-books.ts';
 import { SEVERAL } from './match.ts';
-import { isLatin, plainTitle } from './titles.ts';
+import { EnglishWords, languagesOf, isLatin, plainTitle } from './titles.ts';
 import type { Work } from './work-doc.ts';
 import type { Writer } from './wikidata.ts';
+
+/** Of these the report names every one, with its author. */
+const NAMED =
+  /(?:propaganda|not to be suggested|abuse|nude photographs|by hand|no evidence|not fit|of one edition)$/;
+const MOST_NAMED = 200;
 
 /** What was left out, by the reason, with some titles for the report. */
 export class LeftOut {
@@ -29,7 +35,8 @@ export class LeftOut {
     const titles = this.titles.get(reason) ?? [];
     this.titles.set(reason, titles);
     // Of these every one is to be seen: the list goes by names, and others may have them too.
-    if (titles.length < 6 || reason.endsWith('propaganda')) titles.push(title.slice(0, 50));
+    const isNamed = NAMED.test(reason);
+    if (titles.length < (isNamed ? MOST_NAMED : 6)) titles.push(title.slice(0, isNamed ? 80 : 50));
   }
 }
 
@@ -77,7 +84,8 @@ export function chooseRated(
     const { id, title, series } = book;
     if (doubles.has(id)) continue;
     const work = works.get(id);
-    const reason = faultOf(book) ?? (work === undefined ? 'no work found' : null);
+    const never = work !== undefined && isNeverShown(work) ? 'by hand' : null;
+    const reason = faultOf(book) ?? (work === undefined ? 'no work found' : never);
     if (reason !== null) {
       leftOut.add(`rated: ${reason}`, title);
       continue;
@@ -108,6 +116,8 @@ export interface More {
   worth: number;
   /** `new`: from the years that the ratings hardly know. `foreign`: never translated into English. */
   kind: 'known' | 'new' | 'foreign';
+  /** Tells a translation from the title: "American Marxism" from "Marxismo Norteamericano". */
+  words?: Pick<EnglishWords, 'areIn'>;
 }
 
 export interface Sources {
@@ -142,9 +152,17 @@ const RATINGS_THIN_OUT = 2014;
 /** New books are few in Open Library: with so little to say for them they are not worth a place. */
 const LEAST_WORTH = 0.006;
 const LEAFLET = 30;
+/**
+ * So many readers are enough for a book that nothing else speaks for; known abuse had up to 41. After
+ * some years fewer will do: what somebody has made up is of this year or the last.
+ */
+const ENOUGH_READERS = 50;
+const ENOUGH_LATER = 20;
+const YEARS = 3;
+const ON_A_LIST = /\bnew york times\b|^nyt\b/i;
 
 const titleFor = (reason: Refusal, { title, authors }: Work) =>
-  reason === 'propaganda' ? `${authors[0]!.name}: ${title}` : title;
+  NAMED.test(reason) ? `${authors[0]!.name}: ${title}` : title;
 
 export function chooseMore(
   { works, foreign, rated, refused, nameOf, writers, thisYear }: Sources,
@@ -204,8 +222,34 @@ export function chooseMore(
   };
 
   const erotic = eroticAuthors([...all.values(), ...foreign]);
+  const isKnownWriter = (work: Work) => (writers.get(work.authors[0]?.key ?? '')?.known ?? 0) > 0;
   const reasonOf = (work: Work): Refusal | null =>
-    refusalOf(work) ?? (erotic.has(work.authors[0]!.key) ? 'erotica' : null);
+    refusalOf(work, isKnownWriter(work)) ?? (erotic.has(work.authors[0]!.key) ? 'erotica' : null);
+
+  /** The authors' books that have found readers and editions. */
+  const wellKnown = new Map<string, Set<number>>();
+  for (const { id, authors, editions, readers } of [...all.values(), ...foreign]) {
+    const key = authors[0]?.key ?? '';
+    if (key !== '' && editions >= 3 && readers >= 20)
+      wellKnown.set(key, (wellKnown.get(key) ?? new Set()).add(id));
+  }
+  /**
+   * Whether something speaks for a book that nobody can make with a few clicks. Stars, an ISBN and a
+   * number at Goodreads are nothing: vandals and those who advertise their own books have them all.
+   */
+  const hasEvidence = (work: Work): boolean => {
+    const others = wellKnown.get(work.authors[0]?.key ?? '');
+    return (
+      work.editions >= 2 ||
+      work.wikidata ||
+      work.readers >= ENOUGH_READERS ||
+      (work.readers >= ENOUGH_LATER && work.year > 0 && work.year <= thisYear - YEARS) ||
+      work.subjects.some((subject) => ON_A_LIST.test(subject)) ||
+      ofAuthor(work) > 0 ||
+      isKnownWriter(work) ||
+      (others !== undefined && others.size > (others.has(work.id) ? 1 : 0))
+    );
+  };
 
   /**
    * A few pages by somebody who has written nothing else that is read. With several editions the number
@@ -238,6 +282,12 @@ export function chooseMore(
   }
   const worthOf = learnWorth(training, ofAuthor);
 
+  const words = new EnglishWords();
+  for (const { book } of rated)
+    if (book.language.startsWith('en') || book.language === '') words.learn(book.title);
+  for (const { title, languages } of all.values())
+    if (languages.includes('eng') && languagesOf(title).join() === 'en') words.learn(title);
+
   const chosen: More[] = [];
   const add = (work: Work, kind: More['kind'], worth: number): boolean => {
     const author = nameOf(work.authors[0]!);
@@ -251,8 +301,12 @@ export function chooseMore(
       leftOut.add('other: the title of another book', work.title);
       return false;
     }
+    if (!hasEvidence(work)) {
+      leftOut.add('other: no evidence', `${author}: ${work.title}`);
+      return false;
+    }
     taken.add(key);
-    chosen.push({ work, author, year: yearOf(work), worth, kind });
+    chosen.push({ work, author, year: yearOf(work), worth, kind, words });
     return true;
   };
   const take = (
@@ -283,7 +337,8 @@ export function chooseMore(
       if (!writer || !work.languages.includes(code) || mine.has(work.id)) return [];
       if (writer.languages[0] !== language && !isOnly(writer.languages, language)) return [];
       const reason = reasonOf(work);
-      if (reason === 'propaganda') leftOut.add(`other: ${reason}`, titleFor(reason, work));
+      if (reason !== null && NAMED.test(reason))
+        leftOut.add(`other: ${reason}`, titleFor(reason, work));
       if (reason !== null) return [];
       const worth =
         Math.log10(1 + work.readers) +

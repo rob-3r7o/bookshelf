@@ -6,6 +6,7 @@ import {
   lossesOf,
   numbersOf,
   samplesOf,
+  newsOf,
 } from '../../../scripts/discover/report';
 import { parseCatalogue } from '../../../src/model/discover/catalogue';
 import { genreMask } from '../../../src/model/discover/genres';
@@ -51,6 +52,22 @@ describe('the file of the catalogue', () => {
     // The strongest first; neither itself nor a book that is not here.
     expect(catalogue.like[1]).toEqual([2, 0]);
     expect(catalogue.weight[1]).toBe('z7');
+  });
+
+  it('has the second names of those who have a book here, and says nothing without any', () => {
+    const books = [entry(10, { authors: ['Ann Lee'] }), entry(20, { authors: ['Jon Reed'] })];
+    const catalogue = assemble(books, '2026-12-25', [
+      ['Ann Lee', 'Nora Lind'],
+      ['Mira Holloway', 'Jon Reed'],
+      ['Clara Voss', 'Paul Rey'],
+    ]);
+    expect(parseCatalogue(JSON.stringify(catalogue))).toEqual(catalogue);
+    expect(catalogue.authors).toEqual(['Ann Lee', 'Jon Reed', 'Nora Lind', 'Mira Holloway']);
+    expect(catalogue.pen).toEqual([
+      [0, 2],
+      [3, 1],
+    ]);
+    expect(assemble(books, '2026-12-25', [['Clara Voss', 'Paul Rey']])).not.toHaveProperty('pen');
   });
 
   it('says every name once, and keeps series of the same name apart', () => {
@@ -122,5 +139,46 @@ describe('the report', () => {
     expect(text).toContain('- Books: rated 2, new 1\n');
     expect(text).toContain('- several books: 2 ( b Box /b   1  · Set)');
     expect(text).toContain('| books | 12 |  |');
+    // Nothing to compare with.
+    expect(text).not.toContain('New books');
+  });
+
+  it('lists what nobody has seen yet: new books and changed titles, the rated ones first', () => {
+    const [one, two, three] = [entry(1), entry(2), entry(3)];
+    const before = assemble(
+      [
+        { ...one, title: 'Night', titles: { it: 'Notte' } },
+        { ...two, title: 'Dawn' },
+      ],
+      '2026-11-25',
+    );
+    const after = assemble(
+      [
+        { ...one, title: 'Bitttt', titles: { it: 'Notte' } },
+        { ...two, title: 'Dawn', titles: { fr: 'Aube' } },
+        { ...three, title: 'Noon' },
+      ],
+      '2026-12-25',
+    );
+    const sources = new Map([
+      [1, 'new'],
+      [2, 'rated'],
+      [3, 'new'],
+    ]);
+    const news = newsOf(after, before, sources);
+    expect(news.books).toEqual([expect.stringMatching(/^Noon \(/)]);
+    expect(news.titles).toEqual([
+      expect.stringMatching(/^Dawn \(.*\), fr: nothing → Aube$/),
+      expect.stringMatching(/^Bitttt \(.*\), Night → Bitttt$/),
+    ]);
+    const text = describeCatalogue(
+      after,
+      { sources, how: {}, leftOut: new LeftOut(), open: 0 },
+      before,
+    );
+    expect(text).toContain('**New books that are not from the ratings: 1**\n\n- Noon');
+    expect(text).toContain('**Titles that were different: 2**');
+    // A new rated book is no news: Open Library has not chosen it.
+    expect(newsOf(after, before, new Map([[3, 'rated']])).books).toEqual([]);
   });
 });
