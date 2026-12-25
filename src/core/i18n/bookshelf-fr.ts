@@ -684,7 +684,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_discover_about_privacy_2:
     'Ce qui est chargé est le même pour tout le monde\u00a0: le catalogue et les classements, depuis le site de données de Bookshelf.',
   bookshelf_discover_about_privacy_3:
-    "Les couvertures et les descriptions viennent d'Open Library et d'Apple quand vous les regardez. Comme tout site web, ceux-ci voient ce que votre appareil leur demande, mais rien de votre bibliothèque.",
+    "Les couvertures et les descriptions viennent d'Open Library et d'Apple quand vous les regardez. Comme tout site web, ceux-ci voient quelles couvertures et quels livres votre appareil leur demande, mais pas la liste de vos livres.",
   bookshelf_discover_about_dates: 'Dernière mise à jour',
   bookshelf_discover_about_date_catalogue: 'Catalogue des livres\u00a0: {}',
   bookshelf_discover_about_date_charts: 'Classements, {}\u00a0: {}',

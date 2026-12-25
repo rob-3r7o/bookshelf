@@ -697,7 +697,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_about_privacy_2:
     'Geladen wird für alle dasselbe: der Katalog und die Charts, von der Datenseite von Bookshelf.',
   bookshelf_discover_about_privacy_3:
-    'Titelbilder und Beschreibungen kommen von der Open Library und von Apple, wenn du sie ansiehst. Wie jede Website sehen diese, was dein Gerät bei ihnen abruft, aber nichts von deiner Bibliothek.',
+    'Titelbilder und Beschreibungen kommen von der Open Library und von Apple, wenn du sie ansiehst. Wie jede Website sehen diese, welche Titelbilder und Bücher dein Gerät bei ihnen abruft, aber nicht die Liste deiner Bücher.',
   bookshelf_discover_about_dates: 'Stand der Daten',
   bookshelf_discover_about_date_catalogue: 'Bücherkatalog: {}',
   bookshelf_discover_about_date_charts: 'Charts, {}: {}',

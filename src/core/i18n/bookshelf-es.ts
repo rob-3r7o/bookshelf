@@ -678,7 +678,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_discover_about_privacy_2:
     'Lo que se descarga es igual para todos: el catálogo y las listas, del sitio de datos de Bookshelf.',
   bookshelf_discover_about_privacy_3:
-    'Las portadas y las descripciones llegan de Open Library y de Apple cuando las miras. Como cualquier sitio web, estos ven lo que tu dispositivo les pide, pero nada de tu biblioteca.',
+    'Las portadas y las descripciones llegan de Open Library y de Apple cuando las miras. Como cualquier sitio web, estos ven qué portadas y qué libros les pide tu dispositivo, pero no la lista de tus libros.',
   bookshelf_discover_about_dates: 'Última actualización',
   bookshelf_discover_about_date_catalogue: 'Catálogo de libros: {}',
   bookshelf_discover_about_date_charts: 'Listas, {}: {}',

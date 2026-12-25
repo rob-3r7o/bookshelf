@@ -133,7 +133,7 @@ export const discover = {
   bookshelf_discover_about_privacy_2:
     "What is loaded is the same for everyone: the catalogue and the charts from Bookshelf's own data site.",
   bookshelf_discover_about_privacy_3:
-    'Covers and descriptions come from Open Library and Apple when you look at them. Like any website, these see what your device asks them for, but nothing of your library.',
+    'Covers and descriptions come from Open Library and Apple when you look at them. Like any website, these see which covers and books your device asks them for, but not the list of your books.',
   bookshelf_discover_about_dates: 'Last updated',
   bookshelf_discover_about_date_catalogue: 'Catalogue of books: {}',
   bookshelf_discover_about_date_charts: 'Charts, {}: {}',
