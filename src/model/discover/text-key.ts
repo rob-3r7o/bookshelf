@@ -23,15 +23,60 @@ export function plainText(text: string): string {
     plain = plain
       .normalize('NFKD')
       .replace(/\p{M}+/gu, '')
-      .replace(/[ßæœøđðþłı]/g, (letter) => LETTERS[letter]!);
+      .replace(/[ßæœøđðþłı]/g, (letter) => LETTERS[letter]!)
+      .replace(/[’ʼ`´]/g, "'");
+  // "The Handmaid's Tale" is often typed without the sign.
+  if (plain.includes("'"))
+    plain = plain.replace(/(?<=\p{L})'(?=(?:s|t|re|ll|ve|m)(?!\p{L}))/gu, '');
   return plain.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 const ARTICLE =
   /^(?:the|an?|der|die|das|ein|eine|il|lo|la|i|gli|le|un|uno|una|l|el|los|las|unos|unas|les|une|des) (?=.)/;
+/** "Purpose-Driven Life, The" */
+const ARTICLE_LAST = /, *(?:the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les|l['’])$/i;
+/** "Angels & Demons" and "Angels and Demons": the sign is gone already. */
+const AND = / (?:and|und|et|y|e)(?= )/g;
 
-/** The whole title, without the article in front. Empty when it has no letters or digits. */
-export const titleKey = (title: string): string => plainText(title).replace(ARTICLE, '');
+/** What volumes are called, in the languages of the catalogue. */
+export const VOLUME_WORDS =
+  'volumes?|vol|book|bk|part|pt|issue|band|bd|buch|teil|folge|libro|parte|tomo|tome|livre|partie';
+const VOLUME = new RegExp(
+  `(?<= |^)(?:(?:${VOLUME_WORDS}) (\\d+|[a-z]+)|(?:number|numero|no|nr|n) (\\d+))(?= |$)`,
+  'g',
+);
+const COUNTS: Readonly<Record<string, string>> = Object.fromEntries(
+  [
+    'one i uno prima primo erster eins un premier premiere primera primero',
+    'two ii due seconda secondo zwei zweiter deux dos segunda segundo',
+    'three iii tre terza terzo drei dritter trois tres tercera tercero',
+    'four iv quattro quarta quarto vier vierter quatre cuatro cuarta',
+    'five v cinque quinta quinto cinq cinco',
+    'six vi sei sesta sechs seis sexta',
+    'seven vii sette settima sieben sept siete septima',
+    'eight viii otto ottava acht huit ocho octava',
+    'nine ix nove nona neun neuf nueve novena',
+    'ten x dieci decima zehn dix diez decima',
+  ].flatMap((names, at) => names.split(' ').map((name) => [name, String(at + 1)])),
+);
+
+/**
+ * The whole title, without the article in front, and with volumes written in one way: "Saga, Vol. 01"
+ * and "Saga 1" are the same. Empty when it has no letters or digits.
+ */
+export function titleKey(title: string): string {
+  let text = title;
+  if (text.includes(',')) text = text.replace(ARTICLE_LAST, '');
+  // "The A.B.C. Murders" and "The ABC Murders".
+  if (text.includes('.')) text = text.replace(/(?<=(?:^|[^\p{L}])\p{L})\.(?=\p{L}(?!\p{L}))/gu, '');
+  const key = plainText(text).replace(ARTICLE, '').replace(AND, '');
+  if (!key.includes(' ')) return key;
+  return key
+    .replace(VOLUME, (all, count: string | undefined, digits: string | undefined) =>
+      digits !== undefined || /^\d/.test(count!) ? (digits ?? count!) : (COUNTS[count!] ?? all),
+    )
+    .replace(/(?<= )0+(?=\d)/g, '');
+}
 
 /** Where a subtitle, a series or a note begins. A point does so only after a word: not in "Mr. Mercedes". */
 const BREAK = /\s*[:;([{/|)\]}]+\s*|\s+[-–—]+\s+|(?<=\p{L}{4}|\p{N})\.\s+/u;
