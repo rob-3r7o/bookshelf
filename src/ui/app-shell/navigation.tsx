@@ -11,6 +11,7 @@ import {
   ListItemIcon,
   ListItemText,
   Paper,
+  useTheme,
 } from '@mui/material';
 import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
@@ -24,6 +25,8 @@ const RAIL_WIDTH = 88;
 const DRAWER_WIDTH = 256;
 
 export function BottomNav({ section }: { section: Section }) {
+  // OpenDyslexic is much wider than the other fonts: its letters stop growing sooner.
+  const cap = useTheme().typography.fontFamily?.startsWith('"OpenDyslexic"') ? '4.8vw' : '6vw';
   return (
     <Paper
       component="nav"
@@ -49,8 +52,8 @@ export function BottomNav({ section }: { section: Section }) {
           // three of them would push each other off the screen.
           '& .MuiBottomNavigationAction-root': { minWidth: 'max-content', px: 0.5 },
           '& .MuiBottomNavigationAction-label': {
-            fontSize: 'min(0.75rem, 6vw)',
-            '&.Mui-selected': { fontSize: 'min(0.875rem, 6vw)' },
+            fontSize: `min(0.75rem, ${cap})`,
+            '&.Mui-selected': { fontSize: `min(0.875rem, ${cap})` },
           },
           // With large text the places are as wide as their words need, and a word that still does
           // not fit (in a wide font such as OpenDyslexic) goes on a second line.
