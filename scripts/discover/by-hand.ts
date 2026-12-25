@@ -285,6 +285,7 @@ export const TRANSLATIONS: ReadonlyMap<
   [1802326, { de: null }], // A Virtuous Woman
   [16421115, { it: null }], // Micro: a description
   [10342791, { de: null }], // Romancero gitano: "Cigana Romancaro"
+  [5886940, { fr: null }], // Evie the Mist Fairy: a series and a number, with broken letters
 ]);
 
 /**
@@ -301,7 +302,6 @@ export const WRONG_TITLES: ReadonlyMap<
   [8070951, { es: 'Ejercicios de Averías en Cuadros Eléctricos' }], // The Sea-Hawk
   // Only a series and a number.
   [818064, { es: 'Club de Las Canguro 21' }], // Mallory and the Trouble with Twins
-  [5886940, { fr: "L'arc-en-ciel magique - Les fées du ciel, Tome 5" }], // Evie the Mist Fairy
   [5887005, { fr: "L'Arc-en-Ciel magique, Tome 7" }], // Heather the Violet Fairy
   [261865, { fr: 'La Cruxifiction en rose, tome 1' }], // Sexus
   [466047, { fr: 'Les Naufragés du Hollandais-Volant, tome 2' }], // The Angel's Command
