@@ -11,10 +11,10 @@ import {
   ListItemIcon,
   ListItemText,
   Paper,
+  useTheme,
 } from '@mui/material';
 import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
-import { useThemePrefs } from '../theme-context';
 import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from './nav-items';
 import type { Section } from './routes';
 
@@ -26,7 +26,7 @@ const DRAWER_WIDTH = 256;
 
 export function BottomNav({ section }: { section: Section }) {
   // OpenDyslexic is much wider than the other fonts: its letters stop growing sooner.
-  const cap = useThemePrefs((s) => s.fontFamily === 'OpenDyslexic') ? '4.8vw' : '6vw';
+  const cap = useTheme().typography.fontFamily?.startsWith('"OpenDyslexic"') ? '4.8vw' : '6vw';
   return (
     <Paper
       component="nav"
