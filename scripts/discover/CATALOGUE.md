@@ -95,6 +95,9 @@ reader (`guard.ts`, `choose.ts`):
   the source is asked again, and shown if it still says the same. The title of a Wikipedia article is
   shown at once, and so is one that two sources have. The same holds for the title of a book that is in
   the file already, unless the ratings have it. The first file shows everything: please read it.
+  When the first one was made with questions left open, start the workflow by hand and choose "now, and
+  show new titles at once" (`--titles-at-once`) to fill the gaps without the wait. Only do that when
+  somebody reads the new titles: the report has the first 200, `compare.ts` all.
 
 `by-hand.ts` is the list of what somebody has found all the same: works never to be shown, titles and
 names set right, translated titles, wrong titles of a source, works without a

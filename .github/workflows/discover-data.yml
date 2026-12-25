@@ -16,6 +16,7 @@ on:
           - when it is due
           - now
           - now, even with much less in it
+          - now, and show new titles at once
 
 # The next run begins with what this one publishes, so they wait for each other.
 concurrency:
@@ -79,6 +80,7 @@ jobs:
           case "$WHEN" in
             now) set -- ;;
             'now, even with much less in it') set -- --anyway ;;
+            'now, and show new titles at once') set -- --titles-at-once ;;
             *) set -- --when-due ;;
           esac
           node scripts/discover/catalogue.ts "$RUNNER_TEMP/site" --minutes 180 "$@"

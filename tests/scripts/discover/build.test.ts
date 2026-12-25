@@ -435,6 +435,29 @@ describe('the catalogue', () => {
       expect(waiting).toEqual([]);
     });
 
+    it('fills the gaps of a first one at once only when it is told to', async () => {
+      const second = async (titlesAtOnce: boolean) => {
+        const state = noState();
+        const { catalogue: before, placeOf } = await build(state, {}, ['editions']);
+        expect(before.titles.it?.[placeOf(101)]).toBeUndefined();
+        // One that waits already is not forgotten either.
+        const rows = label('La corona nuova');
+        state.facts.delete(110);
+        state.ratedFacts.clear();
+        state.waiting.set('110 it', { title: 'La corona nuova', since: first });
+        const made = await build(state, { before, titlesAtOnce, today: '2026-12-26' }, [], rows);
+        const titles = [101, 110].map((work) => made.catalogue.titles.it?.[made.placeOf(work)]);
+        return { titles, waiting: [...state.waiting.keys()].sort() };
+      };
+      expect(await second(true)).toEqual({
+        titles: ['Il fiume d’argento', 'La corona nuova'],
+        waiting: [],
+      });
+      const { titles, waiting } = await second(false);
+      expect(titles).toEqual([undefined, 'La corona muta']);
+      expect(waiting).toEqual(expect.arrayContaining(['101 it', '110 it']));
+    });
+
     it('shows the title of an article at once', async () => {
       const { shown } = await titlesOn([
         [first, []],
