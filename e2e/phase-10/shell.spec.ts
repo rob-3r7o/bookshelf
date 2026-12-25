@@ -6,7 +6,9 @@ import { fontIsThere, useFont, WIDE_FONT } from '../helpers/font';
 import { useLanguage } from '../helpers/language';
 import { restoreLibrary } from '../helpers/library';
 
-// Nothing of a test goes out: not the data of Discover, not covers or descriptions.
+// Nothing of a test goes out: not the data of Discover, not covers or descriptions. (A service worker
+// could carry a request past the route.)
+test.use({ serviceWorkers: 'block' });
 test.beforeEach(({ context }) =>
   context.route(/pages\.dev|openlibrary\.org|apple\.com|mzstatic\.com/, (route) => route.abort()),
 );
