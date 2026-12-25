@@ -143,12 +143,10 @@ export async function writersOf(
   return writers;
 }
 
-/** What a person is called: the main name first. `pens` are the names that they wrote under. */
+/** What a person is called, and the names that Wikidata says they wrote under. */
 export interface PersonNames {
   name: string;
   pens: string[];
-  /** Other ways to write or say the name, by Wikidata's readers. */
-  also: string[];
 }
 
 /** At most `WIKIDATA_ASKED` authors by their key at Open Library. */
@@ -156,21 +154,19 @@ export async function namesOfPeople(
   client: Polite,
   keys: readonly string[],
 ): Promise<Map<string, PersonNames>> {
-  const query = `SELECT ?ol ?name ?pen ?also WHERE {
+  const query = `SELECT ?ol ?name ?pen WHERE {
   VALUES ?ol { ${values(keys)} }
   ?item wdt:P648 ?ol .
   { ?item rdfs:label ?name . FILTER(LANG(?name) = "en") }
   UNION { ?item wdt:P742 ?pen . }
-  UNION { ?item skos:altLabel ?also . FILTER(LANG(?also) = "en") }
 }`;
   const people = new Map<string, PersonNames>();
   for (const row of await ask(client, query)) {
     if (!row.ol) continue;
-    const person = people.get(row.ol.value) ?? { name: '', pens: [], also: [] };
+    const person = people.get(row.ol.value) ?? { name: '', pens: [] };
     people.set(row.ol.value, person);
     if (row.name) person.name ||= label(row.name.value);
     if (row.pen) person.pens.push(row.pen.value);
-    if (row.also) person.also.push(row.also.value);
   }
   return people;
 }

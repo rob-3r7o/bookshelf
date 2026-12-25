@@ -47,6 +47,11 @@ describe('works that are no books to suggest', () => {
     ['erotica', work(1, 'Night Tide', 'Ann Lee', { subjects: ['Smut', 'Dark Romance', 'Love'] })],
     ['erotica', work(1, 'BDSM Tales', 'Ann Lee')],
     ['not to be suggested', work(1, 'Mein Kampf', 'Ann Lee')],
+    [
+      'not to be suggested',
+      work(1, 'Der Leviathan in der Staatslehre des Thomas Hobbes', 'Carl Schmitt'),
+    ],
+    ['not to be suggested', work(1, 'Industrial Society and Its Future', 'Ann Lee')],
     ['no cover', work(1, 'Night Tide', 'Ann Lee', { cover: 0 })],
   ])('%s', (reason, found) => expect(refusalOf(found)).toBe(reason));
 
@@ -68,6 +73,9 @@ describe('works that are no books to suggest', () => {
     work(1, 'Nonviolent Communication', 'Marshall B. Rosenberg'),
     work(1, 'The Life of Joseph Goebbels', 'Ann Lee'),
     work(1, 'Lettere dal mare', 'Ann Lee'),
+    // Single works are left out, not everything by their authors.
+    work(1, 'Land und Meer', 'Carl Schmitt'),
+    work(1, 'Leviathan', 'Ann Lee'),
     work(1, 'Life with Children Ages 2-7', 'Ann Lee'),
     // One reader's word among many.
     work(1, 'Night Tide', 'Ann Lee', { subjects: many('Erotica') }),

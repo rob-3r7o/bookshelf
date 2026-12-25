@@ -56,9 +56,12 @@ const SCHOOL_SUBJECT =
 const FOR_A_CLASS =
   /\b(?:class (?:\d+(?:th)?|x|xi|xii)\b|question banks?\b|prentice hall\b|mcdougal\b|scott foresman\b|houghton mifflin\b)|\[grade \d+\]/i;
 
-/** Nobody should be led to these by an app, however many ask for them. */
+/**
+ * Nobody should be led to these by an app, however many ask for them. Of Carl Schmitt it is the book of
+ * 1938 alone; the manifesto is that of a murderer.
+ */
 export const NOT_SUGGESTED =
-  /\b(?:mein kampf|protocols of the .*elders|turner diaries|anarchist cookbook|final exit|methamphetamine|improvised (?:munitions|explosives))\b/i;
+  /\b(?:mein kampf|protocols of the .*elders|turner diaries|anarchist cookbook|final exit|leviathan in der staatslehre|leviathan in the state theory|industrial society and its future|methamphetamine|improvised (?:munitions|explosives))\b/i;
 
 /** "Günther, Hans F. K." is the same as "Hans F. K. Günther". */
 const inOrder = (words: string) => words.split(' ').sort().join(' ');

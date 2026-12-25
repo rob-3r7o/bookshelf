@@ -98,33 +98,58 @@ export const withTwoNames = (rated: readonly Rated[]): string[] => [
   ),
 ];
 
+/** Clear cases, a pen name and the main name; Wikidata adds others, and does not know all of these. */
+const KNOWN_PENS: readonly (readonly [pen: string, main: string])[] = [
+  ['Brian Coffey', 'Dean Koontz'],
+  ['David Axton', 'Dean Koontz'],
+  ['Geoffrey Crayon', 'Washington Irving'],
+  ['J.D. Robb', 'Nora Roberts'],
+  ['Jack Higgins', 'Henry Patterson'],
+  ['K.R. Dwyer', 'Dean Koontz'],
+  ['Leigh Nichols', 'Dean Koontz'],
+  ['Lemony Snicket', 'Daniel Handler'],
+  ['Madeleine Wickham', 'Sophie Kinsella'],
+  ['Mary Westmacott', 'Agatha Christie'],
+  ['Mira Grant', 'Seanan McGuire'],
+  ['Morgan Rhodes', 'Michelle Rowen'],
+  ['Morton Rhue', 'Todd Strasser'],
+  ['Owen West', 'Dean Koontz'],
+  ['Richard Bachman', 'Stephen King'],
+  ['Richard Paige', 'Dean Koontz'],
+  ['Robert Galbraith', 'J.K. Rowling'],
+];
+
 /**
- * The pen names on the rated books with the main name of the same person, where Wikidata says that
- * both are one: Malcolm X stands under Alex Haley's number and is somebody else.
+ * Pairs of a pen name and the main name of the same person. One number at Open Library is not enough:
+ * Malcolm X stands under Alex Haley's, and others under that of their co-author or artist. So a pair is
+ * one of those above, or one of its names is a pseudonym by Wikidata and the other the person's. A
+ * false pair does more harm than a missing one: a stranger's book would be taken for the reader's own.
  */
 export function pensOf(
   rated: readonly Rated[],
   { people }: State,
   nameOf: (author: { key: string; name: string }) => string,
-): [pen: string, main: string][] {
-  const pairs = new Map<string, [string, string]>();
+): (readonly [pen: string, main: string])[] {
+  const pairs = new Map<string, readonly [string, string]>();
+  const add = (pair: readonly [string, string]) => {
+    const key = pair.map(plainText).sort().join('|');
+    if (!pairs.has(key)) pairs.set(key, pair);
+  };
+  KNOWN_PENS.forEach(add);
   for (const { book, work } of rated) {
     const [person] = work.authors;
     const known = people.get(person?.key ?? '');
     const [name] = book.authors;
     if (person === undefined || name === undefined || !known) continue;
     const is = (names: readonly string[], one: string) =>
-      // "Madeleine Sophie Wickham" writes as Madeleine Wickham.
       names.some((each) => plainText(each) === plainText(one) || samePerson(each, one));
-    const all = [known.name, ...known.pens, ...known.also];
+    const isTheirs = (one: string) => is([known.name, ...known.pens], one);
     // As the catalogue writes it, if it is the person's: the number may be somebody else's.
     const own = nameOf(person);
-    const main = is(all, own) ? own : known.name;
-    if (!is(all, name) || !isLatin(main) || similarAuthors(main, name)) continue;
+    const main = isTheirs(own) ? own : known.name;
+    if (!isTheirs(name) || !isLatin(main) || similarAuthors(main, name)) continue;
     // Lemony Snicket is Daniel Handler, not the other way round.
-    const isPen = is(known.pens, main) && !is(known.pens, name);
-    const pair: [string, string] = isPen ? [main, name] : [name, main];
-    pairs.set(pair.join('|'), pair);
+    add(is(known.pens, main) && !is(known.pens, name) ? [main, name] : [name, main]);
   }
   return [...pairs.values()];
 }

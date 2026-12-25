@@ -261,13 +261,12 @@ describe('the names of a person', () => {
         bindings: [
           { ol, pen: value('A. Tide') },
           { ol, name: value('Ann Lee') },
-          { ol, also: value('Annie Lee') },
           { pen: value('Nobody') },
         ],
       },
     }));
     expect([...(await namesOfPeople(client, ['OL1A', 'OL2A']))]).toEqual([
-      ['OL1A', { name: 'Ann Lee', pens: ['A. Tide'], also: ['Annie Lee'] }],
+      ['OL1A', { name: 'Ann Lee', pens: ['A. Tide'] }],
     ]);
   });
 });
