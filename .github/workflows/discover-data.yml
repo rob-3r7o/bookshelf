@@ -81,7 +81,7 @@ jobs:
             'now, even with much less in it') set -- --anyway ;;
             *) set -- --when-due ;;
           esac
-          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site" "$@"
+          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site" --minutes 120 "$@"
 
       - name: Fetch the charts and the trending list
         id: charts
