@@ -193,6 +193,8 @@ export function finderOf(catalogue: Catalogue): Finder {
 
     // The title is a piece that is a title and not the name of a series as well.
     const found = new Set<number>();
+    /** The pieces that say which book it is. */
+    const telling = new Set<Segment>();
     for (const segment of segments) {
       if (segment.name === '' || segment.inBrackets || isSeries(segment)) continue;
       let at = called(segment.key);
@@ -204,7 +206,9 @@ export function finderOf(catalogue: Catalogue): Finder {
       }
       // In "Il trono di spade 2" the first volume lends its name to the others.
       if (at >= 0 && number !== null && number > 1 && (place.get(at)?.number ?? 1) <= 1) continue;
-      if (at >= 0) found.add(at);
+      if (at < 0) continue;
+      found.add(at);
+      telling.add(segment);
     }
     // "L'amica geniale - Storia del nuovo cognome": the name of the first, and the title.
     if (found.size === 2) {
@@ -212,7 +216,25 @@ export function finderOf(catalogue: Catalogue): Finder {
       if (one!.name !== undefined && one!.name === two!.name)
         for (const { at, number } of [one!, two!]) if (number === 1) found.delete(at);
     }
-    if (found.size > 0) return found.size === 1 ? [...found][0]! : -1;
+    if (found.size > 1) return -1;
+    for (const at of found) {
+      const volume = place.get(at);
+      // "Dune - Tome 2 Le Messie de Dune": the first volume again, and one whose title is not known.
+      const other = segments.find(
+        (segment) =>
+          !telling.has(segment) &&
+          !segment.inBrackets &&
+          segment.name !== '' &&
+          segment.number !== null &&
+          segment.number > 1 &&
+          !NOTE.test(segment.key),
+      );
+      if (volume === undefined || volume.number > 1 || other === undefined) return at;
+      const those = inSeries.filter(
+        ([, name, number]) => name === volume.name && number === other.number,
+      );
+      return those.length === 1 ? those[0]![0] : -1;
+    }
 
     // Only a series is known. Its number says which volume; without one it has to be the first,
     // and nothing else may be said: "Hunger Games - L'alba sulla mietitura" is not that.

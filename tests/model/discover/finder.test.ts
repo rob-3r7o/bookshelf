@@ -165,6 +165,24 @@ describe('finder: series, volumes and notes', () => {
     ['13 Reasons Why (Movie Tie-In)', 'Jay Asher', '13 Reasons Why'],
   ])('finds %s', (title, author, wanted) => expect(found(title, author)).toBe(wanted));
 
+  it('goes by the number of a volume when the first one lends its name to all', () => {
+    const catalogue = catalogueOf(
+      ['Dune', 'Dune Messiah', 'Children of Dune'].map((title, i) => ({
+        work: i + 1,
+        title,
+        author: herbert,
+        readers: 90 - i,
+        series: ['Dune Chronicles', i + 1] as [string, number],
+      })),
+    );
+    const { byName } = finderOf(catalogue);
+    expect(byName('Dune - Tome 2 Le Messie de Dune', herbert)).toBe(1);
+    expect(byName('Dune - Tome 7 Les Chasseurs de Dune', herbert)).toBe(-1);
+    // One of four issues, and what is no volume.
+    expect(byName('Dune nº 01/04 (Nueva edición)', herbert)).toBe(0);
+    expect(byName('Dune: 50 Years Edition', herbert)).toBe(0);
+  });
+
   it.each([
     // A volume that the catalogue does not have is not the first one.
     ['Sunrise on the Reaping (The Hunger Games)', collins],
