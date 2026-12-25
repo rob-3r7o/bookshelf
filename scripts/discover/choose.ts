@@ -4,7 +4,7 @@ import { titleKey } from '../../src/model/discover/text-key.ts';
 import { eroticShare } from './genre-table.ts';
 import type { RatedBook } from './goodbooks.ts';
 import { bookKey, firstYear, learnWorth, refusalOf } from './more-books.ts';
-import { DERIVED, SEVERAL } from './match.ts';
+import { SEVERAL } from './match.ts';
 import { isLatin } from './titles.ts';
 import type { Work } from './work-doc.ts';
 import type { Writer } from './wikidata.ts';
@@ -28,6 +28,14 @@ const NOT_ITS_OWN =
 
 /** From this share of shelves for erotica on a book is one: "Fifty Shades" and the like. */
 const EROTIC = 0.12;
+
+/** Why a rated book is none of its own, by its entry alone; null when it may be one. */
+export function faultOf({ title, series, shelves }: RatedBook): string | null {
+  if (series?.partial === true) return 'part of a volume';
+  if (SEVERAL.test(title)) return 'several books';
+  if (NOT_ITS_OWN.test(title)) return 'about a book or a film';
+  return eroticShare(shelves) >= EROTIC ? 'erotica' : null;
+}
 
 export interface Rated {
   book: RatedBook;
@@ -53,18 +61,7 @@ export function chooseRated(
     const { id, title, series } = book;
     if (doubles.has(id)) continue;
     const work = works.get(id);
-    const reason =
-      work === undefined
-        ? 'no work found'
-        : series?.partial
-          ? 'part of a volume'
-          : SEVERAL.test(title)
-            ? 'several books'
-            : NOT_ITS_OWN.test(title) || (DERIVED.test(title) && /sparknotes|bookrags/i.test(title))
-              ? 'about a book or a film'
-              : eroticShare(book.shelves) >= EROTIC
-                ? 'erotica'
-                : null;
+    const reason = faultOf(book) ?? (work === undefined ? 'no work found' : null);
     if (reason !== null) {
       leftOut.add(`rated: ${reason}`, title);
       continue;

@@ -10,7 +10,8 @@ export interface Neighbour {
   title: string;
   /** The first author. */
   author: string;
-  series: { name: string; number: number } | null;
+  /** `key` tells series of the same name apart. */
+  series: { key: string; name: string; number: number } | null;
 }
 
 export type Links = [place: number, strength: number][];
@@ -41,9 +42,8 @@ function volumesOf(books: readonly Neighbour[]) {
   const volumes = new Map<string, number[]>();
   const of = books.map(({ series }, at) => {
     if (series === null) return null;
-    // Series of the same name by other authors are kept apart where the names are made.
-    const list = volumes.get(series.name) ?? [];
-    volumes.set(series.name, list);
+    const list = volumes.get(series.key) ?? [];
+    volumes.set(series.key, list);
     list.push(at);
     return list;
   });
@@ -98,13 +98,36 @@ function chosen(
   return list;
 }
 
+/** What the ratings say, before anything else is known about the books. */
+export interface Liked {
+  /** How many readers liked each book; 0 for those that the ratings do not know. */
+  count: ArrayLike<number>;
+  /** The books that its readers like too, the strongest first. */
+  links: readonly Links[];
+}
+
+/** The strengths have one scale: 1 is a link stronger than nine of ten books' best. */
+export function likedOf(likes: Likes): Liked {
+  const scores = new Float64Array(likes.books);
+  const links = Array.from({ length: likes.books }, (_, at): Links => {
+    if (likes.count[at] === 0) return [];
+    alsoLiked(likes, at, scores);
+    return strongest(scores, MAX_LIKE * WIDER).map((to) => [to, scores[to]!]);
+  });
+  const tops = links.flatMap(([first]) => (first === undefined ? [] : [first[1]]));
+  tops.sort((a, b) => a - b);
+  const scale = tops[Math.floor(tops.length * 0.9)] ?? 1;
+  for (const list of links) for (const link of list) link[1] /= scale;
+  return { count: likes.count, links };
+}
+
 /**
- * `shelves` and `subjects` describe the same books as `books`. Rated are those that `likes` has
- * readers for. The strengths have one scale: 1 is a link stronger than nine of ten books' best.
+ * `shelves` and `subjects` describe the same books as `books`. Rated are those that `liked` has
+ * readers for: it may know fewer books than there are.
  */
 export function neighboursOf(
   books: readonly Neighbour[],
-  likes: Likes,
+  liked: Liked,
   shelves: Vectors,
   subjects: Vectors,
   {
@@ -118,33 +141,23 @@ export function neighboursOf(
 ): Links[] {
   const count = books.length;
   const volumes = volumesOf(books);
-  const isRated = (at: number) => likes.count[at]! > 0;
+  const readersOf = (at: number) => liked.count[at] ?? 0;
+  const isRated = (at: number) => readersOf(at) > 0;
   const scores = new Float64Array(count);
   const alike = new Float64Array(count);
   const wide = most * WIDER;
-  const rank = (from: Float64Array, many: number): Links =>
-    strongest(from, many).map((at) => [at, from[at]!]);
-
-  const rated: Links[] = books.map((_, at) => {
-    if (!isRated(at)) return [];
-    alsoLiked(likes, at, scores);
-    return rank(scores, wide);
-  });
-  const tops = rated.flatMap(([first]) => (first === undefined ? [] : [first[1]]));
-  tops.sort((a, b) => a - b);
-  const scale = tops[Math.floor(tops.length * 0.9)] ?? 1;
-  for (const list of rated) for (const link of list) link[1] /= scale;
+  const rank = (): Links => strongest(scores, wide).map((at) => [at, scores[at]!]);
 
   const lists = books.map((_, own): Links => {
     if (isRated(own)) {
-      const few = FEW / (FEW + likes.count[own]!);
+      const few = FEW / (FEW + readersOf(own));
       const factor = usual * (1 - few) + shelvesOfFew * few;
       scores.fill(0);
       addAlike(shelves, own, factor, scores);
       for (let at = 0; at < count; at++) if (!isRated(at)) scores[at] = 0;
-      for (const [at, strength] of rated[own]!) scores[at]! += strength;
+      for (const [at, strength] of liked.links[own]!) scores[at]! += strength;
       scores[own] = 0;
-      return chosen(books, volumes, own, rank(scores, wide), most, ofAuthor);
+      return chosen(books, volumes, own, rank(), most, ofAuthor);
     }
     // What the readers of the most similar rated books like, and the similar books themselves.
     alike.fill(0);
@@ -157,11 +170,11 @@ export function neighboursOf(
     for (const near of nearest) {
       const share = alike[near]! ** 2 / sum;
       scores[near]! += share * 0.6;
-      for (const [at, strength] of rated[near]!) scores[at]! += share * strength;
+      for (const [at, strength] of liked.links[near]!) scores[at]! += share * strength;
     }
     for (let at = 0; at < count; at++) scores[at]! *= UNRATED;
     let others = 0;
-    return chosen(books, volumes, own, rank(scores, wide), most, ofAuthor, (at) => {
+    return chosen(books, volumes, own, rank(), most, ofAuthor, (at) => {
       if (isRated(at)) return true;
       return others++ < newInNew;
     });

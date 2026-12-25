@@ -10,9 +10,13 @@ import {
 import { splitSeries, type RatedBook } from './goodbooks.ts';
 import type { Work } from './work-doc.ts';
 
-/** Books about a book, or made from it. */
-export const DERIVED =
-  /\b(?:study guide|sparknotes?|cliffs ?notes|cliffsnotes|bookrags|summary|summaries of|workbook|companion|teacher'?s? guide|lesson plans?|(?:authorized |pop-up )?adaptation|adapted|abridged|graphic novel|comic book|manga|the play|movie|film|making of|read-aloud|gift set|sampler|calendar|colou?ring|quiz|trivia|unofficial|retold|penguin readers|oxford bookworms|playscript|screenplay|audio ?(?:book|cd)|conversation starters|instaread|supersummary|litcharts|team assessment|pop-up)\b|^(?:a |the )?(?:notes on|guide to|analysis of)\b/i;
+/** Books about a book, for schools and for those who do not want to read it. */
+const GUIDE =
+  /\b(?:study guide|sparknotes?|cliffs ?notes|cliffsnotes|bookrags|summary|summaries of|workbook|companion|teacher'?s? guide|lesson plans?|colou?ring|quiz|trivia|unofficial|conversation starters|instaread|supersummary|litcharts|team assessment)\b|^(?:a |the )?(?:notes on|guide to|analysis of)\b/i;
+/** Made from a book, or an edition of it that is not all of it. */
+const ADAPTED =
+  /\b(?:(?:authorized |pop-up )?adaptation|adapted|abridged|graphic novel|comic book|manga|the play|movie|film|making of|read-aloud|gift set|sampler|calendar|retold|penguin readers|oxford bookworms|playscript|screenplay|audio ?(?:book|cd)|pop-up)\b/i;
+const isDerived = (text: string) => GUIDE.test(text) || ADAPTED.test(text);
 
 /** Several books in one. */
 export const SEVERAL =
@@ -261,9 +265,12 @@ export function judge(
   }
   const own = `${book.title} ${book.original}`;
   const text = `${work.title} ${work.subtitle}`;
-  const [derived, ownDerived] = [DERIVED.test(text), DERIVED.test(own)];
+  const [derived, ownDerived] = [isDerived(text), isDerived(own)];
   // The guide to a book is not the book, and volume 2 not volume 1.
   if (ownDerived && !derived && titles < 3) return null;
+  if (derived && !ownDerived && (titles < 3 || GUIDE.test(text))) return null;
+  // Nor is a box with several books in it.
+  if (SEVERAL.test(work.title) && !SEVERAL.test(own)) return null;
   const [volume, other] = [names.whole[0], known.own.whole[0]].map((key) => lastNumber(key ?? ''));
   if (titles < 3 && volume !== undefined && other !== undefined && volume !== other) return null;
   const apart = book.year === 0 || work.year === 0 ? null : Math.abs(book.year - work.year);
@@ -279,7 +286,7 @@ export function judge(
   else if (apart !== null && apart <= 3) score += 4;
   else if (apart !== null && apart > 25 && book.year > 1900) score -= 12;
   if (derived && !ownDerived) score -= 40;
-  if (SEVERAL.test(work.title) !== SEVERAL.test(own)) score -= 30;
+  if (SEVERAL.test(own) && !SEVERAL.test(work.title)) score -= 30;
   // Of several entries for one book the one that readers use.
   score += 10 * Math.log10(1 + work.readers) + 2 * Math.log10(1 + work.editions);
   return score < 45 ? null : { book, work, score, titles, listed };
@@ -349,7 +356,7 @@ function sameBook(a: Match, b: Match): boolean {
   return (
     a.titles === 3 &&
     b.titles === 3 &&
-    DERIVED.test(one.title) === DERIVED.test(two.title) &&
+    isDerived(one.title) === isDerived(two.title) &&
     SEVERAL.test(one.title) === SEVERAL.test(two.title) &&
     (one.series?.first ?? two.series?.first) === (two.series?.first ?? one.series?.first) &&
     titlesAgree(namesOf([one.title]), namesOf([two.title])) >= 2

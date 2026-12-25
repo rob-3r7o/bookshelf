@@ -1,12 +1,12 @@
 // Makes the catalogue, step by step. No Dart counterpart.
 import { gzipSync } from 'node:zlib';
-import { MAX_LIKE, TITLE_LANGUAGES, type Catalogue } from '../../src/model/discover/catalogue.ts';
+import { TITLE_LANGUAGES, type Catalogue } from '../../src/model/discover/catalogue.ts';
 import { genresOf, genreMask, type Genre } from '../../src/model/discover/genres.ts';
 import { likesOf } from './also-liked.ts';
 import { assemble } from './assemble.ts';
-import { chooseMore, chooseRated, LeftOut, type More, type Quotas, type Rated } from './choose.ts';
+import { chooseMore, chooseRated, LeftOut, type More, type Quotas } from './choose.ts';
 import { shelfFeatures, subjectFeatures, vectorsOf } from './content.ts';
-import { detailsOf, type Chosen, type Details } from './details.ts';
+import { detailsOf, isInEnglish, titleOf, type Chosen, type Details } from './details.ts';
 import { findWorks } from './find-works.ts';
 import {
   goodbooksUrl,
@@ -18,10 +18,16 @@ import {
 import type { Polite } from './http.ts';
 import { indexWorks } from './match.ts';
 import { learnRatings, nameAsShown } from './more-books.ts';
-import { neighboursOf } from './neighbours.ts';
-import { editionTitles, LANGUAGE_CODES, mostRead, type LanguageCode } from './open-library.ts';
+import { likedOf, neighboursOf } from './neighbours.ts';
+import {
+  editionTitles,
+  KEYS,
+  LANGUAGE_CODES,
+  mostRead,
+  type LanguageCode,
+} from './open-library.ts';
 import { learn, type State } from './state.ts';
-import { factsOf, writersOf } from './wikidata.ts';
+import { factsOf, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
 import { isLatin } from './titles.ts';
 import type { Work } from './work-doc.ts';
 
@@ -55,6 +61,8 @@ export interface Built {
   leftOut: LeftOut;
   /** How the works of the rated books were found. */
   how: Record<string, number>;
+  /** Books by where they come from. */
+  sources: Record<string, number>;
   readers: TestReader[];
 }
 
@@ -127,11 +135,12 @@ export async function buildCatalogue(
     .filter(({ key, name }) => key !== '' && !shown.has(key) && !isLatin(name))
     .map(({ key }) => key);
   const askWriters = (keys: string[]) => writersOf(wikidata, keys);
-  await learn(state.writers, strange, today, askWriters);
+  await learn(state.writers, strange, today, WIKIDATA_ASKED, askWriters);
   await learn(
     state.writers,
     foreign.flatMap(({ authors }) => authors.slice(0, 1).map(({ key }) => key)).filter(Boolean),
     today,
+    WIKIDATA_ASKED,
     askWriters,
   );
   const nameOf = ({ key, name }: { key: string; name: string }) => {
@@ -162,6 +171,7 @@ export async function buildCatalogue(
     state.facts,
     chosenWorks.map(({ id }) => id),
     today,
+    WIKIDATA_ASKED,
     (ids) => factsOf(wikidata, ids),
   );
   step('facts of Wikidata');
@@ -170,83 +180,92 @@ export async function buildCatalogue(
       const { work } = one.rated ?? one.more;
       if (!work.languages.includes(LANGUAGE_CODES[language])) return false;
       // The English title of a rated book is known; others only where Wikidata has none.
-      if (language === 'en') return one.rated === undefined && one.more.kind !== 'foreign';
+      if (language === 'en')
+        return one.rated === undefined ? one.more.kind !== 'foreign' : !isInEnglish(one.rated.book);
       return state.facts.get(work.id)?.labels[language] === undefined;
     });
     const asked = await learn(
       state.editions[language],
       wanted.map((one) => (one.rated ?? one.more).work.id),
       today,
+      KEYS,
       (ids) => editionTitles(openLibrary, ids, language),
     );
     step(`${asked} works asked for a title in "${language}"`);
   }
 
-  const details = detailsOf(chosen, state, {
-    thisYear,
-    nameOf,
-    ratingsOf: learnRatings(rated, thisYear),
+  // Books whose title nobody would understand are left out: some were never translated.
+  const titled = chosen.filter((one) => {
+    if (titleOf(one, state) !== null) return true;
+    const { rated: known, more: other } = one;
+    leftOut.add(`${known ? 'rated' : 'other'}: no English title`, (known ?? other).work.title);
+    return false;
   });
+  const known = titled.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
+  // The likeliest first: the last ones are left out if the file becomes too large.
+  const others = titled
+    .flatMap(({ more: one }) => (one === undefined ? [] : [one]))
+    .sort((a, b) => rankOf(b) - rankOf(a) || a.work.id - b.work.id);
+  const all: Chosen[] = [
+    ...known.map((one) => ({ rated: one })),
+    ...others.map((one) => ({ more: one })),
+  ];
+  const details = detailsOf(all, state, { thisYear, ratingsOf: learnRatings(known, thisYear) });
   fillGenres(details);
 
   const left = readersLeftOut(ratings, testers);
   const place = new Map<number, number>();
-  rated.forEach(({ book, doubles }, at) => {
+  known.forEach(({ book, doubles }, at) => {
     for (const { id } of [book, ...doubles]) place.set(id, at);
   });
-  const likes = likesOf(
-    ratings,
-    details.length,
-    (book) => place.get(book) ?? -1,
-    (reader) => left.has(reader),
-  );
-  const shelves = vectorsOf(
-    chosen.map(({ rated: one }) => (one ? shelfFeatures(one.book.shelves) : [])),
-  );
-  const subjects = vectorsOf(
-    details.map(({ work, authors, genre }) =>
-      subjectFeatures(work.subjects, authors[0]!, genresOf(genre)),
+  const liked = likedOf(
+    likesOf(
+      ratings,
+      known.length,
+      (book) => place.get(book) ?? -1,
+      (reader) => left.has(reader),
     ),
-    { least: 2, mostShare: 0.4 },
   );
-  step('subjects');
-  const links = neighboursOf(
-    details.map(({ title, authors, series }) => ({ title, author: authors[0]!, series })),
-    likes,
-    shelves,
-    subjects,
-    { most: MAX_LIKE },
+  step('what the readers of each book like');
+  const shelfList = all.map(({ rated: one }) => (one ? shelfFeatures(one.book.shelves) : []));
+  const subjectList = details.map(({ work, authors, genre }) =>
+    subjectFeatures(work.subjects, authors[0]!, genresOf(genre)),
   );
-  step('neighbours');
 
-  const entries = details.map((book, at) => ({
-    ...book,
-    work: book.work.id,
-    like: links[at]!.map(([to, strength]): [number, number] => [details[to]!.work.id, strength]),
-  }));
-  // As many of the others as the file has room for, the likeliest first.
-  const size = (count: number) => {
+  /** The catalogue with `count` of the others. */
+  const make = (count: number) => {
+    const books = details.slice(0, known.length + count);
+    const links = neighboursOf(
+      books.map(({ title, authors, series }) => ({ title, author: authors[0]!, series })),
+      liked,
+      vectorsOf(shelfList.slice(0, books.length)),
+      vectorsOf(subjectList.slice(0, books.length), { least: 2, mostShare: 0.4 }),
+    );
     const catalogue = assemble(
-      [...entries.slice(0, rated.length), ...pick(entries, more, rated.length, count)],
+      books.map((book, at) => ({
+        ...book,
+        work: book.work.id,
+        like: links[at]!.map(([to, strength]) => [books[to]!.work.id, strength]),
+      })),
       today,
     );
-    return { catalogue, bytes: gzipSync(JSON.stringify(catalogue), { level: 6 }).length };
+    const bytes = gzipSync(JSON.stringify(catalogue), { level: 6 }).length;
+    step(`${books.length} books are ${bytes} bytes compressed`);
+    return { count, catalogue, bytes };
   };
-  let best = size(more.length);
-  if (best.bytes > mostBytes) {
-    let [low, high] = [0, more.length];
-    while (high - low > 100) {
-      const middle = (low + high) >> 1;
-      const tried = size(middle);
-      if (tried.bytes > mostBytes) high = middle;
-      else [low, best] = [middle, tried];
-    }
+  let made = make(others.length);
+  while (made.bytes > mostBytes && made.count > 0) {
+    // All books take about the same room; the rated ones stay.
+    const fitting = (known.length + made.count) * (mostBytes / made.bytes) * 0.99;
+    made = make(Math.max(0, Math.floor(fitting) - known.length));
   }
-  step(`${best.catalogue.work.length} books, ${best.bytes} bytes compressed`);
+  const sources: Record<string, number> = { rated: known.length, known: 0, new: 0, foreign: 0 };
+  for (const { kind } of others.slice(0, made.count)) sources[kind]!++;
   return {
-    catalogue: best.catalogue,
+    catalogue: made.catalogue,
     leftOut,
     how: found.how,
+    sources,
     readers:
       testers === 0
         ? []
@@ -254,14 +273,8 @@ export async function buildCatalogue(
   };
 }
 
-/** Of the books from Open Library the `count` with the highest worth. */
-function pick<T>(entries: readonly T[], more: readonly More[], from: number, count: number): T[] {
-  return more
-    .map(({ worth, kind }, at) => ({ at, worth: worth + (kind === 'known' ? 0 : 1) }))
-    .sort((a, b) => b.worth - a.worth || a.at - b.at)
-    .slice(0, count)
-    .map(({ at }) => entries[from + at]!);
-}
+/** New books and those of other languages were chosen with a measure of their own. */
+const rankOf = ({ kind, worth }: More) => worth + (kind === 'known' ? 0 : 1);
 
 /** A book that nothing is said about gets the usual genres of its author. */
 function fillGenres(details: readonly Details[]): void {
@@ -304,5 +317,3 @@ function testReaders(
   each(toRead, (reader, work) => reader.later.push(work));
   return [...readers.values()];
 }
-
-export type { Rated };

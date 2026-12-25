@@ -1,7 +1,7 @@
 // What a book is called: short in English, as readers know it, and in the four other languages.
 // A title that belongs to another book does more harm than none. No Dart counterpart.
 import { TITLE_LANGUAGES, type TitleLanguage } from '../../src/model/discover/catalogue.ts';
-import { plainText, titleKey } from '../../src/model/discover/text-key.ts';
+import { titleKey } from '../../src/model/discover/text-key.ts';
 import { splitSeries } from './goodbooks.ts';
 
 type Language = TitleLanguage | 'en';
@@ -151,23 +151,18 @@ export function translatedTitles(
     if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(edition.title))
       continue;
     if (!languagesOf(title).includes(language)) continue;
-    titles[language] = capitalised(title, language);
+    titles[language] = capitalised(title);
   }
   return titles;
 }
 
 /** Some libraries write everything small, others everything large. */
-function capitalised(title: string, language: TitleLanguage): string {
+function capitalised(title: string): string {
   const letters = title.replace(/[^\p{L}]/gu, '');
-  let text = letters.length > 5 && letters === letters.toUpperCase() ? title.toLowerCase() : title;
-  // In German all nouns are written large: which ones they are is not known here.
-  if (language !== 'de' && text === title) text = title;
+  const text =
+    letters.length > 5 && letters === letters.toUpperCase() ? title.toLowerCase() : title;
   return text.replace(
     /^([^\p{L}\p{N}]*)(\p{Ll})/u,
     (_, before: string, letter: string) => before + letter.toUpperCase(),
   );
 }
-
-/** What an edition is called when the work itself has the title of another language. */
-export const sameTitle = (a: string, b: string): boolean => titleKey(a) === titleKey(b);
-export const hasWords = (title: string): boolean => plainText(title) !== '';

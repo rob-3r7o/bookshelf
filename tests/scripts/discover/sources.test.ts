@@ -1,0 +1,209 @@
+import { describe, expect, it } from 'vitest';
+import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
+import {
+  editionTitles,
+  mostRead,
+  PAGE,
+  worksByIsbn,
+  worksByTitle,
+} from '../../../scripts/discover/open-library';
+import { factsOf, writersOf } from '../../../scripts/discover/wikidata';
+import { readWork } from '../../../scripts/discover/work-doc';
+
+/** A server that answers with what `answer` makes of the question. */
+function server(answer: (q: string, url: URL, ask: Ask) => unknown) {
+  const asked: URL[] = [];
+  const json = (address: string, ask: Ask = {}) => {
+    const url = new URL(address);
+    asked.push(url);
+    try {
+      return Promise.resolve(answer(url.searchParams.get('q') ?? '', url, ask));
+    } catch (error) {
+      return Promise.reject(error as Error);
+    }
+  };
+  const client: Polite = {
+    json,
+    text: () => Promise.reject(new Error('not asked for')),
+    bytes: () => Promise.reject(new Error('not asked for')),
+  };
+  return { client, asked };
+}
+
+const doc = (id: number, more: object = {}) => ({
+  key: `/works/OL${id}W`,
+  title: `Book ${id}`,
+  author_key: ['OL1A'],
+  author_name: ['Ann Lee'],
+  ...more,
+});
+
+describe('Open Library', () => {
+  it('describes a work; what is missing or damaged is empty', () => {
+    expect(
+      readWork(
+        doc(11, {
+          subtitle: 'a  novel',
+          first_publish_year: 2001,
+          publish_year: [2005, 2001, 'x'],
+          cover_i: -1,
+          number_of_pages_median: 320,
+          subject: ['Sailing'],
+          language: ['eng'],
+          readinglog_count: 40,
+          series_name: ['Tides'],
+          series_position: ['2'],
+          id_goodreads: ['77', 'https://www.goodreads.com/book/show/78.Night_Tide'],
+          editions: { docs: [{ title: 'Nachtflut', language: ['ger'] }] },
+        }),
+      ),
+    ).toMatchObject({
+      id: 11,
+      subtitle: 'a novel',
+      authors: [{ key: 'OL1A', name: 'Ann Lee' }],
+      year: 2001,
+      years: [2001, 2005],
+      cover: 0,
+      pages: 320,
+      readers: 40,
+      series: { name: 'Tides', number: 2 },
+      goodreads: [77, 78],
+      others: ['Nachtflut'],
+    });
+    expect(readWork({ key: '/works/OL11W' })).toBeNull();
+    expect(readWork({ key: '/authors/OL11A', title: 'Ann Lee' })).toBeNull();
+    expect(readWork(doc(12))).toMatchObject({ year: 0, cover: 0, series: null, languages: [] });
+  });
+
+  it('gives a list page by page, until it ends', async () => {
+    const { client, asked } = server((_, url) => {
+      const from = Number(url.searchParams.get('offset'));
+      return {
+        docs: Array.from({ length: from === 0 ? PAGE : 3 }, (__, at) => doc(from + at + 1)),
+      };
+    });
+    expect(await mostRead(client, 'sailing', 5 * PAGE)).toHaveLength(PAGE + 3);
+    expect(asked).toHaveLength(2);
+    expect(await mostRead(client, 'sailing', PAGE)).toHaveLength(PAGE);
+  });
+
+  it('says which work has an ISBN', async () => {
+    const { client } = server(() => ({
+      docs: [doc(11, { isbn: ['9780439023481', '9780000000000'] }), doc(12)],
+    }));
+    const { works, found } = await worksByIsbn(client, ['9780439023481']);
+    expect(works.map(({ id }) => id)).toEqual([11]);
+    expect([...found]).toEqual([['9780439023481', [11]]]);
+  });
+
+  it('goes on when a question by title is too much for it, but not when it is down', async () => {
+    const books = Array.from({ length: 30 }, (_, at) => ({ title: `Book ${at}`, surname: 'lee' }));
+    const some = server((q) => {
+      if (q.includes('"Book 1"')) throw new RequestFailed('too much', 503);
+      return { docs: [doc(11)] };
+    });
+    const answered: string[] = [];
+    await worksByTitle(some.client, books, (asked) => answered.push(...asked.map((b) => b.title)));
+    expect(answered).toHaveLength(18);
+    expect(answered).not.toContain('Book 1');
+    const none = server(() => {
+      throw new RequestFailed('not tried', null);
+    });
+    await expect(worksByTitle(none.client, books, () => undefined)).rejects.toThrow('not tried');
+  });
+
+  it('asks for a title without an author when there is none', async () => {
+    const { client, asked } = server(() => ({ docs: [] }));
+    await worksByTitle(
+      client,
+      [
+        { title: 'Night "Tide"!', surname: 'lee' },
+        { title: 'Beowulf', surname: '' },
+      ],
+      () => undefined,
+    );
+    expect(asked[0]!.searchParams.get('q')).toBe(
+      '(title:"Night Tide" AND author:"lee") OR title:"Beowulf"',
+    );
+  });
+
+  it('gives titles of editions in one language only', async () => {
+    const edition = (title: string, language: string[]) => ({
+      editions: { docs: [{ title, language }] },
+    });
+    const { client } = server(() => ({
+      docs: [
+        doc(11, edition('Marea notturna', ['ita'])),
+        doc(12, edition('Night Tide / Marea notturna', ['ita', 'eng'])),
+        doc(13, edition('Low Tide', ['eng'])),
+        doc(14),
+      ],
+    }));
+    expect([...(await editionTitles(client, [11, 12, 13, 14], 'it'))]).toEqual([
+      [11, { title: 'Marea notturna', subtitle: '' }],
+    ]);
+  });
+
+  it('must not answer with something else', async () => {
+    const { client } = server(() => ({ error: 'no' }));
+    await expect(mostRead(client, 'x', 10)).rejects.toThrow('an answer without works');
+  });
+});
+
+describe('Wikidata', () => {
+  const text = (value: string, language?: string) =>
+    language === undefined ? { value } : { value, 'xml:lang': language };
+  const answer = (rows: object[]) => ({ results: { bindings: rows } });
+
+  it('gives titles, the first year and the place in a series', async () => {
+    const { client } = server((_, __, ask) => {
+      const query = new URLSearchParams(ask.body).get('query')!;
+      expect(query).toContain('"OL11W" "OL12W"');
+      const ol = text('OL11W');
+      return query.includes('?date')
+        ? answer([
+            { ol, item: text('Q1'), date: text('2003-05-01T00:00:00Z') },
+            {
+              ol,
+              item: text('Q1'),
+              date: text('2001-01-01T00:00:00Z'),
+              series: text('Tides (novels)', 'en'),
+              ordinal: text('2'),
+            },
+          ])
+        : answer([
+            { ol, item: text('Q1'), label: text('Night Tide (novel)', 'en') },
+            { ol, item: text('Q1'), label: text('Marea notturna', 'it') },
+            { ol, item: text('Q2'), label: text('Night Tide and others', 'en') },
+          ]);
+    });
+    const facts = await factsOf(client, [11, 12]);
+    expect([...facts]).toEqual([
+      [
+        11,
+        {
+          labels: { en: 'Night Tide', it: 'Marea notturna' },
+          year: 2001,
+          series: { name: 'Tides', number: 2 },
+        },
+      ],
+    ]);
+  });
+
+  it('gives the languages of authors', async () => {
+    const { client } = server(() =>
+      answer([
+        { ol: text('OL1A'), known: text('12'), name: text('Ann Lee', 'en'), codes: text('en it') },
+        {
+          ol: text('OL1A'),
+          known: text('3'),
+          name: text('Another Ann Lee', 'en'),
+          codes: text(''),
+        },
+      ]),
+    );
+    expect([...(await writersOf(client, ['OL1A']))]).toEqual([
+      ['OL1A', { name: 'Ann Lee', languages: ['en', 'it'], known: 12 }],
+    ]);
+  });
+});

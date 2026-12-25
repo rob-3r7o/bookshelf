@@ -1,0 +1,103 @@
+// What the builder of the catalogue tells: how much is in the file, what was left out, a sample to
+// judge by, and whether the new file is clearly worse than the one before. No Dart counterpart.
+import { gzipSync } from 'node:zlib';
+import { TITLE_LANGUAGES, type Catalogue } from '../../src/model/discover/catalogue.ts';
+import { authorsOf } from '../../src/model/discover/finder.ts';
+import type { LeftOut } from './choose.ts';
+
+/** How many books have what; the names are those of the report. */
+export function numbersOf(catalogue: Catalogue): Record<string, number> {
+  const { work, title, author, year, pages, cover, genre, like, inSeries, titles, also } =
+    catalogue;
+  const having = (list: readonly number[]) => list.filter((value) => value !== 0).length;
+  const named = new Set(like.flat());
+  return {
+    books: work.length,
+    'with a cover': having(cover),
+    'with a year': having(year),
+    'with pages': having(pages),
+    'with a genre': having(genre),
+    'with several authors': author.filter((one) => Array.isArray(one)).length,
+    'in a series': inSeries.length,
+    ...Object.fromEntries(
+      TITLE_LANGUAGES.map((code) => [
+        `titles in "${code}"`,
+        Object.keys(titles[code] ?? {}).length,
+      ]),
+    ),
+    'other titles': also.length,
+    neighbours: like.reduce((sum, list) => sum + list.length, 0),
+    'with 8 neighbours or more': like.filter((list) => list.length >= 8).length,
+    'named by another book': title.filter((_, at) => named.has(at)).length,
+  };
+}
+
+/** Less than this of what there was is no change but a loss. */
+const LEAST_SHARE = 0.85;
+
+/** Why the new file must not replace the old one; empty when it may. */
+export function lossesOf(before: Catalogue, after: Catalogue): string[] {
+  const old = numbersOf(before);
+  return Object.entries(numbersOf(after)).flatMap(([name, count]) =>
+    count < old[name]! * LEAST_SHARE ? [`${name}: ${count} instead of ${old[name]}`] : [],
+  );
+}
+
+/** Books of every rank, with what stands beside them. */
+export function samplesOf(catalogue: Catalogue, count = 10, neighbours = 6): string[] {
+  const { title, like } = catalogue;
+  const last = title.length - 1;
+  const places = new Set(
+    Array.from({ length: count }, (_, i) => Math.floor(last * (i / Math.max(1, count - 1)) ** 3)),
+  );
+  return [...places].map((at) => {
+    const list = like[at]!.slice(0, neighbours).map((to) => title[to]!);
+    return `${title[at]} (${authorsOf(catalogue, at)}): ${list.join(' · ') || 'nothing'}`;
+  });
+}
+
+export interface Findings {
+  /** Books by where they come from. */
+  sources: Readonly<Record<string, number>>;
+  /** How the works of the rated books were found. */
+  how: Readonly<Record<string, number>>;
+  leftOut: LeftOut;
+}
+
+const kB = (bytes: number) => `${Math.round(bytes / 1000)} kB`;
+/** Titles are other people's words: nothing in them may format the page of the run. */
+const plain = (text: string) => text.replace(/[\\`*_[\]<>|#]/g, ' ');
+
+/** Markdown for GitHub's page of the run. */
+export function describeCatalogue(
+  catalogue: Catalogue,
+  { sources, how, leftOut }: Findings,
+  before: Catalogue | null,
+): string {
+  const text = JSON.stringify(catalogue);
+  const old = before === null ? null : numbersOf(before);
+  const list = (entries: Readonly<Record<string, number>>) =>
+    Object.entries(entries)
+      .map(([name, count]) => `${name} ${count}`)
+      .join(', ');
+  const rows = Object.entries(numbersOf(catalogue)).map(
+    ([name, count]) => `| ${name} | ${count} | ${old?.[name] ?? ''} |\n`,
+  );
+  const reasons = [...leftOut.count]
+    .sort(([, a], [, b]) => b - a)
+    .map(([reason, count]) => {
+      const titles = leftOut.titles.get(reason)!.map(plain).join(' · ');
+      return `- ${reason}: ${count} (${titles})\n`;
+    });
+  return (
+    `### Catalogue of ${catalogue.made}\n\n` +
+    `- Size: ${kB(text.length)}, compressed ${kB(gzipSync(text, { level: 6 }).length)}\n` +
+    `- Books: ${list(sources)}\n` +
+    `- Works of the rated books: ${list(how)}\n\n` +
+    `| | now | before |\n| --- | ---: | ---: |\n${rows.join('')}\n` +
+    `**Left out**\n\n${reasons.join('')}\n` +
+    `**Samples**\n\n${samplesOf(catalogue)
+      .map((line) => `- ${plain(line)}\n`)
+      .join('')}`
+  );
+}

@@ -22,7 +22,8 @@ export interface Entry {
   genre: number;
   /** 0 to 99, not rounded: also the order of the books. */
   readers: number;
-  series: { name: string; number: number } | null;
+  /** `key` tells series of the same name apart. */
+  series: { key: string; name: string; number: number } | null;
   titles: Partial<Record<TitleLanguage, string>>;
   also: string[];
   /** Works that its readers also like, with a strength from 0 to 1. */
@@ -40,11 +41,11 @@ export function assemble(entries: readonly Entry[], made: string): Catalogue {
     const at = new Map<string, number>();
     return {
       list,
-      placeOf(name: string) {
-        let known = at.get(name);
+      placeOf(name: string, key = name) {
+        let known = at.get(key);
         if (known === undefined) {
           known = list.push(name) - 1;
-          at.set(name, known);
+          at.set(key, known);
         }
         return known;
       },
@@ -86,7 +87,11 @@ export function assemble(entries: readonly Entry[], made: string): Catalogue {
         .join(''),
     );
     if (book.series !== null)
-      catalogue.inSeries.push([at, series.placeOf(book.series.name), book.series.number]);
+      catalogue.inSeries.push([
+        at,
+        series.placeOf(book.series.name, book.series.key),
+        book.series.number,
+      ]);
     // Only what the finder does not know from the titles before it.
     const known = new Set([titleKey(book.title)]);
     for (const language of TITLE_LANGUAGES) {

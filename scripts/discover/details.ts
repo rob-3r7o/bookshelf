@@ -4,7 +4,7 @@ import type { TitleLanguage } from '../../src/model/discover/catalogue.ts';
 import { surnameOf, titleKey } from '../../src/model/discover/text-key.ts';
 import type { More, Rated } from './choose.ts';
 import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
-import { seriesName, splitSeries } from './goodbooks.ts';
+import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
 import { cleanTitle } from './more-books.ts';
 import type { State } from './state.ts';
 import { isLatin, languagesOf, plainTitle, shortTitle, translatedTitles } from './titles.ts';
@@ -36,21 +36,42 @@ export const readersOf = (logRatings: number): number =>
 
 const LONGEST = 5000;
 
-/** The English title of a work of Open Library, which is often filed under another language. */
-export function englishTitle(work: Work, state: State): string {
-  const own = cleanTitle(plainTitle(work.title), true);
-  const label = state.facts.get(work.id)?.labels.en;
-  const edition = state.editions.en.get(work.id);
-  const isEnglish = languagesOf(work.title).includes('en') && !/[^ -~’–—…]/.test(work.title);
-  const others = [label, edition?.title].filter(
+const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr', spa: 'es' };
+
+/** What Wikidata and Open Library's English edition call a work. */
+const englishNames = (work: Work, state: State): string[] =>
+  [state.facts.get(work.id)?.labels.en, state.editions.en.get(work.id)?.title].filter(
     (title): title is string => title !== undefined && title !== '' && isLatin(title),
   );
-  const [first] = others;
-  if (first === undefined) return own;
-  // Written alike, or surely English: the work's own title.
-  if (others.some((title) => titleKey(title) === titleKey(own))) return own;
-  if (isEnglish && languagesOf(work.title).length === 1) return own;
-  return cleanTitle(plainTitle(first), true);
+
+/** Whether a rated book has the title of an English edition: most have. */
+export const isInEnglish = ({ language, title }: RatedBook): boolean =>
+  (language === '' || language.startsWith('en')) && isLatin(title);
+
+/**
+ * The title that the catalogue shows: the English one, or for books that were never translated the
+ * one in one of the four other languages. Null when there is neither.
+ */
+export function titleOf({ rated, more }: Chosen, state: State): string | null {
+  if (rated !== undefined) {
+    const { book, work } = rated;
+    if (isInEnglish(book)) return plainTitle(book.title);
+    const [first] = englishNames(work, state);
+    if (first !== undefined) return cleanTitle(plainTitle(first), true);
+    return isLatin(book.title) && book.language in CODES ? plainTitle(book.title) : null;
+  }
+  const { work, kind } = more;
+  if (kind === 'foreign') return cleanTitle(plainTitle(work.title), false);
+  // Open Library often files a work under a title in another language.
+  const own = cleanTitle(plainTitle(work.title), true);
+  const names = englishNames(work, state);
+  const languages = languagesOf(work.title);
+  const isPlain = !/[^ -~’–—…]/.test(work.title);
+  if (names.some((title) => titleKey(title) === titleKey(own))) return own;
+  if (isPlain && languages.join() === 'en') return own;
+  const [first] = names;
+  if (first !== undefined) return cleanTitle(plainTitle(first), true);
+  return isPlain && languages.includes('en') && work.languages.includes('eng') ? own : null;
 }
 
 /** Dates of Wikidata are now and then those of a later edition, Open Library's of anything. */
@@ -83,7 +104,6 @@ const NO_SERIES =
 
 export interface DetailOptions {
   thisYear: number;
-  nameOf: (author: { key: string; name: string }) => string;
   /** Logarithm of the ratings a book of Open Library would have on Goodreads. */
   ratingsOf: (more: More) => number;
 }
@@ -91,7 +111,7 @@ export interface DetailOptions {
 export function detailsOf(
   chosen: readonly Chosen[],
   state: State,
-  { thisYear, nameOf, ratingsOf }: DetailOptions,
+  { thisYear, ratingsOf }: DetailOptions,
 ): Details[] {
   const series = new SeriesNames();
   // The names of the ratings first: the others follow them.
@@ -110,6 +130,7 @@ export function detailsOf(
   const list = chosen.map((one): Details => {
     const { rated, more } = one;
     const work = (rated ?? more).work;
+    const title = titleOf(one, state) ?? work.title;
     const facts = state.facts.get(work.id);
     const details = {
       work,
@@ -121,7 +142,6 @@ export function detailsOf(
     if (rated !== undefined) {
       const { book } = rated;
       const author = book.authors[0] ?? '';
-      const title = plainTitle(book.title);
       const known = new Set(
         [work.title, ...work.others, facts?.labels.en ?? ''].map((other) =>
           titleKey(splitSeries(other).title),
@@ -147,10 +167,7 @@ export function detailsOf(
     const place = seriesOf(work, state);
     return {
       ...details,
-      title:
-        more.kind === 'foreign'
-          ? cleanTitle(plainTitle(work.title), false)
-          : englishTitle(work, state),
+      title,
       authors: [more.author],
       year: yearOf(work, more.year, facts?.year, thisYear),
       genre: genresOfSubjects(work.subjects, work.pages).mask,
@@ -159,7 +176,6 @@ export function detailsOf(
     };
   });
   addTitles(list, chosen, state);
-  void nameOf;
   return list;
 }
 

@@ -1,0 +1,100 @@
+// Makes v1/books.json, the books that Discover knows, and keeps in state/catalogue.json what it
+// learned for the next time:
+//
+//   node scripts/discover/catalogue.ts <folder> [--kept <folder>] [--leave-out <readers>] [--anyway]
+//
+//   --kept       keeps every answer of the sources in this folder, and asks nothing twice
+//   --leave-out  learns without so many readers and writes their ratings to <folder>/readers.json,
+//                to measure how well the suggestions fit them
+//   --anyway     replaces the file even when the new one has much less in it
+//
+// It needs no packages: Node 22 runs it as it is.
+import {
+  appendFileSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from 'node:fs';
+import { dirname, join } from 'node:path';
+import { parseArgs } from 'node:util';
+import { parseCatalogue } from '../../src/model/discover/catalogue.ts';
+import { buildCatalogue, type Services } from './build.ts';
+import { politeClient } from './http.ts';
+import { keeping } from './kept.ts';
+import { OPEN_LIBRARY_EVERY_MS } from './open-library.ts';
+import { describeCatalogue, lossesOf } from './report.ts';
+import { readState, stateText } from './state.ts';
+import { WIKIDATA_EVERY_MS } from './wikidata.ts';
+
+const { values, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    kept: { type: 'string' },
+    'leave-out': { type: 'string', default: '0' },
+    anyway: { type: 'boolean', default: false },
+  },
+});
+const [folder] = positionals;
+if (folder === undefined)
+  throw new Error('Which folder? node scripts/discover/catalogue.ts <folder>');
+
+const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
+/** The folder is published as it is: it must never hold half a file. */
+function write(path: string, text: string): void {
+  mkdirSync(dirname(path), { recursive: true });
+  const part = `${path}.part`;
+  try {
+    writeFileSync(part, text);
+    renameSync(part, path);
+  } finally {
+    rmSync(part, { force: true });
+  }
+}
+
+const client = (everyMs: number, timeoutMs: number) => {
+  const polite = politeClient({ everyMs, timeoutMs, log: console.log });
+  return values.kept === undefined ? polite : keeping(polite, values.kept);
+};
+const services: Services = {
+  goodbooks: client(200, 120_000),
+  openLibrary: client(OPEN_LIBRARY_EVERY_MS, 90_000),
+  wikidata: client(WIKIDATA_EVERY_MS, 90_000),
+};
+
+const [booksFile, stateFile] = [
+  join(folder, 'v1/books.json'),
+  join(folder, 'state/catalogue.json'),
+];
+const before = parseCatalogue(read(booksFile) ?? '');
+const state = readState(read(stateFile));
+const today = new Date().toISOString().slice(0, 10);
+try {
+  const built = await buildCatalogue(services, state, {
+    today,
+    readersLeftOut: Number(values['leave-out']),
+    log: console.log,
+  });
+  const report = describeCatalogue(built.catalogue, built, before);
+  console.log(report);
+  if (process.env.GITHUB_STEP_SUMMARY)
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+  const text = JSON.stringify(built.catalogue);
+  if (parseCatalogue(text) === null) throw new Error('The app would refuse the new catalogue');
+  const losses = before === null || values.anyway ? [] : lossesOf(before, built.catalogue);
+  if (losses.length > 0)
+    throw new Error(
+      `The new catalogue has much less in it, so the old one stays:\n${losses.join('\n')}`,
+    );
+  write(booksFile, text);
+  if (built.readers.length > 0) write(join(folder, 'readers.json'), JSON.stringify(built.readers));
+} finally {
+  // What was learned is right even if something failed afterwards: the next run asks less.
+  write(stateFile, stateText(state));
+}
+const { maxRSS } = process.resourceUsage();
+console.log(
+  `${Math.round(performance.now() / 1000)} s, at most ${Math.round(maxRSS / 1000)} MB of memory`,
+);

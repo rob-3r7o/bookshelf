@@ -382,4 +382,3 @@ export function genresOfSubjects(subjects: readonly string[], pages: number): Ge
   // A novel that nothing more is known about.
   return { mask: mask === 0 && fiction === true ? genreMask(['fiction']) : mask, fiction };
 }
-

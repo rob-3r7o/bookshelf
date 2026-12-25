@@ -1,7 +1,8 @@
 // What the catalogue has learned from others and what hardly ever changes: which work a rated book
 // is, and what Wikidata and Open Library's editions say about a work. Kept between the monthly
 // runs, so that each asks only for what is new and for a sixth of the rest. No Dart counterpart.
-import type { EditionTitle, LanguageCode } from './open-library.ts';
+import { RequestFailed } from './http.ts';
+import { chunks, type EditionTitle, type LanguageCode } from './open-library.ts';
 import type { Facts, Writer } from './wikidata.ts';
 
 /** Everything is asked again after so many months. */
@@ -73,19 +74,32 @@ export function isDue(id: number | string, today: string): boolean {
   return number % MONTHS === month % MONTHS;
 }
 
+/** Of so many questions one may stay without an answer: the next run asks again. */
+const FAILING_SHARE = 0.2;
+
 /**
- * Asks for what `known` does not have yet or what is due again, and keeps the answers there. What
- * was known stays when an answer does not come.
+ * Asks for what `known` does not have yet or what is due again, `size` at a time, and keeps the
+ * answers there. What was known stays when an answer does not come. Gives how many were asked for.
  */
 export async function learn<K extends number | string, V>(
   known: Map<K, V | null>,
   wanted: readonly K[],
   today: string,
+  size: number,
   ask: (keys: K[]) => Promise<ReadonlyMap<K, V>>,
 ): Promise<number> {
   const keys = [...new Set(wanted)].filter((key) => !known.has(key) || isDue(key, today));
-  if (keys.length === 0) return 0;
-  const answers = await ask(keys);
-  for (const key of keys) known.set(key, answers.get(key) ?? null);
+  const parts = [...chunks(keys, size)];
+  let failed = 0;
+  for (const part of parts)
+    try {
+      const answers = await ask(part);
+      for (const key of part) known.set(key, answers.get(key) ?? null);
+    } catch (error) {
+      if (!(error instanceof RequestFailed)) throw error;
+      failed++;
+      // The server is down, or does not want us.
+      if (failed > 1 && failed > parts.length * FAILING_SHARE) throw error;
+    }
   return keys.length;
 }

@@ -2,14 +2,13 @@
 // came out, and their place in a series. No Dart counterpart.
 import { TITLE_LANGUAGES, type TitleLanguage } from '../../src/model/discover/catalogue.ts';
 import type { Polite } from './http.ts';
-import { chunks } from './open-library.ts';
 import { workNumber } from './work-doc.ts';
 
 const ENDPOINT = 'https://query.wikidata.org/sparql';
 /** One question at a time; each takes a few seconds. */
 export const WIKIDATA_EVERY_MS = 1_500;
-/** Works in one question. */
-const WORKS = 400;
+/** Works or authors in one question. */
+export const WIKIDATA_ASKED = 400;
 
 export interface Facts {
   /** The labels, English among them. */
@@ -70,11 +69,11 @@ const yearOf = (date: string | undefined): number | null => {
 /** What stands behind a label in brackets says which of several it is: "Dune (Roman)". */
 const label = (text: string) => text.replace(/\s*\([^()]*\)$/, '').trim() || text;
 
+/** At most `WIKIDATA_ASKED` works; those that Wikidata does not know are missing in the answer. */
 export async function factsOf(
   client: Polite,
   works: readonly number[],
 ): Promise<Map<number, Facts>> {
-  const facts = new Map<number, Facts>();
   // Of several items for one work the one that is known in most languages speaks for it.
   const items = new Map<string, Map<string, Facts>>();
   const itemOf = (ol: string, item: string) => {
@@ -84,23 +83,22 @@ export async function factsOf(
     known.set(item, entry);
     return entry;
   };
-  for (const part of chunks(works, WORKS)) {
-    const ids = part.map((id) => `OL${id}W`);
-    for (const row of await ask(client, labelsQuery(ids))) {
-      const language = row.label?.['xml:lang'] as (typeof LANGUAGES)[number] | undefined;
-      if (!row.ol || !row.item || !row.label || language === undefined) continue;
-      itemOf(row.ol.value, row.item.value).labels[language] ??= label(row.label.value);
-    }
-    for (const row of await ask(client, factsQuery(ids))) {
-      if (!row.ol || !row.item) continue;
-      const entry = itemOf(row.ol.value, row.item.value);
-      const year = yearOf(row.date?.value);
-      if (year !== null && (entry.year === null || year < entry.year)) entry.year = year;
-      const number = Number(row.ordinal?.value ?? NaN);
-      if (row.series && Number.isFinite(number) && number >= 0 && entry.series === null)
-        entry.series = { name: label(row.series.value), number };
-    }
+  const ids = works.map((id) => `OL${id}W`);
+  for (const row of await ask(client, labelsQuery(ids))) {
+    const language = row.label?.['xml:lang'] as (typeof LANGUAGES)[number] | undefined;
+    if (!row.ol || !row.item || !row.label || language === undefined) continue;
+    itemOf(row.ol.value, row.item.value).labels[language] ??= label(row.label.value);
   }
+  for (const row of await ask(client, factsQuery(ids))) {
+    if (!row.ol || !row.item) continue;
+    const entry = itemOf(row.ol.value, row.item.value);
+    const year = yearOf(row.date?.value);
+    if (year !== null && (entry.year === null || year < entry.year)) entry.year = year;
+    const number = Number(row.ordinal?.value ?? NaN);
+    if (row.series && Number.isFinite(number) && number >= 0 && entry.series === null)
+      entry.series = { name: label(row.series.value), number };
+  }
+  const facts = new Map<number, Facts>();
   for (const [ol, known] of items) {
     const [best] = [...known.values()].sort(
       (a, b) => Object.keys(b.labels).length - Object.keys(a.labels).length,
@@ -119,30 +117,28 @@ export interface Writer {
   known: number;
 }
 
-/** Authors by their key at Open Library ("OL26320A"); those that Wikidata does not know are missing. */
+/** At most `WIKIDATA_ASKED` authors by their key at Open Library ("OL26320A"). */
 export async function writersOf(
   client: Polite,
   keys: readonly string[],
 ): Promise<Map<string, Writer>> {
-  const writers = new Map<string, Writer>();
-  for (const part of chunks(keys, WORKS)) {
-    const query = `SELECT ?ol ?known (SAMPLE(?label) AS ?name) (GROUP_CONCAT(DISTINCT ?code) AS ?codes) WHERE {
-  VALUES ?ol { ${values(part)} }
+  const query = `SELECT ?ol ?known (SAMPLE(?label) AS ?name) (GROUP_CONCAT(DISTINCT ?code) AS ?codes) WHERE {
+  VALUES ?ol { ${values(keys)} }
   ?item wdt:P648 ?ol ; wikibase:sitelinks ?known .
   OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) = "en") }
   OPTIONAL { ?item wdt:P103|wdt:P6886|wdt:P1412 ?language . ?language wdt:P218 ?code . }
 } GROUP BY ?ol ?item ?known`;
-    for (const row of await ask(client, query)) {
-      const key = row.ol?.value ?? '';
-      const known = Number(row.known?.value ?? 0);
-      // Of two people with one number the better known.
-      if (key === '' || (writers.get(key)?.known ?? -1) >= known) continue;
-      writers.set(key, {
-        name: label(row.name?.value ?? ''),
-        languages: (row.codes?.value ?? '').split(' ').filter((code) => code !== ''),
-        known,
-      });
-    }
+  const writers = new Map<string, Writer>();
+  for (const row of await ask(client, query)) {
+    const key = row.ol?.value ?? '';
+    const known = Number(row.known?.value ?? 0);
+    // Of two people with one number the better known.
+    if (key === '' || (writers.get(key)?.known ?? -1) >= known) continue;
+    writers.set(key, {
+      name: label(row.name?.value ?? ''),
+      languages: (row.codes?.value ?? '').split(' ').filter((code) => code !== ''),
+      known,
+    });
   }
   return writers;
 }

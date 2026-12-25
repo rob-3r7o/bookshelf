@@ -1,13 +1,13 @@
 // What the catalogue asks Open Library's search for. Whole dumps would be 100 times larger than what
 // is needed; the search gives up to 1,000 works an answer. No Dart counterpart.
-import type { Polite } from './http.ts';
+import { RequestFailed, type Polite } from './http.ts';
 import { editionOf, readWork, WORK_FIELDS, workNumber, type Work } from './work-doc.ts';
 
 const SEARCH = 'https://openlibrary.org/search.json';
 /** Works an answer for lists. */
 export const PAGE = 1000;
 /** Numbers in one question: more make the address too long. */
-const KEYS = 100;
+export const KEYS = 100;
 const TITLES = 12;
 
 /** Every request to Open Library takes at least so long: the rate it asks for. */
@@ -92,6 +92,7 @@ const inQuotes = (text: string) =>
 /**
  * Works by title and surname of the author, a dozen books in one question. The search also knows
  * the titles of the editions, and says which one it was: "Freedom" finds the work "Freiheit".
+ * `each` is not called for books whose question had no answer.
  */
 export async function worksByTitle<T extends { title: string; surname: string }>(
   client: Polite,
@@ -107,7 +108,16 @@ export async function worksByTitle<T extends { title: string; surname: string }>
           : `(title:${inQuotes(title)} AND author:${inQuotes(surname)})`,
       )
       .join(' OR ');
-    each(part, worksOf(await docsOf(client, searchUrl(q, 200, { sort: 'readinglog', fields }))));
+    let docs: unknown[];
+    try {
+      docs = await docsOf(client, searchUrl(q, 200, { sort: 'readinglog', fields }));
+    } catch (error) {
+      // Some questions are too much for the search, whenever they are asked. When it does not
+      // answer at all, the client gives up, and no status is there.
+      if (error instanceof RequestFailed && error.status !== null) continue;
+      throw error;
+    }
+    each(part, worksOf(docs));
   }
 }
 
@@ -120,7 +130,7 @@ export interface EditionTitle {
 export const LANGUAGE_CODES = { en: 'eng', it: 'ita', de: 'ger', fr: 'fre', es: 'spa' } as const;
 export type LanguageCode = keyof typeof LANGUAGE_CODES;
 
-/** The title of an edition in this language, for the works that have one. */
+/** The title of an edition in this language, for the works that have one; at most `KEYS` works. */
 export async function editionTitles(
   client: Polite,
   ids: readonly number[],
@@ -128,16 +138,13 @@ export async function editionTitles(
 ): Promise<Map<number, EditionTitle>> {
   const code = LANGUAGE_CODES[language];
   const titles = new Map<number, EditionTitle>();
-  for (const part of chunks(ids, KEYS)) {
-    const q = `key:(${part.map((id) => `/works/OL${id}W`).join(' OR ')}) language:${code}`;
-    const fields = 'key,editions,editions.title,editions.subtitle,editions.language';
-    for (const doc of await docsOf(client, searchUrl(q, KEYS, { lang: language, fields }))) {
-      const { title, subtitle, languages } = editionOf(doc);
-      // Only editions in this language alone: those in two are for learners.
-      if (!isObject(doc) || title === '' || languages.length !== 1 || languages[0] !== code)
-        continue;
-      titles.set(workNumber(doc.key), { title, subtitle });
-    }
+  const q = `key:(${ids.map((id) => `/works/OL${id}W`).join(' OR ')}) language:${code}`;
+  const fields = 'key,editions,editions.title,editions.subtitle,editions.language';
+  for (const doc of await docsOf(client, searchUrl(q, KEYS, { lang: language, fields }))) {
+    const { title, subtitle, languages } = editionOf(doc);
+    // Only editions in this language alone: those in two are for learners.
+    if (!isObject(doc) || title === '' || languages.length !== 1 || languages[0] !== code) continue;
+    titles.set(workNumber(doc.key), { title, subtitle });
   }
   return titles;
 }
