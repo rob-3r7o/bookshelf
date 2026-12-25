@@ -21,6 +21,10 @@ export const NEVER_SHOWN: ReadonlyMap<number, string> = new Map([
   [15395994, 'Oliver Twist, told again for children'],
   [17648509, 'Anna and the French Kiss: a second entry'],
   [11326425, 'The Street Lawyer, shortened for learners of English'],
+  [11326416, '1984, the same'],
+  [1929573, 'The Firm, the same'],
+  [1929570, 'The Pelican Brief, the same'],
+  [258831, 'The Tempest, adapted: the play has another entry'],
   [669814, 'cover not fit to be shown'],
   [9055787, '"Il Principle": The Prince has another entry'],
 ]);
@@ -105,6 +109,10 @@ export const YEARS: ReadonlyMap<number, number> = new Map([
   [19667287, 2015], // Under the Udala Trees
   [18146886, 2017], // Quests for Glory
   [15383089, 2008], // Escape from the Forest
+  // Only late editions have a year: none is better.
+  [1099903, 0], // Le château des Carpathes
+  [1456168, 0], // Die Judenbuche
+  [258709, 0], // Henry VI, Part 2
 ]);
 
 /** Translated titles; null where the sources have a wrong one and none is right for sure. */
