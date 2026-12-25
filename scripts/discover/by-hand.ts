@@ -25,6 +25,9 @@ export const NEVER_SHOWN: ReadonlyMap<number, string> = new Map([
   [1929573, 'The Firm, the same'],
   [1929570, 'The Pelican Brief, the same'],
   [258831, 'The Tempest, adapted: the play has another entry'],
+  [271688, 'Harry Potter and the Chamber of Secrets: the music of the film'],
+  [470252, 'The Adventures of Pinocchio, mostly retold: a second entry'],
+  [3719377, 'Romeo and Juliet: a second entry'],
   [669814, 'cover not fit to be shown'],
   [9055787, '"Il Principle": The Prince has another entry'],
 ]);
@@ -404,6 +407,11 @@ export const NOT_THEIR_FACTS: ReadonlyMap<number, string> = new Map([
   [1214190, 'Relativity: "The Evolution of Physics"'],
   [1151518, 'Discourse on Method: "Rules for the Direction of the Mind"'],
   [73344, 'The Dragonriders of Pern: its second volume alone'],
+]);
+
+/** Authors where the ratings name somebody who told it again. */
+export const AUTHORS: ReadonlyMap<number, readonly string[]> = new Map([
+  [1515165, ['W. W. Jacobs']], // The Monkey's Paw
 ]);
 
 /** Names of authors that Open Library has the wrong way round. */
