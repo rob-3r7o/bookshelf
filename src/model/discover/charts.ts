@@ -19,7 +19,7 @@ export interface ChartBook {
   rank?: number;
   /** Its place about a week ago; absent when it was not in the chart, or that is not known. */
   was?: number;
-  /** For how many days it has been in the chart without a break, today included. */
+  /** For how many days it has been in the chart without a break, today included; 21 at most. */
   days?: number;
   /** ISBN-13 of the e-book. */
   isbn?: string;
@@ -35,7 +35,10 @@ export interface Charts {
   country: ChartCountry;
   /** The day the charts were collected, `YYYY-MM-DD`. */
   updated: string;
-  /** How many days before `updated` the job knows; below 2 nothing can be said about climbing. */
+  /**
+   * How many days before `updated` the chart was that `was` and `climbing` compare with: 7 after the
+   * first week, if no run was left out. Below 2 there is none, and nothing climbs.
+   */
   known: number;
   books: ChartBook[];
   /** Places in `books`, the first in the chart first. `all` is the chart of all books. */
