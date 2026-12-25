@@ -291,6 +291,7 @@ export const WRONG_TITLES: ReadonlyMap<
   [18146886, { es: 'La escuela del Bien y del Mal Vol. 4' }], // Quests for Glory
   [549600, { de: 'Die Cappuccino-Jahre. Ein Adrian-Mole' }], // Adrian Mole
   [56888, { de: 'Barrayar, Band 2' }], // Young Miles
+  [15071187, { it: "Guardians of Ga'Hoole: To Be a King" }], // To Be a King
   [679359, { de: 'Fragile Things: Short Fictions & Wonders' }],
   [17633397, { de: 'The Benedict Option: A Strategy for Christians in a Post-Christian Nation' }],
   [81634, { es: 'Miseria' }], // Misery
