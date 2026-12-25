@@ -354,13 +354,14 @@ test.describe('with a library', () => {
     page,
   }) => {
     await openFeed(page);
-    const before = await titles(page, 'popular');
+    const before = await titles(page, 'foryou');
+    expect(before.length).toBeGreaterThan(3);
     const world = worldOf(page);
     world.isDown = true;
     world.asked.length = 0;
     await page.clock.setFixedTime(new Date(Date.parse(NOON) + 26 * 3600_000));
     await openFeed(page);
-    expect(await titles(page, 'popular')).toEqual(before);
+    expect(await titles(page, 'foryou')).toEqual(before);
     await expect(page.getByTestId('discover-failed')).toHaveCount(0);
     await expect
       .poll(() => world.asked.filter((url) => url.includes('/v1/')).length)

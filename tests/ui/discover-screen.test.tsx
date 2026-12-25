@@ -11,6 +11,7 @@ import {
   shelvesOf,
   titlesIn,
 } from './helpers/discover';
+import { NO_FILTERS } from '../../src/logic/discover/filter-params';
 import { testCharts } from '../helpers/discover-data';
 import { BookStatus, makeBook } from './helpers/books';
 
@@ -41,22 +42,18 @@ const inLibrary = async (repo: { getAllBooks(): Promise<{ title: string }[]> }) 
 
 describe('the shelves', () => {
   it('come in the order of the engine, each with a heading, its source and its books', async () => {
-    const { container } = await openDiscover('/discover');
+    const { container, store } = await openDiscover('/discover');
     await feed();
-    expect(shelvesOf(container)).toEqual([
-      'foryou',
-      'series',
-      'climbing',
-      'new',
-      'charts',
-      'trending',
-      'popular',
-    ]);
+    const { shelves } = await store.getState().feed(NO_FILTERS, 12);
+    expect(shelves.length).toBeGreaterThan(4);
+    expect(shelvesOf(container)).toEqual(shelves.map(({ id }) => id));
+    for (const { id, books } of shelves)
+      expect(shelfTitles(id)).toEqual(books.map(({ title }) => title));
     for (const [name, source] of [
       ['For you', 'From your books and ratings'],
       ['Next in your series', 'The next book of each series you have started'],
       ['Climbing the charts', 'Apple Books · Italy · December 25, 2026'],
-      ['Popular this week', 'Looked up on Open Library · December 25, 2026'],
+      ['Bestsellers', 'Apple Books · Italy · December 25, 2026'],
     ] as const) {
       const region = screen.getByRole('region', { name });
       expect(within(region).getByRole('heading', { level: 2, name })).toBeTruthy();
@@ -105,11 +102,12 @@ describe('the shelves', () => {
     await openDiscover('/discover');
     const list = within(await feed()).getByRole('list');
     const links = within(list).getAllByRole('link');
-    expect(links.map((link) => link.tabIndex)).toEqual([0, -1, -1, -1, -1, -1, -1]);
+    const stops = () => links.flatMap((link, i) => (link.tabIndex === 0 ? [i] : []));
+    expect(stops()).toEqual([0]);
     links[0]!.focus();
     fireEvent.keyDown(links[0]!, { key: 'ArrowRight' });
     expect(document.activeElement).toBe(links[1]);
-    expect(links.map((link) => link.tabIndex)).toEqual([-1, 0, -1, -1, -1, -1, -1]);
+    expect(stops()).toEqual([1]);
     // The buttons of that book follow it.
     expect(button(/^For later/, cardIn(list, links[1]!.textContent)).tabIndex).toBe(0);
     fireEvent.keyDown(links[1]!, { key: 'End' });
