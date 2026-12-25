@@ -111,8 +111,8 @@ changed, and those that wait. Please read it.
   report says how much that is. With more than 1,000 answers missing, the next catalogue is made
   after a week and not after a month.
 - The same holds when the time is up (`--minutes`), and when a server fails so often that nothing more
-  is asked of it. At GitHub that is after 120 minutes: the last question and the writing need the rest
-  of the step's 150.
+  is asked of it. At GitHub that is after 180 minutes: the last question and the writing need the rest
+  of the step's 220. Mostly it is done long before; when Open Library is slow, a first run is not.
 - Without the lists of the most read works, or with less than 80% of what Wikidata knows, there is no
   new catalogue. What was learned is kept, the old file stays, and the next day tries again.
 - Nor is there one when less than 85% of the books, titles, covers or neighbours are left: something has
