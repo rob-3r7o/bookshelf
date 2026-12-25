@@ -1,6 +1,6 @@
 // P2-9: the book screen over a real in-memory library (readings text, "Read N times", menu,
 // quick rating, favourite, delete/restore, not found).
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BookInit } from '../../src/model/book';
@@ -42,6 +42,7 @@ async function setup(
       { path: '/book/:id/edit', element: <p data-testid="edit-page">edit</p> },
       { path: '/book/:id/duplicate', element: <p data-testid="duplicate-page">duplicate</p> },
       { path: '/similar/:kind/:value', element: <p data-testid="similar-page">similar</p> },
+      { path: '/discover/book/:key', element: <p data-testid="similar-books-page">discover</p> },
     ],
     { initialEntries: ['/', path], initialIndex: 1 },
   );
@@ -198,14 +199,14 @@ describe('start and finish', () => {
 });
 
 describe('menu', () => {
-  it('has Edit, Duplicate, Delete for a normal book', async () => {
+  it('has Edit, Duplicate, Similar books, Delete for a normal book', async () => {
     await setup([{}]);
     const menu = await openMenu();
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((e) => e.textContent),
-    ).toEqual(['Edit book', 'Duplicate book', 'Delete book']);
+    ).toEqual(['Edit book', 'Duplicate book', 'Similar books', 'Delete book']);
   });
 
   it('has Edit, Duplicate, Restore, Delete permanently for a deleted book', async () => {
@@ -227,6 +228,19 @@ describe('menu', () => {
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Duplicate book' }));
     await screen.findByTestId('duplicate-page');
     expect(router.state.location.pathname).toBe('/book/1/duplicate');
+  });
+
+  it('Similar books is a link to Discover’s page of this book, and Back returns here', async () => {
+    const { router } = await setup([{}, {}], { path: '/book/2' });
+    const menu = await openMenu();
+    const item = within(menu).getByRole('menuitem', { name: 'Similar books' });
+    expect(item.getAttribute('href')).toBe('/discover/book/own-2');
+    fireEvent.click(item);
+    await screen.findByTestId('similar-books-page');
+    expect(router.state.location.pathname).toBe('/discover/book/own-2');
+    await act(() => router.navigate(-1));
+    await screen.findByTestId('book-menu-button');
+    expect(router.state.location.pathname).toBe('/book/2');
   });
 
   it('Delete asks first, soft-deletes and goes back', async () => {

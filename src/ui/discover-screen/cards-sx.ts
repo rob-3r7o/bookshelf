@@ -1,0 +1,157 @@
+// How the cards of the suggestions look. The list around them has the rules (`sx={cardsSx}`), and the
+// cards only class names: a page shows up to a hundred of them. No Dart counterpart.
+const color = {
+  primary: 'var(--mui-palette-primary-main)',
+  onPrimary: 'var(--mui-palette-primary-contrastText)',
+  container: 'var(--mui-palette-secondary-light)',
+  paper: 'var(--mui-palette-background-paper)',
+  text: 'var(--mui-palette-text-primary)',
+  secondary: 'var(--mui-palette-text-secondary)',
+  divider: 'var(--mui-palette-divider)',
+  hover: 'var(--mui-palette-action-hover)',
+};
+
+/** Words that take their direction from themselves, and are cut at their end. */
+const cut = (lines: number) => ({
+  display: '-webkit-box',
+  WebkitLineClamp: lines,
+  WebkitBoxOrient: 'vertical' as const,
+  overflow: 'hidden',
+  overflowWrap: 'anywhere' as const,
+  textAlign: 'left' as const,
+});
+
+export const cardsSx = {
+  '& .card': { position: 'relative', minWidth: 0 },
+  // The one link of a card covers it; the buttons lie above.
+  '& .card-link': {
+    color: 'inherit',
+    textDecoration: 'none',
+    fontWeight: 700,
+    outline: 'none',
+    '&::after': { content: '""', position: 'absolute', inset: 0, zIndex: 1, borderRadius: '8px' },
+    '&:focus-visible::after': { outline: `3px solid ${color.primary}`, outlineOffset: '2px' },
+    '&:hover': { textDecoration: 'underline' },
+  },
+  '& .author': { fontSize: '0.8125rem', opacity: 0.8, ...cut(1) },
+  '& .line': { fontSize: '0.75rem', color: color.secondary, ...cut(2) },
+  '& .rising, & .place': { color: color.primary, fontWeight: 500 },
+  '& .place': { fontSize: '0.8125rem' },
+
+  '& .small': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr)',
+    alignContent: 'start',
+    '& .cover': { gridArea: '1 / 1', marginBottom: '8px' },
+    '& .card-link': { fontSize: '0.875rem', lineHeight: 1.3, ...cut(2) },
+    '& .later': { gridArea: '1 / 1', alignSelf: 'end', justifySelf: 'end', margin: '0 6px 14px' },
+  },
+
+  '& .wide': { containerType: 'inline-size' },
+  '& .large': {
+    display: 'grid',
+    gridTemplateColumns: 'auto minmax(0, 1fr)',
+    gridTemplateRows: 'auto 1fr auto',
+    columnGap: '14px',
+    rowGap: '10px',
+    height: '100%',
+    padding: '12px 14px 10px',
+    boxSizing: 'border-box',
+    borderRadius: '12px',
+    border: `1px solid ${color.divider}`,
+    backgroundColor: color.paper,
+    '& .reason': { gridColumn: '1 / -1' },
+    '& .cover': { width: 'clamp(72px, 6.5rem, 34cqw)' },
+    '& .about': { display: 'flex', flexDirection: 'column', gap: '3px', minWidth: 0 },
+    '& .card-link': { fontSize: '1rem', lineHeight: 1.3, ...cut(3) },
+    '& .card-link::after': { borderRadius: '12px' },
+    '& .author': { fontSize: '0.875rem', ...cut(2) },
+    '& .line': { fontSize: '0.8125rem' },
+    '& .actions': {
+      gridColumn: '1 / -1',
+      display: 'flex',
+      flexWrap: 'wrap',
+      gap: '4px',
+      alignItems: 'center',
+    },
+    // Without a reason above the book.
+    '&.bare': { gridTemplateRows: '1fr auto' },
+    // In large text the words get the whole width.
+    '@container (max-width: 14rem)': {
+      gridTemplateColumns: 'minmax(0, 1fr)',
+      '&, &.bare': { gridTemplateRows: 'none' },
+      alignContent: 'start',
+      '& .card-link, & .line': { WebkitLineClamp: 5 },
+    },
+  },
+
+  '& .reason': {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
+    minWidth: 0,
+    // One line or two, with a small cover or without: the books of a row stand at the same height.
+    minHeight: '2.25rem',
+    fontSize: '0.8125rem',
+    lineHeight: 1.35,
+    color: color.primary,
+    '& > span': cut(2),
+    '& b': { fontWeight: 700 },
+  },
+
+  '& .later, & .dismiss': {
+    position: 'relative',
+    zIndex: 2,
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: '6px',
+    boxSizing: 'border-box',
+    border: 0,
+    borderRadius: '999px',
+    cursor: 'pointer',
+    font: 'inherit',
+    fontWeight: 500,
+    fontSize: '0.875rem',
+    lineHeight: 1.3,
+    textDecoration: 'none',
+    WebkitTapHighlightColor: 'transparent',
+    '&:focus-visible': { outline: `3px solid ${color.primary}`, outlineOffset: '2px' },
+    '@media (forced-colors: active)': { border: '1px solid' },
+  },
+  '& .later': {
+    width: '2.25rem',
+    height: '2.25rem',
+    fontSize: '1.25rem',
+    color: color.primary,
+    backgroundColor: color.paper,
+    boxShadow: '0 1px 4px rgb(0 0 0 / 0.35)',
+    // The finger gets more than the eye sees.
+    '&::before': { content: '""', position: 'absolute', inset: '-6px', borderRadius: 'inherit' },
+    '&.has': { color: color.onPrimary, backgroundColor: color.primary },
+    '&[aria-busy]': { opacity: 0.6 },
+  },
+  '& .later.wide-button': {
+    width: 'auto',
+    height: 'auto',
+    minHeight: '2.5rem',
+    padding: '4px 16px 4px 12px',
+    borderRadius: '12px',
+    fontSize: '1.125rem',
+    backgroundColor: color.container,
+    color: color.text,
+    boxShadow: 'none',
+    '& > span': { fontSize: '0.875rem' },
+    '&::before': { inset: 0 },
+    '&:hover::before': { backgroundColor: color.hover },
+    '&.has': { color: color.onPrimary, backgroundColor: color.primary },
+  },
+  '& .dismiss': {
+    minHeight: '2.5rem',
+    padding: '4px 12px',
+    borderRadius: '12px',
+    backgroundColor: 'transparent',
+    color: color.secondary,
+    '&:hover': { backgroundColor: color.hover },
+  },
+} as const;

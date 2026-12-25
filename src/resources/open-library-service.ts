@@ -317,14 +317,18 @@ export class OpenLibraryService {
     );
   }
 
-  /** Cover bytes from a covers URL (`buildCoverByIdUrl`, `buildCoverUrl`); status 200 only. */
+  /**
+   * Cover bytes from a covers URL (`buildCoverByIdUrl`, `buildCoverUrl`); status 200 only.
+   * `origin` is another cover host, for Apple's pictures.
+   */
   async tryGetCoverImage(
     url: string,
     options?: RequestOptions,
+    origin = OPEN_LIBRARY_COVERS_BASE_URL,
   ): Promise<ServiceResult<CoverImageResponse>> {
     let res: { status: number; contentType: string | null; bytes: Uint8Array };
     try {
-      res = await this.request(url, OPEN_LIBRARY_COVERS_BASE_URL, options, async (r) => ({
+      res = await this.request(url, origin, options, async (r) => ({
         status: r.status,
         contentType: r.headers.get('content-type'),
         bytes: r.status === 200 ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(0),
@@ -337,14 +341,16 @@ export class OpenLibraryService {
     return { ok: true, value: { bytes: res.bytes, contentType: res.contentType } };
   }
 
-  private async tryJson<T>(
+  /** A status-preserving request for JSON; also for Apple's lookup, on its own `origin`. */
+  async tryJson<T>(
     url: string,
     options: RequestOptions | undefined,
     parse: (body: string) => T,
+    origin?: string,
   ): Promise<ServiceResult<T>> {
     let res: { status: number; body: string };
     try {
-      res = await this.getText(url, options);
+      res = await this.getText(url, options, origin);
     } catch (e) {
       return { ok: false, reason: thrownFailure(e) };
     }
@@ -360,8 +366,9 @@ export class OpenLibraryService {
   private getText(
     url: string,
     options: RequestOptions | undefined,
+    origin = OPEN_LIBRARY_BASE_URL,
   ): Promise<{ status: number; body: string }> {
-    return this.request(url, OPEN_LIBRARY_BASE_URL, options, async (r) => ({
+    return this.request(url, origin, options, async (r) => ({
       status: r.status,
       body: await r.text(),
     }));

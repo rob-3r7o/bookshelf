@@ -181,6 +181,49 @@ describe('validation', () => {
   });
 });
 
+describe("downloadCover of Apple's picture", () => {
+  const PATH = 'Publication/v4/aa/bb/cc/9004/cover.jpg';
+  const URL_600 = `https://is1-ssl.mzstatic.com/image/thumb/${PATH}/600x900bb.jpg`;
+
+  it('asks for a picture that fits 600 × 900 and checks it like any other', async () => {
+    const { service, calls } = routedService({ [URL_600]: () => image(2000) });
+    const r = await downloadCover({ apple: PATH }, { service, decode: ok });
+    expect(calls).toEqual([URL_600]);
+    expect(r).toMatchObject({ kind: 'found', contentType: 'image/jpeg' });
+  });
+
+  it('a missing or impossible path is not-found without a request', async () => {
+    const { service, fetchMock } = routedService({});
+    for (const apple of [
+      null,
+      undefined,
+      '',
+      'a/b',
+      '../../b/c/d',
+      'https://evil.example/a/b/c.jpg',
+      '//evil.example/a/b/c.jpg',
+      'a/b/c?x=1',
+      'a/b/c#d',
+      `a/b/${'x'.repeat(300)}`,
+    ]) {
+      expect(await downloadCover({ apple }, { service, decode: ok }), String(apple)).toEqual({
+        kind: 'not-found',
+      });
+    }
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it.each<[string, () => Response, object]>([
+    ['404', () => image(2000, 'image/jpeg', 404), { kind: 'not-found' }],
+    ['a tiny body', () => image(40), { kind: 'not-found' }],
+    ['400', () => image(2000, 'image/jpeg', 400), { kind: 'error', reason: 'bad-data' }],
+    ['a page', () => new Response('<html>'.repeat(200)), { kind: 'error', reason: 'bad-data' }],
+  ])('%s', async (_, response, expected) => {
+    const { service } = routedService({ [URL_600]: response });
+    expect(await downloadCover({ apple: PATH }, { service, decode: ok })).toMatchObject(expected);
+  });
+});
+
 describe('createOpenLibraryDownloader', () => {
   it('passes the per-job signal to both jobs', async () => {
     const { service, calls } = routedService({

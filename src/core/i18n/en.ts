@@ -843,6 +843,8 @@ export const en = {
   // The Discover section and the choice of the page the app opens with.
   bookshelf_discover: 'Discover',
   bookshelf_start_page: 'Open the app with',
+  // Phase 10: "Similar books" in the menu of a book.
+  bookshelf_similar_books: 'Similar books',
 } as const;
 
 export type Dictionary = typeof en;
