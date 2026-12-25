@@ -2,6 +2,7 @@
 // is, and what Wikidata and Open Library's editions say about a work. Kept between the monthly
 // runs, so that each asks only for what is new and for a sixth of the rest. No Dart counterpart.
 import { askAll } from './ask-all.ts';
+import { RequestFailed } from './http.ts';
 import type { CoverEdition, EditionTitle, LanguageCode } from './open-library.ts';
 import type { Facts, Writer } from './wikidata.ts';
 
@@ -140,6 +141,9 @@ export async function learn<K extends number | string, V>(
     size,
     async (part) => {
       const answers = await ask(part);
+      // One may be gone, but not all of them at once: that is a source in trouble.
+      if (answers.size === 0 && part.some((key) => known.get(key)))
+        throw new RequestFailed('nothing is known any more of what was known before', 200);
       for (const key of part) known.set(key, answers.get(key) ?? null);
     },
     hasTime,

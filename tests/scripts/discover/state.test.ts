@@ -93,6 +93,22 @@ describe('what the builder remembers', () => {
     expect(keys.filter((key) => !known.has(key))).toEqual([100, 101]);
   });
 
+  it('does not forget what it knew when a source has nothing at all to say', async () => {
+    const known = new Map<number, string | null>([
+      [12, 'old'],
+      [18, 'old'],
+      [24, null],
+    ]);
+    const settings = { today: DAY, size: 4 };
+    expect(await learn(known, [12, 18, 24], settings, () => Promise.resolve(new Map()))).toBe(2);
+    expect([...known.values()]).toEqual(['old', 'old', null]);
+    // One of them may be gone.
+    expect(
+      await learn(known, [12, 18], settings, () => Promise.resolve(new Map([[12, 'x']]))),
+    ).toBe(0);
+    expect([...known.values()]).toEqual(['x', null, null]);
+  });
+
   it('makes a catalogue once a month, and goes on the next day when much is missing', () => {
     const state = noState();
     expect(isCatalogueDue(null, state, DAY)).toBe(true);
