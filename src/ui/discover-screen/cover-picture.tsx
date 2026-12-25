@@ -97,16 +97,22 @@ const lettersFor = (title: string): string => {
   return `${Math.max(7, Math.min(12, 118 / longest)).toFixed(1)}cqw`;
 };
 
-/** Asked for when it comes near the screen, and shown when it is there and is a cover. */
-function Picture({ src, large }: { src: string; large: boolean }) {
+const stateOf = (el: HTMLImageElement, least: number) =>
+  el.naturalWidth < least ? 'none' : 'shown';
+
+/**
+ * Asked for when it comes near the screen, and shown when it is there and is a cover. The library's
+ * own is one whatever its size: the reader knows it.
+ */
+function Picture({ src, large, isOwn }: { src: string; large: boolean; isOwn: boolean }) {
   const img = useRef<HTMLImageElement>(null);
   const [state, setState] = useState<'waiting' | 'shown' | 'none'>('waiting');
-  const look = (el: HTMLImageElement) =>
-    setState(el.naturalWidth < LEAST_COVER_WIDTH ? 'none' : 'shown');
+  const least = isOwn ? 1 : LEAST_COVER_WIDTH;
   // One the browser still has is there with the first paint, without fading in.
   useLayoutEffect(() => {
-    if (img.current?.complete && img.current.naturalWidth > 0) look(img.current);
-  }, []);
+    const el = img.current;
+    if (el?.complete && el.naturalWidth > 0) setState(stateOf(el, least));
+  }, [least]);
   if (state === 'none') return null;
   return (
     <img
@@ -117,7 +123,7 @@ function Picture({ src, large }: { src: string; large: boolean }) {
       decoding="async"
       draggable={false}
       data-shown={state === 'shown'}
-      onLoad={(event) => look(event.currentTarget)}
+      onLoad={(event) => setState(stateOf(event.currentTarget, least))}
       onError={() => setState('none')}
     />
   );
@@ -153,7 +159,9 @@ export const CoverPicture = memo(function CoverPicture({
           {author}
         </span>
       </div>
-      {src === null ? null : <Picture key={src} src={src} large={large} />}
+      {src === null ? null : (
+        <Picture key={src} src={src} large={large} isOwn={copy?.hasCover === true} />
+      )}
     </Frame>
   );
 });
