@@ -137,6 +137,20 @@ export function placeText({ rank, was, days }: ChartFacts): string | null {
   return td('bookshelf_discover_rank', [rank]);
 }
 
+/** "No. 2 in the Apple Books chart: Italy, December 25, 2026". */
+export function chartPlaceText(
+  { rank }: ChartFacts,
+  country: ChartCountry,
+  day: string | null,
+  language: string,
+): string | null {
+  if (day === null) return null;
+  const where = [countryName(country, language), dayText(day)];
+  return rank === null
+    ? td('bookshelf_discover_chart_only_genre', where)
+    : td('bookshelf_discover_chart_place', [rank, ...where]);
+}
+
 /** Higher in the chart than a week ago. */
 export const isRising = (shelf: ShelfId | 'similar', { chart }: DiscoverBook): boolean =>
   isChart(shelf) &&
@@ -147,13 +161,16 @@ export const isRising = (shelf: ShelfId | 'similar', { chart }: DiscoverBook): b
 
 /** The one line that a small card has beside title and author. */
 export function lineOf(shelf: ShelfId | 'similar', book: DiscoverBook, language: string): string {
-  const facts = factsOf(book, language, 0);
+  const facts = book.year === null ? [] : [yearText(book.year, language)];
   switch (shelf) {
     case 'climbing':
     case 'charts':
       return (book.chart && placeText(book.chart)) ?? facts[0] ?? '';
     case 'series':
       return book.series === null ? (facts[0] ?? '') : seriesPlace(book.series);
+    case 'new':
+      // Of a book that only the chart knows, there is the day of the e-book.
+      return facts[0] ?? book.chart?.released?.slice(0, 4) ?? '';
     default:
       return facts[0] ?? '';
   }

@@ -2,11 +2,10 @@
 // arrives. Below it lies a cover made of the title and the author on a colour of the theme: it is seen
 // while the picture loads, when there is none, and when it fails. No Dart counterpart.
 import { styled } from '@mui/material/styles';
-import { memo, useLayoutEffect, useRef, useState } from 'react';
+import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { SuggestionCover } from '../../logic/discover/contract';
 import type { Book } from '../../model/book';
-import { useCoverUrl } from '../books-screen/use-cover-url';
-import { coverUrl } from './cover-url';
+import { useCoverSrc } from './use-cover-src';
 
 /** Open Library answers a cover it does not have with a picture of one pixel. */
 const LEAST_WIDTH = 10;
@@ -64,11 +63,12 @@ const Frame = styled('div')({
   '& .made-title': {
     WebkitLineClamp: 5,
     fontWeight: 700,
-    fontSize: 'clamp(0.6875rem, 12cqw, 1.75rem)',
+    fontSize: 'clamp(0.6875rem, var(--letters), 2rem)',
   },
+  // Not at the foot of the cover: a button may lie there.
   '& .made-author': {
     WebkitLineClamp: 2,
-    marginTop: 'auto',
+    marginTop: '5cqw',
     fontSize: 'clamp(0.625rem, 8.5cqw, 1.125rem)',
   },
   '& img': {
@@ -77,6 +77,8 @@ const Frame = styled('div')({
     width: '100%',
     height: '100%',
     objectFit: 'cover',
+    // A tall cover loses its foot, not the title.
+    objectPosition: 'top',
     opacity: 0,
     transition: 'opacity 200ms',
     '@media (prefers-reduced-motion: reduce)': { transition: 'none' },
@@ -90,6 +92,12 @@ function toneOf(title: string): number {
   for (let i = 0; i < title.length; i++) sum = (sum * 31 + title.charCodeAt(i)) % 9973;
   return sum % 3;
 }
+
+/** As large as the longest word allows: a word broken in two is no title. */
+const lettersFor = (title: string): string => {
+  const longest = Math.max(...title.split(/[\s-]+/).map((word) => word.length));
+  return `${Math.max(7, Math.min(12, 118 / longest)).toFixed(1)}cqw`;
+};
 
 /** Asked for when it comes near the screen, and shown when it is there and is a cover. */
 function Picture({ src, large }: { src: string; large: boolean }) {
@@ -130,11 +138,15 @@ export const CoverPicture = memo(function CoverPicture({
   copy?: Book | undefined;
   large?: boolean;
 }) {
-  const own = useCoverUrl(copy?.id ?? 0, copy?.hasCover === true);
-  const src = copy?.hasCover === true ? own : cover === null ? null : coverUrl(cover, large);
+  const src = useCoverSrc(cover, copy, large);
   return (
     <Frame data-testid="cover-picture">
-      <div className="made" data-tone={toneOf(title)} aria-hidden="true">
+      <div
+        className="made"
+        data-tone={toneOf(title)}
+        aria-hidden="true"
+        style={{ '--letters': lettersFor(title) } as CSSProperties}
+      >
         <span className="made-title" dir="auto">
           {title}
         </span>

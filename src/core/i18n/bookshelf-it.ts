@@ -534,13 +534,16 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_import_undone_removed: 'Libri eliminati per sempre: {}',
   // Discover (the English ones are in discover.ts).
   bookshelf_discover_about: 'Informazioni su questi suggerimenti',
+  // The Discover section and the choice of the page the app opens with.
+  bookshelf_discover: 'Scopri',
+  bookshelf_start_page: "All'avvio mostra",
   // The pages of Discover: shelves and where they come from, reasons, actions, filters, states.
   bookshelf_discover_shelf_foryou: 'Per te',
   bookshelf_discover_shelf_series: 'Continua le tue serie',
-  bookshelf_discover_shelf_later: 'Ti aspettano tra i tuoi libri',
-  bookshelf_discover_shelf_authors: 'Altri libri di autori che ti piacciono',
-  bookshelf_discover_shelf_new: 'Novità vicine ai tuoi gusti',
-  bookshelf_discover_shelf_climbing: 'In salita nelle classifiche',
+  bookshelf_discover_shelf_later: 'Già sulla tua lista',
+  bookshelf_discover_shelf_authors: 'Altro dai tuoi autori',
+  bookshelf_discover_shelf_new: 'Novità per i tuoi gusti',
+  bookshelf_discover_shelf_climbing: 'In salita in classifica',
   bookshelf_discover_shelf_charts: 'I più venduti',
   bookshelf_discover_shelf_trending: 'In voga questa settimana',
   bookshelf_discover_shelf_popular: 'Letti da tanti',
@@ -702,7 +705,4 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_genre_leisure: 'Cucina, viaggi e hobby',
   bookshelf_discover_shelf_start: 'Per cominciare bene',
   bookshelf_discover_updated: 'Suggerimenti aggiornati',
-  // The Discover section and the choice of the page the app opens with.
-  bookshelf_discover: 'Scopri',
-  bookshelf_start_page: "All'avvio mostra",
 };

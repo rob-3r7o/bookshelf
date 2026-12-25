@@ -17,12 +17,15 @@ export function LaterControl({
   book,
   copy,
   actions,
+  description,
   wide = false,
   tabIndex,
 }: {
   book: DiscoverBook;
   copy: Book | undefined;
   actions: SuggestionActions;
+  /** Goes into the library with the book. */
+  description?: string | null;
   /** With its words, not only the picture. */
   wide?: boolean;
   tabIndex?: 0 | -1;
@@ -71,7 +74,7 @@ export function LaterControl({
         follow.current = document.activeElement === event.currentTarget;
         setBusy(true);
         void actions
-          .add(book, { onUndo: () => focusAfterUndo(() => cardLink(book.key, list)) })
+          .add(book, { description, onUndo: () => focusAfterUndo(() => cardLink(book.key, list)) })
           .finally(() => setBusy(false));
       }}
     >

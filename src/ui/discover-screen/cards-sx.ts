@@ -35,7 +35,8 @@ export const cardsSx = {
   },
   '& .author': { fontSize: '0.8125rem', opacity: 0.8, ...cut(1) },
   '& .line': { fontSize: '0.75rem', color: color.secondary, ...cut(2) },
-  '& .rising': { color: color.primary, fontWeight: 500 },
+  '& .rising, & .place': { color: color.primary, fontWeight: 500 },
+  '& .place': { fontSize: '0.8125rem' },
 
   '& .small': {
     display: 'grid',
@@ -132,6 +133,7 @@ export const cardsSx = {
     height: 'auto',
     minHeight: '2.5rem',
     padding: '4px 16px 4px 12px',
+    borderRadius: '12px',
     fontSize: '1.125rem',
     backgroundColor: color.container,
     color: color.text,
@@ -144,6 +146,7 @@ export const cardsSx = {
   '& .dismiss': {
     minHeight: '2.5rem',
     padding: '4px 12px',
+    borderRadius: '12px',
     backgroundColor: 'transparent',
     color: color.secondary,
     '&:hover': { backgroundColor: color.hover },

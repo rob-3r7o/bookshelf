@@ -77,14 +77,14 @@ export function FilterSheet({
       sidePanel
       data-testid="discover-filters"
     >
+      <Box role="status">
+        {foundNothing ? (
+          <Typography sx={{ fontSize: '0.875rem', pb: 1.5 }} color="error">
+            {td('bookshelf_discover_none')}
+          </Typography>
+        ) : null}
+      </Box>
       <Stack spacing={2.5} sx={{ pt: 1, pb: 1 }}>
-        <Box role="status" sx={{ '&:empty': { display: 'none' } }}>
-          {foundNothing ? (
-            <Typography sx={{ fontSize: '0.875rem' }} color="error">
-              {td('bookshelf_discover_none')}
-            </Typography>
-          ) : null}
-        </Box>
         <Choices label={td('bookshelf_discover_genres')}>
           {GENRES.map((genre) => (
             <Choice

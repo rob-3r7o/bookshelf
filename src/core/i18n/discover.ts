@@ -11,7 +11,7 @@ export const discover = {
   bookshelf_discover_shelf_series: 'Next in your series',
   bookshelf_discover_shelf_later: 'Waiting on your shelf',
   bookshelf_discover_shelf_authors: 'More by authors you like',
-  bookshelf_discover_shelf_new: 'New, and close to your taste',
+  bookshelf_discover_shelf_new: 'New and to your taste',
   bookshelf_discover_shelf_climbing: 'Climbing the charts',
   bookshelf_discover_shelf_charts: 'Bestsellers',
   bookshelf_discover_shelf_trending: 'Popular this week',

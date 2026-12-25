@@ -1,7 +1,7 @@
 // The two cards of a suggestion: the small one of a row, and the large one with the reason and with
 // what can be done about the book. Plain elements, dressed by the list around them (cards-sx.ts).
 // No Dart counterpart.
-import { memo, type ReactNode } from 'react';
+import { memo } from 'react';
 import { Link } from 'react-router';
 import { td } from '../../core/i18n/discover';
 import type { DiscoverBook, ShelfId } from '../../logic/discover/contract';
@@ -74,14 +74,14 @@ export const LargeCard = memo(function LargeCard({
   language,
   tabIndex,
   onDismiss,
-  extra,
+  place = null,
 }: CardProps & {
   /** The library's copy of the book that the reason names. */
   because?: Book | undefined;
   /** "Not interested", pressed on this button. */
   onDismiss: (book: DiscoverBook, button: HTMLElement) => void;
-  /** Before the facts: the place in the chart. */
-  extra?: ReactNode;
+  /** The place in the chart, above the title. */
+  place?: string | null;
 }) {
   const facts = factsOf(book, language);
   // The reason says so already.
@@ -94,11 +94,11 @@ export const LargeCard = memo(function LargeCard({
           <CoverPicture title={book.title} author={book.author} cover={book.cover} copy={copy} />
         </div>
         <div className="about">
+          {place === null ? null : <span className="place">{place}</span>}
           <CardLink book={book} shelf={shelf} tabIndex={tabIndex} />
           <span className="author" dir="auto">
             {book.author}
           </span>
-          {extra}
           {series === null ? null : (
             <span className="line" dir="auto">
               {seriesPlace(series)}
