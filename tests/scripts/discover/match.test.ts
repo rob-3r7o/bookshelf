@@ -90,7 +90,7 @@ describe('the work of a rated book', () => {
     const index = indexWorks(
       numbers.map((id) => work(10 + id, `Tide ${id}`, 'Bo Reed', { goodreads: [id] })),
     );
-    const [{ key }] = work(1, '', 'Bo Reed').authors as [{ key: string }];
+    const { key } = work(1, '', 'Bo Reed').authors[0]!;
     expect(authorKeys(books('Ann Lee, Bo Reed'), index).get('Ann Lee')).toBeUndefined();
     // When nobody else is named, it is the name that somebody writes under.
     expect([...authorKeys(books('Ann Lee'), index).get('Ann Lee')!]).toEqual([key]);
