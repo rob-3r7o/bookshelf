@@ -22,7 +22,7 @@ function setup({
   showsEtag = true,
   caches = memoryCaches(),
 }: Setup = {}) {
-  const site = { files, asked: [] as string[], isOffline: false, now: 1_000_000 };
+  const site = { files, asked: [] as string[], isOffline: false, now: 1_000_000, weak: 'W/' };
   const data = createDataFiles({
     url: SITE,
     caches: caches ?? undefined,
@@ -35,7 +35,7 @@ function setup({
       if (content === undefined) return Promise.resolve(new Response('no', { status: 404 }));
       return Promise.resolve(
         new Response(method === 'HEAD' ? null : content, {
-          headers: showsEtag ? { etag: `W/"${content}"` } : {},
+          headers: showsEtag ? { etag: `${site.weak}"${content}"` } : {},
         }),
       );
     },
@@ -66,6 +66,16 @@ describe('the data files', () => {
     const { data, kept } = setup();
     await data.download(CATALOGUE);
     expect(await kept(CATALOGUE)).toBeNull();
+  });
+
+  it('are the same whether or not the site sends them compressed', async () => {
+    const { site, load } = setup();
+    await load(CATALOGUE);
+    site.asked.length = 0;
+    // Only what is compressed on the way has a weak tag.
+    site.weak = '';
+    expect(await load(CATALOGUE)).toBeNull();
+    expect(site.asked).toEqual(['HEAD /v1/books.json']);
   });
 
   it('are not downloaded again as long as the site has the same', async () => {

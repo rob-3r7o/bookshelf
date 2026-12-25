@@ -20,6 +20,8 @@ export const END_AFTER_MS = 3 * 60_000;
 /** Changes that follow each other are passed on together, and after a pause. */
 const SOON_MS = 30;
 const PAUSE_MS = 500;
+/** Files that arrive together are announced together: every time, the pages draw everything again. */
+const TOGETHER_MS = 100;
 
 export interface DiscoverDeps {
   library: Pick<StoreApi<LibraryState>, 'getState' | 'subscribe'>;
@@ -43,8 +45,11 @@ interface Session {
   readonly engine: DiscoverEngine;
   /** The files it has, with the time the site was last asked for a newer one. */
   readonly has: Map<DataFile['kind'], number>;
-  /** The files it is being fetched. */
+  /** The files that are being fetched for it. */
   readonly running: Map<string, Promise<void>>;
+  /** Resolves when it has crashed: nobody has to wait for its files then. */
+  readonly ended: Promise<void>;
+  end(): void;
   /** The reader it was told of, and the books that reader was made from. */
   told: Reader | null;
   books: LibraryState['books'] | null;
@@ -101,6 +106,7 @@ export function createDiscoverStore({
     let endTimer: ReturnType<typeof setTimeout> | undefined;
     let wakeTimer: ReturnType<typeof setTimeout> | undefined;
     let changeTimer: ReturnType<typeof setTimeout> | undefined;
+    let newsTimer: ReturnType<typeof setTimeout> | undefined;
     let toldAt = -Infinity;
     /** One change of the reader after the other. */
     let telling: Promise<void> = Promise.resolve();
@@ -213,6 +219,13 @@ export function createDiscoverStore({
       }));
     };
 
+    const publishSoon = (s: Session) => {
+      clearTimeout(newsTimer);
+      newsTimer = setTimeout(() => {
+        publish(s).catch(() => undefined); // as above
+      }, TOGETHER_MS);
+    };
+
     /** The copy on the device. True when there is a valid one. */
     const readKept = async (s: Session, file: DataFile): Promise<boolean> => {
       const kept = await files.kept(file);
@@ -248,7 +261,7 @@ export function createDiscoverStore({
         if (!isWanted(s, file)) return;
         s.has.set(file.kind, now());
         s.isNew = true;
-        await publish(s);
+        publishSoon(s);
         const isKept = await got.keep();
         if (file.kind === 'catalogue') s.isKept = isKept;
       } catch (e) {
@@ -296,10 +309,14 @@ export function createDiscoverStore({
     // ---- The engine
 
     const begin = (): Session => {
+      let end = () => {};
+      const ended = new Promise<void>((resolve) => (end = resolve));
       const s: Session = {
         engine: createEngine(() => crashed(s)),
         has: new Map(),
         running: new Map(),
+        ended,
+        end,
         told: null,
         books: null,
         isNew: false,
@@ -317,6 +334,7 @@ export function createDiscoverStore({
     const crashed = (s: Session) => {
       if (session !== s) return;
       session = null;
+      s.end();
       // It worked before, so the browser may have taken it away: once more, without a word.
       if (s.answered) {
         if (open > 0) begin();
@@ -352,7 +370,7 @@ export function createDiscoverStore({
           throw new Error('The engine of Discover has stopped');
         const s = session ?? begin();
         try {
-          await s.ready;
+          if (!s.isSettled) await Promise.race([s.ready, s.ended]);
           if (isBehind(s)) await update(s);
           const answer = await question(s.engine);
           s.answered = true;
