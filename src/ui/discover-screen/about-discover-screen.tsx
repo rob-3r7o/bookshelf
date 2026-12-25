@@ -16,6 +16,9 @@ import { usePlace, useVisit, useVisitKey } from './visits';
 
 const BASIS: AnswerKind<Basis> = { isEmpty: () => false };
 
+/** A link on a line of its own is at least 24 px high, for the finger. */
+const listSx = { m: 0, pl: 2.5, '& a': { py: '2px' } } as const;
+
 function Part({ title, children }: { title: string; children: ReactNode }) {
   const id = useId();
   return (
@@ -70,7 +73,7 @@ function About() {
         </Part>
         <DatesPart dates={dates} />
         <Part title={td('bookshelf_discover_about_sources')}>
-          <Box component="ul" sx={{ m: 0, pl: 2.5, '& li': { mb: 1, lineHeight: 1.55 } }}>
+          <Box component="ul" sx={{ ...listSx, '& li': { mb: 1, lineHeight: 1.55 } }}>
             {SOURCES.map(({ text, links }) => (
               <li key={text}>
                 {td(text)}
@@ -139,7 +142,7 @@ function BasisPart() {
             </Text>
           )}
           <Text>{td('bookshelf_discover_about_basis_strongest')}</Text>
-          <Box component="ul" sx={{ m: 0, pl: 2.5, '& li': { mb: 0.5 } }}>
+          <Box component="ul" sx={{ ...listSx, '& li': { mb: 0.5 } }}>
             {basis.strongest.map(({ id, title }) => (
               <li key={id}>
                 <MuiLink component={Link} to={paths.book(id)}>

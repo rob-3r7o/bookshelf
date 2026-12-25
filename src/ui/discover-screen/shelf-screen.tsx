@@ -26,7 +26,14 @@ import { useLibraryLookup } from './library-lookup';
 import { pageSx, SIDE_PANEL_WIDTH } from './page-sx';
 import { srOnly } from './sr-only';
 import { LargeCard } from './suggestion-cards';
-import { isChart, isShelfId, placeText, shelfName, shelfSource } from './suggestion-text';
+import {
+  isChart,
+  isShelfId,
+  nothingText,
+  placeText,
+  shelfName,
+  shelfSource,
+} from './suggestion-text';
 import { useDiscover, useDiscoverStore, useKeepDiscover } from './use-discover';
 import { useDismiss } from './use-dismiss';
 import { useFilters } from './use-filters';
@@ -151,7 +158,7 @@ function ShelfPage({ id }: { id: ShelfId }) {
           </Box>
         ) : null}
         <ActiveFilters filters={filters} onChange={change} />
-        <Announcer message={foundNothing ? '' : news} />
+        <Announcer message={foundNothing ? nothingText(filters) : news} />
         {isMissing ? <NoCatalogue onRetry={retry} /> : null}
         {isChart(id) ? <ChartsMissing onRetry={retry} /> : null}
         {isLoading ? (

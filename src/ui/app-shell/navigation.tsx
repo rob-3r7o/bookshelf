@@ -24,9 +24,13 @@ export const ABOVE_BOTTOM_NAV = `calc(${BOTTOM_NAV_HEIGHT} + 16px)`;
 const RAIL_WIDTH = 88;
 const DRAWER_WIDTH = 256;
 
+/** OpenDyslexic is much wider than the other fonts. */
+const useIsWideFont = (): boolean =>
+  useTheme().typography.fontFamily?.startsWith('"OpenDyslexic"') === true;
+
 export function BottomNav({ section }: { section: Section }) {
-  // OpenDyslexic is much wider than the other fonts: its letters stop growing sooner.
-  const cap = useTheme().typography.fontFamily?.startsWith('"OpenDyslexic"') ? '4.8vw' : '6vw';
+  // In a wide font the letters stop growing sooner.
+  const cap = useIsWideFont() ? '4.8vw' : '6vw';
   return (
     <Paper
       component="nav"
@@ -88,7 +92,11 @@ export function BottomNav({ section }: { section: Section }) {
 
 /** Rail (icon above label) from 600 px, permanent drawer (icon beside label) from 1200 px. */
 export function SideNav({ section, wide }: { section: Section; wide: boolean }) {
-  const width = wide ? DRAWER_WIDTH : RAIL_WIDTH;
+  // With a wide font the rail is a little wider, so that "Discover" and "Statistics" stay whole.
+  const rail = useIsWideFont() ? RAIL_WIDTH + 8 : RAIL_WIDTH;
+  // In large text it grows with the letters, up to a share of the screen: else most names would be
+  // broken into syllables. The drawer has room for them beside each other.
+  const width = wide ? DRAWER_WIDTH : `max(${rail}px, min(${rail / 16}rem, 22vw))`;
   return (
     <Drawer
       variant="permanent"
@@ -100,7 +108,7 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
       }}
     >
       <Box component="nav" aria-label={t('bookshelf_main_navigation')} sx={{ pt: 2 }}>
-        <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: wide ? 2 : 1 }}>
+        <List sx={{ display: 'flex', flexDirection: 'column', gap: 0.5, px: wide ? 2 : 0.5 }}>
           {NAV_ITEMS.map(({ section: s, path, label, Icon }) => (
             <ListItem key={s} disablePadding>
               <ListItemButton
@@ -113,7 +121,7 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
                   flexDirection: wide ? 'row' : 'column',
                   gap: wide ? 0 : 0.25,
                   py: wide ? 1.25 : 1,
-                  px: wide ? 2 : 0.5,
+                  px: wide ? 2 : 0.25,
                   textAlign: 'center',
                 }}
               >

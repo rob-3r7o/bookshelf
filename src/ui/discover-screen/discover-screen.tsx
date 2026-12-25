@@ -24,7 +24,7 @@ import { FilterSheet } from './filter-sheet';
 import { useLibraryLookup } from './library-lookup';
 import { pageSx, SIDE_PANEL_WIDTH } from './page-sx';
 import { LargeCard, SmallCard } from './suggestion-cards';
-import { shelfName } from './suggestion-text';
+import { nothingText, shelfName } from './suggestion-text';
 import { useDiscover, useDiscoverStore, useKeepDiscover } from './use-discover';
 import { useDismiss, type Dismiss } from './use-dismiss';
 import { useFeed, type FeedShelf } from './use-feed';
@@ -87,7 +87,7 @@ function DiscoverPage() {
       />
       <Box className="content" sx={{ pb: 6 }}>
         <ActiveFilters filters={filters} onChange={change} />
-        <Announcer message={foundNothing ? '' : news} />
+        <Announcer message={foundNothing ? nothingText(filters) : news} />
         {isMissing ? <NoCatalogue onRetry={retry} /> : null}
         {!isLoading && !isMissing && !isPersonal ? <StartCard isEmpty={hasNoBooks} /> : null}
         {isLoading ? <BlankFeed /> : null}

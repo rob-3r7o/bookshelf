@@ -16,8 +16,11 @@ import {
 import { homePath, openLibrarySearchPath, paths } from '../app-shell/routes';
 import { InlineBanner } from '../common/inline-banner';
 import { useOnline } from '../common/use-online';
+import { focusOrTitle } from './card-focus';
 import { cardsSx } from './cards-sx';
+import { FILTER_BUTTON } from './filter-bar';
 import { srOnly } from './sr-only';
+import { nothingText } from './suggestion-text';
 
 const blank = {
   bgcolor: 'action.hover',
@@ -122,7 +125,11 @@ export function NoCatalogue({ onRetry }: { onRetry: () => void }) {
     <Box role="alert" sx={{ px: 'var(--edge)', pt: 2, maxWidth: 720 }}>
       <InlineBanner
         severity={online ? 'error' : 'info'}
-        onRetry={onRetry}
+        // The message goes while it is tried: the focus waits at the title of the page.
+        onRetry={() => {
+          focusOrTitle(null);
+          onRetry();
+        }}
         data-testid="discover-failed"
       >
         {td(online ? 'bookshelf_discover_failed' : 'bookshelf_discover_offline')}
@@ -164,15 +171,17 @@ export function NothingFound({
     };
   }, [filters, hasBooks]);
   const isFiltered = activeKinds(filters).length > 0;
+  // The button pressed goes away with the message: the focus goes to the one of all the filters.
+  const change = (next: DiscoverFilters) => {
+    document.getElementById(FILTER_BUTTON)?.focus();
+    onChange(next);
+  };
   return (
     <Box
-      role="status"
       data-testid="discover-nothing"
       sx={{ px: 'var(--edge)', pt: 6, pb: 3, textAlign: 'center' }}
     >
-      <Typography sx={{ mb: 2 }}>
-        {td(isFiltered ? 'bookshelf_discover_none' : 'bookshelf_discover_shelf_empty')}
-      </Typography>
+      <Typography sx={{ mb: 2 }}>{nothingText(filters)}</Typography>
       {found.length === 0 ? null : (
         <Typography sx={{ mb: 1, fontSize: '0.875rem' }} color="text.secondary">
           {td('bookshelf_discover_relax')}
@@ -180,16 +189,12 @@ export function NothingFound({
       )}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center' }}>
         {found.map((kind) => (
-          <Button
-            key={kind}
-            variant="outlined"
-            onClick={() => onChange(withoutKind(filters, kind))}
-          >
+          <Button key={kind} variant="outlined" onClick={() => change(withoutKind(filters, kind))}>
             {td(RELAX[kind])}
           </Button>
         ))}
         {isFiltered ? (
-          <Button onClick={() => onChange(NO_FILTERS)}>{t('bookshelf_clear_filters')}</Button>
+          <Button onClick={() => change(NO_FILTERS)}>{t('bookshelf_clear_filters')}</Button>
         ) : null}
       </Box>
     </Box>
