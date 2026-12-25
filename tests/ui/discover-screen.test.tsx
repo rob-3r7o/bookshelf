@@ -345,6 +345,8 @@ describe('a page without its own books', () => {
     const { site } = await openDiscover('/discover', { isDown: true });
     const message = await screen.findByTestId('discover-failed');
     expect(message.textContent).toContain('The suggestions could not be loaded.');
+    // Said once: the message is a live region, and lies in no other.
+    expect(message.parentElement!.closest('[role="alert"], [role="status"]')).toBeNull();
     expect(screen.queryAllByTestId('suggestion')).toHaveLength(0);
     // Trying again without a connection leaves the page as it was.
     fireEvent.click(button('Try again'));

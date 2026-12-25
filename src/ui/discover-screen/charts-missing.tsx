@@ -21,7 +21,7 @@ export function ChartsMissing({
   const language = useLanguage((s) => s.active);
   if (!isMissing) return null;
   return (
-    <Box role="status" sx={{ px: 'var(--edge)', pt: 3, maxWidth: 720 }}>
+    <Box sx={{ px: 'var(--edge)', pt: 3, maxWidth: 720 }}>
       <InlineBanner
         severity="info"
         // The message goes while it is tried: the focus waits at the title of the page.
