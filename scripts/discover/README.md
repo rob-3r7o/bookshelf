@@ -48,6 +48,9 @@ network.
   It has the books on place 60 or better that are at least 5 places up, ordered by the quotient of the
   two places: from 10 to 5 counts as much as from 60 to 30. A book that was not in the chart counts as
   one place below the last. At most 40 books.
+- `pages/_headers` lets the app read the ETag of the files. It asks for that of `v1/books.json` first,
+  and loads the file only when it has changed. So a catalogue that has not changed must go out with
+  the same bytes every day: `state` copies it, and no step may write it out again.
 - Erotica is left out everywhere, and so are fakes, whose titles have letters struck through.
 - `apple-genres.ts` has the table from Apple's genres to ours. When Apple adds one, the summary of the
   run names it.

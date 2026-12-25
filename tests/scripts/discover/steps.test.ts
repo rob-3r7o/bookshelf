@@ -28,8 +28,8 @@ async function oneDay(web: Web, event?: string) {
   const folder = newFolder();
   const before = await onGitHub(web, ['state', 'charts', 'check'], folder, event);
   web.site = filesOf(folder);
-  await onGitHub(web, ['live'], folder);
-  return { ...before, folder };
+  const after = await onGitHub(web, ['live'], folder, event);
+  return { ...before, after, folder };
 }
 
 describe('the daily job', () => {
@@ -99,6 +99,14 @@ describe('the daily job', () => {
       '- All 40: ',
     ])
       expect(summary).toContain(line);
+  });
+
+  it('only mentions what the app can do without', async () => {
+    const web = fakeInternet();
+    delete web.siteHeaders.ETag;
+    const { after } = await oneDay(web, 'workflow_dispatch');
+    expect(after.summary).toContain('- The site sends no ETag: ');
+    expect(after.output).toBe('');
   });
 
   it('does not take an unknown step for a success', async () => {

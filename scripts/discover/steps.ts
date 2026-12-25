@@ -96,13 +96,15 @@ export async function run(step: string, folder: string, around: Surroundings): P
     case 'check':
       return tell(describeFiles(seal(folder, LEAST_COUNTRIES)));
     case 'live': {
-      let origin: string | null = null;
+      let headers = new Headers();
       const site = client(50, async (input, init) => {
         const answer = await around.fetch(input, init);
-        origin = answer.headers.get('Access-Control-Allow-Origin');
+        headers = answer.headers;
         return answer;
       });
-      await waitUntilLive(site, folder, () => origin, clock, log);
+      const warnings = await waitUntilLive(site, folder, () => headers, clock, log);
+      if (warnings.length > 0)
+        tell(`### The site\n\n${warnings.map((line) => `- ${line}\n`).join('')}`);
       return log(`${SITE} serves the files of ${folder}`);
     }
     case 'all':

@@ -87,10 +87,17 @@ export function fakeInternet(start = '2026-12-25T04:17:00Z') {
     trending: Array.from({ length: 30 }, (_, i) => ({ key: `/works/OL${i + 101}W` })) as unknown[],
     /** What is answered instead of the usual, by a part of the address. */
     instead: new Map<string, () => Response>(),
-    fetch: ((url: string) => {
+    /** The headers that the site sends with a file. */
+    siteHeaders: {
+      'Access-Control-Allow-Origin': '*',
+      'Access-Control-Expose-Headers': 'ETag',
+      ETag: '"1f"',
+    } as Record<string, string>,
+    fetch: ((url: string, init?: RequestInit) => {
       web.asked.push(url);
       const instead = [...web.instead].find(([part]) => url.includes(part))?.[1];
-      return Promise.resolve(instead === undefined ? usual(url) : instead());
+      const answer = instead === undefined ? usual(url) : instead();
+      return Promise.resolve(init?.method === 'HEAD' ? new Response(null, answer) : answer);
     }) as typeof fetch,
     log: (line: string) => {
       web.lines.push(line);
@@ -116,7 +123,7 @@ export function fakeInternet(start = '2026-12-25T04:17:00Z') {
   }
 
   function published(path: string): Response {
-    const headers = { 'Access-Control-Allow-Origin': '*' };
+    const headers = web.siteHeaders;
     const file = web.site.get(path || 'index.html');
     if (file !== undefined) return new Response(file, { headers });
     const notFound = web.site.get('404.html');

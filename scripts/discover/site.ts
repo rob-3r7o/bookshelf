@@ -172,7 +172,7 @@ export function seal(folder: string, leastCountries: number): FileSize[] {
 }
 
 /** What the app and the next run need of the site; null when all of it is right. */
-async function wrongAt(site: Polite, folder: string, cors: () => string | null) {
+async function wrongAt(site: Polite, folder: string, headers: () => Headers) {
   const text = readText(folder, FILE_LIST);
   const list = text === null ? null : parseFileList(text);
   if (list === null) throw new Error(`${folder} was not checked: run "check" first`);
@@ -180,7 +180,8 @@ async function wrongAt(site: Polite, folder: string, cors: () => string | null) 
   for (const [path, hash] of Object.entries(list.files)) {
     const bytes = await site.bytes(`${SITE}/${path}`);
     if (bytes === null || hashOf(bytes) !== hash) return `${path} is another one`;
-    if (path.startsWith('v1/') && cors() !== '*') return `browsers may not read ${path}`;
+    if (path.startsWith('v1/') && headers().get('Access-Control-Allow-Origin') !== '*')
+      return `browsers may not read ${path}`;
   }
   // The first run is told by this, and the app would take a page for data.
   if ((await site.bytes(`${SITE}/v1/charts/none.json`)) !== null)
@@ -188,19 +189,35 @@ async function wrongAt(site: Polite, folder: string, cors: () => string | null) 
   return (await site.text(`${SITE}/`))?.includes('Bookshelf') ? null : 'the start page is missing';
 }
 
-/** Waits until the site serves exactly the files of the folder; rejects after a few minutes. */
+/**
+ * Whether the app can find out that a file has not changed: it asks for the headers of the catalogue
+ * before it loads it again, and may read only those that pages/_headers names.
+ */
+async function withoutETag(site: Polite, headers: () => Headers): Promise<string[]> {
+  if ((await site.bytes(`${SITE}/${TRENDING}`, { method: 'HEAD' })) === null) return [];
+  const exposed = headers().get('Access-Control-Expose-Headers') ?? '';
+  return [
+    ...(headers().has('ETag') ? [] : ['The site sends no ETag']),
+    ...(/(?:^|,)\s*etag\s*(?:,|$)/i.test(exposed) ? [] : ['Browsers may not read the ETag']),
+  ].map((fault) => `${fault}: the app loads the catalogue again every week`);
+}
+
+/**
+ * Waits until the site serves exactly the files of the folder; rejects after a few minutes. Gives
+ * what is not as it should be, but does no harm.
+ */
 export async function waitUntilLive(
   site: Polite,
   folder: string,
-  /** `Access-Control-Allow-Origin` of the last answer. */
-  cors: () => string | null,
+  /** Of the last answer. */
+  headers: () => Headers,
   clock: Clock,
   log: (line: string) => void,
-): Promise<void> {
+): Promise<string[]> {
   const tries = 12;
   for (let n = 1; n <= tries; n++) {
-    const wrong = await wrongAt(site, folder, cors);
-    if (wrong === null) return;
+    const wrong = await wrongAt(site, folder, headers);
+    if (wrong === null) return withoutETag(site, headers);
     log(`Not yet (${n} of ${tries}): ${wrong}`);
     if (n < tries) await clock.sleep(15_000);
   }

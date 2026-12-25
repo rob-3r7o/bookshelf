@@ -158,7 +158,7 @@ export async function renew(folder: string, today: string, sources: Sources): Pr
     writeFile(folder, chartsOf(country), file.text);
     history.charts[country] = file.days;
   }
-  writeFile(folder, HISTORY, JSON.stringify(inOrder(history)));
+  writeFile(folder, HISTORY, JSON.stringify(history));
 
   const kept = [...failed].map(([country, reason]) => {
     const text = readText(folder, chartsOf(country));
@@ -195,17 +195,6 @@ function readHistory(folder: string): History {
   if (history === null) throw new Error(`${HISTORY} cannot be read`);
   return history;
 }
-
-/** The same order every day. */
-const inOrder = ({ format, charts }: History): History => ({
-  format,
-  charts: Object.fromEntries(
-    CHART_COUNTRIES.flatMap((country) => {
-      const days = charts[country];
-      return days === undefined ? [] : [[country, days] as const];
-    }),
-  ),
-});
 
 /** Finds the Open Library work of a book, once there is a catalogue (catalogue.ts). */
 function readWorks(folder: string): (title: string, author: string) => number | undefined {

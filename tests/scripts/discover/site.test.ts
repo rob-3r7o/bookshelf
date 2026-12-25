@@ -39,7 +39,8 @@ describe('the state of the day before', () => {
     const next = newFolder();
     expect(await readBack(web.client(), next)).toBe(true);
     const files = filesOf(folder);
-    for (const path of ['index.html', '404.html', 'robots.txt', LIST]) files.delete(path);
+    for (const path of ['index.html', '404.html', 'robots.txt', '_headers', LIST])
+      files.delete(path);
     expect(filesOf(next)).toEqual(files);
     // And is published again as it was.
     seal(next, 30);
@@ -133,6 +134,7 @@ describe('the check before a deployment', () => {
     expect(sizes.map(({ path }) => path)).toEqual(Object.keys(files));
     expect(web.site.has('404.html')).toBe(true);
     expect(web.site.get('robots.txt')).toContain('Disallow: /v1/');
+    expect(web.site.get('_headers')).toBe('/v1/*\n  Access-Control-Expose-Headers: ETag\n');
     const start = web.site.get('index.html');
     for (const text of [
       'https://github.com/rob-3r7o/bookshelf',
@@ -172,14 +174,12 @@ describe('the check before a deployment', () => {
 });
 
 describe('the look at the site after a deployment', () => {
-  const look = (
-    { web, folder }: { web: ReturnType<typeof fakeInternet>; folder: string },
-    cors: string | null = '*',
-  ) => waitUntilLive(web.client(), folder, () => cors, web.clock, web.log);
+  const look = ({ web, folder }: { web: ReturnType<typeof fakeInternet>; folder: string }) =>
+    waitUntilLive(web.client(), folder, () => new Headers(web.siteHeaders), web.clock, web.log);
 
   it('is content when the site has exactly these files', async () => {
     const site = published();
-    await look(site);
+    expect(await look(site)).toEqual([]);
     expect(site.web.lines).toEqual([]);
   });
 
@@ -214,8 +214,30 @@ describe('the look at the site after a deployment', () => {
 
   it('notices when browsers may not read the files', async () => {
     const site = published();
-    await expect(look(site, null)).rejects.toThrow('does not serve');
+    site.web.siteHeaders = { ETag: '"1f"', 'Access-Control-Expose-Headers': 'ETag' };
+    await expect(look(site)).rejects.toThrow('does not serve');
     expect(site.web.lines[0]).toContain('browsers may not read v1/');
+  });
+
+  it.each<[string, Record<string, string>, RegExp[]]>([
+    ['among others', { ETag: 'W/"1f"', 'Access-Control-Expose-Headers': 'Age, etag' }, []],
+    ['hidden', { ETag: '"1f"' }, [/^Browsers may not read the ETag: /]],
+    [
+      'hidden behind another',
+      { ETag: '"1f"', 'Access-Control-Expose-Headers': 'X-ETag' },
+      [/^Browsers may not read the ETag: /],
+    ],
+    ['missing', { 'Access-Control-Expose-Headers': 'ETag' }, [/^The site sends no ETag: /]],
+  ])('only warns about an ETag that is %s', async (_, headers, warnings) => {
+    const site = published();
+    site.web.siteHeaders = { 'Access-Control-Allow-Origin': '*', ...headers };
+    expect(await look(site)).toEqual(warnings.map((text) => expect.stringMatching(text) as string));
+  });
+
+  it('does not ask for the headers of a trending list that is not there', async () => {
+    const site = published([...CHART_COUNTRIES.map(chartFile), history]);
+    site.web.siteHeaders = { 'Access-Control-Allow-Origin': '*' };
+    expect(await look(site)).toEqual([]);
   });
 
   it('is only for a folder that was checked', async () => {
