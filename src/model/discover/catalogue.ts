@@ -13,15 +13,26 @@ export type TitleLanguage = (typeof TITLE_LANGUAGES)[number];
 
 /** At most so many entries in a book's list of `like`. */
 export const MAX_LIKE = 16;
-/** The strength of a `like` as one character: '0' is the weakest, 'z' the strongest. */
+/**
+ * The strength of a `like` as one character: '0' is the weakest, 'z' the strongest. All books have the
+ * same scale, so the links of different books can be added up and compared: a character's place here,
+ * divided by 35, is the strength from 0 to 1. The scale is linear. 1 is what only one of ten rated
+ * books reaches with its best link; whatever is stronger is 1 as well. The links of books that nobody
+ * has rated are guessed from similar ones, and made 15% weaker for that.
+ */
 export const WEIGHTS = '0123456789abcdefghijklmnopqrstuvwxyz';
 
 export interface Catalogue {
   format: typeof CATALOGUE_FORMAT;
   /** `YYYY-MM-DD` */
   made: string;
-  /** Every author once, by the name to show. */
+  /** Every author once, by the name to show. Names that only `pen` has are never shown. */
   authors: string[];
+  /**
+   * Two names of one person, as places in `authors`: a pen name, then the main name. A book shows the
+   * one it came out under and is found by both: "Thinner" is by Richard Bachman, who is Stephen King.
+   */
+  pen?: [pen: number, main: number][];
   /** Names of the series. */
   series: string[];
 
@@ -86,6 +97,18 @@ export function isCatalogue(json: unknown): json is Catalogue {
 
   if (!each(work, isWhole(1, 1e15)) || new Set(work).size !== count) return false;
   if (!authors.every(isText) || !series.every(isText)) return false;
+  const { pen = [] } = json;
+  if (
+    !Array.isArray(pen) ||
+    !pen.every(
+      (pair) =>
+        Array.isArray(pair) &&
+        pair.length === 2 &&
+        pair.every((place) => isPlace(place, authors.length)) &&
+        pair[0] !== pair[1],
+    )
+  )
+    return false;
   if (!each(json.title, isText)) return false;
   const isAuthor = (value: unknown) => isPlace(value, authors.length);
   if (

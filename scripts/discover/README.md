@@ -6,33 +6,37 @@ These scripts make them, every morning, on GitHub
 repository. Their formats, and the parsers that the app and these scripts share, are in
 [`src/model/discover`](../../src/model/discover).
 
-| File                       | What it is                                                            | Source                                                                        |
-| -------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| `v1/charts/<country>.json` | The charts of a country, by genre in the larger ones, and what climbs | [Apple Books](https://www.apple.com/apple-books/), the public feeds of iTunes |
-| `v1/trending.json`         | What readers look at most this week                                   | [Open Library](https://openlibrary.org/trending)                              |
-| `state/history.json`       | The chart of all books of the last 21 days, only for the job          | The runs before                                                               |
-| `state/files.json`         | All files with their SHA-256, only for the job                        |                                                                               |
+| File                       | What it is                                                                             | Source                                                                        |
+| -------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `v1/charts/<country>.json` | The charts of a country, by genre in the larger ones, and what climbs                  | [Apple Books](https://www.apple.com/apple-books/), the public feeds of iTunes |
+| `v1/books.json`            | The books the app knows, and what their readers like too: [CATALOGUE.md](CATALOGUE.md) | goodbooks-10k, Open Library, Wikidata                                         |
+| `v1/trending.json`         | What readers look at most this week                                                    | [Open Library](https://openlibrary.org/trending)                              |
+| `state/history.json`       | The chart of all books of the last 21 days, only for the job                           | The runs before                                                               |
+| `state/catalogue.json`     | What the catalogue has learned, only for the job                                       | The runs before                                                               |
+| `state/files.json`         | All files with their SHA-256, only for the job                                         |                                                                               |
 
 ## The steps
 
 `node scripts/discover/job.ts <step> <folder>`
 
 1. `state` fills the empty folder with what the site has now. The site is the only place where the
-   history is, so anything wrong with it ends the job. Only when the site has nothing at all does the
-   job start anew.
-2. `charts` fetches the charts and the trending list, about 400 requests in three minutes. A country
+   history is, so anything wrong with it ends the job. When the site has nothing
+   at all, only a run by hand makes it anew.
+2. The catalogue is made here, once a month, by a script of its own: `catalogue.ts`, see
+   [CATALOGUE.md](CATALOGUE.md). To have a new one at once, start the workflow by hand and choose "now".
+3. `charts` fetches the charts and the trending list, about 400 requests in three minutes. A country
    that fails keeps its last file; with fewer than 30 countries the job ends.
-3. `check` reads every file with the app's parsers, then adds the pages in `pages/` and the list of
+4. `check` reads every file with the app's parsers, then adds the pages in `pages/` and the list of
    the files. After this the folder may be published.
-4. `live` waits until the site serves exactly the files of the folder.
+5. `live` waits until the site serves exactly the files of the folder.
 
 When something can be published but needs somebody to look at it, such as a country without a new chart
 for a week, the run publishes it and ends as failed. The summary of the run says why.
 
 ## On your own computer
 
-The Node that the app needs is enough, without its packages. This does the first three steps and
-publishes nothing:
+The Node that the app needs is enough, without its packages. This does the steps `state`, `charts`
+and `check` and publishes nothing:
 
 ```sh
 node scripts/discover/job.ts all /tmp/site

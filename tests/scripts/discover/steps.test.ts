@@ -69,21 +69,19 @@ describe('the daily job', () => {
 
   it('takes the day on which it started for all files, also around midnight', async () => {
     const web = fakeInternet('2026-12-24T23:59:30Z');
-    const { folder } = await oneDay(web);
+    const { folder } = await oneDay(web, 'workflow_dispatch');
     expect(new Date(web.clock.time).toISOString()).toMatch(/^2026-12-25T00:/);
     for (const [path, content] of filesOf(folder))
       if (path.startsWith('v1/')) expect(content, path).toContain('"updated":"2026-12-24"');
     expect(web.site.get('state/history.json')).not.toContain('2026-12-25');
   });
 
-  it('reports a site that is empty, unless somebody started the job by hand', async () => {
+  it('makes an empty site anew only when somebody started the job by hand', async () => {
     const byHand = await oneDay(fakeInternet(), 'workflow_dispatch');
     expect(byHand.output).toBe('');
     expect(byHand.summary).toContain('starts without a history');
-    // The site is made anew all the same.
-    const web = fakeInternet();
-    expect((await oneDay(web)).output).toBe('problems=yes\n');
-    expect(web.site.has('v1/charts/it.json')).toBe(true);
+    // Else it only seems to be empty, and nothing may take its place.
+    await expect(oneDay(fakeInternet())).rejects.toThrow('seems to be empty');
   });
 
   it('describes what it did, and what needs a look', async () => {
@@ -124,11 +122,13 @@ describe('plain Node', () => {
     for (const path of ['scripts/discover', 'src/model/discover'])
       cpSync(path, join(elsewhere, path), { recursive: true });
     fill(elsewhere, [['package.json', '{"type":"module"}']]);
-    const node = (...args: string[]) =>
-      spawnSync(process.execPath, [join('scripts', 'discover', 'job.ts'), ...args], {
+    const script = (name: string, ...args: string[]) =>
+      spawnSync(process.execPath, [join('scripts', 'discover', name), ...args], {
         cwd: elsewhere,
         encoding: 'utf8',
       });
+    const node = (...args: string[]) => script('job.ts', ...args);
+    expect(script('catalogue.ts').stderr).toContain('Which folder?');
     const usage = node();
     expect(usage.stderr).toContain('<step> <folder>');
     expect(usage.status).toBe(1);
