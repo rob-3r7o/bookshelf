@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { RequestFailed } from '../../../scripts/discover/http';
-import { isDue, learn, noState, readState, stateText } from '../../../scripts/discover/state';
+import {
+  isCatalogueDue,
+  isDue,
+  learn,
+  noState,
+  readState,
+  refreshes,
+  stateText,
+} from '../../../scripts/discover/state';
 
 const DAY = '2026-12-25';
 const failed = () => new RequestFailed('no answer', 503);
@@ -15,7 +23,10 @@ describe('what the builder remembers', () => {
       series: { name: 'Tides', number: 1 },
     });
     state.facts.set(12, null);
-    state.editions.de.set(11, { title: 'Nachtflut', subtitle: 'Roman' });
+    state.editions.de.set(11, { title: 'Nachtflut', subtitle: 'Roman', cover: 5 });
+    state.covers.set(7, 'fre').set(8, null);
+    state.made = DAY;
+    state.open = 3;
     state.writers.set('OL1A', { name: 'Ann Lee', languages: ['en'], known: 12 });
     expect(readState(stateText(state))).toEqual(state);
   });
@@ -49,7 +60,7 @@ describe('what the builder remembers', () => {
     expect(known.get(3)).toBeNull();
   });
 
-  it('goes on after a question without an answer, but not when there are many', async () => {
+  it('goes on after questions without an answer, however many there are', async () => {
     const keys = Array.from({ length: 10 }, (_, at) => at * 6 + 1);
     const known = new Map<number, string | null>();
     const settings = { today: DAY, size: 1 };
@@ -59,12 +70,40 @@ describe('what the builder remembers', () => {
     expect(known.size).toBe(9);
     expect(known.has(7)).toBe(false);
     expect(open).toBe(1);
-    await expect(learn(new Map(), keys, settings, () => Promise.reject(failed()))).rejects.toThrow(
-      'no answer',
-    );
+    const none = new Map<number, string | null>([[1, 'old']]);
+    expect(await learn(none, keys, settings, () => Promise.reject(failed()))).toBe(9);
+    expect([...none]).toEqual([[1, 'old']]);
     await expect(
       learn(new Map(), [1], settings, () => Promise.reject(new TypeError('a mistake'))),
     ).rejects.toThrow('a mistake');
+  });
+
+  it('asks again in smaller parts what is too much for one question', async () => {
+    const keys = Array.from({ length: 16 }, (_, at) => at + 100);
+    const known = new Map<number, string | null>();
+    const sizes: number[] = [];
+    const open = await learn(known, keys, { today: DAY, refresh: false, size: 8 }, (part) => {
+      sizes.push(part.length);
+      return part.includes(100)
+        ? Promise.reject(failed())
+        : Promise.resolve(new Map(part.map((key) => [key, 'x'])));
+    });
+    expect(sizes).toEqual([8, 8, 4, 4, 2, 2]);
+    expect(open).toBe(2);
+    expect(keys.filter((key) => !known.has(key))).toEqual([100, 101]);
+  });
+
+  it('makes a catalogue once a month, and goes on the next day when much is missing', () => {
+    const state = noState();
+    expect(isCatalogueDue(null, state, DAY)).toBe(true);
+    expect(isCatalogueDue('2026-12-01', state, DAY)).toBe(false);
+    expect(isCatalogueDue('2026-11-30', state, DAY)).toBe(true);
+    state.open = 5000;
+    expect(isCatalogueDue('2026-12-24', state, DAY)).toBe(true);
+    // What is due this month was asked for with the first catalogue of the month.
+    expect(refreshes(state, DAY)).toBe(true);
+    state.made = '2026-12-24';
+    expect(refreshes(state, DAY)).toBe(false);
   });
 
   it('puts off what there is no time for, first of all what is known already', async () => {

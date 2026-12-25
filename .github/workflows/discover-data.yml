@@ -8,6 +8,11 @@ on:
     # Every morning; not on the hour, when GitHub is busy and starts late or not at all.
     - cron: '17 4 * * *'
   workflow_dispatch:
+    inputs:
+      catalogue:
+        description: Make a new catalogue of books, even if this month has one
+        type: boolean
+        default: false
 
 # The next run begins with what this one publishes, so they wait for each other.
 concurrency:
@@ -38,7 +43,8 @@ jobs:
     # A copy of the repository has no site of its own to publish to.
     if: github.repository == 'rob-3r7o/bookshelf' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Mostly five minutes. The catalogue, once a month, has a limit of its own.
+    timeout-minutes: 180
     permissions:
       contents: read
     env:
@@ -58,16 +64,16 @@ jobs:
         id: state
         run: node scripts/discover/job.ts state "$RUNNER_TEMP/site"
 
-      # The catalogue (v1/books.json) goes here, before the charts, which look their books up in it:
-      #
-      # - name: Make the catalogue
-      #   id: catalogue
-      #   if: once a month, when asked for by hand, or when the site has none
-      #   continue-on-error: true
-      #   run: node scripts/discover/catalogue.ts "$RUNNER_TEMP/site"
-      #
-      # It must replace the old file only when the new one is complete. If it fails, the rest is
-      # published all the same; add its outcome to the last step.
+      # Once a month, and before the charts, which look their books up in it. The old file is only
+      # replaced by a complete one: if this fails, everything else is published with the catalogue
+      # there was, the last step tells, and the next day tries again with what was learned so far.
+      - name: Make the catalogue when it is time
+        id: catalogue
+        continue-on-error: true
+        timeout-minutes: 150
+        run: >-
+          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site"
+          ${{ inputs.catalogue != true && '--when-due' || '' }}
 
       - name: Fetch the charts and the trending list
         id: charts
@@ -93,7 +99,9 @@ jobs:
 
       # Everything is published by now. A failed run is what GitHub sends a mail about.
       - name: Report what needs a look
-        if: steps.state.outputs.problems == 'yes' || steps.charts.outputs.problems == 'yes'
+        if: >-
+          steps.state.outputs.problems == 'yes' || steps.charts.outputs.problems == 'yes' ||
+          steps.catalogue.outcome == 'failure'
         run: |
           echo 'The data is published, but something needs a look: see the summary of this run.' >&2
           exit 1

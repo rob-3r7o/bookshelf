@@ -48,20 +48,23 @@ export async function findWorks(
   books: readonly RatedBook[],
   index: WorkIndex,
   state: State,
-  today: string,
-  hasTime?: () => boolean,
+  { today, refresh, hasTime }: { today: string; refresh: boolean; hasTime?: () => boolean },
 ): Promise<Found> {
   const how: Record<string, number> = {};
   // What was found before is not looked for again.
   const before = [...state.works].filter(([, work]) => work > 0);
   const gone = before.map(([, work]) => work).filter((work) => !index.works.has(work));
-  addWorks(index, await worksById(client, [...new Set(gone)]));
+  const asked = await worksById(client, [...new Set(gone)]);
+  addWorks(index, asked.works);
   const settled = new Map<number, Work>();
   for (const [book, id] of before) {
     const work = index.works.get(id);
     if (work !== undefined) settled.set(book, work);
   }
   how['found before'] = settled.size;
+  // Their work is known, but Open Library did not say how it is today: no reason for another one.
+  const silent = new Set(asked.open);
+  const waiting = new Set(before.flatMap(([book, work]) => (silent.has(work) ? [book] : [])));
 
   const wantedBooks = books.filter((book) => faultOf(book) === null);
   const [listed, seen] = [new Map<number, Set<number>>(), new Map<number, Set<number>>()];
@@ -81,7 +84,8 @@ export async function findWorks(
       ({ id }) =>
         !result.found.has(id) &&
         !result.doubles.has(id) &&
-        (state.works.get(id) !== 0 || isDue(id, today)),
+        !waiting.has(id) &&
+        (state.works.get(id) !== 0 || (refresh && isDue(id, today))),
     );
   match('among the most read');
 
@@ -115,10 +119,11 @@ export async function findWorks(
   const works = new Map<number, Work>();
   for (const [book, { work }] of result.found) works.set(book, work);
   for (const { id } of books) {
+    if (waiting.has(id)) continue;
     const work = works.get(result.doubles.get(id) ?? id);
     if (work !== undefined) state.works.set(id, work.id);
     else if (answered.has(id)) state.works.set(id, 0);
   }
   const open = wanted.filter(({ book }) => !answered.has(book.id)).length;
-  return { works, doubles: result.doubles, how, authors, open };
+  return { works, doubles: result.doubles, how, authors, open: open + waiting.size };
 }

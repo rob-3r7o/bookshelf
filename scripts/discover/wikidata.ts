@@ -1,7 +1,7 @@
 // What Wikidata knows about works of Open Library: titles in other languages, the year they first
 // came out, and their place in a series. No Dart counterpart.
 import { TITLE_LANGUAGES, type TitleLanguage } from '../../src/model/discover/catalogue.ts';
-import type { Polite } from './http.ts';
+import { RequestFailed, type Polite } from './http.ts';
 import { workNumber } from './work-doc.ts';
 
 const ENDPOINT = 'https://query.wikidata.org/sparql';
@@ -32,7 +32,7 @@ async function ask(client: Polite, query: string): Promise<Row[]> {
     body: new URLSearchParams({ query }).toString(),
   })) as { results?: { bindings?: Row[] } } | null;
   const rows = answer?.results?.bindings;
-  if (!Array.isArray(rows)) throw new Error('Wikidata: an answer without rows');
+  if (!Array.isArray(rows)) throw new RequestFailed('Wikidata: an answer without rows', 200);
   return rows;
 }
 

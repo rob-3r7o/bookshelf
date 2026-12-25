@@ -13,7 +13,13 @@ export type TitleLanguage = (typeof TITLE_LANGUAGES)[number];
 
 /** At most so many entries in a book's list of `like`. */
 export const MAX_LIKE = 16;
-/** The strength of a `like` as one character: '0' is the weakest, 'z' the strongest. */
+/**
+ * The strength of a `like` as one character: '0' is the weakest, 'z' the strongest. All books have the
+ * same scale, so the links of different books can be added up and compared: a character's place here,
+ * divided by 35, is the strength from 0 to 1. The scale is linear. 1 is what only one of ten rated
+ * books reaches with its best link; whatever is stronger is 1 as well. The links of books that nobody
+ * has rated are guessed from similar ones, and made 15% weaker for that.
+ */
 export const WEIGHTS = '0123456789abcdefghijklmnopqrstuvwxyz';
 
 export interface Catalogue {

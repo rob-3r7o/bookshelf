@@ -6,7 +6,15 @@ import { likesOf } from './also-liked.ts';
 import { assemble } from './assemble.ts';
 import { chooseMore, chooseRated, LeftOut, type More, type Quotas } from './choose.ts';
 import { shelfFeatures, subjectFeatures, vectorsOf } from './content.ts';
-import { detailsOf, isInEnglish, withoutDoubles, type Chosen, type Details } from './details.ts';
+import {
+  detailsOf,
+  hasForeignCover,
+  mayHaveForeignCover,
+  needsEnglishTitle,
+  withoutDoubles,
+  type Chosen,
+  type Details,
+} from './details.ts';
 import { findWorks } from './find-works.ts';
 import {
   goodbooksUrl,
@@ -20,13 +28,15 @@ import { indexWorks } from './match.ts';
 import { learnRatings, nameAsShown } from './more-books.ts';
 import { likedOf, neighboursOf } from './neighbours.ts';
 import {
+  editionLanguages,
+  EDITIONS_ASKED,
   editionTitles,
   KEYS,
   LANGUAGE_CODES,
   mostRead,
   type LanguageCode,
 } from './open-library.ts';
-import { learn, type State } from './state.ts';
+import { learn, refreshes, type State } from './state.ts';
 import { factsOf, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
 import { isLatin } from './titles.ts';
 import type { Work } from './work-doc.ts';
@@ -70,6 +80,9 @@ export interface Built {
   open: number;
 }
 
+/** With less of what Wikidata knows, the choice and the titles are too poor for a catalogue. */
+const LEAST_KNOWN = 0.8;
+
 /** So many of the most read works are looked at. */
 const MOST_READ = 70_000;
 const QUOTAS: Quotas = { known: 8_000, perYear: 450, foreign: 350 };
@@ -105,6 +118,12 @@ export async function buildCatalogue(
     if (bytes === null) throw new Error(`goodbooks-10k has no ${name}.csv any more`);
     return bytes;
   };
+  const refresh = refreshes(state, today);
+  const enough = (known: ReadonlyMap<unknown, unknown>, wanted: readonly unknown[]) => {
+    const there = wanted.filter((key) => known.has(key)).length;
+    if (there < wanted.length * LEAST_KNOWN)
+      throw new Error(`Wikidata answered for ${there} of ${wanted.length} only`);
+  };
   const text = async (name: GoodbooksFile) => new TextDecoder().decode(await file(name));
 
   const books = readBooks(await text('books'), await text('tags'), await text('book_tags'));
@@ -129,7 +148,11 @@ export async function buildCatalogue(
   );
   step(`${works.size} works, ${foreign.length} without an English edition`);
 
-  const found = await findWorks(openLibrary, books, index, state, today, until(0.6));
+  const found = await findWorks(openLibrary, books, index, state, {
+    today,
+    refresh,
+    hasTime: until(0.6),
+  });
   let { open } = found;
   const leftOut = new LeftOut();
   const rated = chooseRated(books, found.works, found.doubles, leftOut);
@@ -143,14 +166,13 @@ export async function buildCatalogue(
     .filter(({ key, name }) => key !== '' && !shown.has(key) && !isLatin(name))
     .map(({ key }) => key);
   const askWriters = (keys: string[]) => writersOf(wikidata, keys);
-  const fromWikidata = { today, size: WIKIDATA_ASKED, hasTime: until(0.8) };
+  const fromWikidata = { today, refresh, size: WIKIDATA_ASKED, hasTime: until(0.8) };
   open += await learn(state.writers, strange, fromWikidata, askWriters);
-  open += await learn(
-    state.writers,
-    foreign.flatMap(({ authors }) => authors.slice(0, 1).map(({ key }) => key)).filter(Boolean),
-    fromWikidata,
-    askWriters,
-  );
+  const foreignWriters = foreign
+    .flatMap(({ authors }) => authors.slice(0, 1).map(({ key }) => key))
+    .filter(Boolean);
+  open += await learn(state.writers, foreignWriters, fromWikidata, askWriters);
+  enough(state.writers, foreignWriters);
   const nameOf = ({ key, name }: { key: string; name: string }) => {
     const known = shown.get(key);
     if (known !== undefined) return known;
@@ -175,29 +197,31 @@ export async function buildCatalogue(
     ...more.map((one) => ({ more: one })),
   ];
   const chosenWorks = chosen.map((one) => (one.rated ?? one.more).work);
-  open += await learn(
-    state.facts,
-    chosenWorks.map(({ id }) => id),
-    fromWikidata,
-    (ids) => factsOf(wikidata, ids),
-  );
+  const chosenIds = chosenWorks.map(({ id }) => id);
+  open += await learn(state.facts, chosenIds, fromWikidata, (ids) => factsOf(wikidata, ids));
+  enough(state.facts, chosenIds);
   step('facts of Wikidata');
+  open += await learn(
+    state.covers,
+    chosenWorks.filter(mayHaveForeignCover).map(({ coverEdition }) => coverEdition),
+    { today, refresh, size: KEYS, hasTime: until(1) },
+    (editions) => editionLanguages(openLibrary, editions),
+  );
+  step('languages of the covers');
   for (const language of ['en', ...TITLE_LANGUAGES] as LanguageCode[]) {
     const wanted = chosen.filter((one) => {
       const { work } = one.rated ?? one.more;
       if (!work.languages.includes(LANGUAGE_CODES[language])) return false;
-      // The English title of a rated book is known; others only where Wikidata has none.
-      if (language === 'en')
-        return one.rated === undefined ? one.more.kind !== 'foreign' : !isInEnglish(one.rated.book);
+      if (language === 'en') return needsEnglishTitle(one, state) || hasForeignCover(work, state);
       return state.facts.get(work.id)?.labels[language] === undefined;
     });
     open += await learn(
       state.editions[language],
       wanted.map((one) => (one.rated ?? one.more).work.id),
-      { today, size: KEYS, hasTime: until(1) },
+      { today, refresh, size: EDITIONS_ASKED, hasTime: until(1) },
       (ids) => editionTitles(openLibrary, ids, language),
     );
-    step(`titles in "${language}"`);
+    step(`${wanted.length} titles in "${language}"`);
   }
 
   // The likeliest first: the last ones are left out if the file becomes too large.

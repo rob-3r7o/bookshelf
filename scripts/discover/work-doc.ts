@@ -11,6 +11,7 @@ export const WORK_FIELDS = [
   'first_publish_year',
   'publish_year',
   'cover_i',
+  'cover_edition_key',
   'number_of_pages_median',
   'subject',
   'language',
@@ -37,6 +38,8 @@ export interface Work {
   /** The years of all its editions, in order. */
   years: number[];
   cover: number;
+  /** The edition the cover is of: 7353617 for OL7353617M. 0 when Open Library does not say. */
+  coverEdition: number;
   pages: number;
   subjects: string[];
   languages: string[];
@@ -65,15 +68,28 @@ const line = (value: unknown): string =>
 export const workNumber = (key: unknown): number =>
   Number(/^(?:\/works\/)?OL(\d{1,14})W$/.exec(typeof key === 'string' ? key : '')?.[1] ?? 0);
 
-/** The title of the edition that the search answers with, and its subtitle; empty without one. */
-export function editionOf(doc: unknown): { title: string; subtitle: string; languages: string[] } {
+/** The number in "OL7353617M" or "/books/OL7353617M"; 0 for anything else. */
+export const editionNumber = (key: unknown): number =>
+  Number(/^(?:\/books\/)?OL(\d{1,14})M$/.exec(typeof key === 'string' ? key : '')?.[1] ?? 0);
+
+export interface Edition {
+  title: string;
+  subtitle: string;
+  languages: string[];
+  /** 0 without one. */
+  cover: number;
+}
+
+/** The edition that the search answers with; its title is empty when there is none. */
+export function editionOf(doc: unknown): Edition {
   const docs = isObject(doc) && isObject(doc.editions) ? doc.editions.docs : null;
   const edition: unknown = Array.isArray(docs) ? docs[0] : null;
-  if (!isObject(edition)) return { title: '', subtitle: '', languages: [] };
+  if (!isObject(edition)) return { title: '', subtitle: '', languages: [], cover: 0 };
   return {
     title: line(edition.title),
     subtitle: line(edition.subtitle),
     languages: texts(edition.language),
+    cover: count(edition.cover_i),
   };
 }
 
@@ -100,6 +116,7 @@ export function readWork(doc: unknown): Work | null {
       .filter((value): value is number => Number.isInteger(value))
       .sort((a, b) => a - b),
     cover: count(doc.cover_i),
+    coverEdition: editionNumber(doc.cover_edition_key),
     pages: count(doc.number_of_pages_median),
     subjects: texts(doc.subject).map(line),
     languages: texts(doc.language),

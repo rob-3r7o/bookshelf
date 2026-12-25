@@ -1,45 +1,60 @@
 // What the catalogue has learned from others and what hardly ever changes: which work a rated book
 // is, and what Wikidata and Open Library's editions say about a work. Kept between the monthly
 // runs, so that each asks only for what is new and for a sixth of the rest. No Dart counterpart.
-import { RequestFailed } from './http.ts';
-import { chunks, type EditionTitle, type LanguageCode } from './open-library.ts';
+import { askAll } from './ask-all.ts';
+import type { EditionTitle, LanguageCode } from './open-library.ts';
 import type { Facts, Writer } from './wikidata.ts';
 
 /** Everything is asked again after so many months. */
 const MONTHS = 6;
 
 export interface State {
+  /** The day of the last catalogue that was good enough, `YYYY-MM-DD`; empty before the first. */
+  made: string;
+  /** So many answers were missing for it. */
+  open: number;
   /** The work of each rated book; 0 when it was looked for in vain. */
   works: Map<number, number>;
   /** By work; null when Wikidata does not know it. */
   facts: Map<number, Facts | null>;
   /** By language and work; null when there is no edition of its own. */
   editions: Record<LanguageCode, Map<number, EditionTitle | null>>;
+  /** By the edition that a cover is of: its languages, such as "fre"; null when it has none. */
+  covers: Map<number, string | null>;
   /** By the author's key at Open Library; null when Wikidata does not know the author. */
   writers: Map<string, Writer | null>;
 }
 
 export const noState = (): State => ({
+  made: '',
+  open: 0,
   works: new Map(),
   facts: new Map(),
   editions: { en: new Map(), it: new Map(), de: new Map(), fr: new Map(), es: new Map() },
+  covers: new Map(),
   writers: new Map(),
 });
 
 type Saved = {
   format: 1;
+  made: string;
+  open: number;
   works: [number, number][];
   facts: [number, Facts | null][];
   editions: Record<LanguageCode, [number, EditionTitle | null][]>;
+  covers: [number, string | null][];
   writers: [string, Writer | null][];
 };
 
-export const stateText = ({ works, facts, editions, writers }: State): string =>
+export const stateText = ({ made, open, works, facts, editions, covers, writers }: State): string =>
   JSON.stringify({
     format: 1,
+    made,
+    open,
     works: [...works],
     facts: [...facts],
     editions: Object.fromEntries(Object.entries(editions).map(([code, of]) => [code, [...of]])),
+    covers: [...covers],
     writers: [...writers],
   });
 
@@ -51,6 +66,8 @@ export function readState(text: string | null): State {
     if (saved?.format !== 1) return state;
     const { en, it, de, fr, es } = saved.editions;
     return {
+      made: saved.made,
+      open: saved.open,
       works: new Map(saved.works),
       facts: new Map(saved.facts),
       editions: {
@@ -60,6 +77,7 @@ export function readState(text: string | null): State {
         fr: new Map(fr),
         es: new Map(es),
       },
+      covers: new Map(saved.covers),
       writers: new Map(saved.writers),
     };
   } catch {
@@ -74,12 +92,27 @@ export function isDue(id: number | string, today: string): boolean {
   return number % MONTHS === month % MONTHS;
 }
 
-/** Of so many questions one may stay without an answer: the next run asks again. */
-const FAILING_SHARE = 0.2;
+const monthOf = (day: string) => day.slice(0, 7);
+
+/** With so many answers missing the next day goes on, and does not wait for the next month. */
+const TOO_MANY_OPEN = 1000;
+
+/**
+ * Whether it is time for a new catalogue. `made` is the day of the one there is, null without one. A
+ * run that failed leaves the old one, so the next day tries again.
+ */
+export const isCatalogueDue = (made: string | null, { open }: State, today: string): boolean =>
+  made === null || monthOf(made) !== monthOf(today) || open > TOO_MANY_OPEN;
+
+/** Once a month a sixth of what is known is asked again, however often the builder runs. */
+export const refreshes = ({ made }: State, today: string): boolean =>
+  monthOf(made) !== monthOf(today);
 
 export interface Learning {
   /** `YYYY-MM-DD` */
   today: string;
+  /** Whether what is due is asked again; default yes. */
+  refresh?: boolean;
   /** How many keys fit into one question. */
   size: number;
   /** Whether another question may be asked; default always. */
@@ -94,29 +127,22 @@ export interface Learning {
 export async function learn<K extends number | string, V>(
   known: Map<K, V | null>,
   wanted: readonly K[],
-  { today, size, hasTime = () => true }: Learning,
+  { today, refresh = true, size, hasTime }: Learning,
   ask: (keys: K[]) => Promise<ReadonlyMap<K, V>>,
 ): Promise<number> {
-  const keys = [...new Set(wanted)].filter((key) => !known.has(key) || isDue(key, today));
+  const keys = [...new Set(wanted)].filter(
+    (key) => !known.has(key) || (refresh && isDue(key, today)),
+  );
   // What is not known at all comes before what may have changed.
   keys.sort((a, b) => Number(known.has(a)) - Number(known.has(b)));
-  const parts = [...chunks(keys, size)];
-  let [failed, open] = [0, 0];
-  for (const part of parts) {
-    if (!hasTime()) {
-      open += part.length;
-      continue;
-    }
-    try {
+  const open = await askAll(
+    keys,
+    size,
+    async (part) => {
       const answers = await ask(part);
       for (const key of part) known.set(key, answers.get(key) ?? null);
-    } catch (error) {
-      if (!(error instanceof RequestFailed)) throw error;
-      open += part.length;
-      failed++;
-      // The server is down, or does not want us.
-      if (failed > 1 && failed > parts.length * FAILING_SHARE) throw error;
-    }
-  }
-  return open;
+    },
+    hasTime,
+  );
+  return open.length;
 }

@@ -1,7 +1,7 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
 import { buildCatalogue, type BuildOptions, type Services } from '../../../scripts/discover/build';
-import type { Ask, Polite } from '../../../scripts/discover/http';
+import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import { numbersOf } from '../../../scripts/discover/report';
 import { noState, readState, stateText, type State } from '../../../scripts/discover/state';
 import { parseCatalogue, type Catalogue } from '../../../src/model/discover/catalogue';
@@ -99,10 +99,16 @@ function ratingsFile(): string {
 const isbnOf = (rated: number) => `97800000${String(rated * 10).padStart(5, '0')}`;
 const isbn10Of = (rated: number) => `00000${String(rated).padStart(4, '0')}`;
 
-/** The three services; `asked` counts the questions by kind. */
-function world(): { services: Services; asked: Record<string, number> } {
+/** The three services; `asked` counts the questions by kind, those of `down` have no answer. */
+function world(down: readonly string[] = []): {
+  services: Services;
+  asked: Record<string, number>;
+} {
   const asked: Record<string, number> = {};
-  const count = (kind: string) => (asked[kind] = (asked[kind] ?? 0) + 1);
+  const count = (kind: string) => {
+    asked[kind] = (asked[kind] ?? 0) + 1;
+    if (down.includes(kind)) throw new RequestFailed(`no answer about ${kind}`, 503);
+  };
   const files: Record<string, string> = {
     books: csv([
       'book_id goodreads_book_id best_book_id isbn authors original_publication_year original_title title language_code work_ratings_count'.split(
@@ -137,6 +143,8 @@ function world(): { services: Services; asked: Record<string, number> } {
     first_publish_year: book.year ?? 2001,
     publish_year: [book.year ?? 2001],
     cover_i: book.work,
+    // The covers of the first two books are of translations.
+    cover_edition_key: `OL${book.work}M`,
     number_of_pages_median: 300,
     subject: book.subjects ?? SUBJECTS[book.taste],
     language: book.languages ?? ['eng', 'ita'],
@@ -170,6 +178,13 @@ function world(): { services: Services; asked: Record<string, number> } {
     }
     if (url.searchParams.has('lang')) {
       count('editions');
+      if (q.endsWith('language:eng'))
+        return [
+          {
+            ...doc(RATED[0]!),
+            editions: { docs: [{ title: 'X', language: ['eng'], cover_i: 7 }] },
+          },
+        ];
       return all
         .filter((b) => q.includes(`/OL${b.work}W`) && q.endsWith('language:ita') && b.work === 101)
         .map((book) => ({
@@ -179,6 +194,14 @@ function world(): { services: Services; asked: Record<string, number> } {
     }
     count('works');
     return all.filter((book) => q.includes(`/OL${book.work}W`)).map(doc);
+  };
+  const languages = () => {
+    count('covers');
+    const of = (work: number, code: string) => [
+      `OLID:OL${work}M`,
+      { details: { languages: [{ key: `/languages/${code}` }] } },
+    ];
+    return Object.fromEntries([of(100, 'fre'), of(101, 'ger'), of(102, 'eng')]) as object;
   };
   const value = (text: string, language?: string) =>
     language === undefined ? { value: text } : { value: text, 'xml:lang': language };
@@ -199,7 +222,10 @@ function world(): { services: Services; asked: Record<string, number> } {
     ];
   };
   const polite = (json: (url: string, ask: Ask) => unknown): Polite => ({
-    json: (url, ask = {}) => Promise.resolve(json(url, ask)),
+    json: (url, ask = {}) =>
+      new Promise((resolve) => {
+        resolve(json(url, ask));
+      }),
     text: () => Promise.reject(new Error('not asked for')),
     bytes: (url) => {
       const name = /(\w+)\.csv$/.exec(url)![1]!;
@@ -210,7 +236,10 @@ function world(): { services: Services; asked: Record<string, number> } {
     asked,
     services: {
       goodbooks: polite(() => null),
-      openLibrary: polite((url) => ({ docs: search(new URL(url)) })),
+      openLibrary: polite((address) => {
+        const url = new URL(address);
+        return url.pathname === '/api/books' ? languages() : { docs: search(url) };
+      }),
       wikidata: polite((_, ask) => ({
         results: { bindings: wikidata(new URLSearchParams(ask.body).get('query')!) },
       })),
@@ -218,8 +247,12 @@ function world(): { services: Services; asked: Record<string, number> } {
   };
 }
 
-async function build(state: State = noState(), options: Partial<BuildOptions> = {}) {
-  const { services, asked } = world();
+async function build(
+  state: State = noState(),
+  options: Partial<BuildOptions> = {},
+  down: readonly string[] = [],
+) {
+  const { services, asked } = world(down);
   const built = await buildCatalogue(services, state, { today: TODAY, ...options });
   const { catalogue } = built;
   const placeOf = (work: number) => catalogue.work.indexOf(work);
@@ -265,9 +298,10 @@ describe('the catalogue', () => {
     expect(genresOf(catalogue.genre[crown]!)).toEqual(['fantasy']);
     expect(genresOf(catalogue.genre[guide]!)).toEqual(['leisure']);
     expect(genresOf(catalogue.genre[placeOf(302)]!)).toContain('crime');
-    expect([catalogue.year[crown], catalogue.pages[crown], catalogue.cover[crown]]).toEqual([
-      2001, 300, 100,
-    ]);
+    expect([catalogue.year[crown], catalogue.pages[crown]]).toEqual([2001, 300]);
+    // The work's cover is French, so it has that of the English edition; the second one's is
+    // German, but no English edition has a cover; the third one's is English.
+    expect([crown, river, placeOf(102)].map((at) => catalogue.cover[at])).toEqual([7, 101, 102]);
     expect(catalogue.title[placeOf(302)]).toBe('Il sentiero nascosto');
   });
 
@@ -301,6 +335,32 @@ describe('the catalogue', () => {
       'by title and author': 0,
     });
     expect(second.catalogue).toEqual({ ...first.catalogue, made: '2026-12-26' });
+  });
+
+  it('is made without the answers that do not come, and asks for them the next time', async () => {
+    const state = noState();
+    const first = await build(state, {}, ['title', 'isbn', 'covers', 'editions']);
+    expect(first.catalogue.work).toContain(100);
+    expect(first.catalogue.cover[first.placeOf(100)]).toBe(100);
+    expect(first.catalogue.titles.it?.[first.placeOf(101)]).toBeUndefined();
+    expect(first.placeOf(103)).toBe(-1);
+    expect(first.open).toBeGreaterThan(20);
+    const second = await build(state);
+    const whole = await build();
+    expect(second.open).toBe(0);
+    expect(second.catalogue).toEqual(whole.catalogue);
+    // Without these there would be too little to choose from.
+    for (const kind of ['most read', 'writers', 'facts'])
+      await expect(build(noState(), {}, [kind]), kind).rejects.toThrow();
+  });
+
+  it('keeps the work of a book when Open Library does not say how it is today', async () => {
+    const state = noState();
+    await build(state);
+    const { catalogue } = await build(state, {}, ['works']);
+    expect(catalogue.work).not.toContain(103);
+    expect(state.works.get(4)).toBe(103);
+    expect((await build(state)).catalogue.work).toContain(103);
   });
 
   it('leaves out readers, whose ratings then test it', async () => {

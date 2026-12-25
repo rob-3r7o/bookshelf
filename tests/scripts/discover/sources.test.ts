@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import {
+  editionLanguages,
   editionTitles,
   mostRead,
   PAGE,
@@ -96,7 +97,7 @@ describe('Open Library', () => {
     expect([...found]).toEqual([['9780439023481', [11]]]);
   });
 
-  it('goes on when a question by title is too much for it, but not when it is down', async () => {
+  it('goes on when a question by title is too much for it, or when it is down', async () => {
     const books = Array.from({ length: 30 }, (_, at) => ({ title: `Book ${at}`, surname: 'lee' }));
     const some = server((q) => {
       if (q.includes('"Book 1"')) throw new RequestFailed('too much', 503);
@@ -104,12 +105,17 @@ describe('Open Library', () => {
     });
     const answered: string[] = [];
     await worksByTitle(some.client, books, (asked) => answered.push(...asked.map((b) => b.title)));
-    expect(answered).toHaveLength(18);
-    expect(answered).not.toContain('Book 1');
+    // Asked again in halves and quarters: only its closest neighbours are lost with it.
+    expect(books.map(({ title }) => title).filter((title) => !answered.includes(title))).toEqual([
+      'Book 0',
+      'Book 1',
+      'Book 2',
+    ]);
     const none = server(() => {
       throw new RequestFailed('not tried', null);
     });
-    await expect(worksByTitle(none.client, books, () => undefined)).rejects.toThrow('not tried');
+    await worksByTitle(none.client, books, () => answered.push('one more'));
+    expect(answered).not.toContain('one more');
   });
 
   it('asks for a title without an author when there is none', async () => {
@@ -133,15 +139,49 @@ describe('Open Library', () => {
     });
     const { client } = server(() => ({
       docs: [
-        doc(11, edition('Marea notturna', ['ita'])),
+        doc(11, {
+          editions: { docs: [{ title: 'Marea notturna', language: ['ita'], cover_i: 9 }] },
+        }),
         doc(12, edition('Night Tide / Marea notturna', ['ita', 'eng'])),
         doc(13, edition('Low Tide', ['eng'])),
         doc(14),
       ],
     }));
     expect([...(await editionTitles(client, [11, 12, 13, 14], 'it'))]).toEqual([
-      [11, { title: 'Marea notturna', subtitle: '' }],
+      [11, { title: 'Marea notturna', subtitle: '', cover: 9 }],
     ]);
+  });
+
+  it('gives the languages of editions', async () => {
+    const { client, asked } = server(() => ({
+      'OLID:OL5M': { details: { languages: [{ key: '/languages/fre' }] } },
+      'OLID:OL6M': {
+        details: { languages: [{ key: '/languages/ger' }, { key: '/languages/eng' }] },
+      },
+      'OLID:OL7M': { details: {} },
+    }));
+    expect([...(await editionLanguages(client, [5, 6, 7, 8]))]).toEqual([
+      [5, 'fre'],
+      [6, 'ger,eng'],
+    ]);
+    expect(asked[0]!.searchParams.get('bibkeys')).toBe('OLID:OL5M,OLID:OL6M,OLID:OL7M,OLID:OL8M');
+  });
+
+  it('asks for a page of a list once more when it fails, and must have it in the end', async () => {
+    let failures = 1;
+    const { client } = server((_, url) => {
+      const from = Number(url.searchParams.get('offset'));
+      if (from === PAGE && failures-- > 0) throw new RequestFailed('too much', 503);
+      return {
+        docs: Array.from({ length: from < 2 * PAGE ? PAGE : 3 }, (__, at) => doc(from + at + 1)),
+      };
+    });
+    const works = await mostRead(client, 'sailing', 5 * PAGE);
+    expect(works.map(({ id }) => id)).toEqual(
+      Array.from({ length: 2 * PAGE + 3 }, (_, at) => at + 1),
+    );
+    failures = 2;
+    await expect(mostRead(client, 'sailing', 5 * PAGE)).rejects.toThrow('too much');
   });
 
   it('must not answer with something else', async () => {

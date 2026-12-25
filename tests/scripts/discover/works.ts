@@ -20,6 +20,7 @@ export function work(id: number, title: string, author: string, more: Partial<Wo
     year: 2001,
     years: [more.year ?? 2001],
     cover: id,
+    coverEdition: 0,
     pages: 300,
     subjects: ['Fiction'],
     languages: ['eng'],

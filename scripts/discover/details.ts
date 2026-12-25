@@ -58,6 +58,38 @@ const englishNames = (work: Work, state: State): string[] =>
 export const isInEnglish = ({ language, title }: RatedBook): boolean =>
   (language === '' || language.startsWith('en')) && isLatin(title);
 
+/** Whether the work's own title is English beyond doubt: Open Library often files it under another. */
+const hasEnglishTitle = ({ title }: Work): boolean =>
+  !/[^ -~’–—…]/.test(title) && languagesOf(title).join() === 'en';
+
+/** Whether the title of an English edition decides what the book is called. */
+export const needsEnglishTitle = ({ rated, more }: Chosen, state: State): boolean =>
+  rated !== undefined
+    ? !isInEnglish(rated.book)
+    : more.kind !== 'foreign' &&
+      !hasEnglishTitle(more.work) &&
+      !isLatin(state.facts.get(more.work.id)?.labels.en ?? '');
+
+/**
+ * Whether the cover may be the one of a translation. Of works that are only in English it is not,
+ * and those that were never translated into English have no other.
+ */
+export const mayHaveForeignCover = ({ coverEdition, languages }: Work): boolean =>
+  coverEdition !== 0 && languages.length > 1 && languages.includes('eng');
+
+/** Whether Open Library's cover is known to be of an edition without a word of English. */
+export function hasForeignCover(work: Work, state: State): boolean {
+  const languages = mayHaveForeignCover(work) ? state.covers.get(work.coverEdition) : null;
+  return typeof languages === 'string' && !languages.split(',').includes('eng');
+}
+
+/**
+ * The cover that readers of Open Library chose for the work is the best known one, mostly. Those of
+ * the English editions are often title pages and library bindings, but better than a translation.
+ */
+const coverOf = (work: Work, state: State): number =>
+  (hasForeignCover(work, state) && state.editions.en.get(work.id)?.cover) || work.cover;
+
 /**
  * The title that the catalogue shows: the English one, or for books that were never translated the
  * one in one of the four other languages. Null when there is neither.
@@ -80,7 +112,7 @@ export function titleOf(one: Chosen, state: State): string | null {
   const languages = languagesOf(work.title);
   const isPlain = !/[^ -~’–—…]/.test(work.title);
   if (names.some((title) => titleKey(title) === titleKey(own))) return own;
-  if (isPlain && languages.join() === 'en') return own;
+  if (hasEnglishTitle(work)) return own;
   const [first] = names;
   if (first !== undefined) return clean(first, true);
   return isPlain && languages.includes('en') && work.languages.includes('eng') ? own : null;
@@ -194,7 +226,7 @@ export function detailsOf(
         (text) => others.has(titleKey(text)),
         (text) => (short.get(bookKey(text, authorOf(one))) ?? 0) > 1,
       ),
-      cover: work.cover,
+      cover: coverOf(work, state),
       pages: work.pages > LONGEST ? 0 : work.pages,
       titles: {},
       also: [],

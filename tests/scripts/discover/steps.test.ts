@@ -124,11 +124,13 @@ describe('plain Node', () => {
     for (const path of ['scripts/discover', 'src/model/discover'])
       cpSync(path, join(elsewhere, path), { recursive: true });
     fill(elsewhere, [['package.json', '{"type":"module"}']]);
-    const node = (...args: string[]) =>
-      spawnSync(process.execPath, [join('scripts', 'discover', 'job.ts'), ...args], {
+    const script = (name: string, ...args: string[]) =>
+      spawnSync(process.execPath, [join('scripts', 'discover', name), ...args], {
         cwd: elsewhere,
         encoding: 'utf8',
       });
+    const node = (...args: string[]) => script('job.ts', ...args);
+    expect(script('catalogue.ts').stderr).toContain('Which folder?');
     const usage = node();
     expect(usage.stderr).toContain('<step> <folder>');
     expect(usage.status).toBe(1);

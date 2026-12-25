@@ -2,14 +2,15 @@
 // learned for the next time:
 //
 //   node scripts/discover/catalogue.ts <folder> [--kept <folder>] [--leave-out <readers>]
-//                                           [--minutes <minutes>] [--anyway]
+//                                           [--minutes <minutes>] [--anyway] [--when-due]
 //
 //   --kept       keeps every answer of the sources in this folder, and asks nothing twice
 //   --leave-out  learns without so many readers and writes their ratings to <folder>/readers.json,
 //                to measure how well the suggestions fit them
-//   --minutes    after so many minutes, by default 40, it asks nothing more that can wait for the
+//   --minutes    after so many minutes, by default 90, it asks nothing more that can wait for the
 //                next run, and finishes in a few minutes
 //   --anyway     replaces the file even when the new one has much less in it
+//   --when-due   does nothing when this month has a catalogue that is as good as complete
 //
 // It needs no packages: Node 22 runs it as it is.
 import {
@@ -29,7 +30,7 @@ import { politeClient } from './http.ts';
 import { keeping } from './kept.ts';
 import { OPEN_LIBRARY_EVERY_MS } from './open-library.ts';
 import { describeCatalogue, lossesOf } from './report.ts';
-import { readState, stateText } from './state.ts';
+import { isCatalogueDue, readState, stateText } from './state.ts';
 import { WIKIDATA_EVERY_MS } from './wikidata.ts';
 
 const { values, positionals } = parseArgs({
@@ -37,8 +38,9 @@ const { values, positionals } = parseArgs({
   options: {
     kept: { type: 'string' },
     'leave-out': { type: 'string', default: '0' },
-    minutes: { type: 'string', default: '40' },
+    minutes: { type: 'string', default: '90' },
     anyway: { type: 'boolean', default: false },
+    'when-due': { type: 'boolean', default: false },
   },
 });
 const [folder] = positionals;
@@ -75,6 +77,10 @@ const [booksFile, stateFile] = [
 const before = parseCatalogue(read(booksFile) ?? '');
 const state = readState(read(stateFile));
 const today = new Date().toISOString().slice(0, 10);
+if (values['when-due'] && !isCatalogueDue(before?.made ?? null, state, today)) {
+  console.log(`The catalogue of ${before!.made} stays`);
+  process.exit();
+}
 try {
   const built = await buildCatalogue(services, state, {
     today,
@@ -94,6 +100,8 @@ try {
       `The new catalogue has much less in it, so the old one stays:\n${losses.join('\n')}`,
     );
   write(booksFile, text);
+  state.made = today;
+  state.open = built.open;
   if (built.readers.length > 0) write(join(folder, 'readers.json'), JSON.stringify(built.readers));
 } finally {
   // What was learned is right even if something failed afterwards: the next run asks less.

@@ -194,7 +194,7 @@ describe('what is said about a book', () => {
   it('gives the English title, whatever language a library or the ratings have', () => {
     const state = noState();
     label(state, 1, { en: 'Blood of Trolls' });
-    state.editions.en.set(3, { title: 'The devils of the harbour', subtitle: '' });
+    state.editions.en.set(3, { title: 'The devils of the harbour', subtitle: '', cover: 0 });
     const list = details(
       [
         book(1, 'Krew trolli (Saga, #1)', 'Ann Lee', { language: 'pol' }),
@@ -244,9 +244,9 @@ describe('what is said about a book', () => {
 
   it('gives nobody a title that two editions have', () => {
     const state = noState();
-    state.editions.it.set(1, { title: 'La marea', subtitle: '' });
-    state.editions.it.set(2, { title: 'La marea', subtitle: '' });
-    state.editions.it.set(3, { title: 'Il porto', subtitle: '' });
+    state.editions.it.set(1, { title: 'La marea', subtitle: '', cover: 0 });
+    state.editions.it.set(2, { title: 'La marea', subtitle: '', cover: 0 });
+    state.editions.it.set(3, { title: 'Il porto', subtitle: '', cover: 0 });
     const list = details(
       [
         book(1, 'Low Tide', 'Ann Lee'),
