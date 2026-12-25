@@ -3,7 +3,7 @@
 import type { Catalogue } from '../../../model/discover/catalogue.ts';
 import type { ChartBook, Charts } from '../../../model/discover/charts.ts';
 import { authorsOf, finderOf, type Finder } from '../../../model/discover/finder.ts';
-import { splitAuthors } from '../../../model/discover/text-key.ts';
+import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import { linksOf, type Links } from './links.ts';
 import { peopleOf, type People } from './people.ts';
 
@@ -18,6 +18,10 @@ export interface CatalogueIndex {
   readonly numberOf: Float64Array;
   /** The books of each series, by number; of the same number the most read first. */
   readonly volumes: readonly (readonly number[])[];
+  /** The series an author has volumes in. */
+  readonly seriesBy: ReadonlyMap<number, readonly number[]>;
+  /** The books that hold a whole series whose volumes are here too, such as "The Lord of the Rings". */
+  readonly wholeOf: ReadonlyMap<number, number>;
   /** Of several entries for one book, the first; itself otherwise. */
   mainOf(at: number): number;
   /** What a book of the library was found as. */
@@ -58,6 +62,13 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     volumes[series]!.push(at);
   }
   for (const books of volumes) books.sort((a, b) => numberOf[a]! - numberOf[b]! || a - b);
+  const seriesBy = new Map<number, number[]>();
+  for (const [at, series] of data.inSeries)
+    for (const author of authorsIn(data, at)) {
+      const known = seriesBy.get(author);
+      if (known === undefined) seriesBy.set(author, [series]);
+      else if (!known.includes(series)) known.push(series);
+    }
   const finder = finderOf(data);
   const main = new Int32Array(count).fill(-1);
   return {
@@ -68,6 +79,8 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     seriesOf,
     numberOf,
     volumes,
+    seriesBy,
+    wholeOf: wholesIn(data, seriesOf, seriesBy),
     mainOf(at) {
       if (main[at]! < 0) {
         const found = finder.byName(data.title[at]!, authorsOf(data, at));
@@ -77,6 +90,30 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     },
     found: new Map(),
   };
+}
+
+const authorsIn = ({ author }: Catalogue, at: number): readonly number[] => {
+  const one = author[at]!;
+  return typeof one === 'number' ? [one] : one;
+};
+
+/** Books that are no volume themselves and have the name of a series of their author. */
+function wholesIn(
+  data: Catalogue,
+  seriesOf: Int32Array,
+  seriesBy: ReadonlyMap<number, readonly number[]>,
+): Map<number, number> {
+  const names = data.series.map(titleKey);
+  const wholes = new Map<number, number>();
+  for (let at = 0; at < seriesOf.length; at++) {
+    if (seriesOf[at]! >= 0) continue;
+    const near = authorsIn(data, at).flatMap((author) => seriesBy.get(author) ?? []);
+    if (near.length === 0) continue;
+    const title = titleKey(data.title[at]!);
+    const series = near.find((each) => names[each] === title);
+    if (series !== undefined) wholes.set(at, series);
+  }
+  return wholes;
 }
 
 export interface Books {
@@ -165,9 +202,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
     readers,
     people,
     authorsAt(id) {
-      if (id >= known) return otherAuthors[id - known]!;
-      const author = data.author[id]!;
-      return typeof author === 'number' ? [author] : author;
+      return id < known ? authorsIn(data, id) : otherAuthors[id - known]!;
     },
     chartAt(id) {
       const place = id < known ? chartOf[id]! : others[id - known]!;

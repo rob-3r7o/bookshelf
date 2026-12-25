@@ -157,6 +157,12 @@ export function createEngine(tuning: Tuning = TUNING): LocalEngine {
     },
     book(key) {
       const now = worldNow();
+      const own = /^own-(\d+)$/.exec(key);
+      if (own !== null) {
+        const id = Number(own[1]);
+        if (!now.library.reader.books.some((book) => book.id === id)) return null;
+        return { book: describe(now, { id: -1 - id, reason: null }), similar: [] };
+      }
       const id = now.books.byKey(key);
       if (id < 0) return null;
       const reason = now.library.taken[id] === 0 ? (groundsFor(now, id)[0]?.reason ?? null) : null;
@@ -167,7 +173,9 @@ export function createEngine(tuning: Tuning = TUNING): LocalEngine {
     },
     basis() {
       const { library, taste } = worldNow();
-      const known = reader.books.filter(({ id }) => library.numbers.get(id)!.length > 0);
+      const known = reader.books.filter(
+        ({ id }) => library.numbers.get(id)!.length > 0 || library.sets.has(id),
+      );
       const strongest = library.signs
         .filter(({ own, value }) => own !== null && value > 0)
         .sort((a, b) => b.value - a.value || a.id - b.id)
@@ -183,22 +191,36 @@ export function createEngine(tuning: Tuning = TUNING): LocalEngine {
   };
 }
 
-/** What the readers of a book also liked: more of the same series or author comes last. */
+/**
+ * What the readers of a book also liked: more of the same series or author comes last. For a book
+ * that only the chart has, what the readers of its author's other books liked.
+ */
 function similarTo({ books, library }: World, id: number): number[] {
   const { links, seriesOf } = books.index;
-  if (id >= books.known) return [];
   const authors = books.authorsAt(id);
-  const found: { id: number; strength: number; same: boolean }[] = [];
-  for (let slot = links.start[id]!; slot < links.start[id + 1]!; slot++) {
-    const other = links.to[slot]!;
-    if (library.taken[other]! & (HIDDEN | TRASHED) && !(library.taken[other]! & OWN)) continue;
-    const same =
-      (seriesOf[other]! >= 0 && seriesOf[other] === seriesOf[id]) ||
-      books.authorsAt(other).some((author) => authors.includes(author));
-    found.push({ id: other, strength: links.there[slot]!, same });
+  const isBy = (other: number) => books.authorsAt(other).some((author) => authors.includes(author));
+  const from: number[] = [];
+  if (id < books.known) from.push(id);
+  else
+    for (let other = 0; other < books.known && from.length < 5; other++)
+      if (isBy(other)) from.push(other);
+  const strength = new Map<number, number>();
+  for (const each of from) {
+    // The author's most read books are similar themselves when the book is unknown.
+    if (each !== id) strength.set(each, (strength.get(each) ?? 0) + 1);
+    for (let slot = links.start[each]!; slot < links.start[each + 1]!; slot++) {
+      const other = links.to[slot]!;
+      strength.set(other, (strength.get(other) ?? 0) + links.there[slot]!);
+    }
   }
-  return found
-    .sort((a, b) => Number(a.same) - Number(b.same) || b.strength - a.strength || a.id - b.id)
+  const isSame = (other: number) =>
+    (id < books.known && seriesOf[other]! >= 0 && seriesOf[other] === seriesOf[id]) || isBy(other);
+  const isRefused = (other: number) =>
+    (library.taken[other]! & (HIDDEN | TRASHED)) !== 0 && (library.taken[other]! & OWN) === 0;
+  return [...strength.keys()]
+    .filter((other) => other !== id && !isRefused(other))
+    .map((other) => ({ other, same: isSame(other), strength: strength.get(other)! }))
+    .sort((a, b) => Number(a.same) - Number(b.same) || b.strength - a.strength || a.other - b.other)
     .slice(0, SIMILAR)
-    .map((each) => each.id);
+    .map(({ other }) => other);
 }

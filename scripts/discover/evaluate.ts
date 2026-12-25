@@ -1,30 +1,41 @@
-// node scripts/discover/evaluate.ts <folder> [--readers 1200] [--sizes 3,10,50] [--tuning '{"daily":0}']
+// node scripts/discover/evaluate.ts <folder> [--readers 600] [--sizes 3,10,50] [--tuning '{"daily":0}']
 //
 // How good the suggestions are, measured with readers who were left out of the learning: the real
 // engine sees a few of the books a reader has rated and suggests 20; then it is counted how many of
 // those the reader rated with 4 or 5 stars (hits) and with 1 or 2 (misses). Most of the books a
-// reader would like were never rated, so the numbers only compare one way with another.
+// reader would like were never rated, so the numbers only compare one way with another:
+//
+// - "for you": the shelf as the page shows it. Its rules cost hits on purpose: a later volume of a
+//   series would nearly always be one.
+// - "next volumes": the first ten of that shelf.
+// - "most read": the most read books under the same rules, whoever the reader is.
+// - "score alone": the best 20 by their score with no rule but two of an author, as in
+//   plans/recommendations.md.
 //
 // The folder has `v1/books.json`, a catalogue learned without these readers, and `readers.json`:
-// [{ "ratings": [[work, stars], …], "later": [work, …] }, …].
+// [{ "ratings": [[work, stars], …], "later": [work, …] }, …]; `later` may be missing.
 import { readFileSync } from 'node:fs';
 import { parseArgs } from 'node:util';
 import { BookStatus } from '../../src/core/constants/enums/book-status.ts';
 import type { DiscoverFilters, OwnBook, Reader } from '../../src/logic/discover/contract.ts';
 import { createEngine } from '../../src/logic/discover/engine.ts';
+import { indexCatalogue, joinBooks } from '../../src/logic/discover/engine/books.ts';
+import { bestFirst } from '../../src/logic/discover/engine/choose.ts';
+import { readLibrary } from '../../src/logic/discover/engine/library.ts';
+import { tasteOf } from '../../src/logic/discover/engine/taste.ts';
 import { TUNING, type Tuning } from '../../src/logic/discover/engine/tuning.ts';
 import { parseCatalogue } from '../../src/model/discover/catalogue.ts';
 import { authorsOf } from '../../src/model/discover/finder.ts';
 
 interface TestReader {
   ratings: [number, number][];
-  later: number[];
+  later?: number[];
 }
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    readers: { type: 'string', default: '1200' },
+    readers: { type: 'string', default: '600' },
     sizes: { type: 'string', default: '3,10,50' },
     tuning: { type: 'string', default: '{}' },
   },
@@ -38,6 +49,7 @@ const tuning: Tuning = { ...TUNING, ...(JSON.parse(values.tuning) as Partial<Tun
 
 const engine = createEngine(tuning);
 if (!engine.load({ kind: 'catalogue' }, new Uint8Array(bytes))) throw new Error('No catalogue');
+const books = joinBooks(indexCatalogue(catalogue, tuning.back), null);
 
 const EVERYTHING: DiscoverFilters = { genres: [], length: null, years: null, newAuthors: false };
 const SHOWN = 20;
@@ -78,23 +90,49 @@ const ownBook = (id: number, work: number, changes: Partial<OwnBook>): OwnBook =
   ...changes,
 });
 
-const readerOf = (books: OwnBook[]): Reader => ({
-  books,
+const readerOf = (own: OwnBook[]): Reader => ({
+  books: own,
   trashed: [],
   hidden: [],
   language: 'en-US',
   today: '2026-12-25',
 });
 
-interface Count {
-  readers: number;
-  hits: number;
-  misses: number;
-  known: number;
-  popular: number;
-  books: Set<string>;
-  reasons: Map<string, number>;
-  ms: number;
+const placeOf = (key: string) => place.get(Number(key.slice(2, -1)))!;
+
+/** The places of the best by their score alone, two of an author. */
+function byScoreAlone(reader: Reader): number[] {
+  const library = readLibrary(books, reader, tuning);
+  const { score } = tasteOf(books, library, { ...tuning, daily: 0 });
+  const authors = new Map<number, number>();
+  const best: number[] = [];
+  for (const id of bestFirst(score, (each) => library.taken[each] === 0)) {
+    const author = books.authorsAt(id)[0]!;
+    if ((authors.get(author) ?? 0) >= 2) continue;
+    authors.set(author, (authors.get(author) ?? 0) + 1);
+    if (best.push(id) === SHOWN) break;
+  }
+  return best;
+}
+
+class Count {
+  hits = 0;
+  misses = 0;
+  shown = 0;
+  /** Sum of 0 to 99, how much each suggestion is read. */
+  readers = 0;
+  readonly different = new Set<number>();
+
+  add(places: readonly number[], stars: ReadonlyMap<number, number>) {
+    for (const at of places) {
+      const given = stars.get(at);
+      if (given !== undefined && given >= 4) this.hits++;
+      if (given !== undefined && given <= 2) this.misses++;
+      this.shown++;
+      this.readers += catalogue.readers[at]!;
+      this.different.add(at);
+    }
+  }
 }
 
 const ways: Record<string, (seen: [number, number][], later: number[]) => OwnBook[]> = {
@@ -106,64 +144,65 @@ const ways: Record<string, (seen: [number, number][], later: number[]) => OwnBoo
 };
 
 for (const size of values.sizes.split(',').map(Number)) {
-  const counts = new Map<string, Count>();
+  const results = new Map<
+    string,
+    { readers: number; ms: number; counts: Map<string, Count>; reasons: Map<string, number> }
+  >();
   readers.slice(0, Number(values.readers)).forEach((reader, number) => {
     const next = random(number + 1);
     const ratings = reader.ratings.filter(([work]) => place.has(work));
     if (ratings.length < size + 30) return;
     const mixed = shuffled(ratings, next);
     const seen = mixed.slice(0, size);
-    const hidden = new Map(mixed.slice(size).map(([work, stars]) => [`OL${work}W`, stars]));
     if (!seen.some(([, stars]) => stars >= 4)) return;
+    const hidden = new Map(mixed.slice(size).map(([work, stars]) => [place.get(work)!, stars]));
     const rated = new Set(ratings.map(([work]) => work));
     const later = shuffled(
-      reader.later.filter((work) => place.has(work) && !rated.has(work)),
+      (reader.later ?? []).filter((work) => place.has(work) && !rated.has(work)),
       next,
     ).slice(0, size);
     for (const [way, library] of Object.entries(ways)) {
       const own = library(seen, later);
       if (own.length < Math.min(3, size)) continue;
+      let result = results.get(way);
+      if (result === undefined)
+        results.set(way, (result = { readers: 0, ms: 0, counts: new Map(), reasons: new Map() }));
+      const { counts, reasons } = result;
+      const count = (name: string, places: readonly number[]) => {
+        if (!counts.has(name)) counts.set(name, new Count());
+        counts.get(name)!.add(places, hidden);
+      };
       const started = performance.now();
       engine.setReader(readerOf(own));
-      const { books } = engine.shelf('foryou', EVERYTHING, SHOWN);
-      const ms = performance.now() - started;
-      let count = counts.get(way);
-      if (count === undefined)
-        counts.set(
-          way,
-          (count = {
-            readers: 0,
-            hits: 0,
-            misses: 0,
-            known: 0,
-            popular: 0,
-            books: new Set(),
-            reasons: new Map(),
-            ms: 0,
-          }),
-        );
-      count.readers++;
-      count.ms += ms;
-      for (const book of books) {
-        const stars = hidden.get(book.key);
-        if (stars !== undefined) count.known++;
-        if (stars !== undefined && stars >= 4) count.hits++;
-        if (stars !== undefined && stars <= 2) count.misses++;
-        count.popular += catalogue.readers[place.get(Number(book.key.slice(2, -1)))!]!;
-        count.books.add(book.key);
-        const kind = book.reason?.kind ?? 'none';
-        count.reasons.set(kind, (count.reasons.get(kind) ?? 0) + 1);
+      const forYou = engine.shelf('foryou', EVERYTHING, SHOWN).books;
+      result.ms += performance.now() - started;
+      result.readers++;
+      for (const { reason } of forYou) {
+        const kind = reason?.kind ?? 'none';
+        reasons.set(kind, (reasons.get(kind) ?? 0) + 1);
       }
+      const shelf = (id: 'series' | 'popular', limit: number) =>
+        engine.shelf(id, EVERYTHING, limit).books.map(({ key }) => placeOf(key));
+      count(
+        'for you',
+        forYou.map(({ key }) => placeOf(key)),
+      );
+      count('next volumes', shelf('series', 10));
+      count('most read', shelf('popular', SHOWN));
+      count('score alone', byScoreAlone(readerOf(own)));
     }
   });
-  console.log(`${size} books of each reader seen`);
-  for (const [way, count] of counts) {
-    const each = (n: number) => (n / count.readers).toFixed(2);
-    const reasons = [...count.reasons].sort((a, b) => b[1] - a[1]);
+  for (const [way, result] of results) {
+    const each = (n: number) => (n / result.readers).toFixed(2);
+    const reasons = [...result.reasons].sort((a, b) => b[1] - a[1]);
     console.log(
-      `  ${way.padEnd(22)} ${String(count.readers).padStart(5)} readers  hits ${each(count.hits)}  misses ${each(count.misses)}` +
-        `  readers of a suggestion ${(count.popular / count.readers / SHOWN).toFixed(0)} of 99  different books ${count.books.size}` +
-        `  ${each(count.ms)} ms  ${reasons.map(([kind, n]) => `${kind} ${each(n)}`).join(', ')}`,
+      `${size} books seen, ${way} (${result.readers} readers, ${each(result.ms)} ms each)\n` +
+        `  reasons: ${reasons.map(([kind, n]) => `${kind} ${each(n)}`).join(', ')}`,
     );
+    for (const [name, count] of result.counts)
+      console.log(
+        `  ${name.padEnd(13)} hits ${each(count.hits)}  misses ${each(count.misses)}  of ${each(count.shown).padStart(5)}` +
+          `  read by ${(count.readers / Math.max(1, count.shown)).toFixed(0)} of 99  ${count.different.size} different`,
+      );
   }
 }

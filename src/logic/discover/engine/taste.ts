@@ -5,7 +5,7 @@ import { chance, seedOf } from './days.ts';
 import type { Library, Sign } from './library.ts';
 import type { Tuning } from './tuning.ts';
 
-/** What speaks for a book. The parts add up to its score. */
+/** What speaks for a book, compared with an average one: nearly every book is read by many. */
 export interface Parts {
   linked: number;
   author: number;
@@ -67,11 +67,27 @@ function genresLiked(books: Books, signs: readonly Sign[], tuning: Tuning): Floa
   });
 }
 
+/** Several volumes of a series say one thing, so each of them says less. */
+function withSeriesAsOne(books: Books, signs: readonly Sign[], tuning: Tuning): Sign[] {
+  const { seriesOf } = books.index;
+  const counts = new Map<number, number>();
+  const ofSign = ({ id }: Sign) => (id < books.known ? seriesOf[id]! : -1);
+  for (const sign of signs) {
+    const series = ofSign(sign);
+    if (series >= 0) counts.set(series, (counts.get(series) ?? 0) + 1);
+  }
+  return signs.map((sign) => {
+    const count = counts.get(ofSign(sign)) ?? 1;
+    return count === 1 ? sign : { ...sign, value: sign.value / count ** tuning.sameSeries };
+  });
+}
+
 export function tasteOf(books: Books, library: Library, tuning: Tuning): Taste {
   const { links } = books.index;
+  const signs = withSeriesAsOne(books, library.signs, tuning);
   const linked = new Float32Array(books.count);
   let evidence = 0;
-  for (const { id, value } of library.signs) {
+  for (const { id, value } of signs) {
     evidence += Math.max(0, value);
     if (id >= books.known) continue;
     for (let slot = links.start[id]!; slot < links.start[id + 1]!; slot++)
@@ -81,7 +97,7 @@ export function tasteOf(books: Books, library: Library, tuning: Tuning): Taste {
   const height = heightOf(linked);
   const perLink = height === 0 ? 0 : (tuning.linked * certainty) / height;
 
-  const genres = genresLiked(books, library.signs, tuning);
+  const genres = genresLiked(books, signs, tuning);
   const ofMask = new Map<number, number>();
   const genreOf = (id: number): number => {
     const mask = books.genres[id]!;
@@ -107,14 +123,18 @@ export function tasteOf(books: Books, library: Library, tuning: Tuning): Taste {
     return Math.max(-1, Math.min(1.5, value));
   };
   const readersCount = tuning.readers * certainty + tuning.readersAlone * (1 - certainty);
+  let usualReaders = 0;
+  for (let id = 0; id < books.known; id++) usualReaders += books.readers[id]! / books.known;
 
   const partsOf = (id: number): Parts => ({
     linked: linked[id]! * perLink,
     author: authorOf(id) * tuning.author,
     genre: genreOf(id) * tuning.genre,
-    readers: books.readers[id]! * readersCount,
+    readers: (books.readers[id]! - usualReaders) * readersCount,
   });
   const day = seedOf(library.reader.today);
+  // The less is known, the closer the scores are, and the less it takes to move them.
+  const daily = tuning.daily * (0.5 + 0.5 * certainty);
   const score = new Float32Array(books.count);
   for (let id = 0; id < books.count; id++) {
     const sum =
@@ -124,10 +144,10 @@ export function tasteOf(books: Books, library: Library, tuning: Tuning): Taste {
       books.readers[id]! * readersCount;
     // By the work, not by its place, which changes with every new catalogue.
     const seed = id < books.known ? books.index.data.work[id]! : id;
-    score[id] = sum + Math.abs(sum) * tuning.daily * chance(day, seed);
+    score[id] = sum + Math.abs(sum) * daily * chance(day, seed);
   }
 
-  const signAt = new Map(library.signs.map((sign) => [sign.id, sign]));
+  const signAt = new Map(signs.map((sign) => [sign.id, sign]));
   return {
     score,
     partsOf,

@@ -82,16 +82,18 @@ export function describe(world: World, { id, reason }: Choice): DiscoverBook {
   const { books, library, series } = world;
   if (id < 0) return describeOwn(world, -1 - id);
   const own = library.copies.get(id);
+  // A box set is not one of its volumes.
+  const copy = own !== undefined && library.sets.has(own.id) ? undefined : own;
   const chart = books.chartAt(id);
   const isKnown = id < books.known;
   const { data } = books.index;
   const work = isKnown ? `OL${data.work[id]!}W` : null;
   return {
     key: work ?? chart!.id,
-    title: titleOf(world, id, own),
-    author: own?.author || (isKnown ? authorsOf(data, id) : chart!.author),
-    year: (isKnown ? books.year[id]! : 0) || own?.year || null,
-    pages: own?.pages || books.pages[id]! || null,
+    title: titleOf(world, id, copy),
+    author: copy?.author || (isKnown ? authorsOf(data, id) : chart!.author),
+    year: (isKnown ? books.year[id]! : 0) || copy?.year || null,
+    pages: copy?.pages || books.pages[id]! || null,
     genres: genresOf(books.genres[id]!),
     cover: coverOf(isKnown ? data.cover[id]! : 0, chart),
     series: series.nameOf(id),
