@@ -511,6 +511,14 @@ describe('the reader', () => {
     expect(await firstTitles(all)).toContain('Una mappa di fiumi silenziosi');
   });
 
+  it('is passed on soon also after the clock was set back', async () => {
+    const all = await open();
+    vi.setSystemTime(MORNING - 5 * HOUR);
+    all.setBooks([SALT, LUND]);
+    await settle(SOON);
+    expect(all.engines[0]!.readers.at(-1)!.books).toHaveLength(2);
+  });
+
   it('is the same after a change that says nothing about them', async () => {
     const all = await open();
     all.setBooks([
@@ -647,6 +655,42 @@ describe('the country', () => {
     await settle();
     expect(stateOf(all)).toEqual({ catalogue: 'ready', charts: 'failed', version: 2 });
     expect(await firstTitles(all, 'charts')).toEqual([]);
+  });
+
+  it('that was changed while no page was open is the one that is shown', async () => {
+    const all = setup();
+    const close = all.store.getState().start();
+    await settle();
+    close();
+    // Settings were restored from a backup, and the engine still lives.
+    all.prefs.getState().setCountry('fr');
+    all.store.getState().start();
+    await settle(SOON);
+    expect(all.store.getState()).toMatchObject({ country: 'fr', charts: 'ready' });
+    expect(all.store.getState().dates.charts).toBe('2026-12-24');
+  });
+
+  it('that was changed and changed back while its chart was read has it all the same', async () => {
+    const all = setup();
+    const { store, prefs, site } = all;
+    site.slow['/v1/charts/it.json'] = 5000;
+    store.getState().start();
+    await settle(4999);
+    // The engine takes a while to read it: both changes come before it has answered.
+    const engine = all.engines[0]!;
+    const { load } = engine;
+    engine.load = async (file, bytes) => {
+      const isValid = await load(file, bytes);
+      await new Promise((then) => setTimeout(then, 100));
+      return isValid;
+    };
+    await settle(1);
+    await settle(50);
+    prefs.getState().setCountry('fr');
+    prefs.getState().setCountry('it');
+    await settle(20_000);
+    expect(store.getState()).toMatchObject({ country: 'it', charts: 'ready' });
+    expect(store.getState().dates.charts).toBe('2026-12-25');
   });
 
   it('that was changed again does not get the chart of the one before', async () => {
