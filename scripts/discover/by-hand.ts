@@ -125,6 +125,7 @@ export const TRANSLATIONS: ReadonlyMap<
   Readonly<Partial<Record<TitleLanguage, string | null>>>
 > = new Map<number, Partial<Record<TitleLanguage, string | null>>>([
   [32466, { es: 'Cuento de Navidad' }],
+  [26873, { fr: 'Histoire de la sexualité' }],
   [893516, { de: 'Die Kinder des Wüstenplaneten' }],
   [2172352, { de: 'Irrgarten des Todes', fr: 'Au bout du labyrinthe' }],
   [498776, { es: 'La condena', de: null }],
@@ -279,6 +280,8 @@ export const WRONG_TITLES: ReadonlyMap<
   Readonly<Partial<Record<TitleLanguage, string>>>
 > = new Map<number, Partial<Record<TitleLanguage, string>>>([
   [496120, { de: 'Nur f"unf minuten ruh\'.' }], // Five Minutes' Peace
+  [3384310, { de: 'Conan', fr: 'Conan' }], // The Treasure of Tranicos
+  [468674, { fr: 'Mercy Watson' }], // Mercy Watson Goes for a Ride
   [
     72260,
     { es: 'Goosebumps: Egg Monsters From Mars (escalofrios: Los Monstruos Oviparos De Marte)' },
