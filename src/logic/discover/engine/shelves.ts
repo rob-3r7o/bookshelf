@@ -101,6 +101,13 @@ function nameOfAuthor(books: Books, id: number, author: number): string {
   return id < books.known ? authorsOf(data, id) : books.chartAt(id)!.author;
 }
 
+/**
+ * Whether it is another version of a book that the reader has or refused: the graphic novel of one
+ * they have read, the guide to a series.
+ */
+export const isVersionOfTaken = ({ books, library }: World, id: number): boolean =>
+  books.versionAt(id)?.of.some((other) => library.taken[other] !== 0) ?? false;
+
 /** Only what is about the reader: a book in a chart is popular anyway. */
 const personal = (grounds: readonly Ground[]) =>
   grounds.find(({ reason, weight }) => reason.kind !== 'popular' && weight >= 0.25)?.reason ?? null;
@@ -117,7 +124,10 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
     id >= books.known || (books.index.mainOf(id) === id && !books.index.wholeOf.has(id));
   /** Neither the reader's nor refused, nor a volume that comes too early. */
   const isOpen = (id: number) =>
-    taken[id] === 0 && passes(id) && (nexts.has(id) || series.mayRead(id));
+    taken[id] === 0 &&
+    passes(id) &&
+    // Who reads the graphic novels gets the next of them.
+    (nexts.has(id) || (series.mayRead(id) && !isVersionOfTaken(world, id)));
   const grounds = (id: number) => groundsFor(world, id);
   const authorsAt = (id: number) => books.authorsAt(id);
   const wanted = genreMask(filters.genres);
@@ -164,7 +174,7 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
     case 'climbing':
       if (charts === null || charts.known === 0 || !isLately(charts.updated, today)) return [];
       return ofChart(charts.climbing)
-        .filter((id) => taken[id] === 0)
+        .filter((id) => taken[id] === 0 && !isVersionOfTaken(world, id))
         .map((id) => ({ id, reason: personal(grounds(id)) }));
     case 'charts': {
       if (charts === null) return [];
@@ -180,9 +190,12 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
     }
     case 'trending':
       if (!isLately(trending?.updated, today)) return [];
-      return [...new Set(trending!.works.map((work) => books.index.finder.byWork(work)))]
-        .filter((id) => id >= 0 && isOpen(id))
-        .map((id) => ({ id, reason: personal(grounds(id)) }));
+      return (
+        [...new Set(trending!.works.map((work) => books.index.finder.byWork(work)))]
+          // Not another entry for a book of the library either.
+          .filter((id) => id >= 0 && isOpen(id) && taken[books.index.mainOf(id)] === 0)
+          .map((id) => ({ id, reason: personal(grounds(id)) }))
+      );
     case 'popular':
       return choose(
         skipping(

@@ -32,7 +32,7 @@ export interface Library {
   readonly copies: ReadonlyMap<number, OwnBook>;
   /** The numbers of a book of the library, by its id. */
   readonly numbers: ReadonlyMap<number, readonly number[]>;
-  /** The volumes in a box set of the library, by its id. */
+  /** The volumes in a box set of the library, or the books in one of several, by its id. */
   readonly sets: ReadonlyMap<number, readonly number[]>;
   /** What a book of the library says on its own, by its id. */
   readonly values: ReadonlyMap<number, number>;
@@ -149,7 +149,9 @@ export function readLibrary(books: Books, reader: Reader, tuning: Tuning): Libra
   const authorsOf = authorsByName(books, groups);
   for (const own of reader.books) {
     const id = numbers.get(own.id)![0];
-    const volumes = volumesIn(books, own, id, authorsOf(own.author));
+    const version = id === undefined ? null : books.versionAt(id);
+    // Two books in one are both of them, and an illustrated edition is the book.
+    const volumes = version?.whole ? version.of : volumesIn(books, own, id, authorsOf(own.author));
     if (volumes.length === 0) continue;
     sets.set(own.id, volumes);
     // The set speaks through its first volume, unless it is known itself or the library has that too.

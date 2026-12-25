@@ -26,7 +26,7 @@ import type { Choice } from './engine/choose.ts';
 import { describe } from './engine/describe.ts';
 import { HIDDEN, OWN, readLibrary, TRASHED } from './engine/library.ts';
 import { followSeries } from './engine/series.ts';
-import { groundsFor, ownNumber, shelfOf, type World } from './engine/shelves.ts';
+import { groundsFor, isVersionOfTaken, ownNumber, shelfOf, type World } from './engine/shelves.ts';
 import { favouriteGenres, tasteOf } from './engine/taste.ts';
 import { TUNING, type Tuning } from './engine/tuning.ts';
 
@@ -225,6 +225,7 @@ function similarTo(world: World, id: number, own?: OwnBook): DiscoverBook[] {
   const isLeftOut = (other: number) =>
     other === id ||
     volumes.includes(other) ||
+    (library.taken[other] === 0 && isVersionOfTaken(world, other)) ||
     ((library.taken[other]! & (HIDDEN | TRASHED)) !== 0 && (library.taken[other]! & OWN) === 0);
   const isSame = (other: number) =>
     (isKnown && seriesOf[other]! >= 0 && seriesOf[other] === seriesOf[id]) || isBy(other);
