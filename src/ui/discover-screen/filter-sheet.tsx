@@ -8,6 +8,7 @@ import type { DiscoverFilters } from '../../logic/discover/contract';
 import { activeFilters, LENGTHS, NO_FILTERS, YEARS } from '../../logic/discover/filter-params';
 import { GENRES, type Genre } from '../../model/discover/genres';
 import { ResponsiveSheet } from '../app-shell/responsive-sheet';
+import { useLayout } from '../app-shell/use-layout';
 import { CountrySelect } from './country-select';
 import { filterName, genreName } from './suggestion-text';
 
@@ -58,9 +59,10 @@ export function FilterSheet({
   onClose: () => void;
   filters: DiscoverFilters;
   onChange: (filters: DiscoverFilters) => void;
-  /** Said here too: on a phone the sheet covers the page. */
   foundNothing: boolean;
 }) {
+  // The page says so too, which is not to be seen behind the sheet of a phone or a tablet.
+  const isAlone = useLayout() !== 'desktop';
   const toggleGenre = (genre: Genre) =>
     onChange({
       ...filters,
@@ -78,7 +80,7 @@ export function FilterSheet({
       data-testid="discover-filters"
     >
       <Box role="status">
-        {foundNothing ? (
+        {foundNothing && isAlone ? (
           <Typography sx={{ fontSize: '0.875rem', pb: 1.5 }} color="error">
             {td('bookshelf_discover_none')}
           </Typography>

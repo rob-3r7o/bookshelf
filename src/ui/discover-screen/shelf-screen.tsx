@@ -175,7 +175,12 @@ function ShelfPage({ id }: { id: ShelfId }) {
           </>
         ) : null}
         {answer === null || isBlank ? null : (
-          <ShelfBooks visit={visit} shelf={answer.shelf} isStart={isStart} />
+          <ShelfBooks
+            visit={visit}
+            shelf={answer.shelf}
+            name={shelfName(id, isUnknown)}
+            isStart={isStart}
+          />
         )}
       </Box>
       <FilterSheet
@@ -192,10 +197,12 @@ function ShelfPage({ id }: { id: ShelfId }) {
 function ShelfBooks({
   visit,
   shelf,
+  name,
   isStart,
 }: {
   visit: Visit;
   shelf: FeedShelf;
+  name: string;
   /** The books that most people read: the line above says it for all of them. */
   isStart: boolean;
 }) {
@@ -210,7 +217,7 @@ function ShelfBooks({
     <Box
       component={isChart(id) ? 'ol' : 'ul'}
       role="list"
-      aria-label={shelfName(id)}
+      aria-label={name}
       data-testid="shelf-books"
       onFocus={onFocus}
       onKeyDown={onKeyDown}
