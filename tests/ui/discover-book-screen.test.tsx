@@ -179,6 +179,14 @@ describe('what can be done', () => {
     fireEvent.click(again);
     expect(screen.queryByTestId('suggestion-hidden')).toBeNull();
     expect(stores.discoverPrefs.getState().hidden).toEqual([]);
+
+    // Undo goes away with its message: the focus goes back to the button.
+    fireEvent.click(button('Not interested'));
+    const undo = await screen.findByRole('button', { name: 'Undo' });
+    undo.focus();
+    fireEvent.click(undo);
+    expect(screen.queryByTestId('suggestion-hidden')).toBeNull();
+    expect(document.activeElement).toBe(button('Not interested'));
   });
 });
 

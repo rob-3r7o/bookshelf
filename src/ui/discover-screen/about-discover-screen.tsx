@@ -12,7 +12,7 @@ import { pageSx } from './page-sx';
 import { countryName, dayText, genreName } from './suggestion-text';
 import { useDiscover, useKeepDiscover } from './use-discover';
 import { useShown, type AnswerKind } from './use-shown';
-import { usePlace, useVisit, useVisitKey } from './visits';
+import { usePlace, useVisit, useVisitKey, type Visit } from './visits';
 
 const BASIS: AnswerKind<Basis> = { isEmpty: () => false };
 
@@ -65,7 +65,7 @@ function About() {
             {td('bookshelf_discover_hidden_title')}
           </MuiLink>
         </Part>
-        <BasisPart />
+        <BasisPart visit={visit} />
         <Part title={td('bookshelf_discover_about_privacy')}>
           <Text>{td('bookshelf_discover_about_privacy_1')}</Text>
           <Text>{td('bookshelf_discover_about_privacy_2')}</Text>
@@ -117,8 +117,7 @@ const SOURCES = [
 ] as const;
 
 /** What the engine takes from the library, as it is now. */
-function BasisPart() {
-  const visit = useVisit();
+function BasisPart({ visit }: { visit: Visit }) {
   const version = useDiscover((s) => s.version);
   const ask = useCallback((state: DiscoverState) => state.basis(), []);
   const { shown } = useShown(visit, String(version), ask, BASIS);

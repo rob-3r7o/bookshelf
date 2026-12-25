@@ -143,6 +143,30 @@ describe('the filters', () => {
     expect(document.activeElement).toBe(button('Filters'));
   });
 
+  it('that are taken away leave the focus on the one after or before, not on nothing', async () => {
+    await openDiscover('/discover?genre=crime,fantasy&length=medium');
+    await screen.findByTestId('active-filters');
+    const remove = (name: string) => {
+      button(`Remove filter: ${name}`).focus();
+      fireEvent.click(button(`Remove filter: ${name}`));
+    };
+    remove('Fantasy');
+    expect(document.activeElement).toBe(button('Remove filter: Crime and thrillers'));
+    // The last of two: "Clear filters", which stands after it, goes away too.
+    remove('251 to 500 pages');
+    expect(document.activeElement).toBe(button('Remove filter: Crime and thrillers'));
+  });
+
+  it('do not wait for a chart that does not come', async () => {
+    await openDiscover('/discover', { files: { 'charts/it.json': new Promise(() => {}) } });
+    await screen.findByTestId('shelf-foryou', {}, { timeout: 4000 });
+    fireEvent.click(button('Filters'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Crime and thrillers' }));
+    await waitFor(() => expect(shelfTitles('foryou')).not.toContain('Thornwood'), {
+      timeout: 1500,
+    });
+  });
+
   it('do not add steps to the history, and Back brings them back', async () => {
     const { address, go, router } = await openDiscover('/statistics');
     await go('/discover');
@@ -223,6 +247,37 @@ describe('a book of interest', () => {
   });
 });
 
+describe('a book of the reader’s own', () => {
+  it('that was of no interest before is among those that wait', async () => {
+    const thornwood = { key: 'OL4W', title: 'Thornwood', author: 'Edwin Marsh' };
+    await openDiscover('/discover', {
+      books: [...FANTASY_READER, own(4, { status: BookStatus.forLater })],
+      hidden: [thornwood],
+    });
+    await feed();
+    expect(shelfTitles('later')).toEqual(['Thornwood']);
+  });
+
+  it('waits on the shelf no longer once it is begun or in the trash', async () => {
+    const { repo } = await openDiscover('/discover', {
+      books: [
+        ...FANTASY_READER,
+        own(4, { status: BookStatus.forLater }),
+        own(5, { status: BookStatus.forLater }),
+      ],
+    });
+    await feed();
+    expect(shelfTitles('later')).toHaveLength(2);
+    const [first, second] = (await repo.getAllBooks()).filter(
+      ({ status }) => status === BookStatus.forLater,
+    );
+    await act(() => repo.updateBook(first!.copyWith({ status: BookStatus.inProgress })));
+    await waitFor(() => expect(shelfTitles('later')).toEqual([second!.title]));
+    await act(() => repo.updateBook(second!.copyWith({ deleted: true })));
+    await waitFor(() => expect(screen.queryByTestId('shelf-later')).toBeNull());
+  });
+});
+
 describe('what the page shows while somebody reads it', () => {
   it('stays, whatever changes in the library, until Discover is opened again', async () => {
     const { container, go, repo, store } = await openDiscover('/discover');
@@ -262,6 +317,41 @@ describe('what the page shows while somebody reads it', () => {
   });
 });
 
+describe('a page that was out of sight', () => {
+  const look = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+
+  it.each([
+    [2, true],
+    [0.5, false],
+  ])('for %s hours: renewed from its beginning is %s', async (hours, isRenewed) => {
+    const { repo, store } = await openDiscover('/discover');
+    const before = titlesIn(await feed());
+    const row = within(shelf('foryou')).getByRole('list');
+    row.scrollLeft = 300;
+    fireEvent.scroll(row);
+    const { version } = store.getState();
+    const now = Date.now();
+    look('hidden');
+    // What is new comes while nobody looks, as in a tab of a computer.
+    await act(async () => {
+      await repo.insertBook(makeBook(0, own(21, { rating: 50 })).copyWith({ id: null }));
+      await repo.insertBook(makeBook(0, own(22, { rating: 50 })).copyWith({ id: null }));
+    });
+    await waitFor(() => expect(store.getState().version).toBeGreaterThan(version));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    vi.spyOn(Date, 'now').mockReturnValue(now + hours * 3600_000);
+    look('visible');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1300)));
+    const after = titlesIn(shelf('foryou'));
+    if (isRenewed) expect(after).not.toEqual(before);
+    else expect(after).toEqual(before);
+    expect(within(shelf('foryou')).getByRole('list').scrollLeft).toBe(isRenewed ? 0 : 300);
+  });
+});
+
 describe('a page without its own books', () => {
   it('helps an empty library to begin, and does not speak of a taste', async () => {
     const { container } = await openDiscover('/discover', { books: [] });
@@ -290,6 +380,8 @@ describe('a page without its own books', () => {
     const { site } = await openDiscover('/discover', { isDown: true });
     const message = await screen.findByTestId('discover-failed');
     expect(message.textContent).toContain('The suggestions could not be loaded.');
+    // Said once: the message is a live region, and lies in no other.
+    expect(message.parentElement!.closest('[role="alert"], [role="status"]')).toBeNull();
     expect(screen.queryAllByTestId('suggestion')).toHaveLength(0);
     // Trying again without a connection leaves the page as it was.
     fireEvent.click(button('Try again'));

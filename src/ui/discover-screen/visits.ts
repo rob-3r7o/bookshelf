@@ -83,9 +83,9 @@ export function useVisit(): Visit {
 
 /**
  * Brings the page to where the visit was, before it is painted: when it opens, and when `turn`
- * changes, that is when it shows the answer to another question.
+ * changes, that is when it shows the answer to another question or is renewed (`Shown.turn`).
  */
-export function usePlace(visit: Visit, turn: string | null): void {
+export function usePlace(visit: Visit, turn: number | null): void {
   useLayoutEffect(() => {
     if (window.scrollY !== visit.top) window.scrollTo?.(0, visit.top);
   }, [visit, turn]);

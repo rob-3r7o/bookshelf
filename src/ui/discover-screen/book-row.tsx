@@ -35,8 +35,8 @@ export function BookRow({
   visit: Visit;
   /** Of the row in the visit. */
   name: string;
-  /** Changes with the question that the books are the answer to. */
-  turn: string;
+  /** Another one with other books: `Shown.turn`. */
+  turn: number;
   labelledBy: string;
   books: readonly DiscoverBook[];
   children: (book: DiscoverBook, tabIndex: 0 | -1) => ReactNode;

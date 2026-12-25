@@ -102,6 +102,16 @@ describe('about these suggestions', () => {
     );
   });
 
+  it('is whole at once after Back, so that its place can be found again', async () => {
+    const { go, store } = await openDiscover('/discover/about');
+    await screen.findByTestId('basis');
+    await go('/statistics');
+    // The engine takes its time.
+    store.setState({ basis: () => new Promise(() => {}) });
+    await go(-1);
+    expect(screen.getByTestId('basis').textContent).toContain('The Salt Crown');
+  });
+
   it('says that there is nothing to rest on yet, and works without the data', async () => {
     await openDiscover('/discover/about', { books: [], isDown: true });
     expect(await screen.findByText(/^Nothing yet: add books/)).toBeTruthy();

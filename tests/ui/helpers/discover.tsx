@@ -47,7 +47,7 @@ export function own(work: number, extra: Partial<BookInit> = {}): Partial<BookIn
 export const FANTASY_READER = [own(1, { rating: 50 })];
 
 export interface Site {
-  /** What the data site has; a file that is not here is answered with 404. */
+  /** What the data site has; a file that is not here is answered with 404, a promise is waited for. */
   files: Record<string, unknown>;
   /** Nothing can be reached: neither the data site nor Open Library or Apple. */
   isDown: boolean;
@@ -89,7 +89,9 @@ export async function openDiscover(
     site.asked.push(url);
     await site.wait;
     if (site.isDown) throw new TypeError('Failed to fetch');
-    const file = url.startsWith(SITE) ? site.files[url.slice(SITE.length)] : site.others[url];
+    const file = await (url.startsWith(SITE)
+      ? site.files[url.slice(SITE.length)]
+      : site.others[url]);
     if (file instanceof Error) return new Response(file.message, { status: 500 });
     return file === undefined ? new Response('no', { status: 404 }) : Response.json(file);
   });

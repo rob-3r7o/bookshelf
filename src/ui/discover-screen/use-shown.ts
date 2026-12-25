@@ -34,6 +34,10 @@ export interface Shown<T> {
   version: number;
   /** The engine had the catalogue. */
   isComplete: boolean;
+  /** The charts were still on their way: they come below, and nothing waits for them any more. */
+  isEarly: boolean;
+  /** Another number for every answer that took the place of the one before as a whole. */
+  turn: number;
 }
 
 /** How a page looks at its answers. Always the same object. */
@@ -85,7 +89,7 @@ export function useShown<T>(
     shown !== null && kind.isProvisional?.(shown.answer) ? store.getState().version : null,
   );
 
-  const waits = catalogue !== 'loading' && charts === 'loading';
+  const waits = catalogue !== 'loading' && charts === 'loading' && shown?.isEarly !== true;
   const waitedEnough = useIsOver(waits, shown === null ? FIRST_WAIT_MS : NEXT_WAIT_MS);
   const isSettled = catalogue !== 'loading' && (!waits || waitedEnough);
   const isRenewed = renewAfter !== null && version > renewAfter;
@@ -112,6 +116,8 @@ export function useShown<T>(
             answer: stays ? (kind.grow?.(shown.answer, answer) ?? shown.answer) : answer,
             version: state.version,
             isComplete: state.catalogue === 'ready',
+            isEarly: state.charts === 'loading',
+            turn: (shown?.turn ?? 0) + (isTurn ? 1 : 0),
           });
           setFailed(false);
           setRenewAfter(null);
@@ -134,12 +140,15 @@ export function useShown<T>(
   useEffect(() => visit.keepShown(shown), [visit, shown]);
 
   useEffect(() => {
-    let hiddenAt = Infinity;
+    /** Newer answers may come while nobody looks: on a computer, timers go on in a hidden tab. */
+    let hidden: { at: number; version: number } | null = null;
     const look = () => {
-      if (document.visibilityState === 'hidden') hiddenAt = Date.now();
+      if (document.visibilityState === 'hidden')
+        hidden = { at: Date.now(), version: store.getState().version };
       else {
-        if (Date.now() - hiddenAt >= OUT_OF_SIGHT_MS) setRenewAfter(store.getState().version);
-        hiddenAt = Infinity;
+        if (hidden !== null && Date.now() - hidden.at >= OUT_OF_SIGHT_MS)
+          setRenewAfter(hidden.version);
+        hidden = null;
       }
     };
     document.addEventListener('visibilitychange', look);

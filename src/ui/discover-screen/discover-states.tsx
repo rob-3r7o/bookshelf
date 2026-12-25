@@ -122,7 +122,7 @@ export function BlankFeed() {
 export function NoCatalogue({ onRetry }: { onRetry: () => void }) {
   const online = useOnline();
   return (
-    <Box role="alert" sx={{ px: 'var(--edge)', pt: 2, maxWidth: 720 }}>
+    <Box sx={{ px: 'var(--edge)', pt: 2, maxWidth: 720 }}>
       <InlineBanner
         severity={online ? 'error' : 'info'}
         // The message goes while it is tried: the focus waits at the title of the page.

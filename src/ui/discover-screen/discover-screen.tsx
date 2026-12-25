@@ -45,7 +45,7 @@ function DiscoverPage() {
   const layout = useLayout();
   const { filters, search, change } = useFilters();
   const { shown, failed, retry } = useFeed(visit, filters, search);
-  usePlace(visit, shown?.question ?? null);
+  usePlace(visit, shown?.turn ?? null);
   const catalogue = useDiscover((s) => s.catalogue);
   const actions = useSuggestionActions();
   const hasNoBooks = useLibrary((s) => s.status === 'ready' && s.books.length === 0);
@@ -99,7 +99,7 @@ function DiscoverPage() {
             key={shelf.id}
             shelf={shelf}
             visit={visit}
-            turn={shown!.question}
+            turn={shown!.turn}
             search={search}
             isPersonal={isPersonal}
             actions={actions}
@@ -153,7 +153,7 @@ const ShelfSection = memo(function ShelfSection({
 }: {
   shelf: FeedShelf;
   visit: Visit;
-  turn: string;
+  turn: number;
   search: string;
   isPersonal: boolean;
   actions: SuggestionActions;
@@ -162,7 +162,7 @@ const ShelfSection = memo(function ShelfSection({
   const headingId = useId();
   const lookup = useLibraryLookup();
   const language = useLanguage((s) => s.active);
-  const books = useNotHidden(shelf.books);
+  const books = useNotHidden(shelf.books, shelf.id);
   if (books.length === 0) return null;
 
   // Nobody's taste is known: these are the books that most people read, and that is what it says.
