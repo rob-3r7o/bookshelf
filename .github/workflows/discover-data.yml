@@ -64,7 +64,6 @@ jobs:
 
       # Fails when anything is wrong with it: a day without news is better than a lost history.
       - name: Read back what the site has
-        id: state
         run: node scripts/discover/job.ts state "$RUNNER_TEMP/site"
 
       # Once a month, and before the charts, which look their books up in it. The old file is only
@@ -96,7 +95,8 @@ jobs:
           mkdir "$RUNNER_TEMP/deploy"
           echo '{ "private": true }' > "$RUNNER_TEMP/deploy/package.json"
       - name: Deploy to Cloudflare Pages
-        uses: cloudflare/wrangler-action@v4
+        # It gets the token of the site: only the version that was looked at, not whatever is new.
+        uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
@@ -109,8 +109,7 @@ jobs:
       # Everything is published by now. A failed run is what GitHub sends a mail about.
       - name: Report what needs a look
         if: >-
-          steps.state.outputs.problems == 'yes' || steps.charts.outputs.problems == 'yes' ||
-          steps.catalogue.outcome == 'failure'
+          steps.charts.outputs.problems == 'yes' || steps.catalogue.outcome == 'failure'
         run: |
           echo 'The data is published, but something needs a look: see the summary of this run.' >&2
           exit 1

@@ -60,7 +60,8 @@ this month. A run by hand can ask for a new one at any time.
 
 - Open Library gives up on a question after ten seconds. A question that fails is asked again in halves
   and then in quarters, after all the others; what is still open is left to the next run, and the
-  report says how much that is. With more than 1,000 answers missing, the next day goes on.
+  report says how much that is. With more than 1,000 answers missing, the next catalogue is made
+  after a week and not after a month.
 - The same holds when the time is up (`--minutes`), and when a server fails so often that nothing more
   is asked of it.
 - Without the lists of the most read works, or with less than 80% of what Wikidata knows, there is no

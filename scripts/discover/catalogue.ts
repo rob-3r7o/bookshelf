@@ -22,7 +22,7 @@ import {
   rmSync,
   writeFileSync,
 } from 'node:fs';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { parseCatalogue } from '../../src/model/discover/catalogue.ts';
 import { buildCatalogue, type Services } from './build.ts';
@@ -48,16 +48,21 @@ if (folder === undefined)
   throw new Error('Which folder? node scripts/discover/catalogue.ts <folder>');
 
 const read = (path: string) => (existsSync(path) ? readFileSync(path, 'utf8') : null);
-/** The folder is published as it is: it must never hold half a file. */
+/** The folder is published as it is: it must never hold half a file, so that lies beside it. */
 function write(path: string, text: string): void {
   mkdirSync(dirname(path), { recursive: true });
-  const part = `${path}.part`;
+  const part = `${resolve(folder!)}.part`;
   try {
     writeFileSync(part, text);
     renameSync(part, path);
   } finally {
     rmSync(part, { force: true });
   }
+}
+
+/** GitHub's page of the run. */
+function toSummary(text: string): void {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 }
 
 const client = (everyMs: number, timeoutMs: number) => {
@@ -86,12 +91,15 @@ try {
     today,
     readersLeftOut: Number(values['leave-out']),
     minutes: Number(values.minutes),
-    log: console.log,
+    log: (line) => {
+      console.log(line);
+      // GitHub stops a step that takes too long, and `finally` is not run then.
+      write(stateFile, stateText(state));
+    },
   });
   const report = describeCatalogue(built.catalogue, built, before);
   console.log(report);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+  toSummary(report);
   const text = JSON.stringify(built.catalogue);
   if (parseCatalogue(text) === null) throw new Error('The app would refuse the new catalogue');
   const losses = before === null || values.anyway ? [] : lossesOf(before, built.catalogue);
@@ -103,6 +111,9 @@ try {
   state.made = today;
   state.open = built.open;
   if (built.readers.length > 0) write(join(folder, 'readers.json'), JSON.stringify(built.readers));
+} catch (error) {
+  toSummary(`**No new catalogue**\n\n${error instanceof Error ? error.message : String(error)}`);
+  throw error;
 } finally {
   // What was learned is right even if something failed afterwards: the next run asks less.
   write(stateFile, stateText(state));
