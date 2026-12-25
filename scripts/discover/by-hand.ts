@@ -96,6 +96,8 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
 
 /** Years where the sources have a wrong one. */
 export const YEARS: ReadonlyMap<number, number> = new Map([
+  [8590202, 1978], // Holy Bible: New International Version
+  [46397, 1962], // The Genetic Code
   [5833929, 2005], // Valiant: that of "Tithe"
   [644246, 1827], // The Betrothed
   [78009, 1840], // The Pathfinder
@@ -126,6 +128,8 @@ export const TRANSLATIONS: ReadonlyMap<
 > = new Map<number, Partial<Record<TitleLanguage, string | null>>>([
   [32466, { es: 'Cuento de Navidad' }],
   [26873, { fr: 'Histoire de la sexualité' }],
+  [66283, { es: 'Junie B. Jones y el horrible pastel de frutas' }],
+  [1003017, { de: 'Die nachträglichen Memoiren des Bras Cubas' }],
   [893516, { de: 'Die Kinder des Wüstenplaneten' }],
   [2172352, { de: 'Irrgarten des Todes', fr: 'Au bout du labyrinthe' }],
   [498776, { es: 'La condena', de: null }],
@@ -403,6 +407,7 @@ export const NOT_THEIR_GENRES: ReadonlyMap<number, readonly Genre[]> = new Map<n
 /** Works whose cover at Open Library is an empty page or not theirs: the app draws one. */
 export const NO_COVER: ReadonlySet<number> = new Set([
   24685844, 27973653, 15236170, 18946626, 37838306, 19662996, 21351323, 629344, 13009717, 27279506,
+  1742390, 17334320, 510896, 1882553, 1364376, 848771,
 ]);
 
 /** Works whose item at Wikidata is about another book that no other rule finds. */
