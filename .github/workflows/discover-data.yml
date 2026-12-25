@@ -16,6 +16,7 @@ on:
           - when it is due
           - now
           - now, even with much less in it
+          - now, and show new titles at once
 
 # The next run begins with what this one publishes, so they wait for each other.
 concurrency:
@@ -47,7 +48,7 @@ jobs:
     if: github.repository == 'rob-3r7o/bookshelf' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     # Mostly five minutes. The catalogue, once a month, has a limit of its own.
-    timeout-minutes: 180
+    timeout-minutes: 250
     permissions:
       contents: read
     env:
@@ -72,16 +73,17 @@ jobs:
       - name: Make the catalogue when it is time
         id: catalogue
         continue-on-error: true
-        timeout-minutes: 150
+        timeout-minutes: 220
         env:
           WHEN: ${{ inputs.catalogue }}
         run: |
           case "$WHEN" in
             now) set -- ;;
             'now, even with much less in it') set -- --anyway ;;
+            'now, and show new titles at once') set -- --titles-at-once ;;
             *) set -- --when-due ;;
           esac
-          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site" --minutes 120 "$@"
+          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site" --minutes 180 "$@"
 
       - name: Fetch the charts and the trending list
         id: charts

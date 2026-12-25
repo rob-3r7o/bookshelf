@@ -3,6 +3,7 @@
 //
 //   node scripts/discover/catalogue.ts <folder> [--kept <folder>] [--leave-out <readers>]
 //                                           [--minutes <minutes>] [--anyway] [--when-due]
+//                                           [--titles-at-once]
 //
 //   --kept       keeps every answer of the sources in this folder, and asks nothing twice
 //   --leave-out  learns without so many readers and writes their ratings to <folder>/readers.json,
@@ -11,6 +12,8 @@
 //                next run, and finishes in a few minutes
 //   --anyway     replaces the file even when the new one has much less in it
 //   --when-due   does nothing when this month has a catalogue that is as good as complete
+//   --titles-at-once  shows new titles that only one source has without the wait of a month: for a
+//                file with gaps that is finished now and that somebody reads
 //
 // It needs no packages: Node 22 runs it as it is.
 import {
@@ -42,6 +45,7 @@ const { values, positionals } = parseArgs({
     minutes: { type: 'string', default: '90' },
     anyway: { type: 'boolean', default: false },
     'when-due': { type: 'boolean', default: false },
+    'titles-at-once': { type: 'boolean', default: false },
   },
 });
 const [folder] = positionals;
@@ -103,6 +107,7 @@ try {
     minutes: Number(values.minutes),
     pairs: ratedWorks(),
     before,
+    titlesAtOnce: values['titles-at-once'],
     log: (line) => {
       console.log(line);
       // GitHub stops a step that takes too long, and `finally` is not run then.

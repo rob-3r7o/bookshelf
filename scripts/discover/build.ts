@@ -68,6 +68,8 @@ export interface BuildOptions {
   pairs?: ReadonlyMap<number, number>;
   /** The last catalogue: new titles that only one source has wait until the next one. */
   before?: Catalogue | null;
+  /** They do not wait, and what waits from before is shown too: for a file that somebody reads. */
+  titlesAtOnce?: boolean;
   log?: (line: string) => void;
 }
 
@@ -119,6 +121,7 @@ export async function buildCatalogue(
     quotas = QUOTAS,
     pairs = new Map(),
     before = null,
+    titlesAtOnce = false,
     log = () => undefined,
   }: BuildOptions,
 ): Promise<Built> {
@@ -287,7 +290,12 @@ export async function buildCatalogue(
   );
   const known = all.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
   const others = all.flatMap(({ more: one }) => (one === undefined ? [] : [one]));
-  const newTitles = new NewTitles({ before, waiting: state.waiting, today, unanswered });
+  const newTitles = new NewTitles({
+    before: titlesAtOnce ? null : before,
+    waiting: state.waiting,
+    today,
+    unanswered,
+  });
   const details = detailsOf(all, factsInPlace(all, told), {
     newTitles,
     thisYear,
