@@ -180,8 +180,10 @@ describe('finder: series, volumes and notes', () => {
     ['Dune: The Graphic Novel, Book 1', herbert],
     ['Sapiens: A Graphic History', 'Yuval Noah Harari'],
     ['Summary: Sapiens', 'Yuval Noah Harari'],
-    // Two books in one.
+    // Several books in one.
     ['Dune Messiah / Children of Dune', herbert],
+    ['Dune (#1-3)', herbert],
+    ['The Hunger Games, Books 1 – 3', collins],
   ])('does not take %s for another book', (title, author) =>
     expect(found(title, author)).toBeNull(),
   );

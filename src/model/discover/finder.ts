@@ -50,6 +50,9 @@ const OF_A_SERIES =
 const OTHER_BOOK =
   /\b(?:graphic|comics?|fumett[oi]|manga|bande dessinee|workbook|quaderno|arbeitsbuch|summary|riassunto|zusammenfassung|resumen|study guide|companion|journal|calendar|kalender|cookbook|colou?ring|malbuch|box ?set|cofanetto|schuber|sammelband|coffret|estuche|omnibus|preview|sampler|excerpt|leseprobe|estratto|extrait|screenplay)\b/;
 
+/** "Hunger Games (#1-3)", "Books 1 – 3", but no years. */
+const SEVERAL = /(?<![\d-])\d{1,2}\s*[-–—]\s*\d{1,2}(?![\d-])/;
+
 const add = <T>(index: Map<string, T[]>, key: string, value: T) => {
   const known = index.get(key);
   if (known === undefined) index.set(key, [value]);
@@ -239,6 +242,8 @@ export function finderOf(catalogue: Catalogue): Finder {
       const own = shelvesOf(author);
       if (own.length === 0 || titleKey(title) === '') return -1;
       const at = find(title, own);
+      // A book of several volumes is none of them.
+      if (place.has(at) && SEVERAL.test(title)) return -1;
       const other = at < 0 ? null : OTHER_BOOK.exec(plainText(title));
       if (other === null) return at;
       const isNamed = [catalogue.title[at]!, ...namesOf(at)].some((name) =>
