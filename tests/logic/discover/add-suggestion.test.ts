@@ -470,7 +470,8 @@ describe('undoAdd', () => {
     ['a move to the trash', (b, r) => r.bulkSetDeleted(new Set([b.id!]), true)],
     [
       'a cover of their own',
-      (b, r) => r.saveCovers(new Map([[b.id!, { bytes: new Uint8Array(900), blurHash: null }]])),
+      (b, r) =>
+        r.saveCovers(new Map([[b.id!, { bytes: new Uint8Array(600).fill(9), blurHash: null }]])),
     ],
     ['removing its cover', (b, r) => r.updateBookWithCover(b, { kind: 'remove' })],
   ])('keeps a book whose reader changed %s', async (_, change) => {

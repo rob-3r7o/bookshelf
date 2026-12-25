@@ -223,7 +223,6 @@ export async function undoAdd(
       if (book === null) return 'missing';
       if (record === undefined || !(await unchanged(book, record, deps))) return 'changed';
       await c.deleteBooks(new Set([id]));
-      record.removed = true; // before the lock is free: a cover on its way finds the book gone
       return 'removed';
     },
     (result) => (result === 'removed' ? [id] : null),
