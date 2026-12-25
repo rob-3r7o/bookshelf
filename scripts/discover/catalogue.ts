@@ -65,13 +65,22 @@ function toSummary(text: string): void {
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
 }
 
-const client = (everyMs: number, timeoutMs: number) => {
-  const polite = politeClient({ everyMs, timeoutMs, log: console.log });
+/** The addresses of questions are pages long. */
+const shortened = (text: string) =>
+  text.replace(/https?:\S{200,}?(?=:? |$)/g, (url) => `${url.slice(0, 200)}…`);
+const client = (everyMs: number, timeoutMs: number, tries?: number) => {
+  const polite = politeClient({
+    everyMs,
+    timeoutMs,
+    ...(tries === undefined ? {} : { tries }),
+    log: (line) => console.log(shortened(line)),
+  });
   return values.kept === undefined ? polite : keeping(polite, values.kept);
 };
 const services: Services = {
   goodbooks: client(200, 120_000),
-  openLibrary: client(OPEN_LIBRARY_EVERY_MS, 90_000),
+  // What fails is asked again later, and in smaller parts: that helps more than many tries.
+  openLibrary: client(OPEN_LIBRARY_EVERY_MS, 60_000, 3),
   wikidata: client(WIKIDATA_EVERY_MS, 90_000),
 };
 
@@ -112,7 +121,9 @@ try {
   state.open = built.open;
   if (built.readers.length > 0) write(join(folder, 'readers.json'), JSON.stringify(built.readers));
 } catch (error) {
-  toSummary(`**No new catalogue**\n\n${error instanceof Error ? error.message : String(error)}`);
+  toSummary(
+    `**No new catalogue**\n\n${shortened(error instanceof Error ? error.message : String(error))}`,
+  );
   throw error;
 } finally {
   // What was learned is right even if something failed afterwards: the next run asks less.
