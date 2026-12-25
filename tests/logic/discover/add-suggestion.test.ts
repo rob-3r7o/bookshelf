@@ -29,12 +29,12 @@ afterEach(() => vi.unstubAllGlobals());
 
 const CLOCK = Date.UTC(2026, 11, 25, 10);
 const COVER = new Uint8Array(600).fill(7);
-const found = (): CoverDownloadResult => ({
+const found = (width = 400, height = 600): CoverDownloadResult => ({
   kind: 'found',
   bytes: COVER,
   contentType: 'image/jpeg',
-  width: 400,
-  height: 600,
+  width,
+  height,
 });
 
 /** A catalogue book as the engine gives it. */
@@ -301,6 +301,7 @@ describe('addForLater', () => {
 
   it.each<[string, CoverDownloadResult, 'none' | 'failed']>([
     ['there is none', { kind: 'not-found' }, 'none'],
+    ['it only says "No image available"', found(60, 40), 'none'],
     ['offline', { kind: 'error', reason: 'network', offline: true }, 'failed'],
     ['the server fails', { kind: 'error', reason: 'server', offline: false }, 'failed'],
     ['not an image', { kind: 'error', reason: 'bad-data', offline: false }, 'failed'],

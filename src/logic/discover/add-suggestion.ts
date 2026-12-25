@@ -4,6 +4,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { currentCoverGeneration, type Library } from '../../core/helpers/backup/backup-general';
 import type { SqlRow } from '../../database/sql-db';
 import type { Book } from '../../model/book';
+import { LEAST_COVER_WIDTH } from '../../model/discover/cover-size';
 import { plainText, similarAuthors, titleKey } from '../../model/discover/text-key';
 import { readCoverOf } from '../../resources/covers';
 import { canonicalIsbn } from '../../resources/open-library-ids';
@@ -146,6 +147,7 @@ async function tryCover(
     if (result.kind === 'error') {
       return result.offline || navigator.onLine === false ? 'offline' : 'failed';
     }
+    if (result.width < LEAST_COVER_WIDTH) return 'none';
     const prepared = await deps.prepare(result);
     record.cover = prepared.bytes;
     // Not if the book is gone, restored, edited as to its ISBN or work, or has a cover of its own.

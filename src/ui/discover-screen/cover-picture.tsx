@@ -5,10 +5,8 @@ import { styled } from '@mui/material/styles';
 import { memo, useLayoutEffect, useRef, useState, type CSSProperties } from 'react';
 import type { SuggestionCover } from '../../logic/discover/contract';
 import type { Book } from '../../model/book';
+import { LEAST_COVER_WIDTH } from '../../model/discover/cover-size';
 import { useCoverSrc } from './use-cover-src';
-
-/** Open Library answers a cover it does not have with a picture of one pixel. */
-const LEAST_WIDTH = 10;
 
 const Frame = styled('div')({
   position: 'relative',
@@ -103,7 +101,8 @@ const lettersFor = (title: string): string => {
 function Picture({ src, large }: { src: string; large: boolean }) {
   const img = useRef<HTMLImageElement>(null);
   const [state, setState] = useState<'waiting' | 'shown' | 'none'>('waiting');
-  const look = (el: HTMLImageElement) => setState(el.naturalWidth < LEAST_WIDTH ? 'none' : 'shown');
+  const look = (el: HTMLImageElement) =>
+    setState(el.naturalWidth < LEAST_COVER_WIDTH ? 'none' : 'shown');
   // One the browser still has is there with the first paint, without fading in.
   useLayoutEffect(() => {
     if (img.current?.complete && img.current.naturalWidth > 0) look(img.current);
