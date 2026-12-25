@@ -19,7 +19,7 @@ was left out and why, and some books with their neighbours.
 | ------------------------------------------------------------ | ------------------------------------------------------------------------------ |
 | [goodbooks-10k](https://github.com/zygmuntz/goodbooks-10k)   | 10,000 books with six million ratings of 53,424 readers, from 2017; the genres |
 | [Open Library](https://openlibrary.org/developers/api)       | The work of every book, covers, pages, subjects, and all books since 2017      |
-| [Wikidata](https://www.wikidata.org/wiki/Special:MyLanguage) | Titles in Italian, German, French and Spanish, first years, series             |
+| [Wikidata](https://www.wikidata.org/wiki/Special:MyLanguage) | Titles in Italian, German, French and Spanish, first years, series, pen names  |
 
 The file is under the licence of goodbooks-10k, CC BY-SA 4.0.
 
@@ -28,23 +28,31 @@ The file is under the licence of goodbooks-10k, CC BY-SA 4.0.
 1. **The work of every rated book** (`match.ts`, `find-works.ts`): among the 70,000 works that readers
    of Open Library have on their lists most, then by the ISBN, then by title and author. Both have to
    agree: a wrong work brings a wrong cover and wrong titles, so in doubt the book is left out. No two
-   books have the same work.
+   books have the same work. The titles of the editions are asked for only where the work's own title
+   finds nothing: they are what takes Open Library so long.
 2. **The other books** (`choose.ts`, `more-books.ts`). The rated ones show what a well-known book looks
    like, and the others are ranked by that. Since the ratings end in 2017, every year after 2013 is
    filled up to the same number of books. For each of the four languages there are books that were
-   never translated into English, by authors who write in that language.
+   never translated into English, by authors who write in that language. Not taken are schoolbooks,
+   summaries, sets of volumes, collected works, leaflets and erotica, nor anything written by the
+   ideologues of National Socialism and racism (`IDEOLOGUES` in `more-books.ts`, by the whole name).
+   The report names every title that this last list removes, since others may have the same name.
 3. **What is said about each** (`details.ts`, `titles.ts`, `genre-table.ts`): the English title, short
    where the short form is how the book is known; titles in the four languages from Wikidata, else from
    an edition; never one that belongs to another book of the author. The cover is the one that
    Open Library shows for the work. Only when that is of a translation is it the one of the English
    edition: compared side by side, the covers of single editions are more often title pages, library
    bindings and photographs of a book on a table.
-4. **The neighbours** (`also-liked.ts`, `content.ts`, `neighbours.ts`): the readers who gave a book 4 or
+4. **Whose book it is** (`pen-names.ts`). Open Library has one number for a person, whatever the name on the
+   cover. A rated book shows the name in the ratings, another one the name that its series came out
+   under ("In Death" is by J.D. Robb), else the person's main name. Where Wikidata says that two names
+   are one person, the file has the pair (`pen`) and the app finds the book by both.
+5. **The neighbours** (`also-liked.ts`, `content.ts`, `neighbours.ts`): the readers who gave a book 4 or
    5 stars, and what they like more than all readers do. Books that nobody has rated get what the
    readers of the most similar rated books like, and the well-known books lead to some of them. Of a
    series a list names only the volume that people begin with, or the next one: the app suggests no
    others.
-5. **The size**: at most 1.45 MB with gzip. The least likely books are left out until it fits.
+6. **The size**: at most 1.45 MB with gzip. The least likely books are left out until it fits.
 
 Weights have one scale for the whole file: a weak link of one book is as weak as that of another.
 
