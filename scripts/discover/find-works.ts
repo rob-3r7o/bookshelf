@@ -66,7 +66,7 @@ export async function findWorks(
   let result = { found: new Map<number, Match>(), doubles: new Map<number, number>() };
   let authors = new Map<string, Set<string>>();
   const match = (name: string) => {
-    const already = result.found.size + result.doubles.size;
+    const already = Math.max(settled.size, result.found.size + result.doubles.size);
     authors = authorKeys(books, index, { listed });
     const hints: Hints = { around, listed, seen, authors };
     result = assign(books, index, hints, settled);

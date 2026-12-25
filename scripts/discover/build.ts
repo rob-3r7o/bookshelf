@@ -61,8 +61,8 @@ export interface Built {
   leftOut: LeftOut;
   /** How the works of the rated books were found. */
   how: Record<string, number>;
-  /** Books by where they come from. */
-  sources: Record<string, number>;
+  /** Where each book comes from, by its work. */
+  sources: Map<number, 'rated' | More['kind']>;
   readers: TestReader[];
 }
 
@@ -259,8 +259,8 @@ export async function buildCatalogue(
     const fitting = (known.length + made.count) * (mostBytes / made.bytes) * 0.99;
     made = make(Math.max(0, Math.floor(fitting) - known.length));
   }
-  const sources: Record<string, number> = { rated: known.length, known: 0, new: 0, foreign: 0 };
-  for (const { kind } of others.slice(0, made.count)) sources[kind]!++;
+  const sources: Built['sources'] = new Map(known.map(({ work }) => [work.id, 'rated']));
+  for (const { kind, work } of others.slice(0, made.count)) sources.set(work.id, kind);
   return {
     catalogue: made.catalogue,
     leftOut,

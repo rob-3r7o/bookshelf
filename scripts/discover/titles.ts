@@ -12,7 +12,7 @@ const SMALL_WORDS: Readonly<Record<Language, ReadonlySet<string>>> = {
     'the of and an to for with from my your his her our their who how what why when where is are not you we they it this that or on at by all no be have was were i he she me us them can will one',
   ),
   it: words(
-    'il lo la gli le un uno una di del dello della dei degli delle al allo alla ai agli alle e ed che non per con da dal dallo dalla dai dagli dalle nel nello nella nei negli nelle sul sulla sui sulle mio mia miei tuo tua suo sua è come chi se si ci in o i quando dove perché',
+    'il lo la gli le l d dell all dall nell sull un uno una di del dello della dei degli delle al allo alla ai agli alle e ed che non per con da dal dallo dalla dai dagli dalle nel nello nella nei negli nelle sul sulla sui sulle mio mia miei tuo tua suo sua è come chi se si ci in o i quando dove perché',
   ),
   de: words(
     'der die das den dem des ein eine einer einen einem und von vom zu zum zur im am mit für fur auf nicht ist ich du er sie wir wie wer was aus bei über uber unter nach vor mein meine dein sein seine ohne als an wenn oder kein keine auch in',
@@ -29,19 +29,32 @@ function words(text: string): ReadonlySet<string> {
   return new Set(text.split(' '));
 }
 
-/** The languages a title may be in, by its small words; all when it has none. */
-export function languagesOf(title: string): Language[] {
-  const all = Object.keys(SMALL_WORDS) as Language[];
+const LANGUAGES = Object.keys(SMALL_WORDS) as Language[];
+
+/** How many small words of each language the title has. */
+function countsOf(title: string): number[] {
   const found = title
     .toLowerCase()
     .replace(/[^\p{L}]+/gu, ' ')
     .trim()
     .split(' ');
-  const counts = all.map(
+  return LANGUAGES.map(
     (language) => found.filter((word) => SMALL_WORDS[language].has(word)).length,
   );
+}
+
+/** The languages a title may be in, by its small words; all when it has none. */
+export function languagesOf(title: string): Language[] {
+  const counts = countsOf(title);
   const most = Math.max(...counts);
-  return most === 0 ? all : all.filter((_, at) => counts[at] === most);
+  return LANGUAGES.filter((_, at) => counts[at] === most);
+}
+
+/** Not surely in another language: libraries mix them up, and "Il" and "d'" are French as well. */
+function mayBeIn(title: string, language: Language): boolean {
+  const counts = countsOf(title);
+  const own = counts[LANGUAGES.indexOf(language)]!;
+  return own === Math.max(...counts) || own > counts[LANGUAGES.indexOf('en')]!;
 }
 
 /** What stands behind a title because of the edition: "The Very Hungry Caterpillar Board Book". */
@@ -150,7 +163,7 @@ export function translatedTitles(
     // Bound together, or a guide: "Dune / Dune Messiah".
     if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(edition.title))
       continue;
-    if (!languagesOf(title).includes(language)) continue;
+    if (!mayBeIn(title, language)) continue;
     titles[language] = capitalised(title);
   }
   return titles;

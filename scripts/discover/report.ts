@@ -57,8 +57,8 @@ export function samplesOf(catalogue: Catalogue, count = 10, neighbours = 6): str
 }
 
 export interface Findings {
-  /** Books by where they come from. */
-  sources: Readonly<Record<string, number>>;
+  /** Where each book comes from, by its work. */
+  sources: ReadonlyMap<number, string>;
   /** How the works of the rated books were found. */
   how: Readonly<Record<string, number>>;
   leftOut: LeftOut;
@@ -76,6 +76,8 @@ export function describeCatalogue(
 ): string {
   const text = JSON.stringify(catalogue);
   const old = before === null ? null : numbersOf(before);
+  const books: Record<string, number> = {};
+  for (const source of sources.values()) books[source] = (books[source] ?? 0) + 1;
   const list = (entries: Readonly<Record<string, number>>) =>
     Object.entries(entries)
       .map(([name, count]) => `${name} ${count}`)
@@ -92,7 +94,7 @@ export function describeCatalogue(
   return (
     `### Catalogue of ${catalogue.made}\n\n` +
     `- Size: ${kB(text.length)}, compressed ${kB(gzipSync(text, { level: 6 }).length)}\n` +
-    `- Books: ${list(sources)}\n` +
+    `- Books: ${list(books)}\n` +
     `- Works of the rated books: ${list(how)}\n\n` +
     `| | now | before |\n| --- | ---: | ---: |\n${rows.join('')}\n` +
     `**Left out**\n\n${reasons.join('')}\n` +
