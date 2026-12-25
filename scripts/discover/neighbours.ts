@@ -1,6 +1,7 @@
 // The lists of "also liked" for every book of the catalogue: from the ratings where there are any,
 // else from what is said about the books. No Dart counterpart.
 import { MAX_LIKE } from '../../src/model/discover/catalogue.ts';
+import { genreMask } from '../../src/model/discover/genres.ts';
 import { titleKey } from '../../src/model/discover/text-key.ts';
 import { alsoLiked, strongest, type Likes } from './also-liked.ts';
 import { addAlike, type Vectors } from './content.ts';
@@ -38,8 +39,16 @@ const FEW = 60;
 const WIDER = 6;
 /** For a book without ratings: so many of the most similar ones say what its readers like. */
 const NEAREST = 10;
+const FICTION = genreMask(['fiction']);
 /** With less said about it a book seems to be close to any other of its genre. */
 const LEAST_SAID = 4;
+/**
+ * For `vague`: "Fiction" and the name of the author say as little as nothing at all. A list made from
+ * that is the same for hundreds of books.
+ */
+export const isVague = (genre: number, said: number, foreign: boolean): boolean =>
+  genre === 0 ? foreign || said < LEAST_SAID : genre === FICTION && said < LEAST_SAID;
+
 /** So many books that the readers of a rated one like come before the unrated ones. */
 const SURE = 5;
 /** What is only read from subjects is less sure than what thousands of readers did. */

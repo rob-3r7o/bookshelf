@@ -27,7 +27,7 @@ import {
 import type { Polite } from './http.ts';
 import { indexWorks } from './match.ts';
 import { learnRatings, nameAsShown } from './more-books.ts';
-import { likedOf, neighboursOf } from './neighbours.ts';
+import { isVague, likedOf, neighboursOf } from './neighbours.ts';
 import {
   coverEditions,
   EDITIONS_ASKED,
@@ -279,17 +279,18 @@ export async function buildCatalogue(
   /** The catalogue with `count` of the others. */
   const make = (count: number) => {
     const books = details.slice(0, known.length + count);
+    const subjects = vectorsOf(subjectList.slice(0, books.length), { least: 2, mostShare: 0.4 });
     const links = neighboursOf(
-      books.map(({ title, authors, readers, series, genre, work }) => ({
+      books.map(({ title, authors, readers, series, genre, work }, at) => ({
         title,
         author: authors[0]!,
         readers,
         series,
-        vague: genre === 0 && foreigners.has(work.id),
+        vague: isVague(genre, subjects.features[at]!.length, foreigners.has(work.id)),
       })),
       liked,
       vectorsOf(shelfList.slice(0, books.length)),
-      vectorsOf(subjectList.slice(0, books.length), { least: 2, mostShare: 0.4 }),
+      subjects,
     );
     const catalogue = assemble(
       books.map((book, at) => ({

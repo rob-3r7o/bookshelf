@@ -2,7 +2,13 @@ import { describe, expect, it } from 'vitest';
 import { alsoLiked, likesOf, strongest } from '../../../scripts/discover/also-liked';
 import { addAlike, subjectFeatures, vectorsOf } from '../../../scripts/discover/content';
 import type { Ratings } from '../../../scripts/discover/goodbooks';
-import { likedOf, neighboursOf, type Neighbour } from '../../../scripts/discover/neighbours';
+import { genreMask } from '../../../src/model/discover/genres';
+import {
+  isVague,
+  likedOf,
+  neighboursOf,
+  type Neighbour,
+} from '../../../scripts/discover/neighbours';
 
 /** Each reader gives these books five stars. */
 function ratingsOf(readers: readonly (readonly number[])[], stars = 5): Ratings {
@@ -188,6 +194,16 @@ describe('the lists of similar books', () => {
     const [tides, night] = lists(books, times(50, [0, 1, 2]));
     expect(tides).toEqual(['Alone']);
     expect(night).toEqual(['Alone']);
+  });
+
+  it('know when too little is said of a book: "Fiction" and an author are as good as nothing', () => {
+    const [fiction, crime] = [genreMask(['fiction']), genreMask(['fiction', 'crime'])];
+    expect(isVague(0, 1, false)).toBe(true);
+    expect(isVague(0, 9, true)).toBe(true);
+    expect(isVague(0, 9, false)).toBe(false);
+    expect(isVague(fiction, 3, false)).toBe(true);
+    expect(isVague(fiction, 4, true)).toBe(false);
+    expect(isVague(crime, 3, true)).toBe(false);
   });
 
   it('have only the author where nothing else is known of a book', () => {
