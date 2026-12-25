@@ -176,6 +176,8 @@ export interface DiscoverEngine {
    * the engine had before stays.
    */
   load(file: DataFile, bytes: ArrayBuffer): Promise<boolean>;
+  /** Another country was chosen: until its chart is there, nothing is said about any chart. */
+  forgetCharts(): Promise<void>;
   setReader(reader: Reader): Promise<void>;
   dates(): Promise<DataDates>;
   feed(filters: DiscoverFilters, perShelf: number): Promise<Feed>;
