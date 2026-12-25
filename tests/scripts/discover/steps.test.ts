@@ -54,8 +54,9 @@ describe('the daily job', () => {
       expect(books[0]).toMatchObject({ rank: 1, days: day === 21 ? 1 : day + 1 });
       if (day < 2) continue;
       expect(books[1]!.was).toBe(2);
-      // What came in since then, the highest first.
-      const newOnes = Array.from({ length: known }, (_, i) => `Story ${200 + day - i}`);
+      // What came in since then, the highest first; the day after the compared one counts as well.
+      const since = day === 2 || day === 21 ? known : known - 1;
+      const newOnes = Array.from({ length: since }, (_, i) => `Story ${200 + day - i}`);
       expect(climbing.map((at) => books[at]!.title)).toEqual(newOnes);
     }
     const { charts } = JSON.parse(web.site.get('state/history.json')!) as {

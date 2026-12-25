@@ -93,11 +93,33 @@ describe('what the days before say about today', () => {
   it('compares with a week ago, before that with the oldest day', () => {
     const days: Record<string, string[]> = {};
     for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) {
-      // The book was on place 10 + n, n days ago.
+      // The book was on place 10 + n, n days ago: the day after the compared one was a better one.
       days[ago(n)] = chart(100, { 90: 10 + n });
       const { known, was } = movementOf(days, TODAY, chart(100, { 90: 1 }));
-      expect([known, was[0]], `${n} days`).toEqual(n < 7 ? [n, 10 + n] : [7, 17]);
+      const age = Math.min(n, 7);
+      expect([known, was[0]], `${n} days`).toEqual([age, 10 + Math.max(2, age - 1)]);
     }
+  });
+
+  it('does not take a book for a new one that was only missing on one day', () => {
+    const days = {
+      [ago(6)]: chart(100, { 701: 31 }),
+      [ago(7)]: chart(100),
+      [ago(8)]: chart(100, { 701: 30, 702: 90 }),
+      // These are too far from it to count.
+      [ago(5)]: chart(100, { 703: 10 }),
+      [ago(9)]: chart(100, { 703: 10 }),
+    };
+    const now = chart(97, { 701: 28, 702: 29, 703: 30 });
+    const { known, was, climbing } = movementOf(days, TODAY, now);
+    expect(known).toBe(7);
+    expect([was[27], was[28], was[29]]).toEqual([30, 90, null]);
+    expect(climbing.map((at) => now[at])).toEqual(['703', '702']);
+  });
+
+  it('does not count yesterday as a day about a week ago', () => {
+    const days = { [ago(1)]: chart(100, { 90: 1 }), [ago(2)]: chart(100, { 90: 70 }) };
+    expect(movementOf(days, TODAY, chart(100, { 90: 1 })).was[0]).toBe(70);
   });
 
   it.each([

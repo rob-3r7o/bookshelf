@@ -116,7 +116,16 @@ export function movementOf(days: ChartDays, today: string, books: readonly strin
       null,
     );
 
-  const was = books.map((book) => (then === null ? null : placeOn(then, book)));
+  // In small countries a few copies decide about the lower places, and most of them change every day.
+  // So that a book that was missing on that one day is not taken for a new one, the days next to it
+  // count as well: what `was` gives is the best place of the three.
+  const around = before.filter(
+    ({ age }) => then !== null && COMPARABLE(age) && Math.abs(age - then.age) <= 1,
+  );
+  const was = books.map((book) => {
+    const places = around.flatMap((day) => placeOn(day, book) ?? []);
+    return places.length === 0 ? null : Math.min(...places);
+  });
   const inChart = books.map((book) => {
     let since = 0;
     for (const day of before) {
@@ -127,7 +136,8 @@ export function movementOf(days: ChartDays, today: string, books: readonly strin
   });
 
   // A book that was not in the chart was at least one place below the last.
-  const from = (i: number) => was[i] ?? then!.length + 1;
+  const outside = Math.max(0, ...around.map(({ length }) => length)) + 1;
+  const from = (i: number) => was[i] ?? outside;
   const climbing =
     then === null
       ? []

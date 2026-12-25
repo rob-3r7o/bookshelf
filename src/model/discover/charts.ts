@@ -17,7 +17,7 @@ export interface ChartBook {
   cover?: string;
   /** Place among all books today, from 1; absent for a book that is only in a genre's chart. */
   rank?: number;
-  /** Its place about a week ago; absent when it was not in the chart, or that is not known. */
+  /** Its best place about a week ago; absent when it was not in the chart, or that is not known. */
   was?: number;
   /** For how many days it has been in the chart without a break, today included; 21 at most. */
   days?: number;

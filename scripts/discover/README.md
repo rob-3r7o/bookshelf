@@ -45,9 +45,11 @@ network.
 
 - Days are those of UTC. A second run on the same day replaces the first.
 - `climbing` compares with the chart of a week ago, or the nearest day to it that is 2 to 14 days old.
-  It has the books on place 60 or better that are at least 5 places up, ordered by the quotient of the
-  two places: from 10 to 5 counts as much as from 60 to 30. A book that was not in the chart counts as
-  one place below the last. At most 40 books.
+  Of that day and the two next to it, the best place of a book counts: in small countries more than
+  half of the chart may change overnight, and a book that was missing on one day is not new. It has the
+  books on place 60 or better that are at least 5 places up, ordered by the quotient of the two places:
+  from 10 to 5 counts as much as from 60 to 30. A book that was not in the chart counts as one place
+  below the last. At most 40 books.
 - `pages/_headers` lets the app read the ETag of the files. It asks for that of `v1/books.json` first,
   and loads the file only when it has changed. So a catalogue that has not changed must go out with
   the same bytes every day: `state` copies it, and no step may write it out again.
