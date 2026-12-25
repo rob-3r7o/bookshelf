@@ -98,7 +98,7 @@ async function setup(): Promise<Setup> {
   return { lib, repo: new Repository(lib), deps, download, stores };
 }
 
-async function added(result: Awaited<ReturnType<typeof addForLater>>) {
+function added(result: Awaited<ReturnType<typeof addForLater>>) {
   if (result.kind !== 'added') throw new Error(`Not added: ${result.kind}`);
   return result;
 }
@@ -132,7 +132,7 @@ describe('addForLater', () => {
     const events: unknown[] = [];
     lib.events.subscribe((e) => events.push(e));
 
-    const result = await added(await addForLater(suggestion(), deps, { description: ' Salt. ' }));
+    const result = added(await addForLater(suggestion(), deps, { description: ' Salt. ' }));
     const before = (await repo.getBook(result.id))!;
     expect(before).toMatchObject({
       title: 'The Salt Crown',
@@ -171,7 +171,7 @@ describe('addForLater', () => {
 
   it('takes the ISBN and publisher of a chart book, the ISBN only for e-books', async () => {
     const { repo, deps, stores, download } = await setup();
-    const paper = await added(await addForLater(charted(), deps));
+    const paper = added(await addForLater(charted(), deps));
     expect(await repo.getBook(paper.id)).toMatchObject({
       isbn: null,
       publisher: 'Example House',
@@ -186,7 +186,7 @@ describe('addForLater', () => {
     );
 
     stores.defaultFormat.getState().setBookFormat(BookFormat.ebook);
-    const ebook = await added(
+    const ebook = added(
       await addForLater(charted({ title: 'Other Boats', chart: charted().chart }), deps),
     );
     expect(await repo.getBook(ebook.id)).toMatchObject({
@@ -198,7 +198,7 @@ describe('addForLater', () => {
   it('keeps texts within the limits of the form and free of the backup separator', async () => {
     const { repo, deps } = await setup();
     const authors = Array.from({ length: 20 }, (_, i) => `Author Number ${i}`).join(', ');
-    const result = await added(
+    const result = added(
       await addForLater(
         suggestion({
           title: `T${'x'.repeat(400)}`,
@@ -279,7 +279,7 @@ describe('addForLater', () => {
 
   it('a book without a cover needs no download', async () => {
     const { deps, download } = await setup();
-    const result = await added(await addForLater(suggestion({ cover: null }), deps));
+    const result = added(await addForLater(suggestion({ cover: null }), deps));
     expect(await result.cover).toBe('none');
     expect(download).not.toHaveBeenCalled();
   });
@@ -292,7 +292,7 @@ describe('addForLater', () => {
   ])('keeps the book when the cover cannot be had: %s', async (_, outcome, expected) => {
     const { repo, deps, download } = await setup();
     download.mockResolvedValue(outcome);
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     expect(await result.cover).toBe(expected);
     expect((await repo.getBook(result.id))!.hasCover).toBe(false);
   });
@@ -301,16 +301,16 @@ describe('addForLater', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined);
     const { repo, deps, lib, download } = await setup();
     download.mockRejectedValueOnce(new Error('boom'));
-    const one = await added(await addForLater(suggestion(), deps));
+    const one = added(await addForLater(suggestion(), deps));
     expect(await one.cover).toBe('failed');
 
     deps.prepare = () => Promise.reject(new Error('no canvas'));
-    const two = await added(await addForLater(charted(), deps));
+    const two = added(await addForLater(charted(), deps));
     expect(await two.cover).toBe('failed');
 
     deps.prepare = (c) => Promise.resolve({ bytes: c.bytes, blurHash: null });
     lib.covers.failWritesAfter = 0; // the storage is full
-    const three = await added(await addForLater(charted({ title: 'Third', chart: null }), deps));
+    const three = added(await addForLater(charted({ title: 'Third', chart: null }), deps));
     expect(await three.cover).toBe('failed');
     expect((await repo.getAllBooks()).map((b) => b.hasCover)).toEqual([false, false, false]);
     warn.mockRestore();
@@ -320,7 +320,7 @@ describe('addForLater', () => {
     const { repo, deps, download } = await setup();
     const held = gate<CoverDownloadResult>();
     download.mockReturnValue(held.promise);
-    const mine = await added(await addForLater(suggestion(), deps));
+    const mine = added(await addForLater(suggestion(), deps));
     const own = new Uint8Array(700).fill(1);
     await repo.saveCovers(new Map([[mine.id, { bytes: own, blurHash: 'own' }]]));
     held.resolve(found());
@@ -332,8 +332,8 @@ describe('addForLater', () => {
     const { repo, deps, download } = await setup();
     const held = gate<CoverDownloadResult>();
     download.mockReturnValue(held.promise);
-    const one = await added(await addForLater(suggestion(), deps));
-    const two = await added(await addForLater(charted({ work: 'OL2W', key: 'OL2W' }), deps));
+    const one = added(await addForLater(suggestion(), deps));
+    const two = added(await addForLater(charted({ work: 'OL2W', key: 'OL2W' }), deps));
     const [first, second] = [(await repo.getBook(one.id))!, (await repo.getBook(two.id))!];
     await repo.updateBook(first.copyWith({ title: 'Renamed' }));
     await repo.updateBook(second.copyWith({ olid: 'OL3W' }));
@@ -346,7 +346,7 @@ describe('addForLater', () => {
     const { repo, deps, lib, download } = await setup();
     const held = gate<CoverDownloadResult>();
     download.mockReturnValue(held.promise);
-    const gone = await added(await addForLater(suggestion(), deps));
+    const gone = added(await addForLater(suggestion(), deps));
     await repo.deleteBooksAndCovers(new Set([gone.id]));
     held.resolve(found());
     expect(await gone.cover).toBe('none');
@@ -354,7 +354,7 @@ describe('addForLater', () => {
 
     const again = gate<CoverDownloadResult>();
     download.mockReturnValue(again.promise);
-    const before = await added(await addForLater(suggestion(), deps));
+    const before = added(await addForLater(suggestion(), deps));
     await restoreBackup(lib, (await createBackup(lib)).bytes);
     again.resolve(found());
     expect(await before.cover).toBe('none');
@@ -374,7 +374,7 @@ describe('undoAdd', () => {
     });
     const events: unknown[] = [];
     lib.events.subscribe((e) => events.push(e));
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     expect(await undoAdd(result.id, deps)).toBe('removed');
     expect(signal!.aborted).toBe(true);
     held.resolve(found()); // too late
@@ -387,7 +387,7 @@ describe('undoAdd', () => {
 
   it('takes back the book and its cover once the cover is stored', async () => {
     const { repo, deps, lib } = await setup();
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     expect(await result.cover).toBe('stored');
     expect(coverFilesOf(lib)).toHaveLength(1);
     expect(await undoAdd(result.id, deps)).toBe('removed');
@@ -411,7 +411,7 @@ describe('undoAdd', () => {
       } else {
         const write = deps.repo.setCoverIfStillMissing;
         deps.repo = {
-          write: deps.repo.write.bind(deps.repo) as AddSuggestionDeps['repo']['write'],
+          write: deps.repo.write.bind(deps.repo),
           setCoverIfStillMissing: async (...args) => {
             reached.resolve();
             await held.promise;
@@ -419,7 +419,7 @@ describe('undoAdd', () => {
           },
         };
       }
-      const result = await added(await addForLater(suggestion(), deps));
+      const result = added(await addForLater(suggestion(), deps));
       await reached.promise;
       expect(await undoAdd(result.id, deps), moment).toBe('removed');
       held.resolve();
@@ -431,14 +431,14 @@ describe('undoAdd', () => {
 
   it('two Undos at once remove it once', async () => {
     const { deps } = await setup();
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     const both = await Promise.all([undoAdd(result.id, deps), undoAdd(result.id, deps)]);
     expect(both).toEqual(['removed', 'missing']);
   });
 
   it('works with deps made again for the same library', async () => {
     const { deps, lib, stores } = await setup();
-    const result = await added(await addForLater(suggestion({ cover: null }), deps));
+    const result = added(await addForLater(suggestion({ cover: null }), deps));
     expect(await undoAdd(result.id, addSuggestionDeps(stores, lib))).toBe('removed');
   });
 
@@ -454,7 +454,7 @@ describe('undoAdd', () => {
     ['removing its cover', (b, r) => r.updateBookWithCover(b, { kind: 'remove' })],
   ])('keeps a book whose reader changed %s', async (_, change) => {
     const { repo, deps } = await setup();
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     await result.cover;
     await change((await repo.getBook(result.id))!, repo);
     expect(await undoAdd(result.id, deps)).toBe('changed');
@@ -465,7 +465,7 @@ describe('undoAdd', () => {
     const { repo, deps, download } = await setup();
     const held = gate<CoverDownloadResult>();
     download.mockReturnValue(held.promise);
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     const book = (await repo.getBook(result.id))!;
     await repo.updateBook(book.copyWith({ favourite: true }));
     expect(await undoAdd(result.id, deps)).toBe('changed');
@@ -475,14 +475,14 @@ describe('undoAdd', () => {
 
   it('ignores what a computed blurhash adds', async () => {
     const { deps, lib } = await setup();
-    const result = await added(await addForLater(suggestion({ cover: null }), deps));
+    const result = added(await addForLater(suggestion({ cover: null }), deps));
     lib.sql.select('UPDATE booksTable SET blur_hash = ? WHERE id = ?', ['late', result.id]);
     expect(await undoAdd(result.id, deps)).toBe('removed');
   });
 
   it('takes nothing back after a restore, even of the same book', async () => {
     const { repo, deps, lib } = await setup();
-    const result = await added(await addForLater(suggestion(), deps));
+    const result = added(await addForLater(suggestion(), deps));
     await result.cover;
     await restoreBackup(lib, (await createBackup(lib)).bytes);
     expect(await undoAdd(result.id, deps)).toBe('changed');
