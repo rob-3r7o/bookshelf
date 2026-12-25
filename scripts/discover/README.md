@@ -20,7 +20,7 @@ repository. Their formats, and the parsers that the app and these scripts share,
 1. `state` fills the empty folder with what the site has now. The site is the only place where the
    history is, so anything wrong with it ends the job. Only when the site has nothing at all does the
    job start anew.
-2. `charts` fetches the charts and the trending list, about 390 requests in three minutes. A country
+2. `charts` fetches the charts and the trending list, about 400 requests in three minutes. A country
    that fails keeps its last file; with fewer than 30 countries the job ends.
 3. `check` reads every file with the app's parsers, then adds the pages in `pages/` and the list of
    the files. After this the folder may be published.
@@ -48,6 +48,7 @@ network.
   in the first week that is the oldest day, and on the second day yesterday. `known` says how many days
   ago it was. Of that day and the two next to it, the best place of a book counts: in small countries
   more than half of the chart may change overnight, and a book that was missing on one day is not new.
+  As long as `known` is 3 or less, the day after it does not count: it would hide what climbed since.
 - `climbing` has the books on place 60 or better that are at least 5 places up, ordered by the quotient
   of the two places: from 10 to 5 counts as much as from 60 to 30. A book that was not in the chart
   counts as one place below the last. At most 40 books.

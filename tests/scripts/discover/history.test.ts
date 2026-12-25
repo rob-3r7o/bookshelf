@@ -98,7 +98,7 @@ describe('what the days before say about today', () => {
       days[ago(n)] = chart(100, { 90: 10 + n });
       const { known, was } = movementOf(days, TODAY, chart(100, { 90: 1 }));
       const age = Math.min(n, 7);
-      expect([known, was[0]], `${n} days`).toEqual([age, 10 + (age < 3 ? age : age - 1)]);
+      expect([known, was[0]], `${n} days`).toEqual([age, 10 + (age < 4 ? age : age - 1)]);
     }
   });
 
@@ -118,11 +118,16 @@ describe('what the days before say about today', () => {
     expect(climbing.map((at) => now[at])).toEqual(['703', '702']);
   });
 
-  it('still takes for climbing on the third day what came up on the second', () => {
-    const days = { [ago(1)]: chart(100, { 90: 1 }), [ago(2)]: chart(100, { 90: 70 }) };
-    const third = movementOf(days, TODAY, chart(100, { 90: 1 }));
-    expect(third).toMatchObject({ known: 2, climbing: [0] });
-    expect(third.was[0]).toBe(70);
+  it('does not let a later day hide in the first days what climbed since', () => {
+    for (const known of [2, 3]) {
+      const days = {
+        [ago(known - 1)]: chart(100, { 90: 1 }),
+        [ago(known)]: chart(100, { 90: 70 }),
+      };
+      const now = movementOf(days, TODAY, chart(100, { 90: 1 }));
+      expect(now).toMatchObject({ known, climbing: [0] });
+      expect(now.was[0]).toBe(70);
+    }
   });
 
   it.each([

@@ -82,6 +82,8 @@ export interface Movement {
 const WEEK = 7;
 /** What is longer ago is not "lately". */
 const LONGEST_AGO = 2 * WEEK;
+/** Up to here every day counts: a day later than the compared one would hide what climbed since. */
+const FIRST_DAYS = 3;
 /** So many days without a chart are not taken for a break. */
 const LONGEST_GAP = 3;
 
@@ -122,10 +124,10 @@ export function movementOf(days: ChartDays, today: string, books: readonly strin
 
   // In small countries a few copies decide about the lower places, and most of them change every day.
   // So that a book that was missing on that one day is not taken for a new one, the days next to it
-  // count as well: what `was` gives is the best place of the three. Only yesterday does not count
-  // beside an older day: what came in yesterday is still new.
+  // count as well: what `was` gives is the best place of the three.
   const around = before.filter(
-    ({ age }) => then !== null && (age === then.age || (age > 1 && Math.abs(age - then.age) === 1)),
+    ({ age }) =>
+      then !== null && Math.abs(age - then.age) <= 1 && (age >= then.age || then.age > FIRST_DAYS),
   );
   const was = books.map((book) => {
     const places = around.flatMap((day) => placeOn(day, book) ?? []);
