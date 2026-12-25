@@ -23,7 +23,7 @@ import {
   translatedTitles,
   isTranslated,
 } from './titles.ts';
-import { NOT_THEIR_FACTS, TITLES, TRANSLATIONS } from './by-hand.ts';
+import { NOT_THEIR_FACTS, TITLES, TRANSLATIONS, YEARS } from './by-hand.ts';
 import { isCrude, isFit } from './guard.ts';
 import type { Facts } from './wikidata.ts';
 import type { Work } from './work-doc.ts';
@@ -445,7 +445,10 @@ export function detailsOf(
       series: place === null ? null : series.place(place.name, more.author, place.number),
     };
   });
-  for (const book of list) book.pages = pagesOf(book.pages, book.genre);
+  for (const book of list) {
+    book.pages = pagesOf(book.pages, book.genre);
+    book.year = YEARS.get(book.work.id) ?? book.year;
+  }
   // Mostly these are translations of the title. Somebody should have a look at them all the same.
   list.forEach(({ work, title }, at) => {
     const label = state.facts.get(work.id)?.labels.en ?? '';

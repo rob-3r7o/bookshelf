@@ -63,6 +63,11 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
   [41322, 'The Homework Machine'],
 ]);
 
+/** Years where the ratings have a wrong one. */
+export const YEARS: ReadonlyMap<number, number> = new Map([
+  [5833929, 2005], // Valiant: that of "Tithe"
+]);
+
 /** Translated titles; null where the sources have a wrong one and none is right for sure. */
 export const TRANSLATIONS: ReadonlyMap<
   number,
@@ -81,6 +86,34 @@ export const TRANSLATIONS: ReadonlyMap<
   [262561, { de: 'Das gesprenkelte Band' }],
   [270476, { es: 'Mío, mi pequeño Mío' }],
   [658250, { es: 'El asno de oro' }],
+  [17356252, { es: 'Recuerda que vas a morir. Vive' }],
+  [17080845, { es: 'La magia del orden' }],
+  [3246392, { es: 'La audacia de la esperanza' }],
+  [112003, { fr: 'La Vie passionnée de Vincent van Gogh' }],
+  [20014605, { es: 'Endgame: La llamada' }],
+  // The item is about "Le Vicomte de Bragelonne", of which it is the last part.
+  [
+    36738,
+    {
+      it: 'La maschera di ferro',
+      de: 'Der Mann mit der eisernen Maske',
+      fr: 'L’Homme au masque de fer',
+      es: 'El hombre de la máscara de hierro',
+    },
+  ],
+  [8034119, { de: 'Rückkehr ins Leben' }],
+  [527464, { fr: 'Réfléchissez et devenez riche' }],
+  [15615982, { de: 'Ich bin Nummer Vier' }],
+  [1822312, { es: 'Las cinco personas que encontrarás en el cielo' }],
+  [1807140, { de: 'Rivalen' }],
+  [3368234, { de: 'Raufgefallen' }],
+  [810991, { de: 'Das verlorene Paradies' }],
+  [8383177, { es: 'Hellboy: Despierta al Demonio' }],
+  [19842, { es: 'Capitanes intrépidos' }],
+  [15176142, { es: 'El estudio de China' }],
+  [111434, { de: 'Hochzeit im Herbst' }],
+  [27696982, { de: 'Die Prophezeiung der Drachen' }],
+  [2564006, { es: 'El relato de Genji' }],
   // The same as the English one, or not known.
   [45846, { es: null }], // Matilda: "Okarun"
   [16282945, { es: null }], // Cinder: "Cindor"
@@ -99,7 +132,29 @@ export const TRANSLATIONS: ReadonlyMap<
   [16667135, { de: null }], // Love Does
   [20545048, { fr: null }], // M.C. Escher: The Graphic Work
   [1802326, { de: null }], // A Virtuous Woman
-  [1948425, { fr: null }], // The Secret Seven: one of the Famous Five
+  [1948425, { de: null, fr: null }], // The Secret Seven: those of the Famous Five
+  [88707, { es: null }], // Love You Forever: Catalan
+  [15234130, { es: null }], // Ice Cold: French
+  [19706024, { es: null }], // Last Train to Istanbul: Turkish
+  [497779, { es: null }], // Freak the Mighty: "freak teh mighty"
+  [69630, { es: null }], // A Little Princess
+  [468677, { fr: null }], // The Tale of Despereaux: broken letters
+  [461937, { es: null }], // Guilty Pleasures: the series
+  [20288512, { de: null }], // 2BR02B: "Die Farbe des Weins"
+  [81634, { es: null }], // Misery: "Miseria"
+  [548153, { fr: null, es: null }], // Among the Barons: "yea"
+  [1810923, { es: null }], // Justice: "Medio avanzado"
+  [42731, { es: null }], // The Butterfly Lion: "querida olly"
+  [6437366, { fr: null }], // The Amityville Horror: "George Lutz"
+  [261152, { de: null, fr: null, es: null }], // Dr. Seuss's ABC
+  [17732, { it: null }], // Life Application Study Bible: another Bible
+  [95078, { it: null, de: null }], // Critique of Psychoanalysis: the studies on alchemy
+  [230966, { de: null }], // Mémoires d'outre-tombe: "Der Genius des Christentums"
+  [1002169, { fr: null, es: null }], // Short stories: the name of the author
+  [72313, { fr: null }], // The New Girl: the series
+  [19742647, { de: null }], // All These Worlds: Dutch
+  [2625484, { es: null }], // Underground: the Japanese title
+  [19671749, { es: null }], // Queer: "Cuir"
   [16421115, { it: null }], // Micro: a description
   [10342791, { de: null }], // Romancero gitano: "Cigana Romancaro"
 ]);
