@@ -63,7 +63,7 @@ const EDITION =
 
 /** A kind of book, not a part of its title. */
 const KIND =
-  /\s*[-–:,(]\s*(?:an? |the )?(?:(?:\w+ )?novel(?: in .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|graphic novel|tome? unique)\)?\s*$/i;
+  /\s*[-–:,(]\s*(?:an? |the )?(?:(?:\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|graphic novel|tome? unique)\)?\s*$/i;
 
 /** The title without what an edition adds to it. */
 export function plainTitle(raw: string): string {

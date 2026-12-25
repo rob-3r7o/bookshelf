@@ -6,7 +6,7 @@ import { likesOf } from './also-liked.ts';
 import { assemble } from './assemble.ts';
 import { chooseMore, chooseRated, LeftOut, type More, type Quotas } from './choose.ts';
 import { shelfFeatures, subjectFeatures, vectorsOf } from './content.ts';
-import { detailsOf, isInEnglish, titleOf, type Chosen, type Details } from './details.ts';
+import { detailsOf, isInEnglish, withoutDoubles, type Chosen, type Details } from './details.ts';
 import { findWorks } from './find-works.ts';
 import {
   goodbooksUrl,
@@ -68,7 +68,7 @@ export interface Built {
 
 /** So many of the most read works are looked at. */
 const MOST_READ = 70_000;
-const QUOTAS: Quotas = { known: 9_000, recent: 1_300, foreign: 350 };
+const QUOTAS: Quotas = { known: 8_000, perYear: 450, foreign: 350 };
 
 /** The readers to leave out: always the same, whatever the number of others. */
 export function readersLeftOut(ratings: Ratings, count: number): Set<number> {
@@ -194,22 +194,19 @@ export async function buildCatalogue(
     step(`${asked} works asked for a title in "${language}"`);
   }
 
-  // Books whose title nobody would understand are left out: some were never translated.
-  const titled = chosen.filter((one) => {
-    if (titleOf(one, state) !== null) return true;
-    const { rated: known, more: other } = one;
-    leftOut.add(`${known ? 'rated' : 'other'}: no English title`, (known ?? other).work.title);
-    return false;
-  });
-  const known = titled.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
   // The likeliest first: the last ones are left out if the file becomes too large.
-  const others = titled
-    .flatMap(({ more: one }) => (one === undefined ? [] : [one]))
-    .sort((a, b) => rankOf(b) - rankOf(a) || a.work.id - b.work.id);
-  const all: Chosen[] = [
-    ...known.map((one) => ({ rated: one })),
-    ...others.map((one) => ({ more: one })),
-  ];
+  const all = withoutDoubles(
+    [
+      ...rated.map((one) => ({ rated: one })),
+      ...more
+        .sort((a, b) => rankOf(b) - rankOf(a) || a.work.id - b.work.id)
+        .map((one) => ({ more: one })),
+    ],
+    state,
+    leftOut,
+  );
+  const known = all.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
+  const others = all.flatMap(({ more: one }) => (one === undefined ? [] : [one]));
   const details = detailsOf(all, state, { thisYear, ratingsOf: learnRatings(known, thisYear) });
   fillGenres(details);
 

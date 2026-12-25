@@ -28,7 +28,6 @@ interface Made {
   hidden?: 'isbn' | 'title';
 }
 
-const SHELVES = { fantasy: 'fantasy', crime: 'mystery', cooking: 'cookbooks' };
 const SUBJECTS = {
   fantasy: ['Fiction, fantasy, general', 'Fiction', 'Dragons'],
   crime: ['Detective and mystery stories', 'Fiction', 'Murder, fiction'],

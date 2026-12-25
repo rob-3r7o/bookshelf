@@ -5,7 +5,7 @@ import { eroticShare } from './genre-table.ts';
 import type { RatedBook } from './goodbooks.ts';
 import { bookKey, firstYear, learnWorth, refusalOf } from './more-books.ts';
 import { SEVERAL } from './match.ts';
-import { isLatin } from './titles.ts';
+import { isLatin, plainTitle } from './titles.ts';
 import type { Work } from './work-doc.ts';
 import type { Writer } from './wikidata.ts';
 
@@ -88,6 +88,7 @@ export interface More {
   year: number;
   /** 0 to 1: how much it looks like a well-known book. */
   worth: number;
+  /** `new`: from the years that the ratings hardly know. `foreign`: never translated into English. */
   kind: 'known' | 'new' | 'foreign';
 }
 
@@ -108,14 +109,20 @@ export interface Sources {
 /** How many of each kind at most; the size of the file sets the end. */
 export interface Quotas {
   known: number;
-  recent: number;
+  /** Of every year since `RATINGS_THIN_OUT`, the rated ones included. */
+  perYear: number;
   /** For each of the four languages. */
   foreign: number;
 }
 
 const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr', spa: 'es' };
-/** This year and the two before. */
-const RECENT_YEARS = 2;
+/**
+ * The ratings are of 2017 and have fewer books of each year from here on. The later ones are filled
+ * up: judged by readers and editions alone, books of the last years would hardly be here.
+ */
+const RATINGS_THIN_OUT = 2014;
+/** New books are few in Open Library: with so little to say for them they are not worth a place. */
+const LEAST_WORTH = 0.006;
 
 export function chooseMore(
   { works, foreign, rated, refused, nameOf, writers, thisYear }: Sources,
@@ -181,9 +188,12 @@ export function chooseMore(
       leftOut.add(`other: ${reason}`, work.title);
       continue;
     }
-    if (!known) candidates.push(work);
+    // Those without an English edition are chosen by their authors, below.
+    if (!known && (work.languages.length === 0 || work.languages.includes('eng')))
+      candidates.push(work);
     // The ratings are of 2017: later books are missing there for no fault of their own.
-    if (work.year > 0 && work.year <= 2015 && work.readers >= 20) training.push({ work, known });
+    if (work.year > 0 && work.year <= RATINGS_THIN_OUT && work.readers >= 20)
+      training.push({ work, known });
   }
   const worthOf = learnWorth(training, ofAuthor);
 
@@ -191,7 +201,7 @@ export function chooseMore(
   const add = (work: Work, kind: More['kind'], worth: number): boolean => {
     const author = nameOf(work.authors[0]!);
     if (author === '' || !isLatin(work.title)) return false;
-    const key = bookKey(work.title, author);
+    const key = bookKey(plainTitle(work.title), author);
     if (taken.has(key)) {
       leftOut.add('other: a double', work.title);
       return false;
@@ -215,14 +225,15 @@ export function chooseMore(
     ))
       if (count < most && add(work, kind, worth)) count++;
   };
-  const judged = candidates.map((work) => ({ work, worth: worthOf(work) }));
-  const isNew = (work: Work) => yearOf(work) >= thisYear - RECENT_YEARS;
-  // New books first: they had no time yet to collect readers and editions.
-  take(
-    judged.filter(({ work }) => isNew(work)),
-    'new',
-    quotas.recent,
-  );
+  const judged = candidates.map((work) => ({ work, worth: worthOf(work), year: yearOf(work) }));
+  const ratedOf = new Map<number, number>();
+  for (const { book } of rated) ratedOf.set(book.year, (ratedOf.get(book.year) ?? 0) + 1);
+  for (let of = RATINGS_THIN_OUT; of <= thisYear + 1; of++)
+    take(
+      judged.filter(({ worth, year }) => year === of && worth >= LEAST_WORTH),
+      'new',
+      quotas.perYear - (ratedOf.get(of) ?? 0),
+    );
   for (const [code, language] of Object.entries(CODES)) {
     const own = foreign.flatMap((work) => {
       const writer = writers.get(work.authors[0]?.key ?? '');
@@ -238,7 +249,7 @@ export function chooseMore(
     take(own, 'foreign', quotas.foreign);
   }
   take(
-    judged.filter(({ work }) => !isNew(work)),
+    judged.filter(({ year }) => year < RATINGS_THIN_OUT),
     'known',
     quotas.known,
   );
