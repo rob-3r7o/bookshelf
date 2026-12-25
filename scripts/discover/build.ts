@@ -239,7 +239,12 @@ export async function buildCatalogue(
   const make = (count: number) => {
     const books = details.slice(0, known.length + count);
     const links = neighboursOf(
-      books.map(({ title, authors, series }) => ({ title, author: authors[0]!, series })),
+      books.map(({ title, authors, readers, series }) => ({
+        title,
+        author: authors[0]!,
+        readers,
+        series,
+      })),
       liked,
       vectorsOf(shelfList.slice(0, books.length)),
       vectorsOf(subjectList.slice(0, books.length), { least: 2, mostShare: 0.4 }),

@@ -93,6 +93,7 @@ describe('the lists of similar books', () => {
   ): Neighbour => ({
     title,
     author,
+    readers: 1,
     series: series && { key: series[0], name: series[0], number: series[1] },
   });
   /** Lists by title, from groups of readers. */
@@ -130,11 +131,27 @@ describe('the lists of similar books', () => {
     expect(alone).toEqual(['Night']);
   });
 
+  it('name the volume of a series that people begin with', () => {
+    const books = [
+      book('Alone', 'Jon Reed'),
+      book('First', 'Ann Lee', ['Tides', 1]),
+      { ...book('Famous', 'Ann Lee', ['Tides', 2]), readers: 9 },
+      book('Third', 'Ann Lee', ['Tides', 3]),
+      { ...book('Fourth', 'Clara Voss', ['Winds', 4]), readers: 9 },
+      book('Fifth', 'Clara Voss', ['Winds', 5]),
+    ];
+    // The strongest link is the famous one, more read than the first.
+    const readers = [...times(50, [0, 2]), ...times(30, [0, 5])];
+    expect(lists(books, readers)[0]).toEqual(['Famous', 'Fourth']);
+    // A later volume that is less read stands for the first.
+    expect(lists(books, times(50, [0, 3]))[0]).toEqual(['First']);
+  });
+
   it('keep series of the same name apart', () => {
     const books = [
       { ...book('Night', 'Ann Lee', ['Legacy', 1]) },
-      { title: 'Oak', author: 'Jon Reed', series: { key: 'other', name: 'Legacy', number: 2 } },
-      { title: 'Ash', author: 'Jon Reed', series: { key: 'other', name: 'Legacy', number: 1 } },
+      { ...book('Oak', 'Jon Reed'), series: { key: 'other', name: 'Legacy', number: 2 } },
+      { ...book('Ash', 'Jon Reed'), series: { key: 'other', name: 'Legacy', number: 1 } },
     ];
     expect(lists(books, times(50, [0, 1]))[0]).toEqual(['Ash']);
   });

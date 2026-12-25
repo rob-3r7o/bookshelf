@@ -10,6 +10,8 @@ export interface Neighbour {
   title: string;
   /** The first author. */
   author: string;
+  /** How much it is read; any scale. */
+  readers: number;
   /** `key` tells series of the same name apart. */
   series: { key: string; name: string; number: number } | null;
 }
@@ -53,9 +55,21 @@ function volumesOf(books: readonly Neighbour[]) {
 }
 
 /**
- * Of another series only its first volume, with the strength of the best one; of its own series
- * only the next: the app never suggests others, so they would waste places. A book of several
- * volumes and those volumes do not name each other.
+ * The volume to name of a series that the reader has not begun: the first, or the one that is found
+ * here if more people read it than the first. "The Da Vinci Code" is the second with its hero.
+ */
+function wayInto(books: readonly Neighbour[], series: readonly number[], found: number): number {
+  const first = series.find((at) => books[at]!.series!.number === 1);
+  // Where the first is not among the books of the catalogue, hardly anybody begins with it.
+  if (first === undefined)
+    return series.reduce((most, at) => (books[at]!.readers > books[most]!.readers ? at : most));
+  return books[found]!.readers > books[first]!.readers ? found : first;
+}
+
+/**
+ * Of another series only the volume that people begin with, with the strength of the best one; of
+ * its own series only the next: the app never suggests others, so they would waste places. A book
+ * of several volumes and those volumes do not name each other.
  */
 function chosen(
   books: readonly Neighbour[],
@@ -81,7 +95,7 @@ function chosen(
         const next = series.find((at) => books[at]!.series!.number > ownSeries!.number);
         if (next === undefined) continue;
         place = next;
-      } else place = series[0]!;
+      } else place = wayInto(books, series, found);
     }
     const { title, author, series: other } = books[place]!;
     if (seen.has(place)) continue;
@@ -186,7 +200,7 @@ export function neighboursOf(
     if (isRated(at)) return;
     const { series } = books[at]!;
     // Only what can be suggested to somebody who has read nothing else of it.
-    if (series !== null && volumes[at]![0] !== at) return;
+    if (series !== null && wayInto(books, volumes[at]!, at) !== at) return;
     for (const [to, strength] of list) if (isRated(to)) back[to]!.push([at, strength]);
   });
   back.forEach((list, at) => {
