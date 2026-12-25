@@ -77,6 +77,7 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
   [15619778, 'HHhH'],
   [41322, 'The Homework Machine'],
   [134639, 'Wild Mountain Thyme'],
+  [15335450, 'The Analects of Confucius'],
   [1338196, 'El príncipe destronado'],
   [72398, 'Secret Admirer'],
   [19721157, 'Harry Potter: A History of Magic'],
