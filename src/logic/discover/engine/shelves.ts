@@ -52,6 +52,8 @@ export function groundsFor({ books, library, taste }: World, id: number): Ground
     const strongest = signs[0]?.adds ?? 0;
     for (const { sign, adds } of signs.slice(0, 6)) {
       const own = sign.own!;
+      // Given up, though with 3½ stars: neither liked nor read.
+      if (own.status === BookStatus.unfinished && howOf(own) !== 'liked') continue;
       const weight = (parts.linked * adds) / strongest;
       // A book by the same author is no news: the author is the reason.
       if (liked.length > 0 && library.authors.get(own.id)!.some((a) => liked.includes(a))) {

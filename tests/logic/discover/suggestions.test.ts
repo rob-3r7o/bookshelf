@@ -387,6 +387,15 @@ describe('what speaks for a book', () => {
     });
   });
 
+  it('is not a book that was given up, unless it was liked all the same', () => {
+    const reasons = (rating: number) =>
+      forYou([ownWork(1010, { status: BookStatus.unfinished, rating })]).filter(
+        ({ reason }) => reason?.kind === 'because',
+      );
+    expect(reasons(35)).toEqual([]);
+    expect(reasons(50)[0]?.reason).toMatchObject({ how: 'liked' });
+  });
+
   it('is known by the name the library gives its author next to a book that is known', () => {
     const [stars, essays] = [
       ownBook('Come si contano le stelle', 'I. Duarte Costa', { olid: 'OL21W', rating: 30 }),
