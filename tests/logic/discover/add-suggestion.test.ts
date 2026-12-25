@@ -1,6 +1,6 @@
 // Phase 10, contract 9: "For later" on a suggestion and its Undo, over a real in-memory library
 // (no network, no canvas: the download and the encoding are doubles).
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookFormat } from '../../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../../src/core/constants/enums/book-status';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
@@ -21,6 +21,11 @@ import { DartDateTime } from '../../../src/model/dart-date-time';
 import { Repository } from '../../../src/resources/repository';
 import { createAppStores } from '../../../src/ui/app-shell/app-stores';
 import { memoryLibrary, type TestLibrary } from '../../helpers/library';
+
+/** Stands in for the browser's `window`, whose `online` event a failed cover waits for. */
+let browser: EventTarget;
+beforeEach(() => vi.stubGlobal('window', (browser = new EventTarget())));
+afterEach(() => vi.unstubAllGlobals());
 
 const CLOCK = Date.UTC(2026, 11, 25, 10);
 const COVER = new Uint8Array(600).fill(7);
@@ -518,6 +523,106 @@ describe('undoAdd', () => {
     expect(await undoAdd(id + 1, deps)).toBe('missing');
     expect(await repo.getAllBooks()).toHaveLength(1);
   });
+});
+
+describe('a cover that had no connection', () => {
+  const OFFLINE: CoverDownloadResult = { kind: 'error', reason: 'network', offline: true };
+  const reconnect = () => browser.dispatchEvent(new Event('online'));
+  /** Time enough for a retry that must not happen. */
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 20));
+  const offlineOnce = async () => {
+    const all = await setup();
+    all.download.mockResolvedValueOnce(OFFLINE);
+    const result = added(await addForLater(charted(), all.deps));
+    expect(await result.cover).toBe('failed'); // at once: nothing has reconnected
+    return { ...all, id: result.id };
+  };
+
+  it('comes when the connection does, and the book can still be taken back', async () => {
+    const { repo, deps, download, lib, id } = await offlineOnce();
+    expect((await repo.getBook(id))!.hasCover).toBe(false);
+    const events: unknown[] = [];
+    lib.events.subscribe((event) => events.push(event));
+    reconnect();
+    await vi.waitFor(async () => expect((await repo.getBook(id))!.hasCover).toBe(true));
+    expect(events).toEqual([expect.objectContaining({ kind: 'books', ids: [id] })]);
+    expect(download).toHaveBeenCalledTimes(2);
+    expect(await undoAdd(id, deps)).toBe('removed');
+    expect(coverFilesOf(lib)).toEqual([]);
+  });
+
+  it('is tried once more, not for ever', async () => {
+    const { repo, download, id } = await offlineOnce();
+    download.mockResolvedValueOnce(OFFLINE);
+    reconnect();
+    await settle();
+    reconnect();
+    await settle();
+    expect(download).toHaveBeenCalledTimes(2);
+    expect((await repo.getBook(id))!.hasCover).toBe(false);
+  });
+
+  it('is waited for too when the browser says it is offline', async () => {
+    vi.stubGlobal('navigator', { onLine: false });
+    const { deps, download } = await setup();
+    download.mockResolvedValueOnce({ kind: 'error', reason: 'timeout', offline: false });
+    const result = added(await addForLater(charted(), deps));
+    expect(await result.cover).toBe('failed');
+    reconnect();
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+  });
+
+  it('is not waited for when something else failed', async () => {
+    const { deps, download } = await setup();
+    download.mockResolvedValueOnce({ kind: 'error', reason: 'server', offline: false });
+    const result = added(await addForLater(charted(), deps));
+    expect(await result.cover).toBe('failed');
+    reconnect();
+    await settle();
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('is waited for no more once the book is taken back', async () => {
+    const { deps, download, id } = await offlineOnce();
+    expect(await undoAdd(id, deps)).toBe('removed');
+    reconnect();
+    await settle();
+    expect(download).toHaveBeenCalledTimes(1);
+  });
+
+  it('is still waited for when the book was kept, and leaves another cover alone', async () => {
+    const { repo, deps, download, id } = await offlineOnce();
+    const own = new Uint8Array(600).fill(9);
+    await repo.saveCovers(new Map([[id, { bytes: own, blurHash: null }]]));
+    expect(await undoAdd(id, deps)).toBe('changed');
+    reconnect();
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(2));
+    await settle();
+    expect(await repo.readCover(id)).toEqual(own);
+  });
+
+  it.each(['before', 'after'])(
+    'is waited for no more when the book leaves the latest twenty %s the failure',
+    async (when) => {
+      const { deps, download } = await setup();
+      const held = gate<CoverDownloadResult>();
+      download.mockReturnValueOnce(held.promise);
+      const first = added(await addForLater(charted(), deps));
+      const addTwenty = async () => {
+        for (let i = 0; i < 20; i++) {
+          const book = suggestion({ title: `Book ${i}`, work: `OL${i + 1}W`, cover: null });
+          await addForLater(book, deps);
+        }
+      };
+      if (when === 'before') await addTwenty();
+      held.resolve(OFFLINE);
+      expect(await first.cover).toBe('failed');
+      if (when === 'after') await addTwenty();
+      reconnect();
+      await settle();
+      expect(download).toHaveBeenCalledTimes(1);
+    },
+  );
 });
 
 describe('addSuggestionDeps', () => {

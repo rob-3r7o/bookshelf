@@ -24,7 +24,11 @@ import type { DiscoverBook } from './contract';
 import { suggestedBook } from './suggestion-prefill';
 
 export type AddedSuggestion =
-  /** `cover` settles once the cover is stored, or when there is none to be had; it never rejects. */
+  /**
+   * `cover` settles once the cover is stored, or when there is none to be had; it never rejects.
+   * Without a connection it is 'failed' at once, and the cover comes when the connection does, as
+   * long as the app is open.
+   */
   | { kind: 'added'; id: number; cover: Promise<'stored' | 'none' | 'failed'> }
   /** The library has it already (any list, not the trash). */
   | { kind: 'present'; id: number };
@@ -43,6 +47,8 @@ interface Added {
   /** Taken back, or gone: a cover on its way is dropped. */
   removed: boolean;
   abort: AbortController;
+  /** Ends the wait for a connection. */
+  wait: AbortController;
 }
 
 export interface AddSuggestionDeps {
@@ -120,18 +126,26 @@ function presentId(rows: SqlRow[], suggestion: DiscoverBook, book: Book): number
 const asStored = (book: Book): string =>
   JSON.stringify(book.copyWith({ hasCover: false, blurHash: null }).toJSON(false));
 
-async function fetchCover(
+/** Settles when the browser reports a connection again; never once `signal` is aborted. */
+const backOnline = (signal: AbortSignal): Promise<void> =>
+  new Promise((resolve) =>
+    window.addEventListener('online', () => resolve(), { once: true, signal }),
+  );
+
+/** One try to download and store the cover; 'offline' when there was no connection for it. */
+async function tryCover(
   id: number,
-  cover: DiscoverBook['cover'],
+  cover: NonNullable<DiscoverBook['cover']>,
   record: Added,
   deps: AddSuggestionDeps,
-): Promise<'stored' | 'none' | 'failed'> {
-  if (cover === null) return 'none';
+): Promise<'stored' | 'none' | 'failed' | 'offline'> {
   try {
     const target = cover.from === 'openlibrary' ? { coverId: cover.id } : { apple: cover.path };
     const result = await deps.download(target, record.abort.signal);
     if (record.removed || result.kind === 'not-found') return 'none';
-    if (result.kind === 'error') return 'failed';
+    if (result.kind === 'error') {
+      return result.offline || navigator.onLine === false ? 'offline' : 'failed';
+    }
     const prepared = await deps.prepare(result);
     record.cover = prepared.bytes;
     // Not if the book is gone, restored, edited as to its ISBN or work, or has a cover of its own.
@@ -149,6 +163,20 @@ async function fetchCover(
     console.warn('The cover of a suggested book was not stored', e);
     return 'failed';
   }
+}
+
+async function fetchCover(
+  id: number,
+  cover: DiscoverBook['cover'],
+  record: Added,
+  deps: AddSuggestionDeps,
+): Promise<'stored' | 'none' | 'failed'> {
+  if (cover === null) return 'none';
+  const outcome = await tryCover(id, cover, record, deps);
+  if (outcome !== 'offline') return outcome;
+  // Once more when the connection is back; nobody is kept waiting for that.
+  void backOnline(record.wait.signal).then(() => tryCover(id, cover, record, deps));
+  return 'failed';
 }
 
 /** Puts the book on the list for later, at once; its cover follows. */
@@ -185,6 +213,7 @@ export async function addForLater(
         stored: false,
         removed: false,
         abort: new AbortController(),
+        wait: new AbortController(),
       };
       return { id, record };
     },
@@ -193,7 +222,11 @@ export async function addForLater(
   const { id, record } = result;
   if (record === null) return { kind: 'present', id };
   deps.added.set(id, record);
-  if (deps.added.size > UNDOABLE) deps.added.delete(deps.added.keys().next().value!);
+  if (deps.added.size > UNDOABLE) {
+    const [oldest, { wait }] = deps.added.entries().next().value!;
+    wait.abort();
+    deps.added.delete(oldest);
+  }
   return { kind: 'added', id, cover: fetchCover(id, suggestion.cover, record, deps) };
 }
 
@@ -230,6 +263,7 @@ export async function undoAdd(
   if (outcome !== 'changed' && record) {
     record.removed = true;
     record.abort.abort();
+    record.wait.abort();
     deps.added.delete(id);
   }
   return outcome;
