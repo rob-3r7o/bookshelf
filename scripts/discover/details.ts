@@ -7,7 +7,7 @@ import type { LeftOut, More, Rated } from './choose.ts';
 import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
 import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
 import { SEVERAL } from './match.ts';
-import { bookKey } from './more-books.ts';
+import { bookKey, VOLUMES } from './more-books.ts';
 import type { State } from './state.ts';
 import {
   cleanTitle,
@@ -57,6 +57,9 @@ export const pagesOf = (pages: number, genre: number): number =>
   pages > LONGEST || (pages < SHORTEST && (genre & THIN) === 0) ? 0 : pages;
 
 const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr', spa: 'es' };
+
+/** "Untitled", "Untitled Gamache #18": announced, and without a title so far. */
+const NOT_YET = /^(?:untitled|unti(?:tled)?\b.*\d)$/i;
 
 /** What Wikidata and Open Library's English edition call a work. */
 const englishNames = (work: Work, state: State): string[] =>
@@ -127,7 +130,8 @@ export function titleOf(one: Chosen, state: State): string | null {
   if (kind === 'foreign') return clean(work.title, false);
   // Open Library often files a work under a title in another language.
   const own = clean(work.title, true);
-  const names = englishNames(work, state);
+  const names = englishNames(work, state).filter((title) => !NOT_YET.test(title));
+  if (NOT_YET.test(own) && names.length > 0) return clean(names[0]!, true);
   const languages = languagesOf(work.title);
   const isPlain = !/[^ -~’–—…]/.test(work.title);
   if (names.some((title) => titleKey(title) === titleKey(own))) return own;
@@ -136,9 +140,6 @@ export function titleOf(one: Chosen, state: State): string | null {
   if (first !== undefined) return clean(first, true);
   return isPlain && languages.includes('en') && work.languages.includes('eng') ? own : null;
 }
-
-/** "Untitled Gamache #18": announced, and without a title so far. */
-const NOT_YET = /^unti(?:tled)?\b.*\d$/i;
 
 /** "The Millennium Trilogy", "Dork Diaries Collection", "The Magic Tree House Collection #1" */
 const SET =
@@ -168,7 +169,7 @@ export function withoutDoubles(
       continue;
     }
     // "Harry Potter" is a box only by the title of its English edition.
-    if (!rated && SEVERAL.test(title)) {
+    if (!rated && (SEVERAL.test(title) || VOLUMES.test(title))) {
       leftOut.add('other: several books', title);
       continue;
     }

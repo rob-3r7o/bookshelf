@@ -115,7 +115,7 @@ const OTHER_LETTERS = /(?!\p{Script=Latin})\p{L}/u;
 const LATIN_LETTER = /\p{Script=Latin}/u;
 
 /** "Harry Potter (series) 1-7", "Graphic Novels #1-7", "Three Complete Novels" */
-const VOLUMES =
+export const VOLUMES =
   /\(series\)|#\d{1,2} ?[-–] ?#?\d{1,2}\b|^(?:two|three|four|five|six) complete novels\b/i;
 
 /** Story or not, as far as the subjects say. */

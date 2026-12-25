@@ -204,10 +204,21 @@ const NOT_LATIN = /(?![\p{Script=Latin}\p{Script=Common}])\p{L}/u;
 export const isLatin = (text: string) => LATIN.test(text) && !NOT_LATIN.test(text);
 
 /** Words of Dutch, Danish and the like, and letters that somebody read wrongly. */
-const ELSEWHERE =
-  /(?<!\p{L})(?:[Hh]et|[Ee]en|og|med(?!\.)|ikke|och|på|lille)(?!\p{L})|Ã[\u0080-\u00bf]/u;
+const ELSEWHERE = /(?<!\p{L})(?:[Hh]et|[Ee]en|og|med(?!\.)|ikke|och|på|lille)(?!\p{L})|Ã(?!O)/u;
 /** "um" is a word of German as well. */
 const PORTUGUESE = /(?<!\p{L})(?:[Uu]ma?|não)(?!\p{L})/u;
+
+/** "FiÃ¨vre" is "Fièvre", read with the wrong letters. As it is when that explains nothing. */
+function withRightLetters(title: string): string {
+  const codes = Array.from(title, (letter) => letter.codePointAt(0)!);
+  if (!/Ã[\u0080-\u00bf]/u.test(title) || codes.some((code) => code > 255)) return title;
+  try {
+    const bytes = Uint8Array.from(codes);
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch {
+    return title;
+  }
+}
 
 /** "Blink: The Power of Thinking Without Thinking" is no Spanish title: nobody translated it. */
 function isEnglishWithSubtitle(title: string, english: string, language: TitleLanguage): boolean {
@@ -259,21 +270,31 @@ export function translatedTitles(
         [original, ...TITLE_LANGUAGES.map((other) => (other === language ? '' : labels[other]))]
           .map((other) => titleKey(other ?? ''))
           .includes(titleKey(title)));
-    const label = labels[language];
-    if (label !== undefined && isLatin(label) && !isElsewhere(label)) {
+    const label = withRightLetters(labels[language] ?? '');
+    // "The Surgeon of Crowthorne" is Wikidata's Spanish label because nobody has written another.
+    const isEnglish =
+      titleKey(label) === titleKey(labels.en ?? '') &&
+      titleKey(label) !== english &&
+      languagesOf(label).join() === 'en';
+    if (label !== '' && isLatin(label) && !isEnglish && !isElsewhere(label)) {
       const title = plainTitle(label);
       // The same as in English: there is none, or nothing to add.
       if (titleKey(title) !== english && isOwn(title)) titles[language] = title;
       continue;
     }
-    if (original !== '' && isLatin(original) && languagesOf(original).join() === language) {
+    if (
+      original !== '' &&
+      isLatin(original) &&
+      languagesOf(original).join() === language &&
+      !isElsewhere(original)
+    ) {
       if (titleKey(original) !== english && isOwn(original))
         titles[language] = plainTitle(original);
       continue;
     }
     const edition = editions[language];
     if (!edition || !isLatin(edition.title)) continue;
-    const own = withoutEnglish(edition.title, book.title);
+    const own = withoutEnglish(withRightLetters(edition.title), book.title);
     const title = plainTitle(own).replace(/(?<=\p{Ll}{3})\.$/u, '');
     const key = titleKey(title);
     if (key.length < 2 || key === english || !isOwn(title)) continue;

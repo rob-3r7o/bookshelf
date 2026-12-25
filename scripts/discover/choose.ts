@@ -19,6 +19,9 @@ import { isLatin, plainTitle } from './titles.ts';
 import type { Work } from './work-doc.ts';
 import type { Writer } from './wikidata.ts';
 
+/** Of these the report names every one, with its author. */
+const NAMED = /(?:propaganda|not to be suggested)$/;
+
 /** What was left out, by the reason, with some titles for the report. */
 export class LeftOut {
   readonly count = new Map<string, number>();
@@ -29,7 +32,8 @@ export class LeftOut {
     const titles = this.titles.get(reason) ?? [];
     this.titles.set(reason, titles);
     // Of these every one is to be seen: the list goes by names, and others may have them too.
-    if (titles.length < 6 || reason.endsWith('propaganda')) titles.push(title.slice(0, 50));
+    const isNamed = NAMED.test(reason);
+    if (titles.length < 6 || isNamed) titles.push(title.slice(0, isNamed ? 80 : 50));
   }
 }
 
@@ -144,7 +148,7 @@ const LEAST_WORTH = 0.006;
 const LEAFLET = 30;
 
 const titleFor = (reason: Refusal, { title, authors }: Work) =>
-  reason === 'propaganda' ? `${authors[0]!.name}: ${title}` : title;
+  NAMED.test(reason) ? `${authors[0]!.name}: ${title}` : title;
 
 export function chooseMore(
   { works, foreign, rated, refused, nameOf, writers, thisYear }: Sources,
@@ -283,7 +287,8 @@ export function chooseMore(
       if (!writer || !work.languages.includes(code) || mine.has(work.id)) return [];
       if (writer.languages[0] !== language && !isOnly(writer.languages, language)) return [];
       const reason = reasonOf(work);
-      if (reason === 'propaganda') leftOut.add(`other: ${reason}`, titleFor(reason, work));
+      if (reason !== null && NAMED.test(reason))
+        leftOut.add(`other: ${reason}`, titleFor(reason, work));
       if (reason !== null) return [];
       const worth =
         Math.log10(1 + work.readers) +

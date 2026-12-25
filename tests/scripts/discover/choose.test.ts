@@ -10,6 +10,7 @@ import {
 import {
   detailsOf,
   factsInPlace,
+  titleOf,
   withoutDoubles,
   type Chosen,
 } from '../../../scripts/discover/details';
@@ -149,6 +150,15 @@ describe('the others of Open Library', () => {
     expect(leftOut.titles.get('other: propaganda')![0]).toBe('Joseph Goebbels: Rede 0');
   });
 
+  it('are without two single works, and the report names them', () => {
+    const { leftOut } = choose({
+      works: [work(1, 'Industrial Society and Its Future', 'Theodore Kaczynski')],
+    });
+    expect(leftOut.titles.get('other: not to be suggested')).toEqual([
+      'Theodore Kaczynski: Industrial Society and Its Future',
+    ]);
+  });
+
   it('are neither there already, nor under the title of a better known book', () => {
     const { list, leftOut } = choose({
       works: [
@@ -235,10 +245,18 @@ describe('what is said about a book', () => {
       other(5, 'Night Collection #1', 'Ann Lee'),
       other(7, 'The Harbour Trilogy: Dawn, Noon, Dusk', 'Ann Lee'),
       other(8, 'Untitled Harbour #7', 'Ann Lee'),
+      other(9, 'Untitled', 'Mira Holloway'),
+      other(10, 'Novels', 'Mira Holloway'),
+      other(11, 'Untitled', 'Clara Voss'),
       other(6, 'The Tides Trilogy', 'Jon Reed'),
     ];
-    const kept = withoutDoubles(chosen, noState(), new LeftOut());
-    expect(kept.map((one) => (one.rated ?? one.more).work.id)).toEqual([1, 3, 4, 6]);
+    const state = noState();
+    state.facts.set(10, { labels: { en: 'Three Complete Novels' }, year: 2001, series: null });
+    // This one has got its title since.
+    state.facts.set(11, { labels: { en: 'Noon' }, year: 2023, series: null });
+    const kept = withoutDoubles(chosen, state, new LeftOut());
+    expect(kept.map((one) => (one.rated ?? one.more).work.id)).toEqual([1, 3, 4, 11, 6]);
+    expect(titleOf(kept[3]!, state)).toBe('Noon');
   });
 
   it('does not take a handful of pages for a book, unless it is for children', () => {

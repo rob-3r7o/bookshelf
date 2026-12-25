@@ -160,13 +160,22 @@ describe('titles in other languages', () => {
         labels: {
           de: 'Den lille tidevand',
           es: 'Night Tide: The Science of the Harbour',
-          fr: 'Mar\u00c3\u00a9e',
+          fr: 'Mar\u00c3\u00a9e (nouvelle \u00c3dition)',
         },
       }),
     ).toEqual({});
     expect(
       titles({ editions: { de: edition('Het tij'), es: edition('A noite e uma mar\u00e9') } }),
     ).toEqual({});
+    expect(titles({ original: 'Den Lille Pige med Tidevand' })).toEqual({});
+    // Wikidata has the English name of the work in every language, and here it is not the book's.
+    const label = 'The Sound of the Harbour';
+    expect(
+      titles({
+        labels: { en: label, es: label, de: label },
+        editions: { es: edition('El puerto') },
+      }),
+    ).toEqual({ es: 'El puerto' });
     // A French title that the Spanish label repeats.
     expect(
       titles({ labels: { fr: 'Les marées de la nuit', es: 'Les marées de la nuit' } }),
@@ -185,6 +194,15 @@ describe('titles in other languages', () => {
     expect(titles({ labels: { it: 'Night Tide - Siamo noi a dire basta' } })).toEqual({
       it: 'Night Tide - Siamo noi a dire basta',
     });
+  });
+
+  it('are repaired when somebody read them with the wrong letters', () => {
+    expect(
+      titles({
+        labels: { fr: 'Mar\u00c3\u00a9e de nuit' },
+        editions: { es: { title: 'La ni\u00c3\u00b1a del mar', subtitle: '' } },
+      }),
+    ).toEqual({ fr: 'Marée de nuit', es: 'La niña del mar' });
   });
 
   it('are without the English one that stands behind them', () => {
