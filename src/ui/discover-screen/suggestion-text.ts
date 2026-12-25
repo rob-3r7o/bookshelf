@@ -54,7 +54,12 @@ const SHELF_TEXT: Readonly<Record<ShelfId, DiscoverKey>> = {
   trending: 'bookshelf_discover_shelf_trending',
   popular: 'bookshelf_discover_shelf_popular',
 };
-export const shelfName = (id: ShelfId): string => td(SHELF_TEXT[id]);
+/** `isStart`: nobody's taste is known, so nothing on the page is said to be to it. */
+export function shelfName(id: ShelfId, isStart = false): string {
+  if (isStart && id === 'foryou') return td('bookshelf_discover_shelf_start');
+  if (isStart && id === 'new') return td('bookshelf_discover_shelf_start_new');
+  return td(SHELF_TEXT[id]);
+}
 export const isShelfId = (value: unknown): value is ShelfId =>
   typeof value === 'string' && Object.hasOwn(SHELF_TEXT, value);
 

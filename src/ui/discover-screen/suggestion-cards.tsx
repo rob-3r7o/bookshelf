@@ -75,6 +75,7 @@ export const LargeCard = memo(function LargeCard({
   tabIndex,
   onDismiss,
   place = null,
+  hasReason = true,
 }: CardProps & {
   /** The library's copy of the book that the reason names. */
   because?: Book | undefined;
@@ -82,6 +83,8 @@ export const LargeCard = memo(function LargeCard({
   onDismiss: (book: DiscoverBook, button: HTMLElement) => void;
   /** The place in the chart, above the title. */
   place?: string | null;
+  /** Without it the card does not say why the book is there. */
+  hasReason?: boolean;
 }) {
   const facts = factsOf(book, language);
   // The reason says so already.
@@ -89,7 +92,9 @@ export const LargeCard = memo(function LargeCard({
   return (
     <li className="card wide" data-book={book.key} data-testid="suggestion">
       <div className="large">
-        {book.reason === null ? null : <ReasonLine reason={book.reason} because={because} />}
+        {book.reason === null || !hasReason ? null : (
+          <ReasonLine reason={book.reason} because={because} />
+        )}
         <div className="cover">
           <CoverPicture title={book.title} author={book.author} cover={book.cover} copy={copy} />
         </div>

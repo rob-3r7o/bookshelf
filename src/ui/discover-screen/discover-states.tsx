@@ -197,7 +197,6 @@ export function StartCard({ isEmpty }: { isEmpty: boolean }) {
         data-testid="discover-start"
         sx={{
           p: { xs: 2.5, sm: 3 },
-          borderRadius: 4,
           border: 0,
           bgcolor: 'secondary.light',
           color: 'text.primary',

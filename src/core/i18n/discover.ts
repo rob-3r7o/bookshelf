@@ -169,6 +169,7 @@ export const discover = {
   bookshelf_discover_genre_leisure: 'Cooking, travel and hobbies',
   bookshelf_discover_shelf_start: 'Good ones to start with',
   bookshelf_discover_updated: 'The suggestions have been updated',
+  bookshelf_discover_shelf_start_new: 'New books',
 } as const;
 
 export type DiscoverTexts = typeof discover;

@@ -74,11 +74,14 @@ export const cardsSx = {
       gap: '4px',
       alignItems: 'center',
     },
+    // Without a reason above the book.
+    '&.bare': { gridTemplateRows: '1fr auto' },
     // In large text the words get the whole width.
     '@container (max-width: 14rem)': {
       gridTemplateColumns: 'minmax(0, 1fr)',
-      gridTemplateRows: 'none',
+      '&, &.bare': { gridTemplateRows: 'none' },
       alignContent: 'start',
+      '& .card-link, & .line': { WebkitLineClamp: 5 },
     },
   },
 

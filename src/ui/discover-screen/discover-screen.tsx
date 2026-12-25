@@ -120,6 +120,28 @@ function DiscoverPage() {
   );
 }
 
+/** The heading, below it where the books come from, and beside it the way to all of them. */
+const headSx = {
+  display: 'flow-root',
+  containerType: 'inline-size',
+  mx: 'var(--edge)',
+  mb: 0.5,
+  '& > div': {
+    display: 'grid',
+    gridTemplateColumns: 'minmax(0, 1fr) auto',
+    alignItems: 'center',
+    columnGap: 1,
+  },
+  '& .source': { gridArea: '2 / 1 / auto / -1' },
+  '& .MuiButton-root': { mr: '-8px', my: '-4px' },
+  // In large text the words of the heading get the whole width.
+  '@container (max-width: 15rem)': {
+    '& > div': { gridTemplateColumns: 'minmax(0, 1fr)' },
+    '& .source': { gridArea: 'auto' },
+    '& .MuiButton-root': { mr: 0, ml: '-8px', my: 0, justifySelf: 'start' },
+  },
+} as const;
+
 const ShelfSection = memo(function ShelfSection({
   shelf,
   visit,
@@ -145,7 +167,7 @@ const ShelfSection = memo(function ShelfSection({
 
   // Nobody's taste is known: these are the books that most people read, and that is what it says.
   const isStart = shelf.id === 'foryou' && !isPersonal;
-  const name = isStart ? td('bookshelf_discover_shelf_start') : shelfName(shelf.id);
+  const name = shelfName(shelf.id, !isPersonal);
   const source = isStart ? [td('bookshelf_discover_from_popular')] : shelf.source;
   return (
     <Box
@@ -154,39 +176,32 @@ const ShelfSection = memo(function ShelfSection({
       data-testid={`shelf-${shelf.id}`}
       sx={{ pt: 3 }}
     >
-      <Box
-        sx={{
-          display: 'grid',
-          gridTemplateColumns: 'minmax(0, 1fr) auto',
-          alignItems: 'center',
-          columnGap: 1,
-          px: 'var(--edge)',
-          mb: 0.5,
-        }}
-      >
-        <Typography
-          id={headingId}
-          component="h2"
-          sx={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}
-        >
-          {name}
-        </Typography>
-        {shelf.total > shelf.books.length ? (
-          <Button
-            component={Link}
-            to={`${paths.discoverShelf(shelf.id)}${search}`}
-            aria-label={td('bookshelf_discover_show_all_of', [name])}
-            sx={{ mr: '-8px', my: '-4px' }}
+      <Box sx={headSx}>
+        <div>
+          <Typography
+            id={headingId}
+            component="h2"
+            sx={{ fontSize: '1.25rem', fontWeight: 700, lineHeight: 1.3, overflowWrap: 'anywhere' }}
           >
-            {td('bookshelf_discover_show_all')}
-          </Button>
-        ) : null}
-        <Typography
-          sx={{ gridColumn: '1 / -1', fontSize: '0.8125rem', overflowWrap: 'anywhere' }}
-          color="text.secondary"
-        >
-          {source.join(' · ')}
-        </Typography>
+            {name}
+          </Typography>
+          <Typography
+            className="source"
+            sx={{ fontSize: '0.8125rem', overflowWrap: 'anywhere' }}
+            color="text.secondary"
+          >
+            {source.join(' · ')}
+          </Typography>
+          {shelf.total > shelf.books.length ? (
+            <Button
+              component={Link}
+              to={`${paths.discoverShelf(shelf.id)}${search}`}
+              aria-label={td('bookshelf_discover_show_all_of', [name])}
+            >
+              {td('bookshelf_discover_show_all')}
+            </Button>
+          ) : null}
+        </div>
       </Box>
       <BookRow visit={visit} name={shelf.id} turn={turn} labelledBy={headingId} books={books}>
         {(book, tabIndex) => {
@@ -203,6 +218,8 @@ const ShelfSection = memo(function ShelfSection({
               key={book.key}
               {...common}
               because={book.reason?.kind === 'because' ? lookup.byId(book.reason.id) : undefined}
+              // The line above says it for all of them.
+              hasReason={!isStart}
               onDismiss={onDismiss}
             />
           ) : (

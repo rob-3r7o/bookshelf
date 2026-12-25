@@ -124,12 +124,13 @@ function ShelfPage({ id }: { id: ShelfId }) {
 
   const news = useNews(shown?.question ?? null);
 
-  const isStart = id === 'foryou' && answer !== null && answer.basis.strongest.length === 0;
+  const isUnknown = answer !== null && answer.basis.strongest.length === 0;
+  const isStart = id === 'foryou' && isUnknown;
   const source = isStart ? [td('bookshelf_discover_from_popular')] : (answer?.shelf.source ?? []);
   return (
     <Box sx={[pageSx, { paddingInlineEnd: `${panelWidth}px` }]}>
       <ScreenAppBar
-        title={isStart ? td('bookshelf_discover_shelf_start') : shelfName(id)}
+        title={shelfName(id, isUnknown)}
         back="always"
         backFallback={`${paths.discover}${search}`}
         actions={
@@ -173,7 +174,9 @@ function ShelfPage({ id }: { id: ShelfId }) {
             </Box>
           </>
         ) : null}
-        {answer === null || isBlank ? null : <ShelfBooks visit={visit} shelf={answer.shelf} />}
+        {answer === null || isBlank ? null : (
+          <ShelfBooks visit={visit} shelf={answer.shelf} isStart={isStart} />
+        )}
       </Box>
       <FilterSheet
         open={sheetOpen}
@@ -186,7 +189,16 @@ function ShelfPage({ id }: { id: ShelfId }) {
   );
 }
 
-function ShelfBooks({ visit, shelf }: { visit: Visit; shelf: FeedShelf }) {
+function ShelfBooks({
+  visit,
+  shelf,
+  isStart,
+}: {
+  visit: Visit;
+  shelf: FeedShelf;
+  /** The books that most people read: the line above says it for all of them. */
+  isStart: boolean;
+}) {
   const { id } = shelf;
   const books = useNotHidden(shelf.books);
   const lookup = useLibraryLookup();
@@ -217,6 +229,7 @@ function ShelfBooks({ visit, shelf }: { visit: Visit; shelf: FeedShelf }) {
             language={language}
             tabIndex={book.key === current ? 0 : -1}
             onDismiss={dismiss}
+            hasReason={!isStart}
             place={place}
           />
         );

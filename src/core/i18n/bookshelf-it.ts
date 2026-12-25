@@ -705,4 +705,5 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_genre_leisure: 'Cucina, viaggi e hobby',
   bookshelf_discover_shelf_start: 'Per cominciare bene',
   bookshelf_discover_updated: 'Suggerimenti aggiornati',
+  bookshelf_discover_shelf_start_new: 'Novità',
 };
