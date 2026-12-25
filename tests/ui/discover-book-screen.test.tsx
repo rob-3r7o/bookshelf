@@ -216,6 +216,20 @@ describe('a book of the library', () => {
     expect(site.asked.filter((url) => !url.includes('/v1/'))).toEqual([]);
   });
 
+  it('without a cover and a description has none, and nobody is asked for them', async () => {
+    const { site } = await openDiscover('/discover/book/OL1W', {
+      books: [own(1, { rating: 50 })],
+      others: { [workUrl(1)]: { description: 'Not from the library.' } },
+    });
+    await screen.findByTestId('own-copy');
+    const similar = await screen.findByTestId('similar');
+    expect(screen.queryByTestId('description')).toBeNull();
+    expect(screen.queryByTestId('cover-backdrop')).toBeNull();
+    expect(site.asked.filter((url) => !url.includes('/v1/'))).toEqual([]);
+    const pictures = [...document.querySelectorAll('[data-testid="suggested-book"] img')];
+    expect(pictures.filter((img) => !similar.contains(img))).toEqual([]);
+  });
+
   it('is found also when the catalogue does not know it', async () => {
     await openDiscover('/discover/book/own-1', {
       books: [{ title: 'A Diary of My Own', author: 'Nobody Known' }],

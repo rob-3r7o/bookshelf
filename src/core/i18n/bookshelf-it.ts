@@ -672,7 +672,7 @@ export const bookshelfIt: BookshelfTexts = {
     'Ciò che viene caricato è uguale per tutti: il catalogo e le classifiche, dal sito dati di Bookshelf.',
   bookshelf_discover_about_privacy_3:
     'Copertine e descrizioni arrivano da Open Library e da Apple quando le guardi. Come ogni sito, vedono che cosa chiede il tuo dispositivo, ma non i tuoi libri.',
-  bookshelf_discover_about_dates: 'Aggiornamento',
+  bookshelf_discover_about_dates: 'Ultimo aggiornamento',
   bookshelf_discover_about_date_catalogue: 'Catalogo dei libri: {}',
   bookshelf_discover_about_date_charts: 'Classifiche, {}: {}',
   bookshelf_discover_about_date_trending: 'In voga questa settimana: {}',
@@ -695,7 +695,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_genre_youngadult: 'Young adult',
   bookshelf_discover_genre_children: 'Libri per bambini',
   bookshelf_discover_genre_comics: 'Fumetti e manga',
-  bookshelf_discover_genre_poetry: 'Poesia',
+  bookshelf_discover_genre_poetry: 'Poesia e teatro',
   bookshelf_discover_genre_humour: 'Umorismo',
   bookshelf_discover_genre_biography: 'Biografie',
   bookshelf_discover_genre_history: 'Storia',

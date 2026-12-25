@@ -698,7 +698,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Geladen wird für alle dasselbe: der Katalog und die Charts, von der Datenseite von Bookshelf.',
   bookshelf_discover_about_privacy_3:
     'Titelbilder und Beschreibungen kommen von der Open Library und von Apple, wenn du sie ansiehst. Wie jede Website sehen diese, was dein Gerät bei ihnen abruft, aber nichts von deiner Bibliothek.',
-  bookshelf_discover_about_dates: 'Aktualität',
+  bookshelf_discover_about_dates: 'Stand der Daten',
   bookshelf_discover_about_date_catalogue: 'Bücherkatalog: {}',
   bookshelf_discover_about_date_charts: 'Charts, {}: {}',
   bookshelf_discover_about_date_trending: 'Diese Woche beliebt: {}',
@@ -721,7 +721,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_genre_youngadult: 'Jugendbücher',
   bookshelf_discover_genre_children: 'Kinderbücher',
   bookshelf_discover_genre_comics: 'Comics und Manga',
-  bookshelf_discover_genre_poetry: 'Lyrik',
+  bookshelf_discover_genre_poetry: 'Lyrik und Theater',
   bookshelf_discover_genre_humour: 'Humor',
   bookshelf_discover_genre_biography: 'Biografien',
   bookshelf_discover_genre_history: 'Geschichte',

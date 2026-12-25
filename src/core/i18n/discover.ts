@@ -134,7 +134,7 @@ export const discover = {
     "What is loaded is the same for everyone: the catalogue and the charts from Bookshelf's own data site.",
   bookshelf_discover_about_privacy_3:
     'Covers and descriptions come from Open Library and Apple when you look at them. Like any website, these see what your device asks them for, but nothing of your library.',
-  bookshelf_discover_about_dates: 'Up to date',
+  bookshelf_discover_about_dates: 'Last updated',
   bookshelf_discover_about_date_catalogue: 'Catalogue of books: {}',
   bookshelf_discover_about_date_charts: 'Charts, {}: {}',
   bookshelf_discover_about_date_trending: 'Popular this week: {}',
@@ -157,7 +157,7 @@ export const discover = {
   bookshelf_discover_genre_youngadult: 'Young adult',
   bookshelf_discover_genre_children: "Children's books",
   bookshelf_discover_genre_comics: 'Comics and manga',
-  bookshelf_discover_genre_poetry: 'Poetry',
+  bookshelf_discover_genre_poetry: 'Poetry and plays',
   bookshelf_discover_genre_humour: 'Humour',
   bookshelf_discover_genre_biography: 'Biographies',
   bookshelf_discover_genre_history: 'History',

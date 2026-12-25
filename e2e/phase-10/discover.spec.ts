@@ -310,6 +310,20 @@ test.describe('with a library', () => {
     await expect(page.getByTestId('book-screen')).toContainText('The Salt Crown');
   });
 
+  test('nobody is asked about a book because it is in the library', async ({ page }) => {
+    const { asked } = worldOf(page);
+    await page.goto(paths.discoverBook('own-1'));
+    await expect(page.getByTestId('own-copy')).toBeVisible();
+    await expect(page.getByTestId('similar').locator('img').first()).toHaveAttribute(
+      'data-shown',
+      'true',
+    );
+    // The Salt Crown has neither a cover nor a description in the library.
+    expect(asked.filter((url) => /\/works\/|\/id\/101-/.test(url))).toEqual([]);
+    await expect(page.getByTestId('cover-backdrop')).toHaveCount(0);
+    await expect(page.getByTestId('description')).toHaveCount(0);
+  });
+
   test('the charts of another country are remembered', async ({ page }) => {
     await page.goto(paths.discoverShelf('charts'));
     const list = page.getByTestId('shelf-books');

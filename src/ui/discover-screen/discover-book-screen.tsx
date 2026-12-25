@@ -164,7 +164,7 @@ function BookView({
   const lookup = useLibraryLookup();
   const actions = useSuggestionActions();
   const copy = lookup.copyOf(book);
-  const description = useDescription(book, country, language, copy?.description || null);
+  const description = useDescription(book, country, language, copy);
   const facts = factsOf(book, language, 4);
   // Of a book that only the chart knows, the year is not known: that of its e-book is.
   const released = book.year === null ? (book.chart?.released ?? null) : null;
