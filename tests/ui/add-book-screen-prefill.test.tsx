@@ -7,6 +7,7 @@ import { StrictMode } from 'react';
 import { createMemoryRouter, RouterProvider, useParams } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../../src/core/i18n/en';
+import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -179,6 +180,61 @@ describe('prefill from the URL', () => {
     // The replay aborts the first request and starts the same one again, never a third.
     expect(download.downloadCover.mock.calls.length).toBeLessThanOrEqual(2);
     expect(description.fetchDescription.mock.calls.length).toBeLessThanOrEqual(2);
+  });
+});
+
+describe('prefill of a suggestion (phase 10)', () => {
+  const PATH = 'Publication/v4/aa/bb/cc/9004/cover.jpg';
+  const FROM_CHART =
+    '/book/new?status=read&title=Paper%20Boats&author=Lucia%20Ferri&format=ebook&from=discover' +
+    `&series=Boats&number=2&image=${encodeURIComponent(PATH)}&apple=9004`;
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("downloads Apple's picture and description, and keeps the series", async () => {
+    const lookups: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => {
+      lookups.push(url);
+      return Promise.resolve(
+        new Response('{"resultCount":1,"results":[{"description":"<b>A story</b> of boats."}]}'),
+      );
+    });
+    download.downloadCover.mockResolvedValue(found());
+    const { repo } = await setup(FROM_CHART);
+    expect(field(TITLE).value).toBe('Paper Boats');
+    expect(field(t('bookshelf_series')).value).toBe('Boats');
+    expect(field(t('bookshelf_series_number')).value).toBe('2');
+    await screen.findByTestId('cover-image');
+    expect(download.downloadCover.mock.calls[0]![0]).toEqual({ apple: PATH });
+    await waitFor(() => expect(field(DESC).value).toBe('A story of boats.'));
+    // The country is the browser's, since none is chosen.
+    expect(lookups).toEqual(['https://itunes.apple.com/lookup?id=9004&country=us']);
+    save();
+    await screen.findByTestId('book-page');
+    expect(await repo.getBook(1)).toMatchObject({
+      series: 'Boats',
+      seriesNumber: 2,
+      description: 'A story of boats.',
+      hasCover: true,
+      status: BookStatus.read,
+    });
+  });
+
+  it('takes a work’s description as plain text, as its page showed it', async () => {
+    description.fetchDescription.mockResolvedValue({
+      kind: 'found',
+      description: 'Spice.\n\n---\n\nAlso contained in:\n\n- [X](https://example.org)',
+    });
+    await setup(`${FROM_WORK}&from=discover`);
+    await waitFor(() => expect(field(DESC).value).toBe('Spice.'));
+  });
+
+  it('a form that was not made by Discover ignores the extra names', async () => {
+    await setup(`/book/new?title=Dune&author=x&series=S&image=${encodeURIComponent(PATH)}&apple=1`);
+    expect(screen.queryByTestId('field-series-number')).toBeNull();
+    expect(field(t('bookshelf_series')).value).toBe('');
+    expect(download.downloadCover).not.toHaveBeenCalled();
+    expect(description.fetchDescription).not.toHaveBeenCalled();
   });
 });
 
