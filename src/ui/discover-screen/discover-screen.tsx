@@ -162,7 +162,7 @@ const ShelfSection = memo(function ShelfSection({
   const headingId = useId();
   const lookup = useLibraryLookup();
   const language = useLanguage((s) => s.active);
-  const books = useNotHidden(shelf.books);
+  const books = useNotHidden(shelf.books, shelf.id);
   if (books.length === 0) return null;
 
   // Nobody's taste is known: these are the books that most people read, and that is what it says.

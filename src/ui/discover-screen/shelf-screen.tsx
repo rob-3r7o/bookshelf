@@ -214,7 +214,7 @@ function ShelfBooks({
   isStart: boolean;
 }) {
   const { id } = shelf;
-  const books = useNotHidden(shelf.books);
+  const books = useNotHidden(shelf.books, shelf.id);
   const lookup = useLibraryLookup();
   const language = useLanguage((s) => s.active);
   const actions = useSuggestionActions();

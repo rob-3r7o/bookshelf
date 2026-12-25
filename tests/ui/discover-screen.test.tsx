@@ -247,6 +247,37 @@ describe('a book of interest', () => {
   });
 });
 
+describe('a book of the reader’s own', () => {
+  it('that was of no interest before is among those that wait', async () => {
+    const thornwood = { key: 'OL4W', title: 'Thornwood', author: 'Edwin Marsh' };
+    await openDiscover('/discover', {
+      books: [...FANTASY_READER, own(4, { status: BookStatus.forLater })],
+      hidden: [thornwood],
+    });
+    await feed();
+    expect(shelfTitles('later')).toEqual(['Thornwood']);
+  });
+
+  it('waits on the shelf no longer once it is begun or in the trash', async () => {
+    const { repo } = await openDiscover('/discover', {
+      books: [
+        ...FANTASY_READER,
+        own(4, { status: BookStatus.forLater }),
+        own(5, { status: BookStatus.forLater }),
+      ],
+    });
+    await feed();
+    expect(shelfTitles('later')).toHaveLength(2);
+    const [first, second] = (await repo.getAllBooks()).filter(
+      ({ status }) => status === BookStatus.forLater,
+    );
+    await act(() => repo.updateBook(first!.copyWith({ status: BookStatus.inProgress })));
+    await waitFor(() => expect(shelfTitles('later')).toEqual([second!.title]));
+    await act(() => repo.updateBook(second!.copyWith({ deleted: true })));
+    await waitFor(() => expect(screen.queryByTestId('shelf-later')).toBeNull());
+  });
+});
+
 describe('what the page shows while somebody reads it', () => {
   it('stays, whatever changes in the library, until Discover is opened again', async () => {
     const { container, go, repo, store } = await openDiscover('/discover');
