@@ -222,11 +222,14 @@ export function versionsIn(
     for (const key of [...new Set([all, ...names, ...shorter])]) {
       const found = others(key);
       const shown = found.filter((id) => isCalled(id, key));
-      const books =
+      // In another language, novels are sometimes called like the comics they were made after.
+      const books = (
         kind === null
-          ? // In another language, novels are sometimes called like the comics they were made after.
-            shown.filter((id) => (data.genre[id]! & COMICS) === 0 && isTitled(id, key))
-          : [...shown, ...found.filter((id) => !shown.includes(id))];
+          ? shown.filter((id) => isTitled(id, key))
+          : [...shown, ...found.filter((id) => !shown.includes(id))]
+      )
+        // Of a comic there is no comic: that is another volume.
+        .filter((id) => !(isComic || kind === 'retold') || (data.genre[id]! & COMICS) === 0);
       // "Batman" is a novel too, and readers of the comics may well like it.
       const isTelling = kind !== null || key === all || key === owned || key.includes(' ');
       const isLikely = isTelling ? near : isBySame;

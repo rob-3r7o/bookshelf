@@ -150,6 +150,11 @@ describe('another version of a book the reader has', () => {
       book('Naruto, Vol. 2', 'Masashi Kishimoto', comic),
     ],
     [
+      'a later volume of a comic that calls itself a graphic novel',
+      book('Cat Kid Comic Club', 'Dav Pilkey', comic),
+      book('Cat Kid Comic Club: Influencers: A Graphic Novel', 'Dav Pilkey', comic),
+    ],
+    [
       'a comic with the title of another book',
       book('A Death in the Family', 'James Agee', { genres: ['classics'] }),
       book('Batman: A Death in the Family', 'Jim Starlin', comic),
