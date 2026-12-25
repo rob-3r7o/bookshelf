@@ -95,6 +95,55 @@ export function titleParts(title: string): string[] {
   return [...new Set([parts[0]!, parts.at(-1)!])];
 }
 
+/** One of the pieces a long title is made of: the title itself, a series, a volume, a note. */
+export interface Segment {
+  /** As `titleKey` writes it. */
+  key: string;
+  /** The same without the number of a volume; empty for "Vol. 2". */
+  name: string;
+  /** The volume it speaks of: 2 in "En llamas 2" and in "Book Two"; null when there is none. */
+  number: number | null;
+  /** It stood in brackets: hardly ever the title. */
+  inBrackets: boolean;
+}
+
+const BRACKETS = /[([{]([^()[\]{}]*)[)\]}]/g;
+const PIECES = /\s*[:;|/]\s*|\s+[-–—]+\s+|(?<=\p{L}{4}|\p{N})\.\s+/u;
+/** Longer numbers are years. */
+const ONE_NUMBER = /^(?:(\d{1,3})(?: (.+))?|(.+) (\d{1,3}))$/;
+
+/** "Dune - Tome 3 (Pocket)" has the segments "dune", 3 and, in brackets, "pocket". */
+export function titleSegments(title: string): Segment[] {
+  const segments: Segment[] = [];
+  const add = (text: string, inBrackets: boolean) => {
+    for (const piece of text.split(PIECES)) {
+      const key = titleKey(piece);
+      if (key === '') continue;
+      const [, ahead, after, before, behind] = ONE_NUMBER.exec(key) ?? [];
+      const digits = ahead ?? behind;
+      const name = digits === undefined ? key : (after?.replace(ARTICLE, '') ?? before ?? '');
+      segments.push({
+        key,
+        name,
+        number: digits === undefined ? null : Number(digits),
+        inBrackets,
+      });
+    }
+  };
+  if (!/[([{]/.test(title)) {
+    add(title, false);
+    return segments;
+  }
+  let from = 0;
+  for (const match of title.matchAll(BRACKETS)) {
+    add(title.slice(from, match.index), false);
+    add(match[1]!, true);
+    from = match.index + match[0].length;
+  }
+  add(title.slice(from), false);
+  return segments;
+}
+
 const NOT_A_NAME = /^(?:jr|sr|ii|iii|iv|phd|md|dr|prof|sir|saint|st|san|santa)$/;
 
 interface Name {
@@ -111,6 +160,21 @@ function nameOf(text: string): Name | null {
     .filter((word) => word !== '' && !NOT_A_NAME.test(word));
   const last = words.at(-1);
   return last === undefined ? null : { first: words.length > 1 ? words[0]! : '', last };
+}
+
+/**
+ * What names are looked up by before `similarAuthors` decides: two that are similar share at least
+ * one of these keys.
+ */
+export function nameKeys(author: string): string[] {
+  const name = nameOf(author);
+  if (name === null) return [];
+  const sound = consonants(name.last);
+  return [
+    name.last,
+    ...(sound.length > 2 ? [`~${sound}`] : []),
+    ...(name.first.length > 2 ? [`${name.first} ${name.last[0]!}`] : []),
+  ];
 }
 
 /** What an author is looked up by; `samePerson` then tells those with the same surname apart. */

@@ -45,4 +45,144 @@ describe('finder', () => {
     ]);
     expect(books.work[finderOf(books).byName('Tides', 'Ann Lee')]).toBe(3);
   });
+
+  it('takes an own title before a name of another book', () => {
+    const books = catalogueOf([
+      { work: 1, title: 'Night Tide', author: 'Ann Lee', readers: 90, also: ['Low Water'] },
+      { work: 2, title: 'Low Water', author: 'Ann Lee', readers: 50 },
+    ]);
+    expect(books.work[finderOf(books).byName('Low Water', 'Ann Lee')]).toBe(2);
+  });
+});
+
+/** Titles as shops and libraries write them: with the series, the volume, and what sells. */
+describe('finder: series, volumes and notes', () => {
+  const herbert = 'Frank Herbert';
+  const collins = 'Suzanne Collins';
+  const books = catalogueOf([
+    {
+      work: 1,
+      title: 'The Hunger Games',
+      author: collins,
+      readers: 99,
+      series: ['The Hunger Games', 1],
+      titles: { it: 'Hunger Games', es: 'Los juegos del hambre' },
+      also: ['Die Tribute von Panem – Tödliche Spiele'],
+    },
+    {
+      work: 2,
+      title: 'Catching Fire',
+      author: collins,
+      readers: 95,
+      series: ['The Hunger Games', 2],
+      titles: { es: 'En llamas', it: 'La ragazza di fuoco' },
+      also: ['Die Tribute von Panem – Gefährliche Liebe'],
+    },
+    {
+      work: 3,
+      title: 'Dune',
+      author: herbert,
+      readers: 90,
+      series: ['Dune', 1],
+      titles: { de: 'Der Wüstenplanet' },
+    },
+    { work: 4, title: 'Dune Messiah', author: herbert, readers: 70, series: ['Dune', 2] },
+    { work: 5, title: 'Children of Dune', author: herbert, readers: 60, series: ['Dune', 3] },
+    {
+      work: 6,
+      title: 'House Harkonnen',
+      author: ['Brian Herbert', 'Kevin J. Anderson'],
+      readers: 30,
+      series: ['Prelude to Dune', 2],
+      also: ['Dune: House Harkonnen'],
+    },
+    {
+      work: 7,
+      title: 'My Brilliant Friend',
+      author: 'Elena Ferrante',
+      readers: 80,
+      series: ['The Neapolitan Novels', 1],
+      titles: { it: 'L’amica geniale' },
+    },
+    {
+      work: 8,
+      title: 'The Story of a New Name',
+      author: 'Elena Ferrante',
+      readers: 60,
+      series: ['The Neapolitan Novels', 2],
+      titles: { it: 'Storia del nuovo cognome' },
+    },
+    { work: 9, title: 'Sapiens', author: 'Yuval Noah Harari', readers: 85 },
+    {
+      work: 10,
+      title: 'The Lion, the Witch and the Wardrobe',
+      author: 'C.S. Lewis',
+      readers: 92,
+      series: ['The Chronicles of Narnia', 1],
+    },
+    { work: 11, title: 'Fahrenheit 451', author: 'Ray Bradbury', readers: 88 },
+    {
+      work: 12,
+      title: 'The Sea of Monsters',
+      author: 'Rick Riordan',
+      readers: 78,
+      series: ['Percy Jackson and the Olympians', 2],
+    },
+    { work: 13, title: 'Les Misérables', author: 'Victor Hugo', readers: 77 },
+    { work: 14, title: '13 Reasons Why', author: 'Jay Asher', readers: 76 },
+  ]);
+  const find = finderOf(books);
+  const found = (title: string, author: string) => {
+    const at = find.byName(title, author);
+    return at < 0 ? null : books.title[at];
+  };
+
+  it.each([
+    ['Dune - Ciclo di Dune vol. 1', herbert, 'Dune'],
+    ['Dune (Las crónicas de Dune 1)', herbert, 'Dune'],
+    ['Dune (Urania)', herbert, 'Dune'],
+    ['Dune. Il ciclo di Dune', herbert, 'Dune'],
+    ['Dune: 50th Anniversary Edition', herbert, 'Dune'],
+    ['Dune 2', herbert, 'Dune Messiah'],
+    ['Der Wüstenplanet: Roman', herbert, 'Dune'],
+    ['Dune - Tome 3 Les Enfants de Dune', herbert, 'Children of Dune'],
+    ['The Hunger Games (Hunger Games, Book One)', collins, 'The Hunger Games'],
+    ['Los Juegos del Hambre 2 - En llamas', collins, 'Catching Fire'],
+    ['Hunger Games. La ragazza di fuoco', collins, 'Catching Fire'],
+    ['Die Tribute von Panem 2', collins, 'Catching Fire'],
+    ['L’amica geniale. Volume 1', 'Elena Ferrante', 'My Brilliant Friend'],
+    ['L’amica geniale - Storia del nuovo cognome', 'Elena Ferrante', 'The Story of a New Name'],
+    ['Storia del nuovo cognome. L’amica geniale', 'Elena Ferrante', 'The Story of a New Name'],
+    ['Sapiens: Una breve storia dell’umanità', 'Yuval Noah Harari', 'Sapiens'],
+    // The number is that of another way to count the volumes; the title is plain.
+    [
+      'The Lion, the Witch and the Wardrobe (The Chronicles of Narnia, Book 2)',
+      'C.S. Lewis',
+      'The Lion, the Witch and the Wardrobe',
+    ],
+    ['Fahrenheit 451: A Novel', 'Ray Bradbury', 'Fahrenheit 451'],
+    ['Percy Jackson 2', 'Rick Riordan', 'The Sea of Monsters'],
+    ['13 Reasons Why (Movie Tie-In)', 'Jay Asher', '13 Reasons Why'],
+  ])('finds %s', (title, author, wanted) => expect(found(title, author)).toBe(wanted));
+
+  it.each([
+    // A volume that the catalogue does not have is not the first one.
+    ['Sunrise on the Reaping (The Hunger Games)', collins],
+    ['Hunger Games - L’alba sulla mietitura', collins],
+    ['Dune - Gli eretici di Dune', herbert],
+    ['The Hunger Games: The Complete Trilogy', collins],
+    ['The Hunger Games 4', collins],
+    ['The Neapolitan Novels', 'Elena Ferrante'],
+    ['L’amica geniale 3', 'Elena Ferrante'],
+    ['Les Misérables, tome 2', 'Victor Hugo'],
+    // Somebody else's series, and other books made of a book.
+    ['Dune', 'Brian Herbert'],
+    ['Dune: The Graphic Novel, Book 1', herbert],
+    ['Sapiens: A Graphic History', 'Yuval Noah Harari'],
+    ['Summary: Sapiens', 'Yuval Noah Harari'],
+    // Two books in one.
+    ['Dune Messiah / Children of Dune', herbert],
+  ])('does not take %s for another book', (title, author) =>
+    expect(found(title, author)).toBeNull(),
+  );
 });
