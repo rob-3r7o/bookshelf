@@ -261,6 +261,8 @@ for (const vp of VIEWPORTS) {
       expect(await exported()).toEqual(before);
       // Exported again, it is the same file.
       await tile(page, 'Export books as a CSV file').click();
+      // The report before it says the same, and its button goes away with it.
+      await expect(report).not.toContainText('Your library changed since this file was created.');
       await expect(report).toContainText('CSV file created.');
       expect((await save()).bytes.toString('utf8')).toBe(first.bytes.toString('utf8'));
     });
