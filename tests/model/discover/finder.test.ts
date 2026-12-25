@@ -55,6 +55,68 @@ describe('finder', () => {
   });
 });
 
+describe('finder: two names of one author', () => {
+  const [king, bachman] = ['Stephen King', 'Richard Bachman'];
+  /** `pen`: pairs of names, a pen name and the main one; missing ones are added to the authors. */
+  const withPens = (specs: Parameters<typeof catalogueOf>[0], ...pairs: [string, string][]) => {
+    const books = catalogueOf(specs);
+    const placeOf = (name: string) =>
+      books.authors.includes(name) ? books.authors.indexOf(name) : books.authors.push(name) - 1;
+    books.pen = pairs.map(([pen, main]) => [placeOf(pen), placeOf(main)]);
+    return books;
+  };
+  const books = withPens(
+    [
+      { work: 1, title: 'The Institute', author: king, readers: 90 },
+      { work: 2, title: 'Thinner', author: bachman, readers: 80 },
+      { work: 3, title: 'Naked in Death', author: 'J.D. Robb', readers: 70 },
+      { work: 4, title: 'The Wave', author: 'Morton Rhue', readers: 60 },
+      { work: 5, title: 'Thinner', author: 'Ann Lee', readers: 50 },
+    ],
+    [bachman, king],
+    ['J.D. Robb', 'Nora Roberts'],
+    ['Morton Rhue', 'Todd Strasser'],
+  );
+  const find = finderOf(books);
+
+  it.each([
+    ['The Institute', bachman, 1],
+    ['The Institute', king, 1],
+    ['Thinner', king, 2],
+    ['Thinner', bachman, 2],
+    ['Naked in Death', 'Nora Roberts', 3],
+    ['Naked in Death', 'Robb, J. D.', 3],
+    // The main name is that of no book here.
+    ['The Wave', 'Todd Strasser', 4],
+    ['Thinner', 'Ann Lee', 5],
+  ])('finds %s by %s', (title, author, work) =>
+    expect(books.work[find.byName(title, author)]).toBe(work),
+  );
+
+  it('does not lead to other people', () => {
+    expect(find.byName('The Institute', 'Nora Roberts')).toBe(-1);
+    expect(find.byName('The Institute', 'Ann Lee')).toBe(-1);
+  });
+
+  it('finds none of two books that have one title, each under another name', () => {
+    const two = withPens(
+      [
+        { work: 1, title: 'Rage', author: king, readers: 90 },
+        { work: 2, title: 'Rage', author: bachman, readers: 80 },
+        { work: 3, title: 'Night Shift', author: king, readers: 70 },
+        { work: 4, title: 'Night', author: bachman, readers: 60 },
+      ],
+      [bachman, king],
+    );
+    const finder = finderOf(two);
+    expect(finder.byName('Rage', king)).toBe(-1);
+    expect(finder.byName('Rage', bachman)).toBe(-1);
+    // Similar titles do not disturb each other.
+    expect(two.work[finder.byName('Night Shift', king)]).toBe(3);
+    expect(two.work[finder.byName('Night', king)]).toBe(4);
+  });
+});
+
 /** Titles as shops and libraries write them: with the series, the volume, and what sells. */
 describe('finder: series, volumes and notes', () => {
   const herbert = 'Frank Herbert';
