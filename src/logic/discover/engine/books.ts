@@ -6,6 +6,7 @@ import { authorsOf, finderOf, type Finder } from '../../../model/discover/finder
 import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import { linksOf, type Links } from './links.ts';
 import { peopleOf, type People } from './people.ts';
+import { versionsIn, type FindVersion, type Version } from './versions.ts';
 
 /** What is worked out once for a catalogue. */
 export interface CatalogueIndex {
@@ -22,6 +23,10 @@ export interface CatalogueIndex {
   readonly seriesBy: ReadonlyMap<number, readonly number[]>;
   /** The books that hold a whole series whose volumes are here too, such as "The Lord of the Rings". */
   readonly wholeOf: ReadonlyMap<number, number>;
+  /** The books that are another version of others. */
+  readonly versions: ReadonlyMap<number, Version>;
+  /** For books that the catalogue does not have. */
+  readonly versionOf: FindVersion;
   /** Of several entries for one book, the first; itself otherwise. */
   mainOf(at: number): number;
   /** What a book of the library was found as. */
@@ -70,6 +75,23 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
       else if (!known.includes(series)) known.push(series);
     }
   const finder = finderOf(data);
+  const names = data.series.map(titleKey);
+  const versionOf = versionsIn(data, finder, links, names, volumes, (at) => ({
+    series: seriesOf[at]!,
+    number: numberOf[at]!,
+  }));
+  const versions = new Map<number, Version>();
+  data.title.forEach((title, at) => {
+    const authors = authorsIn(data, at);
+    const version = versionOf({
+      at,
+      title,
+      genres: data.genre[at]!,
+      series: seriesOf[at]! < 0 ? '' : data.series[seriesOf[at]!]!,
+      isBySame: (other) => authorsIn(data, other).some((author) => authors.includes(author)),
+    });
+    if (version !== null) versions.set(at, version);
+  });
   const main = new Int32Array(count).fill(-1);
   return {
     data,
@@ -80,7 +102,9 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     numberOf,
     volumes,
     seriesBy,
-    wholeOf: wholesIn(data, seriesOf, seriesBy),
+    wholeOf: wholesIn(data, names, seriesOf, seriesBy),
+    versions,
+    versionOf,
     mainOf(at) {
       if (main[at]! < 0) {
         const found = finder.byName(data.title[at]!, authorsOf(data, at));
@@ -100,10 +124,10 @@ const authorsIn = ({ author }: Catalogue, at: number): readonly number[] => {
 /** Books that are no volume themselves and have the name of a series of their author. */
 function wholesIn(
   data: Catalogue,
+  names: readonly string[],
   seriesOf: Int32Array,
   seriesBy: ReadonlyMap<number, readonly number[]>,
 ): Map<number, number> {
-  const names = data.series.map(titleKey);
   const wholes = new Map<number, number>();
   for (let at = 0; at < seriesOf.length; at++) {
     if (seriesOf[at]! >= 0) continue;
@@ -132,6 +156,8 @@ export interface Books {
   readonly people: People;
   authorsAt(id: number): readonly number[];
   chartAt(id: number): ChartBook | null;
+  /** What it is another version of, if it is one. */
+  versionAt(id: number): Version | null;
   /** The number of the book at a place in the chart's list. */
   readonly ofChart: Int32Array;
   /** The numbers a book of the library goes by: none, one, or one in the catalogue and one in the chart. */
@@ -183,6 +209,18 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
     authors: otherBooks.map(({ author }) => author),
     author: otherBooks.map((_, i) => i),
   });
+  const versions = new Map<number, Version>();
+  otherBooks.forEach(({ title, genre }, i) => {
+    const authors = otherAuthors[i]!;
+    const version = index.versionOf({
+      at: -1,
+      title,
+      genres: genre,
+      series: '',
+      isBySame: (other) => authorsIn(data, other).some((author) => authors.includes(author)),
+    });
+    if (version !== null) versions.set(known + i, version);
+  });
   const foundOther = new Map<string, number>();
   const byApple = new Map(inChart.map(({ id }, place) => [id, ofChart[place]!]));
 
@@ -208,6 +246,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       const place = id < known ? chartOf[id]! : others[id - known]!;
       return place < 0 ? null : inChart[place]!;
     },
+    versionAt: (id) => index.versions.get(id) ?? versions.get(id) ?? null,
     ofChart,
     find({ title, author, olid }) {
       const key = `${title}\n${author}`;

@@ -8,6 +8,8 @@ export interface Finder {
   byWork(work: number): number;
   /** The place in the catalogue, or -1. Without an author nothing is found: too many share a title. */
   byName(title: string, author: string): number;
+  /** All books of this whole title (a `titleKey`), whoever wrote them. */
+  called(key: string): readonly number[];
 }
 
 /** The names of the authors of the book at `at`, as shown. */
@@ -52,5 +54,6 @@ export function finderOf(catalogue: Catalogue): Finder {
         }
       return -1;
     },
+    called: (key) => whole.get(key) ?? [],
   };
 }
