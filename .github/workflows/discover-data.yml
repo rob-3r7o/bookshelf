@@ -1,0 +1,99 @@
+name: Discover data
+
+# Makes the data files of the Discover pages and publishes them at
+# https://data.bookshelf-1ep.pages.dev (scripts/discover/README.md).
+
+on:
+  schedule:
+    # Every morning; not on the hour, when GitHub is busy and starts late or not at all.
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+# The next run begins with what this one publishes, so they wait for each other.
+concurrency:
+  group: discover-data
+  cancel-in-progress: false
+
+# Each job has its own.
+permissions: {}
+
+jobs:
+  # GitHub stops the schedule of a public repository after 60 days without a commit. Switching the
+  # workflow on again starts them anew. This is a job of its own because only it may change workflows:
+  # the other one runs an action that is not GitHub's. Neither waits for the other.
+  keep-running:
+    if: github.repository == 'rob-3r7o/bookshelf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+    steps:
+      - name: Keep the schedule running
+        continue-on-error: true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/discover-data.yml/enable"
+
+  publish:
+    # A copy of the repository has no site of its own to publish to.
+    if: github.repository == 'rob-3r7o/bookshelf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # Cloudflare account identifier; this is not a secret.
+      CLOUDFLARE_ACCOUNT_ID: c3923ca50ba8ea8307e6e3909d41e04f
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      # Node runs the scripts as they are: the packages of the project are not needed.
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+
+      # Fails when anything is wrong with it: a day without news is better than a lost history.
+      - name: Read back what the site has
+        id: state
+        run: node scripts/discover/job.ts state "$RUNNER_TEMP/site"
+
+      # The catalogue (v1/books.json) goes here, before the charts, which look their books up in it:
+      #
+      # - name: Make the catalogue
+      #   id: catalogue
+      #   if: once a month, when asked for by hand, or when the site has none
+      #   continue-on-error: true
+      #   run: node scripts/discover/catalogue.ts "$RUNNER_TEMP/site"
+      #
+      # It must replace the old file only when the new one is complete. If it fails, the rest is
+      # published all the same; add its outcome to the last step.
+
+      - name: Fetch the charts and the trending list
+        id: charts
+        run: node scripts/discover/job.ts charts "$RUNNER_TEMP/site"
+      - name: Check all files
+        run: node scripts/discover/job.ts check "$RUNNER_TEMP/site"
+
+      # The action installs its tool where it works: in the project, all packages would come with it.
+      - name: Make an empty place for the deployment
+        run: |
+          mkdir "$RUNNER_TEMP/deploy"
+          echo '{ "private": true }' > "$RUNNER_TEMP/deploy/package.json"
+      - name: Deploy to Cloudflare Pages
+        uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ env.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: ${{ runner.temp }}/deploy
+          # Another branch than the app's (deploy.yml): its address is data.bookshelf-1ep.pages.dev.
+          command: pages deploy ${{ runner.temp }}/site --project-name=bookshelf --branch=data --commit-dirty=true
+      - name: Check the deployed site
+        run: node scripts/discover/job.ts live "$RUNNER_TEMP/site"
+
+      # Everything is published by now. A failed run is what GitHub sends a mail about.
+      - name: Report what needs a look
+        if: steps.state.outputs.problems == 'yes' || steps.charts.outputs.problems == 'yes'
+        run: |
+          echo 'The data is published, but something needs a look: see the summary of this run.' >&2
+          exit 1
