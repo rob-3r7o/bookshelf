@@ -21,8 +21,9 @@ import {
   plainTitle,
   shortTitle,
   translatedTitles,
+  isTranslated,
 } from './titles.ts';
-import { NOT_THEIR_FACTS, TITLES } from './by-hand.ts';
+import { NOT_THEIR_FACTS, TITLES, TRANSLATIONS } from './by-hand.ts';
 import { isCrude, isFit } from './guard.ts';
 import type { Facts } from './wikidata.ts';
 import type { Work } from './work-doc.ts';
@@ -274,7 +275,26 @@ function isAbout({ book, work }: Rated, facts: Facts): boolean {
 /** Whether Wikidata has to be asked by Open Library's number as well. */
 export function needsOwnFacts(one: Rated, state: State): boolean {
   const said = state.ratedFacts.get(one.book.goodreadsWork);
-  return !said || !isAbout(one, said);
+  if (!said || !isAbout(one, said)) return true;
+  return TITLE_LANGUAGES.some((language) => !isTranslated(one.book.title, said, language));
+}
+
+/**
+ * `said` with the titles that only the other item has. Some items are hardly more than a number. The
+ * other one must have the same English title: that of the second volume may be about the first.
+ */
+function completed({ book }: Rated, said: Facts, other: Facts): Facts {
+  const own = [book.title, said.labels.en ?? ''].map((title) => titleKey(plainTitle(title)));
+  if (!own.includes(titleKey(plainTitle(other.labels.en ?? '')) || '-')) return said;
+  const [labels, articles] = [{ ...said.labels }, { ...said.articles }];
+  for (const language of TITLE_LANGUAGES) {
+    if (isTranslated(book.title, said, language) || !isTranslated(book.title, other, language))
+      continue;
+    const [label, article] = [other.labels[language], other.articles?.[language]];
+    if (label !== undefined) labels[language] = label;
+    if (article !== undefined) articles[language] = article;
+  }
+  return { ...said, labels, articles };
 }
 
 /**
@@ -289,7 +309,10 @@ export function withRatedFacts(rated: readonly Rated[], state: State): State {
     const { id } = one.work;
     const said = state.ratedFacts.get(one.book.goodreadsWork);
     const other = state.facts.get(id);
-    if (said && (isAbout(one, said) || !other || !isAbout(one, other))) facts.set(id, said);
+    if (!said) continue;
+    const isRight = isAbout(one, said);
+    if (!other || !isAbout(one, other)) facts.set(id, said);
+    else if (isRight) facts.set(id, completed(one, said, other));
   }
   for (const id of NOT_THEIR_FACTS.keys()) facts.set(id, null);
   return { ...state, facts };
@@ -565,6 +588,9 @@ function addTitles(
       },
       ownerOf,
     );
+    for (const [language, title] of Object.entries(TRANSLATIONS.get(work.id) ?? {}))
+      if (title === null) delete book.titles[language as TitleLanguage];
+      else book.titles[language as TitleLanguage] = title;
     const rated = chosen[at]!.rated;
     const own = titleKey(book.title);
     const sure = [

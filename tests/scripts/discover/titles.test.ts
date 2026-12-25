@@ -141,7 +141,7 @@ describe('titles in other languages', () => {
     });
   });
 
-  it('come from the Wikipedia when the label only repeats the English one, then from an edition', () => {
+  it('come from the Wikipedia, then from the label, then from an edition', () => {
     const labels = { en: 'Night Tide', it: 'Night Tide', de: 'Nachtflut', fr: 'Night Tide' };
     const known = {
       labels,
@@ -152,7 +152,7 @@ describe('titles in other languages', () => {
         es: { title: 'Night Tide', subtitle: '' },
       },
     };
-    expect(titles(known)).toEqual({ it: 'Marea notturna', de: 'Nachtflut', fr: 'Marée de nuit' });
+    expect(titles(known)).toEqual({ it: 'Marea notturna', de: 'Die Flut', fr: 'Marée de nuit' });
     // So the editions are asked for in French and Spanish.
     const translated = (['it', 'de', 'fr', 'es'] as const).filter((language) =>
       isTranslated('Night Tide', known, language),
@@ -161,6 +161,12 @@ describe('titles in other languages', () => {
     expect(isTranslated('Night Tide', null, 'it')).toBe(false);
     // The checks are the same as for a label.
     expect(titles({ articles: { it: 'Marea bassa', de: 'Den lille tidevand' } })).toEqual({});
+    // A label is changed in a moment, and few see it.
+    expect(titles({ labels: { it: 'Marea di Alex' }, articles: { it: 'Marea notturna' } })).toEqual(
+      {
+        it: 'Marea notturna',
+      },
+    );
   });
 
   it('are not a variant of the English one that everybody else uses', () => {

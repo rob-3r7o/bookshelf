@@ -1,6 +1,7 @@
 // Open Library can be edited by anybody, the catalogue is made every month, and nobody reads it before
 // it is online. What must never be shown to a reader is found here. No Dart counterpart.
-import { plainText } from '../../src/model/discover/text-key.ts';
+import { plainText, similarAuthors, titleKey } from '../../src/model/discover/text-key.ts';
+import { CHECKED } from './by-hand.ts';
 import type { Work } from './work-doc.ts';
 
 /**
@@ -57,6 +58,16 @@ export function isNudePhotography({ title, subtitle, subjects }: Work): boolean 
   return has(NUDE) && has(PHOTOS) && has(YOUNG);
 }
 
+/** Whether somebody has seen that the book is real, and the work is still about it. */
+export function isChecked({ id, title, authors }: Work): boolean {
+  const known = CHECKED.get(id);
+  return (
+    known !== undefined &&
+    titleKey(title) === titleKey(known[0]) &&
+    authors.some(({ name }) => similarAuthors(name, known[1]))
+  );
+}
+
 /** With so many editions or readers a book is not somebody's joke. */
 const SURE_EDITIONS = 5;
 const SURE_READERS = 500;
@@ -73,5 +84,6 @@ export function isAbuse(work: Work, isKnownWriter = false): boolean {
   // The subject "The Nigger of the Narcissus (Conrad)" says no more than the title.
   if (!hasSlur(title) && subjects.some(hasSlur)) return true;
   if (!hasSlur(full) && !isCrude(full) && !isMash(title)) return false;
+  if (!hasSlur(full) && isChecked(work)) return false;
   return !wikidata && editions < SURE_EDITIONS && readers < SURE_READERS && !isKnownWriter;
 }

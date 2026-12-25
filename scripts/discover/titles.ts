@@ -350,7 +350,8 @@ export function translatedTitles(
         [original, ...TITLE_LANGUAGES.map((other) => (other === language ? '' : labels[other]))]
           .map((other) => titleKey(other ?? ''))
           .includes(titleKey(title)));
-    const said = [labels[language], articles[language]]
+    // Anybody can change a label at once: Evelyn Hugo was "Alex" there. An article has more readers.
+    const said = [articles[language], labels[language]]
       .map((title) => withRightLetters(title ?? ''))
       .filter((title) => title !== '' && isLatin(title))
       .filter((title) => !isEnglishLabel(title, labels.en) && !isElsewhere(title))

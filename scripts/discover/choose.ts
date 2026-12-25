@@ -4,6 +4,7 @@ import { titleKey } from '../../src/model/discover/text-key.ts';
 import { genresOf } from '../../src/model/discover/genres.ts';
 import { eroticShare, genresOfSubjects } from './genre-table.ts';
 import type { RatedBook } from './goodbooks.ts';
+import { isChecked } from './guard.ts';
 import {
   bookKey,
   eroticAuthors,
@@ -240,6 +241,7 @@ export function chooseMore(
   const hasEvidence = (work: Work): boolean => {
     const others = wellKnown.get(work.authors[0]?.key ?? '');
     return (
+      isChecked(work) ||
       work.editions >= 2 ||
       work.wikidata ||
       work.readers >= ENOUGH_READERS ||

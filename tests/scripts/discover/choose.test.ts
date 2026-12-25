@@ -482,6 +482,51 @@ describe('what is said about a book', () => {
     expect(state.facts.get(1)).toEqual(facts('Der Film'));
   });
 
+  it('fills the gaps of a sparse item from the other one about the same book', () => {
+    const state = noState();
+    const facts = (labels: object, articles: object = {}) => ({
+      labels,
+      articles,
+      year: null,
+      series: null,
+    });
+    const one = {
+      book: rated(1, 'Night Tide', 'Ann Lee'),
+      work: work(1, 'Night Tide', 'Ann Lee'),
+      doubles: [],
+    };
+    state.ratedFacts.set(7, facts({ en: 'Night Tide', it: 'Night Tide', de: 'Nachtflut' }));
+    state.facts.set(
+      1,
+      facts({ en: 'Night Tide', it: 'Marea notturna', de: 'Ebbe' }, { fr: 'Marée de nuit' }),
+    );
+    expect(withRatedFacts([one], state).facts.get(1)).toMatchObject({
+      labels: { en: 'Night Tide', it: 'Marea notturna', de: 'Nachtflut' },
+      articles: { fr: 'Marée de nuit' },
+    });
+    expect(needsOwnFacts(one, state)).toBe(true);
+    // The first volume of the series is not this book.
+    state.facts.set(1, facts({ en: 'Tide', it: 'Marea' }));
+    expect(withRatedFacts([one], state).facts.get(1)!.labels.it).toBe('Night Tide');
+    state.ratedFacts.set(
+      7,
+      facts({ en: 'Night Tide', it: 'Marea', de: 'Flut', fr: 'Marée', es: 'Pleamar' }),
+    );
+    expect(needsOwnFacts(one, state)).toBe(false);
+  });
+
+  it('has the titles that somebody has set right, and none where they are all wrong', () => {
+    const state = noState();
+    label(state, 498776, {
+      en: 'Das Urteil',
+      es: 'Frank Kafka',
+      de: 'Der Urteil',
+      it: 'La condanna',
+    });
+    const [made] = details([book(498776, 'The Judgment', 'Franz Kafka')], state);
+    expect(made!.titles).toEqual({ es: 'La condena', it: 'La condanna' });
+  });
+
   it('gives a book what Wikidata says of it at the number of another', () => {
     const state = noState();
     label(state, 2, { en: 'Night Tide', de: 'Nachtflut' }, { year: 1990 });
