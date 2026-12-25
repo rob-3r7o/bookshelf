@@ -70,6 +70,11 @@ describe('another version of a book the reader has', () => {
       book("Anne Rice's The Vampire Lestat: A Graphic Novel", 'Faye Perozich', linked),
     ],
     [
+      'a comic with the name of the author before a short title',
+      book('The Lottery', 'Shirley Jackson'),
+      book('Shirley Jackson\'s "The Lottery"', 'Miles Hyman', { ...comic, ...linked }),
+    ],
+    [
       'a comic that has the title and the author of the book, and says no more',
       book('Storm Front', 'Jim Butcher', { series: ['The Dresden Files', 1] }),
       book(
@@ -158,6 +163,16 @@ describe('another version of a book the reader has', () => {
       'the comics that a novel was made after',
       book('Rise of the Governor', 'Robert Kirkman', { also: ['The Walking Dead'] }),
       book('The Walking Dead, Vol. 1', 'Robert Kirkman', comic),
+    ],
+    [
+      'the comics whose name such a novel has in another language',
+      book('Rise of the Governor', 'Robert Kirkman', { titles: { it: 'The Walking Dead' } }),
+      book('The Walking Dead, Vol. 1', 'Robert Kirkman', comic),
+    ],
+    [
+      'the comics of a hero who has a novel too, though the same people read both',
+      book('Batman', 'Marie Lu'),
+      book('Batman: The Long Halloween', 'Jeph Loeb', { ...comic, ...linked }),
     ],
     [
       'a book with a subtitle after the same word',

@@ -7,7 +7,7 @@ import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import { linksOf, type Links } from './links.ts';
 import { peopleOf, type People } from './people.ts';
 import { volumesNamed } from './sets.ts';
-import { versionsIn, type FindVersion, type Version } from './versions.ts';
+import { authorsIn, versionsIn, type FindVersion, type Version } from './versions.ts';
 
 /** What is worked out once for a catalogue. */
 export interface CatalogueIndex {
@@ -77,19 +77,18 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     }
   const finder = finderOf(data);
   const names = data.series.map(titleKey);
-  const versionOf = versionsIn(data, finder, links, names, volumes, (at) => ({
+  const versionOf = versionsIn(data, links, names, volumes, (at) => ({
     series: seriesOf[at]!,
     number: numberOf[at]!,
   }));
   const versions = new Map<number, Version>();
   data.title.forEach((title, at) => {
-    const authors = authorsIn(data, at);
     const version = versionOf({
       at,
       title,
       genres: data.genre[at]!,
       series: seriesOf[at]! < 0 ? '' : data.series[seriesOf[at]!]!,
-      isBySame: (other) => authorsIn(data, other).some((author) => authors.includes(author)),
+      authors: authorsIn(data, at),
     });
     if (version !== null) versions.set(at, version);
   });
@@ -116,11 +115,6 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     found: new Map(),
   };
 }
-
-const authorsIn = ({ author }: Catalogue, at: number): readonly number[] => {
-  const one = author[at]!;
-  return typeof one === 'number' ? [one] : one;
-};
 
 /** Books that are no volume themselves and have the name of a series of their author. */
 function wholesIn(
@@ -227,7 +221,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       title,
       genres: genre,
       series: '',
-      isBySame: (other) => authorsIn(data, other).some((author) => authors.includes(author)),
+      authors,
     });
     if (version !== null) versions.set(known + i, version);
     else {

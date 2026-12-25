@@ -4,7 +4,6 @@
 // that it is a version, or be that of a comic, and name the other book in full; and unless it can be
 // no other, the two have an author or readers in common.
 import type { Catalogue } from '../../../model/discover/catalogue.ts';
-import type { Finder } from '../../../model/discover/finder.ts';
 import { genreMask } from '../../../model/discover/genres.ts';
 import { plainText, titleKey } from '../../../model/discover/text-key.ts';
 import type { Links } from './links.ts';
@@ -24,7 +23,7 @@ export interface Candidate {
   readonly genres: number;
   /** The name of its series, which may say "Manga". */
   readonly series: string;
-  readonly isBySame: (other: number) => boolean;
+  readonly authors: readonly number[];
 }
 
 const COMICS = genreMask(['comics']);
@@ -74,21 +73,65 @@ const LOOSE =
 const TELLING = 3;
 const UNIQUE = 5;
 
+export const authorsIn = ({ author }: Catalogue, at: number): readonly number[] => {
+  const one = author[at]!;
+  return typeof one === 'number' ? [one] : one;
+};
+
 export type FindVersion = (book: Candidate) => Version | null;
 
 /** `names`: the keys of the series; `volumes`: the books of each. */
 export function versionsIn(
   data: Catalogue,
-  finder: Finder,
   links: Links,
   names: readonly string[],
   volumes: readonly (readonly number[])[],
   placeOf: (at: number) => { series: number; number: number },
 ): FindVersion {
+  const isTitled = (id: number, key: string): boolean => titleKey(data.title[id]!) === key;
   /** By a title that is shown: one it is only recognised by may be that of its series. */
   const isCalled = (id: number, key: string): boolean =>
-    titleKey(data.title[id]!) === key ||
+    isTitled(id, key) ||
     Object.values(data.titles).some((titles) => titleKey(titles[id] ?? '') === key);
+  /** By title and further names; the finder's own index of all languages takes much longer to make. */
+  let titled: Map<string, number[]> | null = null;
+  const inEnglish = (key: string): readonly number[] => {
+    if (titled === null) {
+      titled = new Map();
+      const add = (title: string, id: number) => {
+        const of = titled!.get(titleKey(title));
+        if (of === undefined) titled!.set(titleKey(title), [id]);
+        else if (!of.includes(id)) of.push(id);
+      };
+      data.title.forEach(add);
+      for (const [id, title] of data.also) add(title, id);
+    }
+    return titled.get(key) ?? [];
+  };
+  /** The titles in other languages of the books by an author, as keys. */
+  const translated = new Map<number, [string, number][]>();
+  let booksBy: Map<number, number[]> | null = null;
+  const translatedBy = (author: number): [string, number][] => {
+    if (booksBy === null) {
+      booksBy = new Map();
+      for (let id = 0; id < data.author.length; id++)
+        for (const each of authorsIn(data, id)) {
+          const of = booksBy.get(each);
+          if (of === undefined) booksBy.set(each, [id]);
+          else of.push(id);
+        }
+    }
+    let known = translated.get(author);
+    if (known === undefined) {
+      known = (booksBy.get(author) ?? []).flatMap((id) =>
+        Object.values(data.titles).flatMap((titles): [string, number][] =>
+          titles[id] === undefined ? [] : [[titleKey(titles[id]), id]],
+        ),
+      );
+      translated.set(author, known);
+    }
+    return known;
+  };
   const areLinked = (a: number, b: number): boolean => {
     for (let slot = links.start[a]!; slot < links.start[a + 1]!; slot++)
       if (links.to[slot] === b) return true;
@@ -112,11 +155,23 @@ export function versionsIn(
     return found === undefined ? [] : volumes[found]!;
   };
 
-  return ({ at, title, genres, series: ownSeries, isBySame }) => {
+  return ({ at, title, genres, series: ownSeries, authors }) => {
     const isComic = (genres & COMICS) !== 0;
     if (!isComic && !MAYBE.test(title)) return null;
+    const isBySame = (id: number) => authorsIn(data, id).some((author) => authors.includes(author));
+    /** The catalogue is in English, a chart in the language of its country. */
+    const inOthers = (key: string): number[] =>
+      at >= 0
+        ? []
+        : authors.flatMap((author) =>
+            translatedBy(author).flatMap(([name, id]) => (name === key ? [id] : [])),
+          );
     const others = (key: string) =>
-      key === '' ? [] : finder.called(key).filter((id) => id !== at && !isOtherVolume(at, id));
+      key === ''
+        ? []
+        : [...inEnglish(key), ...inOthers(key)].filter(
+            (id, i, all) => id !== at && !isOtherVolume(at, id) && all.indexOf(id) === i,
+          );
     const near = (id: number) => isBySame(id) || (at >= 0 && areLinked(at, id));
     const parts = title.split(BREAK).filter((part) => part !== '');
 
@@ -135,6 +190,7 @@ export function versionsIn(
     let kind: Kind | null = null;
     const names: string[] = [];
     const shorter: string[] = [];
+    let owned = '';
     for (const part of parts) {
       const plain = plainText(part);
       const mayBe = MAYBE.test(part);
@@ -149,6 +205,7 @@ export function versionsIn(
       if (ends === undefined)
         for (const less of [part.replace(VOLUME, ''), part.replace(OWNER, '')])
           if (less !== part) shorter.push(titleKey(less));
+      if (OWNER.test(part)) owned = titleKey(part.replace(OWNER, ''));
     }
     if (kind === null && /\bmanga\b|graphic novel/i.test(ownSeries)) kind = 'retold';
     if (kind === null && !isComic) return null;
@@ -167,10 +224,14 @@ export function versionsIn(
       const shown = found.filter((id) => isCalled(id, key));
       const books =
         kind === null
-          ? shown.filter((id) => (data.genre[id]! & COMICS) === 0)
+          ? // In another language, novels are sometimes called like the comics they were made after.
+            shown.filter((id) => (data.genre[id]! & COMICS) === 0 && isTitled(id, key))
           : [...shown, ...found.filter((id) => !shown.includes(id))];
+      // "Batman" is a novel too, and readers of the comics may well like it.
+      const isTelling = kind !== null || key === all || key === owned || key.includes(' ');
+      const isLikely = isTelling ? near : isBySame;
       const original =
-        books.find(isBySame) ?? books.find(near) ?? (isSure(key) ? shown[0] : undefined);
+        books.find(isBySame) ?? books.find(isLikely) ?? (isSure(key) ? shown[0] : undefined);
       if (original !== undefined) return { of: [original], whole: kind === 'edition' && !isComic };
     }
     if (kind !== 'about') return null;
