@@ -218,6 +218,7 @@ describe('Wikidata', () => {
         : answer([
             { ol, item: text('Q1'), label: text('Night Tide (novel)', 'en') },
             { ol, item: text('Q1'), label: text('Marea notturna', 'it') },
+            { ol, item: text('Q1'), article: text('Marée de nuit (roman)', 'fr') },
             { ol, item: text('Q2'), label: text('Night Tide and others', 'en') },
           ]);
     });
@@ -227,6 +228,7 @@ describe('Wikidata', () => {
         11,
         {
           labels: { en: 'Night Tide', it: 'Marea notturna' },
+          articles: { fr: 'Marée de nuit' },
           year: 2001,
           series: { name: 'Tides', number: 2 },
         },

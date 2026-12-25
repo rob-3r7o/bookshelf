@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isTranslated,
   cleanTitle,
   isLatin,
   languagesOf,
@@ -138,6 +139,43 @@ describe('titles in other languages', () => {
       es: 'El rumor del mar',
       de: 'Nachtflut',
     });
+  });
+
+  it('come from the Wikipedia when the label only repeats the English one, then from an edition', () => {
+    const labels = { en: 'Night Tide', it: 'Night Tide', de: 'Nachtflut', fr: 'Night Tide' };
+    const known = {
+      labels,
+      articles: { it: 'Marea notturna', de: 'Die Flut', fr: 'Night Tide' },
+      editions: {
+        it: { title: 'Un altro titolo', subtitle: '' },
+        fr: { title: 'Marée de nuit', subtitle: '' },
+        es: { title: 'Night Tide', subtitle: '' },
+      },
+    };
+    expect(titles(known)).toEqual({ it: 'Marea notturna', de: 'Nachtflut', fr: 'Marée de nuit' });
+    // So the editions are asked for in French and Spanish.
+    const translated = (['it', 'de', 'fr', 'es'] as const).filter((language) =>
+      isTranslated('Night Tide', known, language),
+    );
+    expect(translated).toEqual(['it', 'de']);
+    expect(isTranslated('Night Tide', null, 'it')).toBe(false);
+    // The checks are the same as for a label.
+    expect(titles({ articles: { it: 'Marea bassa', de: 'Den lille tidevand' } })).toEqual({});
+  });
+
+  it('may differ from the English one by the article alone', () => {
+    const hobbit = (known: Partial<Translations>) =>
+      translatedTitles(
+        { work: 11, surname: 'lee', title: 'The Hobbit' },
+        { labels: {}, editions: {}, original: '', ...known },
+        () => 11,
+      );
+    expect(
+      hobbit({
+        labels: { it: 'Lo Hobbit', de: 'Hobbit', fr: 'The Hobbit' },
+        editions: { es: { title: 'El hobbit', subtitle: '' } },
+      }),
+    ).toEqual({ it: 'Lo Hobbit', es: 'El hobbit' });
   });
 
   it('are never those of another book, nor of another language', () => {

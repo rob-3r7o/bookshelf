@@ -191,6 +191,8 @@ export interface Named {
 export interface Translations {
   /** From Wikidata, for the work as a whole. */
   labels: Partial<Record<Language, string>>;
+  /** Of the article in the Wikipedia of that language. */
+  articles?: Partial<Record<TitleLanguage, string>> | undefined;
   /** Of one edition in that language. */
   editions: Partial<Record<Language, { title: string; subtitle: string } | null>>;
   /** The title it was written with, and in what language, if that is known. */
@@ -244,17 +246,50 @@ function withoutEnglish(title: string, english: string): string {
   return isSame ? slash[1]! : title;
 }
 
+/** The article that a title may begin with; "l'" stands without a space. */
+const ARTICLES: Readonly<Record<TitleLanguage, RegExp>> = {
+  it: /^(?:(?:il|lo|la|i|gli|le|un|uno|una) |(?:l|un)['’])/i,
+  de: /^(?:der|die|das|ein|eine) /i,
+  fr: /^(?:(?:le|la|les|un|une|des) |l['’])/i,
+  es: /^(?:el|la|los|las|un|una|unos|unas) /i,
+};
+
+/**
+ * Whether a title says more than the English one: "Lo Hobbit" does, "Hunger Games" for "The Hunger
+ * Games" does not.
+ */
+const saysMore = (title: string, english: string, language: TitleLanguage): boolean =>
+  titleKey(title) !== titleKey(english) ||
+  (ARTICLES[language].test(title) && plainText(title) !== plainText(english));
+
+/** "The Surgeon of Crowthorne" is Wikidata's Spanish label because nobody has written another. */
+const isEnglishLabel = (title: string, label: string | undefined): boolean =>
+  titleKey(title) === titleKey(label ?? '') && languagesOf(title).join() === 'en';
+
+/** Whether Wikidata or the Wikipedia of that language has a title that is not the English one. */
+export const isTranslated = (
+  english: string,
+  known: Pick<Translations, 'labels' | 'articles'> | null | undefined,
+  language: TitleLanguage,
+): boolean =>
+  [known?.labels[language], known?.articles?.[language]].some(
+    (title) =>
+      title !== undefined &&
+      isLatin(title) &&
+      !isEnglishLabel(title, known?.labels.en) &&
+      saysMore(plainTitle(title), english, language),
+  );
+
 /**
  * The titles of a book in the four languages. `owner` says which work has a title already, among
  * all the works of the same author, by its own title or one from Wikidata.
  */
 export function translatedTitles(
   book: Named,
-  { labels, editions, original }: Translations,
+  { labels, articles = {}, editions, original }: Translations,
   owner: (key: string, surname: string) => number | undefined,
 ): Partial<Record<TitleLanguage, string>> {
   const titles: Partial<Record<TitleLanguage, string>> = {};
-  const english = titleKey(book.title);
   const isOwn = (title: string) => {
     const other = owner(titleKey(title), book.surname);
     return other === undefined || other === book.work;
@@ -270,16 +305,15 @@ export function translatedTitles(
         [original, ...TITLE_LANGUAGES.map((other) => (other === language ? '' : labels[other]))]
           .map((other) => titleKey(other ?? ''))
           .includes(titleKey(title)));
-    const label = withRightLetters(labels[language] ?? '');
-    // "The Surgeon of Crowthorne" is Wikidata's Spanish label because nobody has written another.
-    const isEnglish =
-      titleKey(label) === titleKey(labels.en ?? '') &&
-      titleKey(label) !== english &&
-      languagesOf(label).join() === 'en';
-    if (label !== '' && isLatin(label) && !isEnglish && !isElsewhere(label)) {
-      const title = plainTitle(label);
-      // The same as in English: there is none, or nothing to add.
-      if (titleKey(title) !== english && isOwn(title)) titles[language] = title;
+    const said = [labels[language], articles[language]]
+      .map((title) => withRightLetters(title ?? ''))
+      .filter((title) => title !== '' && isLatin(title))
+      .filter((title) => !isEnglishLabel(title, labels.en) && !isElsewhere(title))
+      .map(plainTitle);
+    // The same as in English says little: often nobody has written another.
+    const other = said.find((title) => saysMore(title, book.title, language));
+    if (other !== undefined) {
+      if (isOwn(other)) titles[language] = other;
       continue;
     }
     if (
@@ -288,7 +322,7 @@ export function translatedTitles(
       languagesOf(original).join() === language &&
       !isElsewhere(original)
     ) {
-      if (titleKey(original) !== english && isOwn(original))
+      if (saysMore(original, book.title, language) && isOwn(original))
         titles[language] = plainTitle(original);
       continue;
     }
@@ -297,7 +331,7 @@ export function translatedTitles(
     const own = withoutEnglish(withRightLetters(edition.title), book.title);
     const title = plainTitle(own).replace(/(?<=\p{Ll}{3})\.$/u, '');
     const key = titleKey(title);
-    if (key.length < 2 || key === english || !isOwn(title)) continue;
+    if (key.length < 2 || !saysMore(title, book.title, language) || !isOwn(title)) continue;
     // Bound together, or a guide: "Dune / Dune Messiah".
     if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(own)) continue;
     if (!mayBeIn(title, language) || isElsewhere(title)) continue;

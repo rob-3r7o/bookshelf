@@ -15,6 +15,7 @@ import {
   withoutDoubles,
   type Chosen,
   type Details,
+  titleOf,
 } from './details.ts';
 import { findWorks } from './find-works.ts';
 import {
@@ -40,7 +41,7 @@ import {
 import { namedLikeSeries, namesShown, pensOf, withTwoNames } from './pen-names.ts';
 import { learn, refreshes, type State } from './state.ts';
 import { factsOf, namesOfPeople, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
-import { isLatin } from './titles.ts';
+import { isTranslated, isLatin } from './titles.ts';
 import type { Work } from './work-doc.ts';
 
 export interface Services {
@@ -223,7 +224,7 @@ export async function buildCatalogue(
       const { work } = one.rated ?? one.more;
       if (!work.languages.includes(LANGUAGE_CODES[language])) return false;
       if (language === 'en') return needsEnglishTitle(one, state) || hasForeignCover(work, state);
-      return state.facts.get(work.id)?.labels[language] === undefined;
+      return !isTranslated(titleOf(one, state) ?? work.title, state.facts.get(work.id), language);
     });
     open += await learn(
       state.editions[language],

@@ -13,6 +13,8 @@ export const WIKIDATA_ASKED = 400;
 export interface Facts {
   /** The labels, English among them. */
   labels: Partial<Record<TitleLanguage | 'en', string>>;
+  /** What the Wikipedias of the four languages call their article; not in the first files. */
+  articles?: Partial<Record<TitleLanguage, string>>;
   /** The earliest year of publication; null when none is known. */
   year: number | null;
   series: { name: string; number: number } | null;
@@ -42,10 +44,16 @@ const values = (ids: readonly string[]) => ids.map((id) => `"${id}"`).join(' ');
  * Films and other things made from books carry the number of the book now and then; editions and
  * volumes that are part of a work do not speak for all of it.
  */
-const labelsQuery = (ids: readonly string[]) => `SELECT ?ol ?item ?label WHERE {
+const titlesQuery = (ids: readonly string[]) => `SELECT ?ol ?item ?label ?article WHERE {
   VALUES ?ol { ${values(ids)} }
-  ?item wdt:P648 ?ol ; rdfs:label ?label .
-  FILTER(LANG(?label) IN (${LANGUAGES.map((language) => `"${language}"`).join(', ')}))
+  ?item wdt:P648 ?ol .
+  {
+    ?item rdfs:label ?label .
+    FILTER(LANG(?label) IN (${LANGUAGES.map((language) => `"${language}"`).join(', ')}))
+  } UNION {
+    VALUES ?wiki { ${TITLE_LANGUAGES.map((language) => `<https://${language}.wikipedia.org/>`).join(' ')} }
+    ?page schema:about ?item ; schema:isPartOf ?wiki ; schema:name ?article .
+  }
   FILTER NOT EXISTS { ?item wdt:P31 ?kind . VALUES ?kind { wd:Q11424 wd:Q5398426 wd:Q3331189 wd:Q24856 } }
 }`;
 
@@ -79,15 +87,18 @@ export async function factsOf(
   const itemOf = (ol: string, item: string) => {
     const known = items.get(ol) ?? new Map<string, Facts>();
     items.set(ol, known);
-    const entry = known.get(item) ?? { labels: {}, year: null, series: null };
+    const entry = known.get(item) ?? { labels: {}, articles: {}, year: null, series: null };
     known.set(item, entry);
     return entry;
   };
   const ids = works.map((id) => `OL${id}W`);
-  for (const row of await ask(client, labelsQuery(ids))) {
-    const language = row.label?.['xml:lang'] as (typeof LANGUAGES)[number] | undefined;
-    if (!row.ol || !row.item || !row.label || language === undefined) continue;
-    itemOf(row.ol.value, row.item.value).labels[language] ??= label(row.label.value);
+  for (const row of await ask(client, titlesQuery(ids))) {
+    if (!row.ol || !row.item) continue;
+    const entry = itemOf(row.ol.value, row.item.value);
+    const said = row.label?.['xml:lang'] as (typeof LANGUAGES)[number] | undefined;
+    if (row.label && said !== undefined) entry.labels[said] ??= label(row.label.value);
+    const wiki = row.article?.['xml:lang'] as TitleLanguage | undefined;
+    if (row.article && wiki !== undefined) entry.articles![wiki] ??= label(row.article.value);
   }
   for (const row of await ask(client, factsQuery(ids))) {
     if (!row.ol || !row.item) continue;

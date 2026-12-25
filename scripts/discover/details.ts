@@ -61,6 +61,12 @@ const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr
 /** "Untitled", "Untitled Gamache #18": announced, and without a title so far. */
 const NOT_YET = /^(?:untitled|unti(?:tled)?\b.*\d)$/i;
 
+/** All the titles that Wikidata and the Wikipedias have for a work. */
+const titlesIn = (facts: Facts | null | undefined): string[] => [
+  ...Object.values(facts?.labels ?? {}),
+  ...Object.values(facts?.articles ?? {}),
+];
+
 /** What Wikidata and Open Library's English edition call a work. */
 const englishNames = (work: Work, state: State): string[] =>
   [state.facts.get(work.id)?.labels.en, state.editions.en.get(work.id)?.title].filter(
@@ -204,7 +210,7 @@ export function withoutDoubles(
     const editions = TITLE_LANGUAGES.map(
       (language) => state.editions[language].get(work.id)?.title,
     );
-    for (const name of [...Object.values(state.facts.get(work.id)?.labels ?? {}), ...editions])
+    for (const name of [...titlesIn(state.facts.get(work.id)), ...editions])
       if (name !== undefined) called.add(bookKey(plainTitle(name), author));
   }
   return kept;
@@ -401,8 +407,8 @@ function addTitles(list: readonly Details[], chosen: readonly Chosen[], state: S
     else if (!sure && other !== work) owners.set(key, -1);
   };
   for (const book of list) {
-    const labels = state.facts.get(book.work.id)?.labels ?? {};
-    for (const title of Object.values(labels)) own(title, book.authors[0]!, book.work.id, false);
+    for (const title of titlesIn(state.facts.get(book.work.id)))
+      own(title, book.authors[0]!, book.work.id, false);
   }
   for (const book of list) own(book.title, book.authors[0]!, book.work.id, true);
   const ownerOf = (key: string, surname: string) => owners.get(`${key}|${surname}`);
@@ -423,13 +429,14 @@ function addTitles(list: readonly Details[], chosen: readonly Chosen[], state: S
 
   list.forEach((book, at) => {
     const { work } = book;
-    const labels = state.facts.get(work.id)?.labels ?? {};
+    const { labels = {}, articles } = state.facts.get(work.id) ?? {};
     const surname = surnameOf(book.authors[0]!);
     const original = chosen[at]!.rated?.book.original ?? '';
     book.titles = translatedTitles(
       { work: work.id, surname, title: book.title },
       {
         labels,
+        articles,
         original,
         editions: Object.fromEntries(
           editionsOf(book).flatMap(({ language, edition }) =>
