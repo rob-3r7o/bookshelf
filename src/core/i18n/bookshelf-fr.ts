@@ -627,17 +627,17 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_discover_charts_failed:
     'Impossible de charger les classements Apple Books de ce pays\u00a0: {}',
   bookshelf_discover_other_country: 'Choisir un autre pays',
-  bookshelf_discover_start_empty_title: 'Faites de ces suggestions les vôtres',
+  bookshelf_discover_start_empty_title: 'Des suggestions qui vous ressemblent',
   bookshelf_discover_start_empty:
     'Ajoutez les livres que vous avez lus et notez-les\u00a0: cette page choisira alors pour vous. En attendant, voici des livres que beaucoup de gens aiment.',
-  bookshelf_discover_start_unknown_title: 'Dites-moi ce que vous aimez',
+  bookshelf_discover_start_unknown_title: "Qu'aimez-vous\u00a0?",
   bookshelf_discover_start_unknown:
     'Vos livres en disent encore peu sur vos goûts. Notez-en quelques-uns que vous avez lus, ou marquez vos favoris, et les suggestions vous ressembleront.',
   bookshelf_discover_start_rate: 'Noter vos livres',
   bookshelf_discover_start_add: 'Ajouter des livres',
   bookshelf_discover_start_import: 'Importer depuis Goodreads ou une autre application',
   bookshelf_discover_footer:
-    "Établies sur cet appareil\u00a0: rien au sujet de vos livres n'est envoyé.",
+    "Suggestions établies sur cet appareil\u00a0: aucune information sur vos livres n'est envoyée.",
   bookshelf_discover_similar: 'Ses lecteurs ont aussi aimé',
   bookshelf_discover_i_read_it: "Je l'ai lu",
   bookshelf_discover_reading_now: 'Je le lis en ce moment',

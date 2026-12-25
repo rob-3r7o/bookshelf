@@ -616,7 +616,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_discover_shelf_empty: 'Aquí no hay nada por ahora.',
   bookshelf_discover_back_to_discover: 'Volver a Descubrir',
   bookshelf_discover_offline:
-    'No tienes conexión. Descubrir necesita Internet la primera vez; después funciona sin ella.',
+    'No tienes conexión. Descubrir necesita Internet la primera vez; después funciona sin conexión.',
   bookshelf_discover_failed:
     'No se han podido cargar las sugerencias. Comprueba la conexión e inténtalo de nuevo.',
   bookshelf_discover_loading: 'Buscando libros para ti…',
@@ -625,15 +625,14 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_discover_other_country: 'Elegir otro país',
   bookshelf_discover_start_empty_title: 'Haz tuyas estas sugerencias',
   bookshelf_discover_start_empty:
-    'Añade libros que hayas leído y califícalos: desde entonces esta página elegirá para ti. Mientras tanto, aquí tienes libros que gustan a mucha gente.',
-  bookshelf_discover_start_unknown_title: 'Dime qué te gusta',
+    'Añade libros que hayas leído y califícalos: a partir de ahí, esta página elegirá para ti. Mientras tanto, aquí tienes libros que gustan a mucha gente.',
+  bookshelf_discover_start_unknown_title: '¿Qué te gusta?',
   bookshelf_discover_start_unknown:
-    'Tus libros dicen todavía poco de tu gusto. Califica algunos que hayas leído o marca tus favoritos, y las sugerencias serán de verdad para ti.',
+    'Tus libros dicen todavía poco de tus gustos. Califica algunos que hayas leído o marca tus favoritos, y las sugerencias serán de verdad para ti.',
   bookshelf_discover_start_rate: 'Calificar tus libros',
   bookshelf_discover_start_add: 'Añadir libros',
   bookshelf_discover_start_import: 'Importar de Goodreads u otra aplicación',
-  bookshelf_discover_footer:
-    'Hechas en este dispositivo: nada sobre tus libros se envía a ningún sitio.',
+  bookshelf_discover_footer: 'Hechas en este dispositivo: no se envía nada sobre tus libros.',
   bookshelf_discover_similar: 'A sus lectores también les gustó',
   bookshelf_discover_i_read_it: 'Ya lo he leído',
   bookshelf_discover_reading_now: 'Lo estoy leyendo',
@@ -651,7 +650,7 @@ export const bookshelfEs: BookshelfTexts = {
     'Las sugerencias y las listas cambian, y este libro ya no está en ellas.',
   bookshelf_discover_hidden_title: 'Libros ocultos',
   bookshelf_discover_hidden_intro:
-    'Has dicho que estos libros no te interesan. No se sugieren, y dicen algo de tu gusto.',
+    'Has dicho que estos libros no te interesan. No se sugieren, y dicen algo de tus gustos.',
   bookshelf_discover_hidden_empty:
     'Ningún libro oculto. Cuando una sugerencia no te interese, dilo: quedará aquí y podrás recuperarla.',
   bookshelf_discover_hidden_count: 'Libros ocultos: {}',
@@ -663,7 +662,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_discover_about_how_2:
     'Lo que más cuenta son tus calificaciones y favoritos, y un poco más los libros que acabaste hace poco. Una nota baja o un libro abandonado cuentan en contra de los parecidos.',
   bookshelf_discover_about_how_3:
-    'También cuentan los géneros y autores que te gustan y cuánta gente lee un libro: cuanto menos se sabe de tu gusto, más pesa esto último.',
+    'También cuentan los géneros y autores que te gustan y cuánta gente lee un libro: cuanto menos se sabe de tus gustos, más pesa esto último.',
   bookshelf_discover_about_how_4:
     'Nunca se sugieren los libros que ya tienes, los de la papelera ni los ocultos. Algunas sugerencias cambian de un día para otro.',
   bookshelf_discover_about_basis: 'En qué se basan ahora',

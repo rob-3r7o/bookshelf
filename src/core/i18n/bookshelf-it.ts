@@ -555,7 +555,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_from_authors: 'Libri che non hai ancora',
   bookshelf_discover_from_new: "Usciti quest'anno o nei due precedenti",
   bookshelf_discover_from_trending: 'Cercati su Open Library',
-  bookshelf_discover_from_popular: 'I libri che hanno letto in più persone',
+  bookshelf_discover_from_popular: 'I libri letti da più persone',
   bookshelf_discover_how: 'Come funziona',
   bookshelf_discover_show_all: 'Mostra tutti',
   bookshelf_discover_show_all_of: 'Mostra tutti: {}',
@@ -599,7 +599,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_new_authors: 'Solo autori nuovi per me',
   bookshelf_discover_country: 'Paese delle classifiche',
   bookshelf_discover_none: 'Nessun libro corrisponde a tutti questi filtri.',
-  bookshelf_discover_relax: 'Allargando un filtro ce ne sono:',
+  bookshelf_discover_relax: 'Con un filtro in meno ce ne sono:',
   bookshelf_discover_relax_genre: 'Tutti i generi',
   bookshelf_discover_relax_length: 'Qualsiasi lunghezza',
   bookshelf_discover_relax_years: 'Qualsiasi anno',
@@ -616,15 +616,15 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_other_country: 'Scegli un altro Paese',
   bookshelf_discover_start_empty_title: 'Rendi tuoi questi suggerimenti',
   bookshelf_discover_start_empty:
-    'Aggiungi i libri che hai letto e dai loro un voto: da lì in poi questa pagina sceglierà per te. Intanto, ecco libri che piacciono a molti.',
-  bookshelf_discover_start_unknown_title: 'Dimmi cosa ti piace',
+    'Aggiungi i libri che hai letto e dai loro un voto: da lì in poi questa pagina sceglierà per te. Intanto, ecco alcuni libri che piacciono a molti.',
+  bookshelf_discover_start_unknown_title: 'Che cosa ti piace?',
   bookshelf_discover_start_unknown:
-    'Dai tuoi libri si capisce ancora poco dei tuoi gusti. Dai un voto a qualcuno che hai letto, o segna i preferiti, e i suggerimenti diventeranno davvero tuoi.',
+    'I tuoi libri dicono ancora poco dei tuoi gusti. Vota qualcuno di quelli che hai letto, o segna i preferiti, e i suggerimenti diventeranno davvero tuoi.',
   bookshelf_discover_start_rate: 'Vota i tuoi libri',
   bookshelf_discover_start_add: 'Aggiungi libri',
   bookshelf_discover_start_import: "Importa da Goodreads o da un'altra app",
   bookshelf_discover_footer:
-    'Creati su questo dispositivo: nulla dei tuoi libri viene inviato altrove.',
+    'Creati su questo dispositivo: nessun dato sui tuoi libri viene inviato altrove.',
   bookshelf_discover_similar: "Chi l'ha letto ha amato anche",
   bookshelf_discover_i_read_it: "L'ho letto",
   bookshelf_discover_reading_now: 'Lo sto leggendo',
@@ -671,7 +671,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_about_privacy_2:
     'Ciò che viene caricato è uguale per tutti: il catalogo e le classifiche, dal sito dati di Bookshelf.',
   bookshelf_discover_about_privacy_3:
-    'Copertine e descrizioni arrivano da Open Library e da Apple quando le guardi. Come ogni sito, questi vedono che cosa chiede il tuo dispositivo, ma nulla dei tuoi libri.',
+    'Copertine e descrizioni arrivano da Open Library e da Apple quando le guardi. Come ogni sito, vedono che cosa chiede il tuo dispositivo, ma non i tuoi libri.',
   bookshelf_discover_about_dates: 'Aggiornamento',
   bookshelf_discover_about_date_catalogue: 'Catalogo dei libri: {}',
   bookshelf_discover_about_date_charts: 'Classifiche, {}: {}',

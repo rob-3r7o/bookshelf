@@ -623,13 +623,13 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_years_recent: 'Seit 2000',
   bookshelf_discover_years_modern: '1950 bis 1999',
   bookshelf_discover_years_old: 'Vor 1950',
-  bookshelf_discover_new_authors: 'Nur für mich neue Autoren',
+  bookshelf_discover_new_authors: 'Nur Autoren, die ich noch nicht kenne',
   bookshelf_discover_country: 'Land der Charts',
   bookshelf_discover_none: 'Kein Buch passt zu allen diesen Filtern.',
   bookshelf_discover_relax: 'Mit einem Filter weniger gibt es welche:',
   bookshelf_discover_relax_genre: 'Alle Genres',
-  bookshelf_discover_relax_length: 'Jede Länge',
-  bookshelf_discover_relax_years: 'Jedes Jahr',
+  bookshelf_discover_relax_length: 'Alle Längen',
+  bookshelf_discover_relax_years: 'Alle Jahre',
   bookshelf_discover_relax_authors: 'Auch bekannte Autoren',
   bookshelf_discover_shelf_empty: 'Hier ist gerade nichts.',
   bookshelf_discover_back_to_discover: 'Zurück zu Entdecken',
@@ -641,17 +641,16 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_charts_failed:
     'Die Charts von Apple Books für dieses Land konnten nicht geladen werden: {}',
   bookshelf_discover_other_country: 'Anderes Land wählen',
-  bookshelf_discover_start_empty_title: 'Mach die Vorschläge zu deinen',
+  bookshelf_discover_start_empty_title: 'Damit die Vorschläge zu dir passen',
   bookshelf_discover_start_empty:
     'Füge Bücher hinzu, die du gelesen hast, und bewerte sie: Dann wählt diese Seite für dich aus. Bis dahin findest du hier Bücher, die viele mögen.',
-  bookshelf_discover_start_unknown_title: 'Sag mir, was dir gefällt',
+  bookshelf_discover_start_unknown_title: 'Was gefällt dir?',
   bookshelf_discover_start_unknown:
     'Deine Bücher verraten noch wenig über deinen Geschmack. Bewerte ein paar, die du gelesen hast, oder markiere Favoriten: Dann passen die Vorschläge zu dir.',
   bookshelf_discover_start_rate: 'Bücher bewerten',
   bookshelf_discover_start_add: 'Bücher hinzufügen',
   bookshelf_discover_start_import: 'Aus Goodreads oder einer anderen App importieren',
-  bookshelf_discover_footer:
-    'Entstanden auf diesem Gerät: Über deine Bücher wird nichts verschickt.',
+  bookshelf_discover_footer: 'Auf diesem Gerät erstellt: Über deine Bücher wird nichts verschickt.',
   bookshelf_discover_similar: 'Wer das Buch mochte, mochte auch',
   bookshelf_discover_i_read_it: 'Hab ich gelesen',
   bookshelf_discover_reading_now: 'Lese ich gerade',
@@ -682,7 +681,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_about_how_2:
     'Am meisten zählen deine Bewertungen und Favoriten, kürzlich gelesene Bücher etwas mehr. Eine schlechte Bewertung oder ein abgebrochenes Buch spricht gegen ähnliche.',
   bookshelf_discover_about_how_3:
-    'Auch Genres und Autoren, die du magst, zählen und wie viele ein Buch lesen. Je weniger über deinen Geschmack bekannt ist, desto mehr zählt Letzteres.',
+    'Es zählt auch, welche Genres und Autoren du magst und wie viele Menschen ein Buch gelesen haben. Je weniger über deinen Geschmack bekannt ist, desto mehr zählt Letzteres.',
   bookshelf_discover_about_how_4:
     'Bücher, die du schon hast, Bücher im Papierkorb und ausgeblendete werden nie vorgeschlagen. Ein paar Vorschläge wechseln von Tag zu Tag.',
   bookshelf_discover_about_basis: 'Worauf sie jetzt beruhen',
@@ -696,7 +695,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_about_privacy_1:
     'Die Vorschläge entstehen auf diesem Gerät. Deine Bücher, Bewertungen und Listen verlassen es nie.',
   bookshelf_discover_about_privacy_2:
-    'Geladen wird, was für alle gleich ist: der Katalog und die Charts, von der Datenseite von Bookshelf.',
+    'Geladen wird für alle dasselbe: der Katalog und die Charts, von der Datenseite von Bookshelf.',
   bookshelf_discover_about_privacy_3:
     'Titelbilder und Beschreibungen kommen von der Open Library und von Apple, wenn du sie ansiehst. Wie jede Website sehen diese, was dein Gerät bei ihnen abruft, aber nichts von deiner Bibliothek.',
   bookshelf_discover_about_dates: 'Aktualität',

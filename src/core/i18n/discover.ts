@@ -83,7 +83,7 @@ export const discover = {
   bookshelf_discover_start_empty_title: 'Make these suggestions yours',
   bookshelf_discover_start_empty:
     'Add books you have read and rate them: from then on, this page chooses for you. Until then, here are books that many people love.',
-  bookshelf_discover_start_unknown_title: 'Tell me what you like',
+  bookshelf_discover_start_unknown_title: 'What do you like?',
   bookshelf_discover_start_unknown:
     'Your books say little about your taste so far. Rate a few that you have read, or mark favourites, and the suggestions become yours.',
   bookshelf_discover_start_rate: 'Rate your books',
