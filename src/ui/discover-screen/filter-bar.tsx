@@ -39,13 +39,15 @@ export function ActiveFilters({
 }) {
   const active = activeFilters(filters);
   if (active.length === 0) return null;
-  // What is used here goes away: the focus goes on to the filter after it, else to the button that
-  // opens all of them.
+  // What is used here goes away: the focus goes on to the filter after it, else before it, else to
+  // the button that opens all of them. Not to "Clear filters", which goes away with the last but one.
   const followFocus = (event: MouseEvent<HTMLElement>) => {
-    const chip = event.currentTarget;
-    const next = chip.nextElementSibling ?? chip.previousElementSibling;
-    const target = active.length > 1 && chip.matches('.MuiChip-root') ? next : null;
-    (target instanceof HTMLElement ? target : document.getElementById(FILTER_BUTTON))?.focus();
+    const used = event.currentTarget;
+    const chips = [used.nextElementSibling, used.previousElementSibling].filter(
+      (each) => each instanceof HTMLElement && each.matches('.MuiChip-root'),
+    ) as HTMLElement[];
+    const next = used.matches('.MuiChip-root') ? chips[0] : undefined;
+    (next ?? document.getElementById(FILTER_BUTTON))?.focus();
   };
   return (
     <Box

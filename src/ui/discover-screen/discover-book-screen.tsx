@@ -354,7 +354,12 @@ function Choices({
         <Button
           color="inherit"
           sx={pillSx}
-          onClick={() => (isHidden ? actions.show(book) : actions.hide(book))}
+          onClick={({ currentTarget }) => {
+            // The same button in both states: Undo leads back to it.
+            const back = () => focusAfterUndo(() => currentTarget);
+            if (isHidden) actions.show(book, back);
+            else actions.hide(book, back);
+          }}
         >
           {td(isHidden ? 'bookshelf_discover_suggest_again' : 'bookshelf_discover_not_interested')}
         </Button>

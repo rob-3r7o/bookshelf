@@ -143,6 +143,30 @@ describe('the filters', () => {
     expect(document.activeElement).toBe(button('Filters'));
   });
 
+  it('that are taken away leave the focus on the one after or before, not on nothing', async () => {
+    await openDiscover('/discover?genre=crime,fantasy&length=medium');
+    await screen.findByTestId('active-filters');
+    const remove = (name: string) => {
+      button(`Remove filter: ${name}`).focus();
+      fireEvent.click(button(`Remove filter: ${name}`));
+    };
+    remove('Fantasy');
+    expect(document.activeElement).toBe(button('Remove filter: Crime and thrillers'));
+    // The last of two: "Clear filters", which stands after it, goes away too.
+    remove('251 to 500 pages');
+    expect(document.activeElement).toBe(button('Remove filter: Crime and thrillers'));
+  });
+
+  it('do not wait for a chart that does not come', async () => {
+    await openDiscover('/discover', { files: { 'charts/it.json': new Promise(() => {}) } });
+    await screen.findByTestId('shelf-foryou', {}, { timeout: 4000 });
+    fireEvent.click(button('Filters'));
+    fireEvent.click(await screen.findByRole('button', { name: 'Crime and thrillers' }));
+    await waitFor(() => expect(shelfTitles('foryou')).not.toContain('Thornwood'), {
+      timeout: 1500,
+    });
+  });
+
   it('do not add steps to the history, and Back brings them back', async () => {
     const { address, go, router } = await openDiscover('/statistics');
     await go('/discover');
