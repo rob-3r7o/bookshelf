@@ -14,29 +14,37 @@ concurrency:
   group: discover-data
   cancel-in-progress: false
 
-permissions:
-  contents: read
-  # Only for the first step.
-  actions: write
+# Each job has its own.
+permissions: {}
 
 jobs:
-  publish:
-    # A copy of the repository has no site of its own to publish to.
+  # GitHub stops the schedule of a public repository after 60 days without a commit. Switching the
+  # workflow on again starts them anew. This is a job of its own because only it may change workflows:
+  # the other one runs an action that is not GitHub's. Neither waits for the other.
+  keep-running:
     if: github.repository == 'rob-3r7o/bookshelf' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 60
-    env:
-      # Cloudflare account identifier; this is not a secret.
-      CLOUDFLARE_ACCOUNT_ID: c3923ca50ba8ea8307e6e3909d41e04f
+    timeout-minutes: 5
+    permissions:
+      actions: write
     steps:
-      # GitHub stops the schedule of a public repository after 60 days without a commit. Switching
-      # the workflow on again starts them anew.
       - name: Keep the schedule running
         continue-on-error: true
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh api -X PUT "repos/$GITHUB_REPOSITORY/actions/workflows/discover-data.yml/enable"
 
+  publish:
+    # A copy of the repository has no site of its own to publish to.
+    if: github.repository == 'rob-3r7o/bookshelf' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions:
+      contents: read
+    env:
+      # Cloudflare account identifier; this is not a secret.
+      CLOUDFLARE_ACCOUNT_ID: c3923ca50ba8ea8307e6e3909d41e04f
+    steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
