@@ -104,6 +104,39 @@ for (const layout of LAYOUTS) {
   });
 }
 
+test.describe('the desktop menu with large text', () => {
+  test.use({ viewport: { width: 1280, height: 720 } });
+
+  // In one of the app's own wide fonts, so that the names are as long on every machine.
+  for (const tag of ['de-DE', 'el', 'ru-RU']) {
+    test(`${tag}: whole names, on a second line where one is too short`, async ({ page }) => {
+      await useLanguage(page, tag);
+      await useFont(page, WIDE_FONT);
+      await page.goto(paths.discover);
+      const names = page.getByTestId('nav-drawer').locator('.MuiListItemText-primary');
+      await expect(names).toHaveCount(5);
+      await fontIsThere(page, WIDE_FONT);
+      const lines = () =>
+        names.evaluateAll((all) =>
+          all.map((name) =>
+            Math.round(
+              name.getBoundingClientRect().height / parseFloat(getComputedStyle(name).lineHeight),
+            ),
+          ),
+        );
+      // At the usual size nothing is different: one line each.
+      await expect.poll(lines).toEqual([1, 1, 1, 1, 1]);
+      await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+      await expect.poll(async () => Math.max(...(await lines()))).toBeGreaterThan(1);
+      expect(
+        await names.evaluateAll((all) =>
+          all.filter((name) => name.scrollWidth > name.clientWidth).map((name) => name.textContent),
+        ),
+      ).toEqual([]);
+    });
+  }
+});
+
 /** The labels of the bottom bar, as they are drawn, from left to right. */
 const bottomLabels = (page: Page) =>
   page.getByTestId('nav-bottom').evaluate((bar) =>
@@ -118,8 +151,44 @@ const bottomLabels = (page: Page) =>
       .map(({ href, left, right, box }) => ({ href, left, right, bottom: box.bottom })),
   );
 
+/** The words of the bottom bar that are broken in the middle, or not all on the screen. */
+const cutWords = (page: Page) =>
+  page.getByTestId('nav-bottom').evaluate((bar) =>
+    [...bar.querySelectorAll('.MuiBottomNavigationAction-label')].flatMap((label) => {
+      const range = document.createRange();
+      return [...label.textContent.matchAll(/\S+/g)].flatMap(({ 0: word, index }) => {
+        range.setStart(label.firstChild!, index);
+        range.setEnd(label.firstChild!, index + word.length);
+        const lines = new Set([...range.getClientRects()].map((r) => Math.round(r.top))).size;
+        const { left, right, bottom } = range.getBoundingClientRect();
+        return lines === 1 && left >= 0 && right <= innerWidth && bottom <= innerHeight
+          ? []
+          : [word];
+      });
+    }),
+  );
+
 test.describe('the bottom bar at 320 px with large text', () => {
   test.use({ viewport: { width: 320, height: 640 } });
+
+  // The five languages of Bookshelf's own texts, and Vietnamese, whose names take the most lines.
+  for (const tag of ['en-US', 'it-IT', 'de-DE', 'fr-FR', 'es-ES', 'vi-VN']) {
+    test(`${tag}, OpenDyslexic at 200% and 150%: whole words, all on the screen`, async ({
+      page,
+    }) => {
+      await useLanguage(page, tag);
+      await useFont(page, 'OpenDyslexic');
+      await page.goto(paths.discover);
+      await expect(page.locator('html')).toHaveAttribute('lang', tag);
+      await expect(page.getByTestId('nav-bottom').locator('a')).toHaveCount(3);
+      await fontIsThere(page, 'OpenDyslexic');
+      await page.addStyleTag({ content: '* { transition: none !important; }' });
+      for (const size of ['32px', '24px']) {
+        await page.evaluate((s) => (document.documentElement.style.fontSize = s), size);
+        await expect.poll(() => cutWords(page)).toEqual([]);
+      }
+    });
+  }
 
   // Long words (de, el, ru), right to left (ar, he), and wide fonts.
   for (const [tag, font] of [
@@ -153,8 +222,9 @@ test.describe('the bottom bar at 320 px with large text', () => {
               ),
             ),
           );
-      // Larger than at the usual size, though not twice: three words share 320 px.
-      await expect.poll(smallest).toBeGreaterThan(16);
+      // Larger than at the usual size (12 and 14 px), though not twice: three words share 320 px.
+      // OpenDyslexic is far wider than the other fonts, and its letters stop at 15.4 px.
+      await expect.poll(smallest).toBeGreaterThan(font === 'OpenDyslexic' ? 14 : 16);
 
       await expect
         .poll(async () => {

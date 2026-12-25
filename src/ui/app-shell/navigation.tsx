@@ -14,6 +14,7 @@ import {
 } from '@mui/material';
 import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
+import { useThemePrefs } from '../theme-context';
 import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from './nav-items';
 import type { Section } from './routes';
 
@@ -24,6 +25,8 @@ const RAIL_WIDTH = 88;
 const DRAWER_WIDTH = 256;
 
 export function BottomNav({ section }: { section: Section }) {
+  // OpenDyslexic is much wider than the other fonts: its letters stop growing sooner.
+  const cap = useThemePrefs((s) => s.fontFamily === 'OpenDyslexic') ? '4.8vw' : '6vw';
   return (
     <Paper
       component="nav"
@@ -49,8 +52,8 @@ export function BottomNav({ section }: { section: Section }) {
           // three of them would push each other off the screen.
           '& .MuiBottomNavigationAction-root': { minWidth: 'max-content', px: 0.5 },
           '& .MuiBottomNavigationAction-label': {
-            fontSize: 'min(0.75rem, 6vw)',
-            '&.Mui-selected': { fontSize: 'min(0.875rem, 6vw)' },
+            fontSize: `min(0.75rem, ${cap})`,
+            '&.Mui-selected': { fontSize: `min(0.875rem, ${cap})` },
           },
           // With large text the places are as wide as their words need, and a word that still does
           // not fit (in a wide font such as OpenDyslexic) goes on a second line.
@@ -119,15 +122,12 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
                 </ListItemIcon>
                 <ListItemText
                   primary={t(label)}
-                  // The narrow rail breaks a long name (German, Greek) rather than cutting it.
+                  // A long name (German, Greek, large text) is broken rather than cut.
                   sx={{ m: 0, maxWidth: '100%', textAlign: wide ? 'left' : 'center' }}
                   slotProps={{
                     primary: {
                       variant: wide ? 'body1' : 'caption',
-                      noWrap: wide,
-                      sx: wide
-                        ? {}
-                        : { display: 'block', hyphens: 'auto', overflowWrap: 'anywhere' },
+                      sx: { display: 'block', hyphens: 'auto', overflowWrap: 'anywhere' },
                     },
                   }}
                 />
