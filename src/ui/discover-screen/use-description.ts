@@ -1,10 +1,7 @@
 // The description of a suggested book, asked for when its page is open. No Dart counterpart.
 import { useEffect, useState } from 'react';
 import type { DiscoverBook } from '../../logic/discover/contract';
-import {
-  describeSuggestion,
-  type SuggestionDescription,
-} from '../../logic/discover/describe-suggestion';
+import type { SuggestionDescription } from '../../logic/discover/describe-suggestion';
 import type { ChartCountry } from '../../model/discover/countries';
 import { useAppStores, type AppStores } from '../app-shell/app-stores';
 
@@ -39,15 +36,21 @@ export function useDescription(
   useEffect(() => {
     if (!hasSource || isLoaded) return undefined;
     const abort = new AbortController();
-    void describeSuggestion(book, country, { signal: abort.signal, language }).then((result) => {
-      if (abort.signal.aborted) return;
-      if (result.kind !== 'error') {
-        const known = kept.get(app) ?? new Map<string, SuggestionDescription>();
-        kept.set(app, known.set(name, result));
-        if (known.size > MAX_KEPT) known.delete(known.keys().next().value!);
-      }
-      setLoaded({ name, result });
-    });
+    // Loaded here, because only the page of a book needs what cleans the texts of Apple.
+    void import('../../logic/discover/describe-suggestion')
+      .then(({ describeSuggestion }) =>
+        describeSuggestion(book, country, { signal: abort.signal, language }),
+      )
+      .catch((): SuggestionDescription => ({ kind: 'error', reason: 'network', offline: true }))
+      .then((result) => {
+        if (abort.signal.aborted) return;
+        if (result.kind !== 'error') {
+          const known = kept.get(app) ?? new Map<string, SuggestionDescription>();
+          kept.set(app, known.set(name, result));
+          if (known.size > MAX_KEPT) known.delete(known.keys().next().value!);
+        }
+        setLoaded({ name, result });
+      });
     return () => abort.abort();
   }, [app, book, hasSource, country, language, name, isLoaded, tries]);
   return {
