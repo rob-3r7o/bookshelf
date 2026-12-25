@@ -1,0 +1,59 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Bookshelf: data for Discover</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+      }
+      body {
+        max-width: 40rem;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        font:
+          1rem/1.5 system-ui,
+          sans-serif;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Bookshelf: data for Discover</h1>
+    <p>
+      These are the data files behind the Discover pages of
+      <a href="https://github.com/rob-3r7o/bookshelf">Bookshelf</a>, an open-source app to keep
+      track of the books you read. The app loads them and makes its suggestions on your device;
+      nothing about your books is sent here. The files are renewed once a day.
+    </p>
+    <h2>Files and sources</h2>
+    <ul>
+      <li>
+        <code>v1/charts/&lt;country&gt;.json</code>, such as <a href="v1/charts/it.json">it</a> or
+        <a href="v1/charts/us.json">us</a>: the charts of
+        <a href="https://www.apple.com/apple-books/">Apple Books</a>, and what has climbed in them
+        in the last days. Titles, names and covers belong to their owners.
+      </li>
+      <li>
+        <a href="v1/trending.json"><code>v1/trending.json</code></a
+        >: the works that readers of
+        <a href="https://openlibrary.org/trending">Open Library</a> look at most this week.
+      </li>
+      <li>
+        <code>v1/books.json</code>, once it is there: about 20,000 books and which of them the same
+        readers like. Made from
+        <a href="https://github.com/zygmuntz/goodbooks-10k">goodbooks-10k</a> by Zygmunt Zając, with
+        data of <a href="https://openlibrary.org">Open Library</a> and
+        <a href="https://www.wikidata.org">Wikidata</a>; changed. This file is under the same
+        licence as goodbooks-10k,
+        <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="license">CC BY-SA 4.0</a>.
+      </li>
+    </ul>
+    <p>
+      Bookshelf is not connected with Apple, Open Library or Wikidata. The scripts that make the
+      files are in
+      <a href="https://github.com/rob-3r7o/bookshelf/tree/main/scripts/discover">scripts/discover</a
+      >.
+    </p>
+  </body>
+</html>

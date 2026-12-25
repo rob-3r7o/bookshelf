@@ -1,0 +1,54 @@
+# The data of Discover
+
+The Discover pages of the app load a few data files from <https://data.bookshelf-1ep.pages.dev>.
+These scripts make them, every morning, on GitHub
+([`discover-data.yml`](../../.github/workflows/discover-data.yml)). The files are not in this
+repository. Their formats, and the parsers that the app and these scripts share, are in
+[`src/model/discover`](../../src/model/discover).
+
+| File                       | What it is                                                            | Source                                                                        |
+| -------------------------- | --------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
+| `v1/charts/<country>.json` | The charts of a country, by genre in the larger ones, and what climbs | [Apple Books](https://www.apple.com/apple-books/), the public feeds of iTunes |
+| `v1/trending.json`         | What readers look at most this week                                   | [Open Library](https://openlibrary.org/trending)                              |
+| `state/history.json`       | The chart of all books of the last 21 days, only for the job          | The runs before                                                               |
+| `state/files.json`         | All files with their SHA-256, only for the job                        |                                                                               |
+
+## The steps
+
+`node scripts/discover/job.ts <step> <folder>`
+
+1. `state` fills the empty folder with what the site has now. The site is the only place where the
+   history is, so anything wrong with it ends the job. Only when the site has nothing at all does the
+   job start anew.
+2. `charts` fetches the charts and the trending list, about 390 requests in three minutes. A country
+   that fails keeps its last file; with fewer than 30 countries the job ends.
+3. `check` reads every file with the app's parsers, then adds the pages in `pages/` and the list of
+   the files. After this the folder may be published.
+4. `live` waits until the site serves exactly the files of the folder.
+
+When something can be published but needs somebody to look at it, such as a country without a new chart
+for a week, the run publishes it and ends as failed. The summary of the run says why.
+
+## On your own computer
+
+The Node that the app needs is enough, without its packages. This does the first three steps and
+publishes nothing:
+
+```sh
+node scripts/discover/job.ts all /tmp/site
+```
+
+The folder must be empty or not there yet. The tests are in `tests/scripts/discover` and need no
+network.
+
+## Good to know
+
+- Days are those of UTC. A second run on the same day replaces the first.
+- `climbing` compares with the chart of a week ago, or the nearest day to it that is 2 to 14 days old.
+  It has the books on place 60 or better that are at least 5 places up, ordered by the quotient of the
+  two places: from 10 to 5 counts as much as from 60 to 30. A book that was not in the chart counts as
+  one place below the last. At most 40 books.
+- Erotica is left out everywhere, and so are fakes, whose titles have letters struck through.
+- `apple-genres.ts` has the table from Apple's genres to ours. When Apple adds one, the summary of the
+  run names it.
+- For a change that older versions of the app cannot read, make a folder `v2/` and keep `v1/`.
