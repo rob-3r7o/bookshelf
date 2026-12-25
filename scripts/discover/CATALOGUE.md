@@ -97,7 +97,8 @@ reader (`guard.ts`, `choose.ts`):
   the file already, unless the ratings have it. The first file shows everything: please read it.
 
 `by-hand.ts` is the list of what somebody has found all the same: works never to be shown, titles and
-names set right, translated titles, items of Wikidata that are about another book, and real books that
+names set right, translated titles, wrong titles of a source, works without a
+usable cover, years, items of Wikidata that are about another book, and real books that
 nothing speaks for yet: those only while the work has the title and the author of the list. One line there, and a run by hand with "now".
 
 The report of every run names what these rules left out, the books that are new, the titles that have

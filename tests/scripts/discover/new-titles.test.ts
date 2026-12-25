@@ -6,6 +6,7 @@ import {
   worksToConfirm,
   type WaitingTitles,
 } from '../../../scripts/discover/new-titles';
+import { NO_COVER, WRONG_TITLES } from '../../../scripts/discover/by-hand';
 import { noState } from '../../../scripts/discover/state';
 import { work } from './works';
 
@@ -123,4 +124,58 @@ describe('the English title of a book that nobody has rated', () => {
     expect(shown('Buy the Course')).toBe('The Night Tide');
     expect(shown('The Tide at Night', 'The Tide at Night')).toBe('The Tide at Night');
   });
+});
+
+describe('the lists by hand', () => {
+  const detailOf = (id: number, title: string, labels: Record<string, string>) => {
+    const state = noState();
+    state.facts.set(id, { labels, articles: {}, year: null, series: null });
+    const chosen: Chosen[] = [
+      {
+        more: {
+          work: work(id, title, 'Ann Lee', { cover: 7 }),
+          author: 'Ann Lee',
+          year: 2001,
+          worth: 1,
+          kind: 'known',
+        },
+      },
+    ];
+    return detailsOf(chosen, state, { thisYear: 2026, ratingsOf: () => 4 })[0]!;
+  };
+
+  it('take away what a source says wrongly, and nothing else', () => {
+    const [id, wrong] = [...WRONG_TITLES].find(([, { es }]) => es !== undefined)!;
+    expect(detailOf(id, 'Night Tide', { es: wrong.es! }).titles.es).toBeUndefined();
+    expect(detailOf(id, 'Night Tide', { es: 'La marea alta' }).titles.es).toBe('La marea alta');
+    expect(detailOf(1, 'Night Tide', { es: wrong.es! }).titles.es).toBeDefined();
+  });
+
+  it('take away covers that show nothing', () => {
+    expect(detailOf([...NO_COVER][0]!, 'Night Tide', {}).cover).toBe(0);
+    expect(detailOf(1, 'Night Tide', {}).cover).toBe(7);
+  });
+});
+
+it('writes letters with their accents as one', () => {
+  const { title, authors, titles } = assemble(
+    [
+      {
+        work: 1,
+        title: 'Mare\u0301e',
+        authors: ['E\u0301va Lee'],
+        year: 2001,
+        pages: 0,
+        cover: 0,
+        genre: 0,
+        readers: 50,
+        series: null,
+        titles: { fr: 'Mare\u0301e haute' },
+        also: [],
+        like: [],
+      },
+    ],
+    '2026-12-25',
+  );
+  expect([title[0], authors[0], titles.fr?.[0]]).toEqual(['Marée', 'Éva Lee', 'Marée haute']);
 });

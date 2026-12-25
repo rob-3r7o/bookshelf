@@ -23,8 +23,9 @@ import {
   shortTitle,
   translatedTitles,
   isTranslated,
+  type Translations,
 } from './titles.ts';
-import { NOT_THEIR_FACTS, TITLES, TRANSLATIONS, YEARS } from './by-hand.ts';
+import { NO_COVER, NOT_THEIR_FACTS, TITLES, TRANSLATIONS, WRONG_TITLES, YEARS } from './by-hand.ts';
 import { isCrude, isFit } from './guard.ts';
 import type { Facts } from './wikidata.ts';
 import type { Work } from './work-doc.ts';
@@ -156,7 +157,9 @@ export function hasForeignCover(work: Work, state: State): boolean {
  * the English editions are often title pages and library bindings, but better than a translation.
  */
 const coverOf = (work: Work, state: State): number =>
-  (hasForeignCover(work, state) && state.editions.en.get(work.id)?.cover) || work.cover;
+  NO_COVER.has(work.id)
+    ? 0
+    : (hasForeignCover(work, state) && state.editions.en.get(work.id)?.cover) || work.cover;
 
 /**
  * The title that the catalogue shows: the English one, or for books that were never translated the
@@ -618,8 +621,8 @@ function addTitles(
     const surname = surnameOf(book.authors[0]!);
     const original = chosen[at]!.rated?.book.original ?? '';
     book.titles = translatedTitles(
-      { work: work.id, surname, title: book.title },
-      {
+      { work: work.id, surname, author: book.authors[0]!, title: book.title },
+      withoutWrong(work.id, {
         labels: fitOnly(labels, unfit),
         articles: fitOnly(articles ?? {}, unfit),
         original,
@@ -628,7 +631,7 @@ function addTitles(
             claims.get(claimOf(book, language, edition.title)) === 1 ? [[language, edition]] : [],
           ),
         ),
-      },
+      }),
       ownerOf,
     );
     for (const [language, title] of Object.entries(TRANSLATIONS.get(work.id) ?? {}))
@@ -672,6 +675,24 @@ function addTitles(
   holdNewTranslations(list, chosen, state, newTitles);
   // One of the last catalogue may be that of another book now.
   keepOwnNames(list);
+}
+
+/** What the sources say, but for the titles that somebody has found to be wrong. */
+function withoutWrong(work: number, said: Translations): Translations {
+  const wrong = WRONG_TITLES.get(work);
+  if (wrong === undefined) return said;
+  const keyOf = (title: string) => titleKey(plainTitle(title));
+  const right = { ...said, labels: { ...said.labels }, articles: { ...said.articles } };
+  right.editions = { ...said.editions };
+  for (const language of TITLE_LANGUAGES) {
+    if (wrong[language] === undefined) continue;
+    const isWrong = (title = '') => keyOf(title) === keyOf(wrong[language]!);
+    if (isWrong(right.labels[language])) delete right.labels[language];
+    if (isWrong(right.articles[language])) delete right.articles[language];
+    if (isWrong(right.editions[language]?.title)) delete right.editions[language];
+    if (isWrong(right.original)) right.original = '';
+  }
+  return right;
 }
 
 /** Few change the title of an article, and it is seen at once. The ratings stay as they are. */
