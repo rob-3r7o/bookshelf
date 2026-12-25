@@ -45,7 +45,8 @@ const VOLUME = new RegExp(
   `(?<= |^)(?:(?:${VOLUME_WORDS}) (\\d+|[a-z]+)|(?:number|numero|no|nr|n) (\\d+))(?= |$)`,
   'g',
 );
-const COUNTS: Readonly<Record<string, string>> = Object.fromEntries(
+/** Numbers as words, as `plainText` writes them. */
+export const COUNTS: Readonly<Record<string, string>> = Object.fromEntries(
   [
     'one i uno prima primo erster eins un premier premiere primera primero',
     'two ii due seconda secondo zwei zweiter deux dos segunda segundo',
