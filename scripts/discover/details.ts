@@ -12,7 +12,7 @@ import type { LeftOut, More, Rated } from './choose.ts';
 import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
 import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
 import { SEVERAL } from './match.ts';
-import { bookKey, VOLUMES } from './more-books.ts';
+import { bookKey, VOLUMES, firstYear } from './more-books.ts';
 import type { NewTitles } from './new-titles.ts';
 import type { State } from './state.ts';
 import {
@@ -25,7 +25,15 @@ import {
   isTranslated,
   type Translations,
 } from './titles.ts';
-import { NO_COVER, NOT_THEIR_FACTS, TITLES, TRANSLATIONS, WRONG_TITLES, YEARS } from './by-hand.ts';
+import {
+  NO_COVER,
+  NOT_FOR_CHILDREN,
+  NOT_THEIR_FACTS,
+  TITLES,
+  TRANSLATIONS,
+  WRONG_TITLES,
+  YEARS,
+} from './by-hand.ts';
 import { isCrude, isFit } from './guard.ts';
 import type { Facts } from './wikidata.ts';
 import type { Work } from './work-doc.ts';
@@ -434,7 +442,10 @@ export function detailsOf(
       return {
         ...details,
         authors: coAuthors(book.authors, work),
-        year: book.year !== 0 ? book.year : yearOf(work, work.year, facts?.year, thisYear),
+        year:
+          book.year !== 0
+            ? book.year
+            : yearOf(work, firstYear(work, thisYear), facts?.year, thisYear),
         genre: genresOfShelves(book.shelves).mask,
         readers: readersOf(Math.log10(Math.max(1, book.ratings))),
         series:
@@ -456,6 +467,7 @@ export function detailsOf(
   for (const book of list) {
     book.pages = pagesOf(book.pages, book.genre);
     book.year = YEARS.get(book.work.id) ?? book.year;
+    if (NOT_FOR_CHILDREN.has(book.work.id)) book.genre &= ~genreMask(['children']);
   }
   if (newTitles) keepOldTitles(list, chosen, state, newTitles);
   // Mostly these are translations of the title. Somebody should have a look at them all the same.

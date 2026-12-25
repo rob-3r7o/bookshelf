@@ -246,6 +246,10 @@ const ELSEWHERE = /(?<!\p{L})(?:[Hh]et|[Ee]en|og|med(?!\.)|ikke|och|på|lille)(?
 /** "um" is a word of German as well. */
 const PORTUGUESE =
   /(?<!\p{L})(?:[Uu]ma?|não|do|ao|[Aa]s(?= \p{Lu}\p{Ll}+ d[aeo])|[Ss]obre a|o(?= \p{Lu}\p{Ll}+ que))(?!\p{L})/u;
+/** Catalan is filed under Spanish: these letters and words are not Spanish. */
+const CATALAN = /[àò]|(?<!\p{L})(?:amb|els|dels)(?!\p{L})/iu;
+/** Letters that got lost: 'Nur f"unf Minuten', "Der gro©e Meaulnes". */
+const BROKEN = /\p{L}["©®¤¿¡]\p{L}/u;
 /** Neither French nor German, but for the German "los". */
 const SPANISH = /(?<!\p{L})(?:del|[Ee]l|las)(?!\p{L})/u;
 
@@ -276,7 +280,7 @@ function isEnglishWithSubtitle(title: string, english: string, language: TitleLa
 
 /** Editions in two languages: "El Patito Feo/ the Ugly Duckling", "Voz en el VientoA Voice in the Wind". */
 function withoutEnglish(title: string, english: string): string {
-  const before = title.slice(0, -english.length);
+  const before = title.slice(0, -english.length).replace(/(?<=\p{Ll})(?:An?|The) $/u, '');
   if (english.length > 7 && title.endsWith(english) && /\p{Ll}$/u.test(before)) return before;
   // Written so for two languages: "Error Humano/ Human Error", "Regreso a Irlanda /Sheltering Rain".
   const two = /^([^/]*[^\s/])(?:\/ | \/)(?=\S)[^/]+$/.exec(title);
@@ -386,6 +390,8 @@ export function translatedTitles(
     /** The title of another language that somebody filed under this one as well. */
     const isElsewhere = (title: string) =>
       ELSEWHERE.test(title) ||
+      BROKEN.test(title) ||
+      (language === 'es' && CATALAN.test(title)) ||
       (language !== 'de' && PORTUGUESE.test(title)) ||
       ((language === 'fr' || language === 'de') && SPANISH.test(title)) ||
       isEnglishWithSubtitle(title, book.title, language) ||

@@ -18,6 +18,8 @@ export const NEVER_SHOWN: ReadonlyMap<number, string> = new Map([
   [14949025, 'Dr. Seuss’s ABC: a second entry'],
   [441970, 'The Golden Ass: a second entry, by "Ovid"'],
   [15395994, 'Oliver Twist, told again for children'],
+  [17648509, 'Anna and the French Kiss: a second entry'],
+  [11326425, 'The Street Lawyer, shortened for learners of English'],
   [669814, 'cover not fit to be shown'],
   [9055787, '"Il Principle": The Prince has another entry'],
 ]);
@@ -73,13 +75,31 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
   [15110818, 'Der Zug war pünktlich'],
   [9063544, 'Testaments Betrayed'],
   [29874991, 'Menschenkenntnis'],
-  [31326887, 'Dylan Dog: Fra la vita e la morte'],
+  [31326887, 'Dylan Dog. Fra la vita e la morte'],
+  [1948782, 'Good Old Secret Seven'],
+  [498793, 'Tagebücher 1910–1923'],
   [39384104, 'Oliva Denaro'],
 ]);
 
-/** Years where the ratings have a wrong one. */
+/** Years where the sources have a wrong one. */
 export const YEARS: ReadonlyMap<number, number> = new Map([
   [5833929, 2005], // Valiant: that of "Tithe"
+  [644246, 1827], // The Betrothed
+  [78009, 1840], // The Pathfinder
+  [14868861, 1848], // Dombey and Son
+  [15202029, 1874], // Quatrevingt-treize
+  [4234947, 1939], // Ben and Me
+  [39560, 1976], // Moments of Being
+  [15197444, 2000], // Unashamed: Rahab
+  [39350, 1933], // Password to Larkspur Lane
+  [39433, 1933], // The Sign of the Twisted Candles
+  [16654103, 2012], // In a Glass Grimmly
+  [16667094, 2011], // The Reluctant Vampire
+  [16793401, 2010], // Slappy New Year!
+  [17364324, 2016], // We Found a Hat
+  [19667287, 2015], // Under the Udala Trees
+  [18146886, 2017], // Quests for Glory
+  [15383089, 2008], // Escape from the Forest
 ]);
 
 /** Translated titles; null where the sources have a wrong one and none is right for sure. */
@@ -191,6 +211,21 @@ export const TRANSLATIONS: ReadonlyMap<
   [72325, { es: 'La venganza de los gnomos' }],
   [8115287, { de: 'Die Invasion' }],
   [971132, { fr: 'Comme Dieu le veut' }],
+  [644246, { it: 'I promessi sposi' }],
+  [2227893, { de: 'Der große Meaulnes' }],
+  [810249, { de: 'Geliebter Tyrann' }],
+  [
+    8115823,
+    { fr: 'Le Mystère de la pyramide de fromage', es: 'El misterio de la pirámide de queso' },
+  ],
+  [15197522, { es: 'Linaje de gracia' }],
+  [181818, { es: 'Una pequeña ciudad de Alemania' }],
+  [1168017, { es: 'La hija del clérigo' }],
+  [472742, { es: 'Rosa de sangre' }],
+  [54115, { it: 'Autobiografia' }],
+  [76399, { it: "San Francesco d'Assisi" }],
+  [679942, { it: 'Elogio della follia' }],
+  [11675949, { es: 'Sueño en el pabellón rojo' }],
   // The same as the English one, or not known.
   [1948425, { fr: null }], // The Secret Seven: one of the Famous Five
   [31326887, { it: null }], // Dylan Dog: Fra la vita e la morte
@@ -223,6 +258,20 @@ export const WRONG_TITLES: ReadonlyMap<
   number,
   Readonly<Partial<Record<TitleLanguage, string>>>
 > = new Map<number, Partial<Record<TitleLanguage, string>>>([
+  [496120, { de: 'Nur f"unf minuten ruh\'.' }], // Five Minutes' Peace
+  [
+    72260,
+    { es: 'Goosebumps: Egg Monsters From Mars (escalofrios: Los Monstruos Oviparos De Marte)' },
+  ], // Egg Monsters from Mars
+  [72242, { de: 'Mord im Mai. Das Unheil kommt auf leisen Rollen' }], // Fear Street - The Confession
+  [45842, { es: 'Històries de fantasmes' }], // Roald Dahl's Book of Ghost Stories
+  [817970, { es: 'Club de Las Canguro 23 - Dawn Se Va a California' }], // Dawn on the Coast
+  [1455259, { it: '"Sonetti"' }], // Poems by John Keats
+  [15033689, { es: 'Junie B. Jones, cap de menjador' }], // Junie B., First Grader: Boss of Lunch
+  [15949216, { fr: 'La Aventura De Niguel Littin' }], // Clandestine in Chile: The Adventures of Miguel Littín
+  [18146886, { es: 'La escuela del Bien y del Mal Vol. 4' }], // Quests for Glory
+  [549600, { de: 'Die Cappuccino-Jahre. Ein Adrian-Mole' }], // Adrian Mole
+  [56888, { de: 'Barrayar, Band 2' }], // Young Miles
   [679359, { de: 'Fragile Things: Short Fictions & Wonders' }],
   [17633397, { de: 'The Benedict Option: A Strategy for Christians in a Post-Christian Nation' }],
   [81634, { es: 'Miseria' }], // Misery
@@ -316,6 +365,11 @@ export const WRONG_TITLES: ReadonlyMap<
   [1948590, { de: 'Geheimnis um …' }], // The Mystery of the Invisible Thief
   [21684840, { de: 'Malm,Pipeline' }], // How to Blow Up a Pipeline
   [5819891, { es: 'Pack Eragon - Eldest - Tapa Dura' }], // Eragon & Eldest
+]);
+
+/** Books for adults that Open Library's subjects make children's books. */
+export const NOT_FOR_CHILDREN: ReadonlySet<number> = new Set([
+  893807, // A Simple Heart
 ]);
 
 /** Works whose cover at Open Library is an empty page or a placeholder: the app draws one. */

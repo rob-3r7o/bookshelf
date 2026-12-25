@@ -183,6 +183,10 @@ describe('titles, names and years of libraries', () => {
     const of = (years: number[], ofAuthor: number[] = []) =>
       firstYear(work(1, 'A', 'B', { year: years[0]!, years }), 2026, ofAuthor);
     expect(of([1998, 1999, 2003])).toBe(1998);
+    // "18.." is no year.
+    expect(of([1800, 1850, 1854])).toBe(1850);
+    expect(of([1800])).toBe(0);
+    expect(of([2000, 2001])).toBe(2000);
     expect(of([1901, 1998, 1999, 2003])).toBe(1998);
     expect(of([1901, 1998], [1990, 1995, 2001])).toBe(1998);
     // Several wrong ones, and some among the author's other books as well.

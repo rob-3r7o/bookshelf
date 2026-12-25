@@ -274,6 +274,15 @@ describe('titles in other languages', () => {
     expect(of('fr', 'Le Cycle du port, I')).toBe('Le Cycle du port, I');
   });
 
+  it('are not used with broken letters, nor in Catalan for Spanish', () => {
+    const labels = { de: 'Nachtf"ahre', es: 'La marea amb vent' };
+    expect(titles({ labels })).toEqual({});
+    expect(titles({ labels: { es: 'La història de la marea' } })).toEqual({});
+    expect(
+      titles({ editions: { es: { title: 'Marea MortalA Night Tide', subtitle: '' } } }).es,
+    ).toBe('Marea Mortal');
+  });
+
   it('are neither the name of the author nor a number where there is more', () => {
     const edition = { title: 'Mira Holloway', subtitle: '' };
     const poems = { work: 1, surname: 'holloway', author: 'Mira Holloway', title: 'Poems' };
