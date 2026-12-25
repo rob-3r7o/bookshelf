@@ -77,11 +77,12 @@ export function followSeries(books: Books, library: Library): Series {
   };
   const unknown: OwnBook[] = [];
   for (const own of library.reader.books) {
-    const at = library.numbers.get(own.id)![0];
-    const series = at === undefined || at >= books.known ? -1 : seriesOf[at]!;
-    if (series >= 0) {
-      add(own, series, numberOf[at!]!);
-      if (own.series !== null) byName.set(titleKey(own.series), series);
+    const [at] = library.numbers.get(own.id)!;
+    const ids = library.sets.get(own.id) ?? (at === undefined || at >= books.known ? [] : [at]);
+    const volumesOfOne = ids.filter((id) => seriesOf[id]! >= 0);
+    if (volumesOfOne.length > 0) {
+      for (const id of volumesOfOne) add(own, seriesOf[id]!, numberOf[id]!);
+      if (own.series !== null) byName.set(titleKey(own.series), seriesOf[volumesOfOne[0]!]!);
     } else if (own.series !== null && own.seriesNumber !== null) unknown.push(own);
   }
   if (unknown.length > 0) {
@@ -172,7 +173,7 @@ export function followSeries(books: Books, library: Library): Series {
     isBegun: (id) => (states.get(seriesOf[id]!)?.reached ?? -1) >= 0,
     nameOf(id) {
       const own = library.copies.get(id);
-      if (own?.series && own.seriesNumber !== null)
+      if (own?.series && own.seriesNumber !== null && library.numbers.get(own.id)!.includes(id))
         return { name: own.series, number: own.seriesNumber };
       const series = id < books.known ? seriesOf[id]! : -1;
       if (series < 0) return null;

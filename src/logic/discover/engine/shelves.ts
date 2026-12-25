@@ -107,7 +107,9 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
   const { today } = library.reader;
   const passes = filterOf(books, library, filters);
   const nexts = new Set(series.next.map(({ id }) => id));
-  const isMain = (id: number) => id >= books.known || books.index.mainOf(id) === id;
+  // Of a work in volumes the first one is suggested, not all of them in one.
+  const isMain = (id: number) =>
+    id >= books.known || (books.index.mainOf(id) === id && !books.index.wholeOf.has(id));
   /** Neither the reader's nor refused, nor a volume that comes too early. */
   const isOpen = (id: number) =>
     taken[id] === 0 && passes(id) && (nexts.has(id) || series.mayRead(id));
@@ -135,7 +137,7 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
     case 'later':
       return laterShelf(world, filters);
     case 'authors':
-      return authorsShelf(world, (id) => isOpen(id) && isMain(id));
+      return authorsShelf(world, isOpen, isMain);
     case 'new': {
       const since = newSince(today);
       const isNew = (id: number) =>
@@ -151,7 +153,7 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
         count: LONGEST,
         authorsAt,
         groundsFor: grounds,
-        limitGenres: false,
+        unlimited: ['genre', 'popular'],
       });
     }
     case 'climbing':
@@ -188,6 +190,7 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
           count: LONGEST,
           authorsAt,
           groundsFor: () => [{ reason: { kind: 'popular' }, key: 'popular', weight: 1 }],
+          unlimited: ['popular'],
         },
       );
   }
@@ -207,7 +210,11 @@ function inTurns<T>(lists: readonly (readonly T[])[]): T[] {
 }
 
 /** One book of every author in turn, so that one with many does not fill the shelf. */
-function authorsShelf({ books, library, taste }: World, isOpen: (id: number) => boolean): Choice[] {
+function authorsShelf(
+  { books, library, taste }: World,
+  isOpen: (id: number) => boolean,
+  isMain: (id: number) => boolean,
+): Choice[] {
   const byAuthor = new Map<number, number[]>();
   for (let id = 0; id < books.count; id++)
     for (const author of books.authorsAt(id))
@@ -229,9 +236,13 @@ function authorsShelf({ books, library, taste }: World, isOpen: (id: number) => 
       ),
   );
   const seen = new Set<number>();
-  return inTurns(lists)
-    .filter(({ id }) => !seen.has(id) && seen.add(id))
-    .slice(0, LONGEST);
+  const shelf: Choice[] = [];
+  for (const choice of inTurns(lists)) {
+    if (seen.has(choice.id) || !isMain(choice.id)) continue;
+    seen.add(choice.id);
+    if (shelf.push(choice) === LONGEST) break;
+  }
+  return shelf;
 }
 
 /** All of the reader's list: what fits best first, what nothing is known about last. */

@@ -52,6 +52,7 @@ export interface DataFilesOptions {
   /** Undefined where Cache Storage does not exist. */
   caches?: Pick<CacheStorage, 'open'> | undefined;
   now?: () => number;
+  stalledMs?: number;
 }
 
 const pathOf = (file: DataFile): string => {
@@ -62,11 +63,15 @@ const pathOf = (file: DataFile): string => {
 /** The weak and the strong form name the same file: which one is sent depends on the compression. */
 const plainTag = (etag: string | null) => etag?.replace(/^W\//, '') ?? null;
 
+const sameBytes = (a: Uint8Array, b: Uint8Array) =>
+  a.length === b.length && a.every((byte, i) => byte === b[i]);
+
 export function createDataFiles({
   url = DATA_URL,
   fetch: get = (address, init) => fetch(address, init),
   caches = globalThis.caches,
   now = Date.now,
+  stalledMs = STALLED_MS,
 }: DataFilesOptions = {}): DataFiles {
   const root = `${url.replace(/\/$/, '')}/v1/`;
   const addressOf = (file: DataFile) => root + pathOf(file);
@@ -108,7 +113,7 @@ export function createDataFiles({
     let timer: ReturnType<typeof setTimeout> | undefined;
     const wait = () => {
       clearTimeout(timer);
-      timer = setTimeout(() => stop.abort(new Error('The data site does not answer')), STALLED_MS);
+      timer = setTimeout(() => stop.abort(new Error('The data site does not answer')), stalledMs);
     };
     try {
       wait();
@@ -165,13 +170,22 @@ export function createDataFiles({
       const cache = await openCache();
       const address = addressOf(file);
       const look = cache && (await readLook(cache, address).catch(() => null));
-      const hasCopy = look && (await cache.match(address).catch(() => undefined)) !== undefined;
-      if (hasCopy && (await isLatest(file, address, look))) {
+      const copyThere = look ? await cache.match(address).catch(() => undefined) : undefined;
+      if (look && copyThere && (await isLatest(file, address, look))) {
         await writeLook(cache, address, { ...look, looked: now() }).catch(() => undefined);
         return null;
       }
       const { ok, status, etag, bytes } = await fetchWhole(address, 'GET');
       if (!ok) throw new Error(`The data site answered ${status} for ${pathOf(file)}`);
+      // The same again: neither the engine nor the pages have to be told.
+      if (cache && copyThere) {
+        const old = new Uint8Array(await copyThere.arrayBuffer().catch(() => new ArrayBuffer()));
+        if (sameBytes(old, bytes)) {
+          const latest = { looked: now(), downloaded: now(), etag };
+          await writeLook(cache, address, latest).catch(() => undefined);
+          return null;
+        }
+      }
       // The engine takes the bytes away.
       const copy = bytes.slice();
       return {

@@ -78,20 +78,26 @@ function titleOf({ books, library }: World, id: number, own: OwnBook | undefined
   return chart !== null && spoken.includes(language) ? chart.title : data.title[id]!;
 }
 
-export function describe(world: World, { id, reason }: Choice): DiscoverBook {
+/** `own`: the copy that is meant, when the library has several. */
+export function describe(
+  world: World,
+  { id, reason }: Choice,
+  own = world.library.copies.get(id),
+): DiscoverBook {
   const { books, library, series } = world;
   if (id < 0) return describeOwn(world, -1 - id);
-  const own = library.copies.get(id);
+  // A box set is not one of its volumes.
+  const copy = own !== undefined && library.numbers.get(own.id)!.includes(id) ? own : undefined;
   const chart = books.chartAt(id);
   const isKnown = id < books.known;
   const { data } = books.index;
   const work = isKnown ? `OL${data.work[id]!}W` : null;
   return {
     key: work ?? chart!.id,
-    title: titleOf(world, id, own),
-    author: own?.author || (isKnown ? authorsOf(data, id) : chart!.author),
-    year: (isKnown ? books.year[id]! : 0) || own?.year || null,
-    pages: own?.pages || books.pages[id]! || null,
+    title: titleOf(world, id, copy),
+    author: copy?.author || (isKnown ? authorsOf(data, id) : chart!.author),
+    year: (isKnown ? books.year[id]! : 0) || copy?.year || null,
+    pages: copy?.pages || books.pages[id]! || null,
     genres: genresOf(books.genres[id]!),
     cover: coverOf(isKnown ? data.cover[id]! : 0, chart),
     series: series.nameOf(id),

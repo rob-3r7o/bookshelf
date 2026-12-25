@@ -75,3 +75,27 @@ export function engineWith(files: {
 }
 
 export const titles = (books: readonly DiscoverBook[]): string[] => books.map(({ title }) => title);
+
+/** Cache Storage in memory, as far as the data files use it. */
+export function memoryCaches(): Pick<CacheStorage, 'open'> & { isFull: boolean } {
+  const all = new Map<string, Map<string, Uint8Array<ArrayBuffer>>>();
+  const caches = {
+    isFull: false,
+    open(name: string) {
+      if (!all.has(name)) all.set(name, new Map());
+      const files = all.get(name)!;
+      const cache = {
+        match: (url: string) =>
+          Promise.resolve(files.has(url) ? new Response(files.get(url)) : undefined),
+        async put(url: string, response: Response) {
+          if (caches.isFull) throw new DOMException('Full', 'QuotaExceededError');
+          files.set(url, new Uint8Array(await response.arrayBuffer()));
+        },
+        delete: (url: string) => Promise.resolve(files.delete(url)),
+        keys: () => Promise.resolve([...files.keys()].map((url) => new Request(url))),
+      };
+      return Promise.resolve(cache as unknown as Cache);
+    },
+  };
+  return caches;
+}

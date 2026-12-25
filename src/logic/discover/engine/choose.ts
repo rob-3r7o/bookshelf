@@ -26,14 +26,26 @@ export interface ChooseOptions {
   groundsFor: (id: number) => readonly Ground[];
   /** The genres of a book (bit mask) that must not become too many among those that are only popular. */
   mixedGenres?: (id: number) => number;
-  /** Whether books for the same genre are limited too. */
-  limitGenres?: boolean;
+  /** Kinds of reasons that any number of books may have. */
+  unlimited?: readonly Reason['kind'][];
 }
 
 /** Of the books that are only popular, so many in a block may share a genre. */
 const PER_POPULAR_GENRE = 5;
+/** The authors a reader likes have a shelf of their own: here others are to be found. */
+const BY_LIKED_AUTHORS = 6;
 /** Another reason stands for the strongest when it weighs almost as much. */
 const ALMOST = 0.7;
+/** So far down the list a book is looked for that keeps all limits; then some are given up. */
+const REACH = 12 * BLOCK;
+
+/**
+ * How strict the limits are. When too few books are left, more for the same genre, or for no better
+ * reason than that many read them, are better than none; then more popular ones of one genre.
+ */
+const ALL = 0;
+const MORE_POPULAR = 1;
+const ANY_GENRE = 2;
 
 /** The numbers of the books that pass, the highest score first; of the same score the lowest number. */
 export function* bestFirst(
@@ -70,7 +82,7 @@ export function* bestFirst(
 }
 
 export function choose(ranked: Iterable<number>, options: ChooseOptions): Choice[] {
-  const { count, authorsAt, groundsFor, mixedGenres, limitGenres = true } = options;
+  const { count, authorsAt, groundsFor, mixedGenres, unlimited = [] } = options;
   const chosen: Choice[] = [];
   const stream = ranked[Symbol.iterator]();
   /** Those that a limit held back: they come first in the next block. */
@@ -79,44 +91,55 @@ export function choose(ranked: Iterable<number>, options: ChooseOptions): Choice
     const authors = new Map<number, number>();
     const reasons = new Map<string, number>();
     const genres = new Map<number, number>();
+    let byLikedAuthors = 0;
     const end = Math.min(count, chosen.length + BLOCK);
     const begin = chosen.length;
 
-    const take = (id: number, strict: boolean): boolean => {
+    const take = (id: number, limits: number): boolean => {
       const names = authorsAt(id);
       if (names.some((author) => (authors.get(author) ?? 0) >= PER_AUTHOR)) return false;
       const grounds = groundsFor(id);
-      const free = grounds.find(
-        ({ key, reason, weight }) =>
-          weight >= ALMOST * grounds[0]!.weight &&
-          (reason.kind === 'popular' ||
-            (reason.kind === 'genre' && !(strict && limitGenres)) ||
-            (reasons.get(key) ?? 0) < PER_REASON),
+      const isFree = ({ key, reason: { kind } }: Ground) => {
+        if (unlimited.includes(kind)) return true;
+        if (limits > ALL && (kind === 'popular' || kind === 'genre')) return true;
+        if (kind === 'author' && byLikedAuthors >= BY_LIKED_AUTHORS) return false;
+        return (reasons.get(key) ?? 0) < PER_REASON;
+      };
+      const ground = grounds.find(
+        (each) => each.weight >= ALMOST * grounds[0]!.weight && isFree(each),
       );
-      if (free === undefined && grounds.length > 0) return false;
-      const mask = free?.reason.kind === 'popular' ? (mixedGenres?.(id) ?? 0) : 0;
-      if (strict)
+      if (ground === undefined && (grounds.length > 0 || limits === ALL)) return false;
+      const isOnlyPopular = ground === undefined || ground.reason.kind === 'popular';
+      const mask = isOnlyPopular ? (mixedGenres?.(id) ?? 0) : 0;
+      if (limits < ANY_GENRE)
         for (let bit = 0; bit < 32; bit++)
           if (mask & (1 << bit) && (genres.get(bit) ?? 0) >= PER_POPULAR_GENRE) return false;
       for (let bit = 0; bit < 32; bit++)
         if (mask & (1 << bit)) genres.set(bit, (genres.get(bit) ?? 0) + 1);
       for (const author of names) authors.set(author, (authors.get(author) ?? 0) + 1);
-      if (free !== undefined) reasons.set(free.key, (reasons.get(free.key) ?? 0) + 1);
-      chosen.push({ id, reason: free?.reason ?? null });
+      if (ground !== undefined) reasons.set(ground.key, (reasons.get(ground.key) ?? 0) + 1);
+      if (ground?.reason.kind === 'author') byLikedAuthors++;
+      chosen.push({ id, reason: ground?.reason ?? null });
       return true;
     };
+    /** Takes from those held back; the others go on waiting. */
+    const takeWaiting = (limits: number) => {
+      waiting = waiting.filter((id) => chosen.length >= end || !take(id, limits));
+    };
+    /** Takes from the list, as far as `reach` books further down. */
+    const takeNext = (limits: number, reach: number) => {
+      for (let looked = 0; looked < reach && chosen.length < end; looked++) {
+        const next = stream.next();
+        if (next.done) return;
+        if (!take(next.value, limits)) waiting.push(next.value);
+      }
+    };
 
-    const held: number[] = [];
-    for (const id of waiting) if (chosen.length >= end || !take(id, true)) held.push(id);
-    while (chosen.length < end) {
-      const next = stream.next();
-      if (next.done) break;
-      if (!take(next.value, true)) held.push(next.value);
-    }
-    waiting = held;
-    // Too few are left for all the limits: more for the same genre are better than none.
-    if (chosen.length < end)
-      waiting = waiting.filter((id) => chosen.length >= end || !take(id, false));
+    takeWaiting(ALL);
+    takeNext(ALL, REACH);
+    takeWaiting(MORE_POPULAR);
+    takeWaiting(ANY_GENRE);
+    takeNext(ANY_GENRE, Infinity);
     if (chosen.length === begin) break;
   }
   return chosen;

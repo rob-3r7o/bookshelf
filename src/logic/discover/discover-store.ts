@@ -43,10 +43,16 @@ interface Session {
   readonly engine: DiscoverEngine;
   /** The files it has, with the time the site was last asked for a newer one. */
   readonly has: Map<DataFile['kind'], number>;
-  /** The reader it was told of. */
+  /** The files it is being fetched. */
+  readonly running: Map<string, Promise<void>>;
+  /** The reader it was told of, and the books that reader was made from. */
   told: Reader | null;
+  books: LibraryState['books'] | null;
+  /** It has taken over a file that the pages do not know of yet. */
+  isNew: boolean;
   /** Resolves when questions have an answer: everything on the device is read, or there is nothing. */
   ready: Promise<void>;
+  isSettled: boolean;
   answered: boolean;
   /** The catalogue is on the device, so that this engine can be ended. */
   isKept: boolean;
@@ -76,9 +82,9 @@ export function createDiscoverStore({
   prefs,
   language,
   trashed,
-  files = createDataFiles(),
-  createEngine = (onCrash) => createDiscoverEngine({ onCrash }),
   now = Date.now,
+  files = createDataFiles({ now }),
+  createEngine = (onCrash) => createDiscoverEngine({ onCrash }),
   browserLanguages = () => globalThis.navigator?.languages ?? [],
   onReturn = returnsOfPage,
 }: DiscoverDeps): StoreApi<DiscoverState> {
@@ -103,15 +109,19 @@ export function createDiscoverStore({
 
     // ---- The reader
 
-    let trash: { load: number; books: Reader['trashed'] } = { load: -1, books: [] };
-    const readTrash = async () => {
+    let trash: { load: number; books: Promise<Reader['trashed']> } | null = null;
+    /** Read once for each load of the library. */
+    const readTrash = (): Promise<Reader['trashed']> => {
       const load = library.getState().committedLoadId;
-      if (trash.load === load) return;
-      try {
-        trash = { load, books: await trashed() };
-      } catch (e) {
-        console.warn('Discover: the trash could not be read', e);
+      if (trash?.load !== load) {
+        const books = trashed().catch((e: unknown) => {
+          console.warn('Discover: the trash could not be read', e);
+          trash = null;
+          return [];
+        });
+        trash = { load, books };
       }
+      return trash.books;
     };
     /** The library is loaded, or could not be. */
     const libraryRead = () =>
@@ -132,15 +142,17 @@ export function createDiscoverStore({
     const tell = async (s: Session): Promise<boolean> => {
       await libraryRead();
       // After the library: a book that has just left it is in the trash by now.
-      await readTrash();
+      const inTrash = await readTrash();
       if (session !== s) return false;
+      const { books } = library.getState();
       const reader: Reader = {
-        books: ownBooksOf(library.getState().books),
-        trashed: trash.books,
+        books: ownBooksOf(books),
+        trashed: inTrash,
         hidden: prefs.getState().hidden,
         language: language.getState().active,
         today: dayOf(new Date(now())),
       };
+      s.books = books;
       if (s.told !== null && sameReader(s.told, reader)) return false;
       s.told = reader;
       toldAt = now();
@@ -180,22 +192,24 @@ export function createDiscoverStore({
       // Also after the clock was set back.
       Math.abs(now() - (s.has.get(file.kind) ?? -Infinity)) >= LOOK_EVERY_MS;
 
-    /** A new answer is there for the pages. `isNew`: whatever the dates and the reader say. */
-    const publish = async (s: Session, isNew = false) => {
+    /** Tells the pages when an answer may be another one than before. */
+    const publish = async (s: Session) => {
+      if (!s.isSettled) return; // `settle` does it at the end
       const dates = await s.engine.dates();
       if (session !== s) return;
-      const same =
-        !isNew &&
+      const isSame =
+        !s.isNew &&
         JSON.stringify(dates) === JSON.stringify(shown.dates) &&
         shown.reader !== null &&
         s.told !== null &&
         sameReader(shown.reader, s.told);
+      s.isNew = false;
       shown = { reader: s.told, dates };
       set(({ catalogue, charts, version }) => ({
         catalogue: s.has.has('catalogue') ? 'ready' : catalogue,
         charts: s.has.has('charts') ? 'ready' : charts,
         dates,
-        version: same ? version : version + 1,
+        version: isSame ? version : version + 1,
       }));
     };
 
@@ -214,9 +228,9 @@ export function createDiscoverStore({
       return true;
     };
 
-    const running = new Map<string, Promise<void>>();
     /** Asks the site for a newer file; without one, what there is stays. */
     const refresh = (s: Session, file: DataFile): Promise<void> => {
+      const { running } = s;
       const name = file.kind === 'charts' ? file.country : file.kind;
       const work = running.get(name) ?? download(s, file).finally(() => running.delete(name));
       running.set(name, work);
@@ -233,29 +247,50 @@ export function createDiscoverStore({
         if (!(await s.engine.load(file, got.bytes))) throw new Error('The file is not valid');
         if (!isWanted(s, file)) return;
         s.has.set(file.kind, now());
-        await publish(s, true);
+        s.isNew = true;
+        await publish(s);
         const isKept = await got.keep();
         if (file.kind === 'catalogue') s.isKept = isKept;
       } catch (e) {
         if (!isWanted(s, file)) return;
         console.warn(`Discover: no newer ${file.kind}`, e);
-        if (s.has.has(file.kind) || file.kind === 'trending') return;
-        const { version } = get();
-        // The answers change too: those of another country's chart are gone.
-        set(
-          file.kind === 'charts'
-            ? { charts: 'failed', version: version + 1 }
-            : { catalogue: 'failed' },
-        );
+        if (s.has.has(file.kind)) return;
+        if (file.kind === 'catalogue') set({ catalogue: 'failed' });
+        // The answers change too: those with another country's chart are gone.
+        else if (file.kind === 'charts' && get().charts !== 'failed')
+          set(({ version }) => ({ charts: 'failed', version: version + 1 }));
       }
     };
-    /** The copy on the device at once, and a newer one when it is time to look for it. */
-    const fill = async (s: Session, file: DataFile): Promise<void> => {
+    /**
+     * The copy on the device at once, and a newer one when it is time to look for it. True when
+     * there is a copy.
+     */
+    const fill = async (s: Session, file: DataFile): Promise<boolean> => {
       const has = await readKept(s, file).catch(() => false);
-      if (!isWanted(s, file)) return;
+      if (!isWanted(s, file)) return false;
       const newer = isDue(s, file) ? refresh(s, file) : undefined;
       // Without the catalogue there is nothing to say yet; the other files may come later.
       if (!has && file.kind === 'catalogue') await newer;
+      return has;
+    };
+    /** Reads these files: questions wait until that is done, or has failed. */
+    const settle = (s: Session, wanted: readonly DataFile[]) => {
+      s.isSettled = false;
+      set(({ catalogue, charts }) => ({
+        catalogue: catalogue === 'failed' ? 'loading' : catalogue,
+        charts: charts === 'failed' ? 'loading' : charts,
+      }));
+      s.ready = Promise.all([tell(s), ...wanted.map((file) => fill(s, file))])
+        .then(() => {
+          s.isSettled = true;
+          return publish(s);
+        })
+        .catch(() => undefined); // the engine has ended: `crashed` sees to it
+    };
+    /** Not before the copies on the device are read: they say when the site was last asked. */
+    const lookAgain = async (s: Session) => {
+      await s.ready;
+      for (const file of allFiles()) if (isWanted(s, file) && isDue(s, file)) void refresh(s, file);
     };
 
     // ---- The engine
@@ -264,20 +299,18 @@ export function createDiscoverStore({
       const s: Session = {
         engine: createEngine(() => crashed(s)),
         has: new Map(),
+        running: new Map(),
         told: null,
+        books: null,
+        isNew: false,
         ready: Promise.resolve(),
+        isSettled: false,
         answered: false,
         isKept: false,
       };
       session = s;
-      set(({ catalogue, charts }) => ({
-        country: countryNow(),
-        catalogue: catalogue === 'failed' ? 'loading' : catalogue,
-        charts: charts === 'failed' ? 'loading' : charts,
-      }));
-      s.ready = Promise.all([tell(s), ...allFiles().map((file) => fill(s, file))])
-        .then(() => publish(s))
-        .catch(() => undefined); // as above
+      set({ country: countryNow() });
+      settle(s, allFiles());
       if (open === 0) endLater();
       return s;
     };
@@ -285,15 +318,17 @@ export function createDiscoverStore({
       if (session !== s) return;
       session = null;
       // It worked before, so the browser may have taken it away: once more, without a word.
-      if (s.answered && open > 0) begin();
-      else set({ catalogue: 'failed', charts: 'failed' });
+      if (s.answered) {
+        if (open > 0) begin();
+      } else set({ catalogue: 'failed', charts: 'failed' });
     };
     const endLater = () => {
       clearTimeout(endTimer);
       endTimer = setTimeout(() => {
         if (open > 0 || session === null) return;
+        const { has, isKept, running } = session;
         // Where nothing can be kept, the catalogue would have to be downloaded again.
-        if (session.has.has('catalogue') && !session.isKept) {
+        if (running.size > 0 || (has.has('catalogue') && !isKept)) {
           endLater();
           return;
         }
@@ -303,11 +338,22 @@ export function createDiscoverStore({
       }, END_AFTER_MS);
     };
 
+    /** A page that opens again must not begin with the answer from before a change. */
+    const isBehind = ({ told, books }: Session) =>
+      told !== null &&
+      (books !== library.getState().books ||
+        told.hidden !== prefs.getState().hidden ||
+        told.language !== language.getState().active);
+
     const ask = async <T>(question: (engine: DiscoverEngine) => Promise<T>): Promise<T> => {
       for (;;) {
+        // An engine that could not start is only tried again when the reader asks for it.
+        if (session === null && get().catalogue === 'failed')
+          throw new Error('The engine of Discover has stopped');
         const s = session ?? begin();
         try {
           await s.ready;
+          if (isBehind(s)) await update(s);
           const answer = await question(s.engine);
           s.answered = true;
           return answer;
@@ -324,14 +370,23 @@ export function createDiscoverStore({
     const wake = () => {
       clearTimeout(wakeTimer);
       wakeTimer = setTimeout(wake, Math.min(untilMidnight(now()), LOOK_EVERY_MS));
-      const s = session;
-      if (s === null) return;
-      void update(s);
-      for (const file of allFiles()) if (isDue(s, file)) void refresh(s, file);
+      if (session === null) return;
+      void update(session);
+      void lookAgain(session);
+    };
+    const retry = () => {
+      if (session === null) begin();
+      else if (get().catalogue === 'failed' || get().charts === 'failed') {
+        const { has } = session;
+        settle(
+          session,
+          allFiles().filter(({ kind }) => !has.has(kind)),
+        );
+      }
     };
     const follow = (): (() => void) => {
       clearTimeout(endTimer);
-      if (session === null) begin();
+      retry();
       wake();
       const stops = [
         library.subscribe((state, before) => {
@@ -345,10 +400,11 @@ export function createDiscoverStore({
           if (country === get().country || s === null) return;
           set({ country, charts: 'loading' });
           s.has.delete('charts');
+          // Until the chart is there, or has failed, the pages keep what they show.
           void s.engine
             .forgetCharts()
             .then(() => fill(s, { kind: 'charts', country }))
-            .then(() => (isWanted(s, { kind: 'charts', country }) ? publish(s) : undefined))
+            .then((has) => (has ? publish(s) : undefined))
             .catch(() => undefined);
         }),
         onReturn(wake),
@@ -378,22 +434,7 @@ export function createDiscoverStore({
           if (--open === 0) disconnect();
         };
       },
-      retry() {
-        const s = session;
-        if (s === null) {
-          begin();
-          return;
-        }
-        const missing = allFiles().filter(({ kind }) => !s.has.has(kind));
-        if (missing.length === 0) return;
-        set(({ catalogue, charts }) => ({
-          catalogue: catalogue === 'failed' ? 'loading' : catalogue,
-          charts: charts === 'failed' ? 'loading' : charts,
-        }));
-        s.ready = Promise.all(missing.map((file) => fill(s, file)))
-          .then(() => publish(s))
-          .catch(() => undefined);
-      },
+      retry,
       feed: (filters, perShelf) => ask((engine) => engine.feed(filters, perShelf)),
       shelf: (id, filters, limit) => ask((engine) => engine.shelf(id, filters, limit)),
       book: (key) => ask((engine) => engine.book(key)),
