@@ -37,6 +37,17 @@ const FILES: Record<string, unknown> = {
   'charts/de.json': german,
   'trending.json': testTrending(),
 };
+/** The same as text, by address, and without the covers. */
+const WITHOUT_COVERS: Record<string, string> = Object.fromEntries(
+  Object.entries({
+    ...FILES,
+    'books.json': { ...testCatalogue(), cover: testCatalogue().cover.map(() => 0) },
+    'charts/us.json': {
+      ...testCharts('us'),
+      books: testCharts('us').books.map((book) => ({ ...book, cover: undefined })),
+    },
+  }).map(([name, file]) => [`/v1/${name}`, JSON.stringify(file)]),
+);
 const DESCRIPTION =
   'Two sisters are left alone with a wood that grows at night. ' +
   'What they plant by day is gone in the morning, and something else stands in its place. '.repeat(
@@ -74,6 +85,8 @@ async function makeWorld(context: BrowserContext, app: string): Promise<World> {
       }
       if (url.href.startsWith('https://openlibrary.org/works/'))
         return json(route, { description: { value: DESCRIPTION } });
+      if (url.href.startsWith('https://itunes.apple.com/lookup?id='))
+        return json(route, { resultCount: 1, results: [{ description: DESCRIPTION }] });
       world.unknown.push(url.href);
       return route.abort();
     },
@@ -361,7 +374,8 @@ test.describe('with a library', () => {
     world.asked.length = 0;
     await page.clock.setFixedTime(new Date(Date.parse(NOON) + 26 * 3600_000));
     await openFeed(page);
-    expect(await titles(page, 'foryou')).toEqual(before);
+    // Another day may put them in another order.
+    expect((await titles(page, 'foryou')).sort()).toEqual(before.sort());
     await expect(page.getByTestId('discover-failed')).toHaveCount(0);
     await expect
       .poll(() => world.asked.filter((url) => url.includes('/v1/')).length)
@@ -374,6 +388,38 @@ test.describe('with a library', () => {
 test.describe('offline, production build', () => {
   test.use({ serviceWorkers: 'allow' });
 
+  /**
+   * One switch that works in every browser. (Playwright's own keeps Firefox from its service worker,
+   * and in WebKit a service worker carries requests past the routes.) The data has no covers here, so
+   * the page asks for nothing but these files.
+   */
+  const OFFLINE = 'test:offline';
+  const connect = (context: BrowserContext) =>
+    context.addInitScript(
+      ([key, files]) => {
+        const isOnline = () => localStorage.getItem(key) === null;
+        Object.defineProperty(Navigator.prototype, 'onLine', { get: isOnline });
+        const app = window.fetch;
+        window.fetch = (input, init) => {
+          const url = new URL(input instanceof Request ? input.url : input, location.href);
+          if (url.origin === location.origin) return app(input, init);
+          const file = files[url.pathname];
+          if (!isOnline() || file === undefined) return Promise.reject(new TypeError('No network'));
+          return Promise.resolve(new Response(init?.method === 'HEAD' ? null : file));
+        };
+      },
+      [OFFLINE, WITHOUT_COVERS] as const,
+    );
+  const setOnline = (page: Page, isOnline: boolean) =>
+    page.evaluate(
+      ([key, value]) => {
+        if (value) localStorage.removeItem(key);
+        else localStorage.setItem(key, '1');
+        window.dispatchEvent(new Event(value ? 'online' : 'offline'));
+      },
+      [OFFLINE, isOnline] as const,
+    );
+
   test('a first visit without a connection says so and goes on with it; then Discover works offline', async ({
     page,
     context,
@@ -381,12 +427,19 @@ test.describe('offline, production build', () => {
     test.slow(); // installing the worker takes long on a busy machine
     const app = await origin(process.env.E2E_PROD_URL ?? 'http://localhost:4174');
     try {
-      const world = await makeWorld(context, app.url);
+      const outside: string[] = [];
+      await context.route(
+        (url) => url.origin !== app.url,
+        (route) => {
+          outside.push(route.request().url());
+          return route.abort();
+        },
+      );
+      await connect(context);
       await page.goto(app.url);
       await page.waitForFunction(() => !!navigator.serviceWorker.controller);
       await app.disconnect();
-      world.isDown = true;
-      await context.setOffline(true);
+      await setOnline(page, false);
 
       await page
         .getByRole('navigation', { name: 'Main navigation' })
@@ -395,20 +448,20 @@ test.describe('offline, production build', () => {
       await expect(page.getByTestId('discover-failed')).toContainText('You are offline.');
       await expect(page.getByRole('button', { name: 'Try again' })).toBeVisible();
 
-      world.isDown = false;
-      await context.setOffline(false);
+      await setOnline(page, true);
       await expect(shelf(page, 'foryou')).toBeVisible();
       await expect(page.getByTestId('discover-failed')).toHaveCount(0);
       await expect(page.getByTestId('discover-start')).toBeVisible();
+      await expect(shelf(page, 'charts')).toBeAttached();
       const before = await titles(page, 'foryou');
+      expect(before.length).toBeGreaterThan(3);
 
-      world.isDown = true;
-      await context.setOffline(true);
+      await setOnline(page, false);
       await page.reload();
       await expect(shelf(page, 'foryou')).toBeVisible();
       expect(await titles(page, 'foryou')).toEqual(before);
       await expect(shelf(page, 'charts')).toBeAttached();
-      expect(world.unknown).toEqual([]);
+      expect(outside).toEqual([]);
     } finally {
       await app.disconnect();
     }
