@@ -362,7 +362,7 @@ function Choices({
     </>
   );
 }
-const pillSx = { minHeight: '2.5rem' } as const;
+const pillSx = { minHeight: '2.75rem' } as const;
 const mainSx = {
   color: 'primary.contrastText',
   backgroundColor: 'var(--mui-palette-primary-main)',
@@ -402,7 +402,7 @@ function OwnCopy({ copy }: { copy: Book }) {
         component={Link}
         to={paths.book(copy.id!)}
         variant="contained"
-        sx={{ mt: 1.5, minHeight: 40 }}
+        sx={{ mt: 1.5, minHeight: 44 }}
       >
         {td('bookshelf_discover_open_book')}
       </Button>

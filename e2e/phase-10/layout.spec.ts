@@ -10,7 +10,7 @@ import {
 } from '../../tests/helpers/discover-data';
 import type { ChartCountry } from '../../src/model/discover/countries';
 import { paths } from '../../src/ui/app-shell/routes';
-import { expect, test, type Page } from '../fixtures';
+import { expect, test, type Locator, type Page } from '../fixtures';
 import { fontIsThere, useFont } from '../helpers/font';
 import { useLanguage } from '../helpers/language';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
@@ -166,5 +166,26 @@ test.describe('with the keyboard and a screen reader', () => {
     await page.getByTestId('charts-failed').getByRole('button', { name: 'Try again' }).focus();
     await page.keyboard.press('Enter');
     await expect(page.getByRole('heading', { level: 1, name: 'Discover' })).toBeFocused();
+  });
+});
+
+test.describe('on a phone', () => {
+  test.use({ viewport: { width: 390, height: 844 } });
+
+  test('the main buttons are at least 44 px high', async ({ page }) => {
+    const heights = (buttons: Locator) =>
+      buttons.evaluateAll((all) => all.map((each) => each.getBoundingClientRect().height));
+    const atLeast = async (buttons: Locator, count: number) => {
+      await expect(buttons).toHaveCount(count);
+      for (const height of await heights(buttons)) expect(height).toBeGreaterThanOrEqual(44);
+    };
+    // Nobody's taste is known yet: the ways to begin.
+    await page.goto(paths.discover);
+    const start = page.getByTestId('discover-start');
+    await atLeast(start.locator('a'), 2);
+    const card = page.getByTestId('shelf-foryou').getByTestId('suggestion').first();
+    await atLeast(card.locator('.later, .dismiss'), 2);
+    await card.locator('.card-link').click();
+    await atLeast(page.getByTestId('suggestion-choices').locator('a, button'), 4);
   });
 });

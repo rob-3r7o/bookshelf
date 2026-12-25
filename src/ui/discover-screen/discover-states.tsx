@@ -56,7 +56,7 @@ export function BlankCards({
                 <Box sx={{ ...blank, width: '55%', height: '0.875rem', mt: '4px' }} />
               </div>
               <div className="actions">
-                <Box sx={{ ...blank, width: '8rem', height: '2.5rem', borderRadius: '12px' }} />
+                <Box sx={{ ...blank, width: '8rem', height: '2.75rem', borderRadius: '12px' }} />
               </div>
             </div>
           </li>
@@ -187,7 +187,15 @@ export function NothingFound({
           {td('bookshelf_discover_relax')}
         </Typography>
       )}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, justifyContent: 'center' }}>
+      <Box
+        sx={{
+          display: 'flex',
+          flexWrap: 'wrap',
+          gap: 1,
+          justifyContent: 'center',
+          '& .MuiButton-root': { minHeight: 44 },
+        }}
+      >
         {found.map((kind) => (
           <Button key={kind} variant="outlined" onClick={() => change(withoutKind(filters, kind))}>
             {td(RELAX[kind])}
@@ -231,7 +239,9 @@ export function StartCard({ isEmpty }: { isEmpty: boolean }) {
         <Typography sx={{ mb: 2, maxWidth: 640 }}>
           {td(isEmpty ? 'bookshelf_discover_start_empty' : 'bookshelf_discover_start_unknown')}
         </Typography>
-        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
+        <Box
+          sx={{ display: 'flex', flexWrap: 'wrap', gap: 1, '& .MuiButton-root': { minHeight: 44 } }}
+        >
           {isEmpty ? null : (
             <Button component={Link} to={homePath(BookStatus.read)} variant="contained">
               {td('bookshelf_discover_start_rate')}
