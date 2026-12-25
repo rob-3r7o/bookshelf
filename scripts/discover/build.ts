@@ -109,7 +109,7 @@ export async function buildCatalogue(
   {
     today,
     readersLeftOut: testers = 0,
-    mostBytes = 1_450_000,
+    mostBytes = 1_500_000,
     minutes = Infinity,
     quotas = QUOTAS,
     pairs = new Map(),
