@@ -115,6 +115,7 @@ describe('the report', () => {
         ]),
         how: { listed: 3 },
         leftOut,
+        open: 0,
       },
       null,
     );

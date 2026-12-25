@@ -30,6 +30,8 @@ export interface Found {
   how: Record<string, number>;
   /** The keys of an author at Open Library, by the name in the ratings. */
   authors: Map<string, Set<string>>;
+  /** So many were not looked for by their title: the next run does it. */
+  open: number;
 }
 
 const note = (map: Map<number, Set<number>>, book: number, work: number) => {
@@ -47,6 +49,7 @@ export async function findWorks(
   index: WorkIndex,
   state: State,
   today: string,
+  hasTime?: () => boolean,
 ): Promise<Found> {
   const how: Record<string, number> = {};
   // What was found before is not looked for again.
@@ -98,14 +101,15 @@ export async function findWorks(
     surname: isUnknown(book.authors[0]) ? '' : surnameOf(book.authors[0]!),
   }));
   const answered = new Set<number>();
-  await worksByTitle(client, wanted, (asked, works) => {
+  const look = (asked: readonly (typeof wanted)[number][], works: readonly Work[]) => {
     addWorks(index, works);
     for (const { book } of asked) answered.add(book.id);
     for (const { book } of asked)
       for (const { id } of works)
         if (titlesAgree(namesOfBook(book), namesOfWork(index.works.get(id)!).all) > 0)
           note(seen, book.id, id);
-  });
+  };
+  await worksByTitle(client, wanted, look, hasTime);
   match('by title and author');
 
   const works = new Map<number, Work>();
@@ -115,5 +119,6 @@ export async function findWorks(
     if (work !== undefined) state.works.set(id, work.id);
     else if (answered.has(id)) state.works.set(id, 0);
   }
-  return { works, doubles: result.doubles, how, authors };
+  const open = wanted.filter(({ book }) => !answered.has(book.id)).length;
+  return { works, doubles: result.doubles, how, authors, open };
 }

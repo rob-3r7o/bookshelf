@@ -44,6 +44,8 @@ export interface BuildOptions {
   readersLeftOut?: number;
   /** The most bytes of the file, compressed. */
   mostBytes?: number;
+  /** After so many minutes nothing more is asked that can wait for the next run. */
+  minutes?: number;
   quotas?: Quotas;
   log?: (line: string) => void;
 }
@@ -64,6 +66,8 @@ export interface Built {
   /** Where each book comes from, by its work. */
   sources: Map<number, 'rated' | More['kind']>;
   readers: TestReader[];
+  /** Questions about so many books were put off to the next run. */
+  open: number;
 }
 
 /** So many of the most read works are looked at. */
@@ -85,6 +89,7 @@ export async function buildCatalogue(
     today,
     readersLeftOut: testers = 0,
     mostBytes = 1_450_000,
+    minutes = Infinity,
     quotas = QUOTAS,
     log = () => undefined,
   }: BuildOptions,
@@ -93,6 +98,8 @@ export async function buildCatalogue(
   const started = performance.now();
   const step = (text: string) =>
     log(`${((performance.now() - started) / 1000).toFixed(0).padStart(5)} s  ${text}`);
+  /** Each kind of question may only take the time up to a share of the whole. */
+  const until = (share: number) => () => performance.now() - started < minutes * 60_000 * share;
   const file = async (name: GoodbooksFile) => {
     const bytes = await goodbooks.bytes(goodbooksUrl(name));
     if (bytes === null) throw new Error(`goodbooks-10k has no ${name}.csv any more`);
@@ -122,7 +129,8 @@ export async function buildCatalogue(
   );
   step(`${works.size} works, ${foreign.length} without an English edition`);
 
-  const found = await findWorks(openLibrary, books, index, state, today);
+  const found = await findWorks(openLibrary, books, index, state, today, until(0.6));
+  let { open } = found;
   const leftOut = new LeftOut();
   const rated = chooseRated(books, found.works, found.doubles, leftOut);
   step(`${found.works.size} works of rated books found, ${rated.length} kept`);
@@ -135,12 +143,12 @@ export async function buildCatalogue(
     .filter(({ key, name }) => key !== '' && !shown.has(key) && !isLatin(name))
     .map(({ key }) => key);
   const askWriters = (keys: string[]) => writersOf(wikidata, keys);
-  await learn(state.writers, strange, today, WIKIDATA_ASKED, askWriters);
-  await learn(
+  const fromWikidata = { today, size: WIKIDATA_ASKED, hasTime: until(0.8) };
+  open += await learn(state.writers, strange, fromWikidata, askWriters);
+  open += await learn(
     state.writers,
     foreign.flatMap(({ authors }) => authors.slice(0, 1).map(({ key }) => key)).filter(Boolean),
-    today,
-    WIKIDATA_ASKED,
+    fromWikidata,
     askWriters,
   );
   const nameOf = ({ key, name }: { key: string; name: string }) => {
@@ -167,11 +175,10 @@ export async function buildCatalogue(
     ...more.map((one) => ({ more: one })),
   ];
   const chosenWorks = chosen.map((one) => (one.rated ?? one.more).work);
-  await learn(
+  open += await learn(
     state.facts,
     chosenWorks.map(({ id }) => id),
-    today,
-    WIKIDATA_ASKED,
+    fromWikidata,
     (ids) => factsOf(wikidata, ids),
   );
   step('facts of Wikidata');
@@ -184,14 +191,13 @@ export async function buildCatalogue(
         return one.rated === undefined ? one.more.kind !== 'foreign' : !isInEnglish(one.rated.book);
       return state.facts.get(work.id)?.labels[language] === undefined;
     });
-    const asked = await learn(
+    open += await learn(
       state.editions[language],
       wanted.map((one) => (one.rated ?? one.more).work.id),
-      today,
-      KEYS,
+      { today, size: KEYS, hasTime: until(1) },
       (ids) => editionTitles(openLibrary, ids, language),
     );
-    step(`${asked} works asked for a title in "${language}"`);
+    step(`titles in "${language}"`);
   }
 
   // The likeliest first: the last ones are left out if the file becomes too large.
@@ -263,6 +269,7 @@ export async function buildCatalogue(
     leftOut,
     how: found.how,
     sources,
+    open,
     readers:
       testers === 0
         ? []

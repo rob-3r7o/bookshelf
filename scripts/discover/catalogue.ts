@@ -1,11 +1,14 @@
 // Makes v1/books.json, the books that Discover knows, and keeps in state/catalogue.json what it
 // learned for the next time:
 //
-//   node scripts/discover/catalogue.ts <folder> [--kept <folder>] [--leave-out <readers>] [--anyway]
+//   node scripts/discover/catalogue.ts <folder> [--kept <folder>] [--leave-out <readers>]
+//                                           [--minutes <minutes>] [--anyway]
 //
 //   --kept       keeps every answer of the sources in this folder, and asks nothing twice
 //   --leave-out  learns without so many readers and writes their ratings to <folder>/readers.json,
 //                to measure how well the suggestions fit them
+//   --minutes    after so many minutes, by default 40, it asks nothing more that can wait for the
+//                next run, and finishes in a few minutes
 //   --anyway     replaces the file even when the new one has much less in it
 //
 // It needs no packages: Node 22 runs it as it is.
@@ -34,6 +37,7 @@ const { values, positionals } = parseArgs({
   options: {
     kept: { type: 'string' },
     'leave-out': { type: 'string', default: '0' },
+    minutes: { type: 'string', default: '40' },
     anyway: { type: 'boolean', default: false },
   },
 });
@@ -75,6 +79,7 @@ try {
   const built = await buildCatalogue(services, state, {
     today,
     readersLeftOut: Number(values['leave-out']),
+    minutes: Number(values.minutes),
     log: console.log,
   });
   const report = describeCatalogue(built.catalogue, built, before);

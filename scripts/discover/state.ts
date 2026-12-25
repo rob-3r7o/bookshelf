@@ -77,29 +77,46 @@ export function isDue(id: number | string, today: string): boolean {
 /** Of so many questions one may stay without an answer: the next run asks again. */
 const FAILING_SHARE = 0.2;
 
+export interface Learning {
+  /** `YYYY-MM-DD` */
+  today: string;
+  /** How many keys fit into one question. */
+  size: number;
+  /** Whether another question may be asked; default always. */
+  hasTime?: () => boolean;
+}
+
 /**
- * Asks for what `known` does not have yet or what is due again, `size` at a time, and keeps the
- * answers there. What was known stays when an answer does not come. Gives how many were asked for.
+ * Asks for what `known` does not have yet or what is due again, and keeps the answers there. What
+ * was known stays when an answer does not come. Gives how many keys had no answer: the next run
+ * asks for them.
  */
 export async function learn<K extends number | string, V>(
   known: Map<K, V | null>,
   wanted: readonly K[],
-  today: string,
-  size: number,
+  { today, size, hasTime = () => true }: Learning,
   ask: (keys: K[]) => Promise<ReadonlyMap<K, V>>,
 ): Promise<number> {
   const keys = [...new Set(wanted)].filter((key) => !known.has(key) || isDue(key, today));
+  // What is not known at all comes before what may have changed.
+  keys.sort((a, b) => Number(known.has(a)) - Number(known.has(b)));
   const parts = [...chunks(keys, size)];
-  let failed = 0;
-  for (const part of parts)
+  let [failed, open] = [0, 0];
+  for (const part of parts) {
+    if (!hasTime()) {
+      open += part.length;
+      continue;
+    }
     try {
       const answers = await ask(part);
       for (const key of part) known.set(key, answers.get(key) ?? null);
     } catch (error) {
       if (!(error instanceof RequestFailed)) throw error;
+      open += part.length;
       failed++;
       // The server is down, or does not want us.
       if (failed > 1 && failed > parts.length * FAILING_SHARE) throw error;
     }
-  return keys.length;
+  }
+  return open;
 }

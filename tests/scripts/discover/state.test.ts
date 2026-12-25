@@ -37,14 +37,14 @@ describe('what the builder remembers', () => {
   it('asks only for what is new, in parts, and notes what has no answer', async () => {
     const known = new Map<number, string | null>([[1, 'one']]);
     const asked: number[][] = [];
-    const count = await learn(known, [1, 2, 3, 3, 4], '2026-01-01', 2, (keys) => {
+    const open = await learn(known, [1, 2, 3, 3, 4], { today: '2026-01-01', size: 2 }, (keys) => {
       asked.push(keys);
       return Promise.resolve(
         new Map(keys.filter((key) => key !== 3).map((key) => [key, `${key}`])),
       );
     });
     expect(asked.flat().filter((key) => key !== 1)).toEqual([2, 3, 4]);
-    expect(count).toBe(asked.flat().length);
+    expect(open).toBe(0);
     expect(known.get(2)).toBe('2');
     expect(known.get(3)).toBeNull();
   });
@@ -52,16 +52,35 @@ describe('what the builder remembers', () => {
   it('goes on after a question without an answer, but not when there are many', async () => {
     const keys = Array.from({ length: 10 }, (_, at) => at * 6 + 1);
     const known = new Map<number, string | null>();
-    await learn(known, keys, DAY, 1, ([key]) =>
+    const settings = { today: DAY, size: 1 };
+    const open = await learn(known, keys, settings, ([key]) =>
       key === 7 ? Promise.reject(failed()) : Promise.resolve(new Map([[key!, 'x']])),
     );
     expect(known.size).toBe(9);
     expect(known.has(7)).toBe(false);
-    await expect(learn(new Map(), keys, DAY, 1, () => Promise.reject(failed()))).rejects.toThrow(
+    expect(open).toBe(1);
+    await expect(learn(new Map(), keys, settings, () => Promise.reject(failed()))).rejects.toThrow(
       'no answer',
     );
     await expect(
-      learn(new Map(), [1], DAY, 1, () => Promise.reject(new TypeError('a mistake'))),
+      learn(new Map(), [1], settings, () => Promise.reject(new TypeError('a mistake'))),
     ).rejects.toThrow('a mistake');
+  });
+
+  it('puts off what there is no time for, first of all what is known already', async () => {
+    const known = new Map<number, string | null>([[12, 'old']]);
+    let left = 2;
+    const settings = { today: '2026-12-25', size: 1, hasTime: () => left-- > 0 };
+    // Number 12 is known, but due this month.
+    expect(isDue(12, settings.today)).toBe(true);
+    const open = await learn(known, [12, 1, 2], settings, ([key]) =>
+      Promise.resolve(new Map([[key!, 'new']])),
+    );
+    expect(open).toBe(1);
+    expect([...known]).toEqual([
+      [12, 'old'],
+      [1, 'new'],
+      [2, 'new'],
+    ]);
   });
 });

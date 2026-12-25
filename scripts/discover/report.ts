@@ -62,6 +62,8 @@ export interface Findings {
   /** How the works of the rated books were found. */
   how: Readonly<Record<string, number>>;
   leftOut: LeftOut;
+  /** Questions about so many books were put off to the next run. */
+  open: number;
 }
 
 const kB = (bytes: number) => `${Math.round(bytes / 1000)} kB`;
@@ -71,7 +73,7 @@ const plain = (text: string) => text.replace(/[\\`*_[\]<>|#]/g, ' ');
 /** Markdown for GitHub's page of the run. */
 export function describeCatalogue(
   catalogue: Catalogue,
-  { sources, how, leftOut }: Findings,
+  { sources, how, leftOut, open }: Findings,
   before: Catalogue | null,
 ): string {
   const text = JSON.stringify(catalogue);
@@ -95,7 +97,8 @@ export function describeCatalogue(
     `### Catalogue of ${catalogue.made}\n\n` +
     `- Size: ${kB(text.length)}, compressed ${kB(gzipSync(text, { level: 6 }).length)}\n` +
     `- Books: ${list(books)}\n` +
-    `- Works of the rated books: ${list(how)}\n\n` +
+    `- Works of the rated books: ${list(how)}\n` +
+    `- Questions put off to the next run: about ${open} books\n\n` +
     `| | now | before |\n| --- | ---: | ---: |\n${rows.join('')}\n` +
     `**Left out**\n\n${reasons.join('')}\n` +
     `**Samples**\n\n${samplesOf(catalogue)

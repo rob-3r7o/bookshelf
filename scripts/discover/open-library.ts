@@ -92,15 +92,17 @@ const inQuotes = (text: string) =>
 /**
  * Works by title and surname of the author, a dozen books in one question. The search also knows
  * the titles of the editions, and says which one it was: "Freedom" finds the work "Freiheit".
- * `each` is not called for books whose question had no answer.
+ * `each` is not called for books whose question had no answer, or was not asked for lack of time.
  */
 export async function worksByTitle<T extends { title: string; surname: string }>(
   client: Polite,
   books: readonly T[],
   each: (asked: readonly T[], works: readonly Work[]) => void,
+  hasTime: () => boolean = () => true,
 ): Promise<void> {
   const fields = `${FIELDS},editions,editions.title,editions.subtitle,editions.language`;
   for (const part of chunks(books, TITLES)) {
+    if (!hasTime()) return;
     const q = part
       .map(({ title, surname }) =>
         surname === ''
