@@ -73,16 +73,12 @@ const LOOSE =
 const TELLING = 3;
 const UNIQUE = 5;
 
-export const authorsIn = ({ author }: Catalogue, at: number): readonly number[] => {
-  const one = author[at]!;
-  return typeof one === 'number' ? [one] : one;
-};
-
 export type FindVersion = (book: Candidate) => Version | null;
 
 /** `names`: the keys of the series; `volumes`: the books of each. */
 export function versionsIn(
   data: Catalogue,
+  authorsAt: (at: number) => readonly number[],
   links: Links,
   names: readonly string[],
   volumes: readonly (readonly number[])[],
@@ -115,7 +111,7 @@ export function versionsIn(
     if (booksBy === null) {
       booksBy = new Map();
       for (let id = 0; id < data.author.length; id++)
-        for (const each of authorsIn(data, id)) {
+        for (const each of authorsAt(id)) {
           const of = booksBy.get(each);
           if (of === undefined) booksBy.set(each, [id]);
           else of.push(id);
@@ -158,7 +154,7 @@ export function versionsIn(
   return ({ at, title, genres, series: ownSeries, authors }) => {
     const isComic = (genres & COMICS) !== 0;
     if (!isComic && !MAYBE.test(title)) return null;
-    const isBySame = (id: number) => authorsIn(data, id).some((author) => authors.includes(author));
+    const isBySame = (id: number) => authorsAt(id).some((author) => authors.includes(author));
     /** The catalogue is in English, a chart in the language of its country. */
     const inOthers = (key: string): number[] =>
       at >= 0

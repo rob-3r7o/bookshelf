@@ -1,4 +1,5 @@
 // Authors by number, however their names are written.
+import type { Catalogue } from '../../../model/discover/catalogue.ts';
 import { samePerson, splitAuthors, surnameOf } from '../../../model/discover/text-key.ts';
 
 export interface People {
@@ -8,10 +9,43 @@ export interface People {
 }
 
 /**
+ * For each of two names of one person, such as Richard Bachman and Stephen King, the one that stands
+ * for both: the main name, unless no book of the catalogue has it. Such a name is never shown.
+ */
+export function onePerson({ author, pen = [] }: Catalogue): ReadonlyMap<number, number> {
+  const used = new Set(author.flat());
+  const person = new Map<number, number>();
+  for (const [name, main] of pen) {
+    if (!used.has(main) && !person.has(main)) person.set(main, name);
+    person.set(name, person.get(main) ?? main);
+  }
+  return person;
+}
+
+/** The authors of every book of the catalogue, each person once. */
+export function authorsIn(
+  { author }: Catalogue,
+  person: ReadonlyMap<number, number>,
+): (at: number) => readonly number[] {
+  const lists = author.map((one) => {
+    const all = typeof one === 'number' ? [one] : one;
+    return all.some((each) => person.has(each))
+      ? [...new Set(all.map((each) => person.get(each) ?? each))]
+      : all;
+  });
+  return (at) => lists[at]!;
+}
+
+/**
  * Without `base` every name gets its place in the list as its number: the catalogue has each author
  * once. With it, those that are not in `base` or twice in the list get the numbers after it.
+ * `person`: the numbers that stand for others, see `onePerson`.
  */
-export function peopleOf(names: readonly string[], base?: People): People {
+export function peopleOf(
+  names: readonly string[],
+  base?: People,
+  person?: ReadonlyMap<number, number>,
+): People {
   const first = base?.count ?? 0;
   const added: string[] = [];
   const bySurname = new Map<string, number[]>();
@@ -30,6 +64,13 @@ export function peopleOf(names: readonly string[], base?: People): People {
   }
   return {
     count: first + added.length,
-    find: (authors) => [...new Set(splitAuthors(authors).map(findOne))].filter((n) => n >= 0),
+    find: (authors) =>
+      [
+        ...new Set(
+          splitAuthors(authors)
+            .map(findOne)
+            .map((n) => person?.get(n) ?? n),
+        ),
+      ].filter((n) => n >= 0),
   };
 }

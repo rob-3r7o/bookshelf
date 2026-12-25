@@ -5,15 +5,17 @@ import type { ChartBook, Charts } from '../../../model/discover/charts.ts';
 import { authorsOf, finderOf, type Finder } from '../../../model/discover/finder.ts';
 import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import { linksOf, type Links } from './links.ts';
-import { peopleOf, type People } from './people.ts';
+import { authorsIn, onePerson, peopleOf, type People } from './people.ts';
 import { volumesNamed } from './sets.ts';
-import { authorsIn, versionsIn, type FindVersion, type Version } from './versions.ts';
+import { versionsIn, type FindVersion, type Version } from './versions.ts';
 
 /** What is worked out once for a catalogue. */
 export interface CatalogueIndex {
   readonly data: Catalogue;
   readonly finder: Finder;
   readonly people: People;
+  /** The numbers of the authors of a book, each person once. */
+  readonly authorsAt: (at: number) => readonly number[];
   readonly links: Links;
   /** Place in the list of series, or -1, and the number in it. */
   readonly seriesOf: Int32Array;
@@ -59,6 +61,8 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
   // The lists are in `links` now, and they are most of the memory.
   const data = { ...catalogue, like: [], weight: [] };
   const count = data.work.length;
+  const person = onePerson(data);
+  const authorsAt = authorsIn(data, person);
   const seriesOf = new Int32Array(count).fill(-1);
   const numberOf = new Float64Array(count);
   const volumes: number[][] = data.series.map(() => []);
@@ -70,14 +74,14 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
   for (const books of volumes) books.sort((a, b) => numberOf[a]! - numberOf[b]! || a - b);
   const seriesBy = new Map<number, number[]>();
   for (const [at, series] of data.inSeries)
-    for (const author of authorsIn(data, at)) {
+    for (const author of authorsAt(at)) {
       const known = seriesBy.get(author);
       if (known === undefined) seriesBy.set(author, [series]);
       else if (!known.includes(series)) known.push(series);
     }
   const finder = finderOf(data);
   const names = data.series.map(titleKey);
-  const versionOf = versionsIn(data, links, names, volumes, (at) => ({
+  const versionOf = versionsIn(data, authorsAt, links, names, volumes, (at) => ({
     series: seriesOf[at]!,
     number: numberOf[at]!,
   }));
@@ -88,7 +92,7 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
       title,
       genres: data.genre[at]!,
       series: seriesOf[at]! < 0 ? '' : data.series[seriesOf[at]!]!,
-      authors: authorsIn(data, at),
+      authors: authorsAt(at),
     });
     if (version !== null) versions.set(at, version);
   });
@@ -96,13 +100,14 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
   return {
     data,
     finder,
-    people: peopleOf(data.authors),
+    people: peopleOf(data.authors, undefined, person),
+    authorsAt,
     links,
     seriesOf,
     numberOf,
     volumes,
     seriesBy,
-    wholeOf: wholesIn(data, names, seriesOf, seriesBy),
+    wholeOf: wholesIn(data, authorsAt, names, seriesOf, seriesBy),
     versions,
     versionOf,
     mainOf(at) {
@@ -119,6 +124,7 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
 /** Books that are no volume themselves and have the name of a series of their author. */
 function wholesIn(
   data: Catalogue,
+  authorsAt: (at: number) => readonly number[],
   names: readonly string[],
   seriesOf: Int32Array,
   seriesBy: ReadonlyMap<number, readonly number[]>,
@@ -126,7 +132,7 @@ function wholesIn(
   const wholes = new Map<number, number>();
   for (let at = 0; at < seriesOf.length; at++) {
     if (seriesOf[at]! >= 0) continue;
-    const near = authorsIn(data, at).flatMap((author) => seriesBy.get(author) ?? []);
+    const near = authorsAt(at).flatMap((author) => seriesBy.get(author) ?? []);
     if (near.length === 0) continue;
     const title = titleKey(data.title[at]!);
     const series = near.find((each) => names[each] === title);
@@ -244,7 +250,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
     readers,
     people,
     authorsAt(id) {
-      return id < known ? authorsIn(data, id) : otherAuthors[id - known]!;
+      return id < known ? index.authorsAt(id) : otherAuthors[id - known]!;
     },
     chartAt(id) {
       const place = id < known ? chartOf[id]! : others[id - known]!;
