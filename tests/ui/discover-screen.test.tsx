@@ -317,6 +317,41 @@ describe('what the page shows while somebody reads it', () => {
   });
 });
 
+describe('a page that was out of sight', () => {
+  const look = (state: DocumentVisibilityState) => {
+    vi.spyOn(document, 'visibilityState', 'get').mockReturnValue(state);
+    act(() => void document.dispatchEvent(new Event('visibilitychange')));
+  };
+
+  it.each([
+    [2, true],
+    [0.5, false],
+  ])('for %s hours: renewed from its beginning is %s', async (hours, isRenewed) => {
+    const { repo, store } = await openDiscover('/discover');
+    const before = titlesIn(await feed());
+    const row = within(shelf('foryou')).getByRole('list');
+    row.scrollLeft = 300;
+    fireEvent.scroll(row);
+    const { version } = store.getState();
+    const now = Date.now();
+    look('hidden');
+    // What is new comes while nobody looks, as in a tab of a computer.
+    await act(async () => {
+      await repo.insertBook(makeBook(0, own(21, { rating: 50 })).copyWith({ id: null }));
+      await repo.insertBook(makeBook(0, own(22, { rating: 50 })).copyWith({ id: null }));
+    });
+    await waitFor(() => expect(store.getState().version).toBeGreaterThan(version));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 700)));
+    vi.spyOn(Date, 'now').mockReturnValue(now + hours * 3600_000);
+    look('visible');
+    await act(() => new Promise((resolve) => setTimeout(resolve, 1300)));
+    const after = titlesIn(shelf('foryou'));
+    if (isRenewed) expect(after).not.toEqual(before);
+    else expect(after).toEqual(before);
+    expect(within(shelf('foryou')).getByRole('list').scrollLeft).toBe(isRenewed ? 0 : 300);
+  });
+});
+
 describe('a page without its own books', () => {
   it('helps an empty library to begin, and does not speak of a taste', async () => {
     const { container } = await openDiscover('/discover', { books: [] });

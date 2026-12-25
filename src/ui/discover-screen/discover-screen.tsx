@@ -45,7 +45,7 @@ function DiscoverPage() {
   const layout = useLayout();
   const { filters, search, change } = useFilters();
   const { shown, failed, retry } = useFeed(visit, filters, search);
-  usePlace(visit, shown?.question ?? null);
+  usePlace(visit, shown?.turn ?? null);
   const catalogue = useDiscover((s) => s.catalogue);
   const actions = useSuggestionActions();
   const hasNoBooks = useLibrary((s) => s.status === 'ready' && s.books.length === 0);
@@ -99,7 +99,7 @@ function DiscoverPage() {
             key={shelf.id}
             shelf={shelf}
             visit={visit}
-            turn={shown!.question}
+            turn={shown!.turn}
             search={search}
             isPersonal={isPersonal}
             actions={actions}
@@ -153,7 +153,7 @@ const ShelfSection = memo(function ShelfSection({
 }: {
   shelf: FeedShelf;
   visit: Visit;
-  turn: string;
+  turn: number;
   search: string;
   isPersonal: boolean;
   actions: SuggestionActions;

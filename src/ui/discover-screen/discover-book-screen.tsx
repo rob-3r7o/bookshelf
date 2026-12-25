@@ -84,16 +84,14 @@ function SuggestedBook({ bookKey }: { bookKey: string }) {
     [bookKey],
   );
   const { shown, failed, retry } = useShown(visit, `${country}|${language}`, ask, PAGE);
-  usePlace(visit, shown?.question ?? null);
+  usePlace(visit, shown?.turn ?? null);
   // A book of the chart is only there when the chart is.
   const isWaiting = useDiscover((s) => s.catalogue === 'loading' || s.charts === 'loading');
   const hasFailed = useDiscover((s) => s.catalogue === 'failed' || s.charts === 'failed');
   const answer = shown?.answer ?? null;
 
   if (answer !== null && answer.page !== null)
-    return (
-      <BookView visit={visit} turn={shown!.question} answer={{ ...answer, page: answer.page }} />
-    );
+    return <BookView visit={visit} turn={shown!.turn} answer={{ ...answer, page: answer.page }} />;
   return (
     <Box sx={pageSx}>
       <ScreenAppBar title={t('bookshelf_discover')} back="always" backFallback={paths.discover} />
@@ -156,7 +154,7 @@ function BookView({
   answer: { page, country, chartDay },
 }: {
   visit: Visit;
-  turn: string;
+  turn: number;
   answer: PageAnswer & { page: BookPage };
 }) {
   const { book, similar } = page;
@@ -474,7 +472,7 @@ function Similar({
   language,
 }: {
   visit: Visit;
-  turn: string;
+  turn: number;
   books: readonly DiscoverBook[];
   lookup: LibraryLookup;
   actions: SuggestionActions;

@@ -108,7 +108,7 @@ function ShelfPage({ id }: { id: ShelfId }) {
   const layout = useLayout();
   const { filters, search, change } = useFilters();
   const { shown, failed, retry } = useShelf(visit, id, filters, search);
-  usePlace(visit, shown?.question ?? null);
+  usePlace(visit, shown?.turn ?? null);
   const catalogue = useDiscover((s) => s.catalogue);
   const charts = useDiscover((s) => s.charts);
   const store = useDiscoverStore();
