@@ -537,6 +537,8 @@ export const bookshelfIt: BookshelfTexts = {
   // The Discover section and the choice of the page the app opens with.
   bookshelf_discover: 'Scopri',
   bookshelf_start_page: "All'avvio mostra",
+  // Phase 10: "Similar books" in the menu of a book.
+  bookshelf_similar_books: 'Libri simili',
   // The pages of Discover: shelves and where they come from, reasons, actions, filters, states.
   bookshelf_discover_shelf_foryou: 'Per te',
   bookshelf_discover_shelf_series: 'Continua le tue serie',

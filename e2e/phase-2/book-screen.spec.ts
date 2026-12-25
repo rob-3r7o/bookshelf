@@ -316,6 +316,7 @@ for (const vp of VIEWPORTS) {
       await expect(page.getByRole('menuitem')).toHaveText([
         'Edit book',
         'Duplicate book',
+        'Similar books',
         'Delete book',
       ]);
     });
@@ -343,6 +344,22 @@ for (const vp of VIEWPORTS) {
       await page.getByTestId('book-menu-button').click();
       await page.getByRole('menuitem', { name: 'Edit book' }).click();
       await expect(page).toHaveURL(/\/book\/3\/edit$/);
+    });
+
+    test('Similar books, by keyboard, opens its page in Discover; Back returns', async ({
+      page,
+    }) => {
+      await page.goto('/book/3');
+      await page.getByTestId('book-menu-button').press('Enter');
+      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
+      await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: 'Similar books' })).toBeFocused();
+      await page.keyboard.press('Enter');
+      await expect(page).toHaveURL(/\/discover\/book\/own-3$/);
+      await page.goBack();
+      await expect(page).toHaveURL(/\/book\/3$/);
+      await expect(page.getByRole('heading', { level: 1, name: 'Finished Book' })).toBeVisible();
     });
 
     test('loads directly and after a reload', async ({ page }) => {
@@ -447,7 +464,8 @@ for (const vp of VIEWPORTS) {
       await page.keyboard.press('Enter');
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
-      // Opening the menu focuses its first item (Edit); two steps down is Delete.
+      // Opening the menu focuses its first item (Edit); three steps down is Delete.
+      await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       await expect(menu.getByRole('menuitem', { name: 'Delete book', exact: true })).toBeFocused();
