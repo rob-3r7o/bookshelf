@@ -27,6 +27,30 @@ can be downloaded from Settings.
 Openreads has none of these, nor monthly goals. It can read a backup that contains them, but leaves
 them out, so they are lost if you go on in Openreads and come back with a backup from there.
 
+## Discover
+
+Suggestions for what to read next, made on your device: your library is not sent anywhere. Each
+suggestion says why it is there.
+
+- **What it shows.** Books that fit what you have read, what to read next from your own list, the next
+  volumes of your series, more by authors you like, books climbing the charts of your country, the
+  charts themselves, books read a lot this week and new books near your taste.
+- **Filters.** By genre, length and year, and only authors who are new to you.
+- **On every book.** "For later" adds it at once, without a form, and can be undone; "I've read it"
+  opens the filled-in form; "Not interested" hides it.
+- **Offline.** What was loaded once is kept on the device and works without a connection.
+- **Opening the app.** Settings → "Open the app with" chooses the books or Discover. Going to Books
+  afterwards stays in Books.
+
+The lists of books are downloaded from the app's data site, which a daily job refreshes; covers and
+descriptions come from Open Library and Apple. The data has a licence of its own,
+[CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and is not part of this repository.
+It is made from:
+
+- the ratings of [goodbooks-10k](https://github.com/zygmuntz/goodbooks-10k) by Zygmunt Zając (CC BY-SA 4.0, changed);
+- [Open Library](https://openlibrary.org) and [Wikidata](https://www.wikidata.org);
+- the charts of Apple Books.
+
 ## Statistics and goals
 
 Statistics and yearly reading goals, computed on your device and available offline once the app is
@@ -59,11 +83,13 @@ Which file ports which Dart file: [docs/port-map.md](docs/port-map.md).
 ## Settings and your data
 
 The default format and tags of new books, the order of the book lists, missing covers,
-backup and restore, appearance, language, diagnostics, and third-party licences are in Settings.
+backup and restore, appearance, language, the page the app opens with, diagnostics, and third-party
+licences are in Settings.
 
 - **Backup and restore.** A backup is a `.backup` file in the Openreads format, with the books,
   their covers, the reading goals and the app's settings (theme, rating style, lists, sort order,
-  display, default format and tags; not filters or the language). Openreads ignores the settings.
+  display, default format and tags, and what you chose for Discover; not filters or the language).
+  Openreads ignores the settings.
   Download it, or share it where the browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
   first a safety copy of the current one is kept in the browser, which you can download or restore.
   Backups are not automatic: a reminder on Home asks for one when the library has changed and the
@@ -85,7 +111,7 @@ backup and restore, appearance, language, diagnostics, and third-party licences 
   `node scripts/languages.mjs` (it needs `../openreads`).
 - **Welcome.** Someone with an empty library is offered a restore or an import first, once.
 - **Installed app.** Icons for home screens (drawn from `public/icon.svg` by `node scripts/icons.mjs`), and
-  shortcuts to add a book, search and statistics where the system has them. On Android, "Share" in
+  shortcuts to add a book, search, Discover and statistics where the system has them. On Android, "Share" in
   another app opens the search with the ISBN or the title that was shared.
 - **Diagnostics.** Facts about the app, the browser's storage and the library, a check of the
   database, and a report to copy. It has counts only, never titles or other content.

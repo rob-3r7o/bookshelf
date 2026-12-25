@@ -9,6 +9,7 @@ import CopyrightIcon from '@mui/icons-material/Copyright';
 import DeleteIcon from '@mui/icons-material/Delete';
 import DescriptionIcon from '@mui/icons-material/Description';
 import FavoriteIcon from '@mui/icons-material/Favorite';
+import HomeIcon from '@mui/icons-material/Home';
 import ImageIcon from '@mui/icons-material/Image';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import SellIcon from '@mui/icons-material/Sell';
@@ -19,7 +20,12 @@ import { Box, ListItem, ListItemIcon, ListItemText } from '@mui/material';
 import { useState } from 'react';
 import { BookFormat } from '../../core/constants/enums/book-format';
 import { t, type StringKey } from '../../core/i18n/en';
-import { useAppLibrary, useAppStores, useDefaultBooksFormat } from '../app-shell/app-stores';
+import {
+  useAppLibrary,
+  useAppStores,
+  useDefaultBooksFormat,
+  useDiscoverPrefs,
+} from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { ChoiceDialog, Section, Tile } from './settings-parts';
@@ -39,10 +45,12 @@ const FORMATS: [BookFormat, StringKey][] = [
 
 export function SettingsScreen() {
   const { appVersion } = useAppLibrary();
-  const { defaultFormat } = useAppStores();
+  const { defaultFormat, discoverPrefs } = useAppStores();
   const format = useDefaultBooksFormat((s) => s.bookFormat);
   const [formatOpen, setFormatOpen] = useState(false);
   const formatLabel = FORMATS.find(([value]) => value === format)?.[1];
+  const startPage = useDiscoverPrefs((s) => s.startPage);
+  const [startOpen, setStartOpen] = useState(false);
 
   return (
     <>
@@ -72,6 +80,12 @@ export function SettingsScreen() {
           />
           <Tile icon={<ColorLensIcon />} title={t('apperance')} to={paths.settingsAppearance} />
           <LanguageTile />
+          <Tile
+            icon={<HomeIcon />}
+            title={t('bookshelf_start_page')}
+            description={t(startPage ? 'bookshelf_discover' : 'books_settings')}
+            onClick={() => setStartOpen(true)}
+          />
         </Section>
         <Section title={t('about')}>
           <ListItem>
@@ -123,6 +137,17 @@ export function SettingsScreen() {
         choices={FORMATS.map(([value, label]) => ({ value, label: t(label) }))}
         current={format}
         onChoose={(value) => defaultFormat.getState().setBookFormat(value)}
+      />
+      <ChoiceDialog
+        open={startOpen}
+        onClose={() => setStartOpen(false)}
+        title={t('bookshelf_start_page')}
+        choices={[
+          { value: false, label: t('books_settings') },
+          { value: true, label: t('bookshelf_discover') },
+        ]}
+        current={startPage}
+        onChoose={(value) => discoverPrefs.getState().setStartPage(value)}
       />
     </>
   );

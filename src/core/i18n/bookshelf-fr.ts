@@ -517,7 +517,6 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_quote_empty: "Saisissez d'abord la citation.",
   bookshelf_quote_delete: 'Supprimer la citation',
   bookshelf_quote_deleted: 'Citation supprimée.',
-  bookshelf_discover: 'Découvrir',
   bookshelf_undo: 'Annuler',
   bookshelf_quotes_search: 'Rechercher dans les citations',
   bookshelf_quotes_count: 'Citations\u00a0: {}',
@@ -718,4 +717,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_discover_genre_leisure: 'Cuisine, voyages et loisirs',
   bookshelf_discover_shelf_start: 'Pour bien commencer',
   bookshelf_discover_updated: 'Suggestions mises à jour',
+  // The Discover section and the choice of the page the app opens with.
+  bookshelf_discover: 'Découvrir',
+  bookshelf_start_page: "À l'ouverture, afficher",
 };

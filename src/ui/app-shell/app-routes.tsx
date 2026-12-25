@@ -15,7 +15,6 @@ import { ScreenError } from './screen-error';
 import { openLibrarySearchPath } from './routes';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
-import { SettingsScreen } from '../settings-screen/settings-screen';
 
 /** The book form is large and not needed to show the library, so it loads apart. */
 const loadBookForm = () => import('../add-book-screen/add-book-screen');
@@ -26,6 +25,9 @@ const bookForm = (screen: 'NewBookScreen' | 'EditBookScreen' | 'DuplicateBookScr
 
 /** So are the statistics, which are one tap away from the start on a phone. */
 const loadStatistics = () => import('../statistics-screen/statistics-screen');
+
+/** So is Settings, which is visited rarely. */
+const loadSettings = () => import('../settings-screen/settings-screen');
 
 /** So are the searches in Open Library, with all that reads its answers. */
 const loadOlSearch = () => import('../search-ol-screen/search-ol-screen');
@@ -120,7 +122,11 @@ export const appRoutes: RouteObject[] = [
               ).YearSummaryScreen,
             }),
           },
-          { path: 'settings', element: <SettingsScreen /> },
+          {
+            path: 'settings',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({ Component: (await loadScreen(loadSettings)).SettingsScreen }),
+          },
           settingsScreen(
             'lists-order',
             async () =>
@@ -174,11 +180,13 @@ export const appRoutes: RouteObject[] = [
 ];
 
 /**
- * Fetches the statistics and the screens for adding a book as soon as the app is on screen: opening them is then
- * immediate, and works when the connection goes away. A failure is not final, the route tries again.
+ * Fetches the statistics, Settings and the screens for adding a book as soon as the app is on screen: opening
+ * them is then immediate, and works when the connection goes away. A failure is not final, the route tries
+ * again. Discover is not among them: it needs its data when opened (and the service worker keeps its code),
+ * so those who never open it do not pay for reading the code at every start.
  */
 export function preloadScreens() {
-  for (const load of [loadBookForm, loadStatistics, loadOlSearch, loadOlEditions])
+  for (const load of [loadBookForm, loadStatistics, loadSettings, loadOlSearch, loadOlEditions])
     load().catch(() => undefined);
 }
 
