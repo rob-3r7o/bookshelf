@@ -77,11 +77,10 @@ export const listUrl = (q: string, page: number): string =>
 export async function mostRead(client: Polite, q: string, most: number): Promise<Work[]> {
   const pages: Work[][] = [];
   const failed: number[] = [];
-  let promised = 1;
   const read = async (page: number) => {
     const { docs, all } = await search(client, listUrl(q, page));
-    promised = Math.max(promised, all);
-    if (docs.length === 0 && page * PAGE < promised)
+    // After the end there is nothing, but then it still says how many there are.
+    if (docs.length === 0 && (all === 0 || page * PAGE < all))
       throw new RequestFailed(`${q}: page ${page} of the list is empty`, 200);
     pages[page] = worksOf(docs);
     return docs.length;

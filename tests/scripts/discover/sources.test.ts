@@ -233,6 +233,14 @@ describe('Open Library', () => {
       return { numFound: 2 * PAGE + 3, docs };
     });
     expect(await mostRead(client, 'sailing', 5 * PAGE)).toHaveLength(2 * PAGE + 3);
+    // One that has lost a book meanwhile ends with a full page.
+    const shorter = server((_, url) => {
+      const from = Number(url.searchParams.get('offset'));
+      const docs = Array.from({ length: from === 0 ? PAGE : 0 }, (__, at) => doc(at + 1));
+      return { numFound: from === 0 ? PAGE + 1 : PAGE, docs };
+    });
+    expect(await mostRead(shorter.client, 'sailing', 5 * PAGE)).toHaveLength(PAGE);
+    expect(shorter.asked).toHaveLength(2);
   });
 
   it('asks for a page of a list once more when it fails, and must have it in the end', async () => {
