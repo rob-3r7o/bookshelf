@@ -4,6 +4,7 @@
 import { askAll } from './ask-all.ts';
 import { RequestFailed } from './http.ts';
 import type { CoverEdition, EditionTitle, LanguageCode } from './open-library.ts';
+import type { Waiting, WaitingTitles } from './new-titles.ts';
 import type { Facts, PersonNames, Writer } from './wikidata.ts';
 
 /** Everything is asked again after so many months. */
@@ -28,6 +29,8 @@ export interface State {
   writers: Map<string, Writer | null>;
   /** The names of authors who have several, by the key; null when Wikidata does not know them. */
   people: Map<string, PersonNames | null>;
+  /** New titles that are not shown yet. */
+  waiting: WaitingTitles;
 }
 
 export const noState = (): State => ({
@@ -40,6 +43,7 @@ export const noState = (): State => ({
   covers: new Map(),
   writers: new Map(),
   people: new Map(),
+  waiting: new Map(),
 });
 
 type Saved = {
@@ -55,6 +59,7 @@ type Saved = {
   writers: [string, Writer | null][];
   /** Not in the first files. */
   people?: [string, PersonNames | null][];
+  waiting?: [string, Waiting][];
 };
 
 export const stateText = ({
@@ -67,6 +72,7 @@ export const stateText = ({
   covers,
   writers,
   people,
+  waiting,
 }: State): string =>
   JSON.stringify({
     format: 1,
@@ -79,6 +85,7 @@ export const stateText = ({
     covers: [...covers],
     writers: [...writers],
     people: [...people],
+    waiting: [...waiting],
   });
 
 /** An empty state for a file that is missing or cannot be used: all of it can be asked again. */
@@ -104,6 +111,7 @@ export function readState(text: string | null): State {
       covers: new Map(saved.covers),
       writers: new Map(saved.writers),
       people: new Map(saved.people),
+      waiting: new Map(saved.waiting),
     };
   } catch {
     return state;
@@ -139,7 +147,7 @@ export const isCatalogueDue = (made: string | null, { open }: State, today: stri
 export const refreshes = ({ made }: State, today: string): boolean =>
   monthOf(made) !== monthOf(today);
 
-export interface Learning {
+export interface Learning<K> {
   /** `YYYY-MM-DD` */
   today: string;
   /** Whether what is due is asked again; default yes. */
@@ -148,6 +156,10 @@ export interface Learning {
   size: number;
   /** Whether another question may be asked; default always. */
   hasTime?: () => boolean;
+  /** Asked again whether due or not. */
+  again?: (key: K) => boolean;
+  /** Is told the keys that had no answer. */
+  missed?: (keys: readonly K[]) => void;
 }
 
 /**
@@ -158,11 +170,11 @@ export interface Learning {
 export async function learn<K extends number | string, V>(
   known: Map<K, V | null>,
   wanted: readonly K[],
-  { today, refresh = true, size, hasTime }: Learning,
+  { today, refresh = true, size, hasTime, again, missed }: Learning<K>,
   ask: (keys: K[]) => Promise<ReadonlyMap<K, V>>,
 ): Promise<number> {
   const keys = [...new Set(wanted)].filter(
-    (key) => !known.has(key) || (refresh && isDue(key, today)),
+    (key) => !known.has(key) || again?.(key) === true || (refresh && isDue(key, today)),
   );
   // What is not known at all comes before what may have changed.
   keys.sort((a, b) => Number(known.has(a)) - Number(known.has(b)));
@@ -178,5 +190,6 @@ export async function learn<K extends number | string, V>(
     },
     hasTime,
   );
+  missed?.(open);
   return open.length;
 }

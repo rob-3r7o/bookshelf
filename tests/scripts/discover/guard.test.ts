@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   hasSlur,
   isAbuse,
+  isChecked,
   isCrude,
   isFit,
   isIsbn,
@@ -10,6 +11,7 @@ import {
 } from '../../../scripts/discover/guard';
 import { NEVER_BY, NEVER_SHOWN, TITLES } from '../../../scripts/discover/by-hand';
 import { refusalOf } from '../../../scripts/discover/more-books';
+import type { Work } from '../../../scripts/discover/work-doc';
 import { work } from './works';
 
 describe('texts that anybody can write', () => {
@@ -137,5 +139,28 @@ describe('the list by hand', () => {
     for (const id of [...NEVER_SHOWN.keys(), ...TITLES.keys()])
       expect(Number.isInteger(id)).toBe(true);
     for (const key of NEVER_BY.keys()) expect(key).toMatch(/^OL\d+A$/);
+  });
+});
+
+describe('a book that somebody has checked', () => {
+  const diary = (title: string, author: string, more: Partial<Work> = {}) =>
+    work(19717929, title, author, { editions: 1, readers: 9, ...more });
+
+  it('needs nothing else while it has its title and its author', () => {
+    expect(isAbuse(diary('The incest diary', 'Anonymous'))).toBe(false);
+    expect(isChecked(diary('The Incest Diary', 'Anonymous'))).toBe(true);
+    expect(isChecked(diary('Buy My Course', 'Anonymous'))).toBe(false);
+    expect(isChecked(diary('The Incest Diary', 'Ann Lee'))).toBe(false);
+    expect(isAbuse(work(5, 'The Incest Diary', 'Anonymous', { editions: 1, readers: 9 }))).toBe(
+      true,
+    );
+  });
+
+  it('is out all the same for a slur or for nude photographs', () => {
+    expect(isAbuse(diary('The Incest Diary', 'Anonymous', { subjects: ['Kikes'] }))).toBe(true);
+    const photos = diary('The Incest Diary', 'Anonymous', {
+      subjects: ['Photography of the nude'],
+    });
+    expect(refusalOf(photos)).not.toBeNull();
   });
 });

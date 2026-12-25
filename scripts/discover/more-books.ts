@@ -373,10 +373,14 @@ export function solve(matrix: readonly (readonly number[])[], right: readonly nu
 export const bookKey = (title: string, author: string): string =>
   `${titleKey(title)}|${surnameOf(author)}`;
 
+/** "18.." of a library is 1800 at Open Library. A book that is really of 1900 gets the next year. */
+const isCentury = (year: number) => year <= 1900 && year % 100 === 0;
+
 /** The earliest year of a dense run: one stray date long before all others is a slip of a library. */
 export function firstYear(work: Work, now: number, ofAuthor: readonly number[] = []): number {
-  const years = [...new Set(work.years)].filter((year) => year >= 1450 && year <= now + 1);
-  if (years.length === 0) return work.year >= 1450 && work.year <= now + 1 ? work.year : 0;
+  const isYear = (year: number) => year >= 1450 && year <= now + 1 && !isCentury(year);
+  const years = [...new Set(work.years)].filter(isYear);
+  if (years.length === 0) return isYear(work.year) ? work.year : 0;
   // When the author's other books came out.
   const others = [...ofAuthor].filter((year) => year > 1450).sort((a, b) => a - b);
   const usual = others.length >= 3 ? others[Math.floor(others.length / 2)]! : null;

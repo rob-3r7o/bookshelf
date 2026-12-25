@@ -23,6 +23,7 @@ describe('what the builder remembers', () => {
       series: { name: 'Tides', number: 1 },
     });
     state.facts.set(12, null);
+    state.waiting.set('11 it', { title: 'yea', since: DAY });
     state.ratedFacts.set(77, {
       labels: { en: 'Low Tide' },
       articles: {},

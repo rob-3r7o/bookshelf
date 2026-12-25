@@ -104,8 +104,16 @@ function ratingsFile(): string {
 const isbnOf = (rated: number) => `97800000${String(rated * 10).padStart(5, '0')}`;
 const isbn10Of = (rated: number) => `00000${String(rated).padStart(4, '0')}`;
 
-/** The three services; `asked` counts the questions by kind, those of `down` have no answer. */
-function world(down: readonly string[] = []): {
+/**
+ * The three services; `asked` counts the questions by kind, those of `down` have no answer. `rows` is
+ * what Wikidata says besides, by Open Library's number.
+ */
+function world(
+  down: readonly string[] = [],
+  rows: readonly (readonly [id: string, kind: 'label' | 'article', title: string])[] = [
+    ['OL110W', 'label', 'La corona muta'],
+  ],
+): {
   services: Services;
   asked: Record<string, number>;
 } {
@@ -227,7 +235,11 @@ function world(down: readonly string[] = []): {
       { id: value('501'), item: value('Q1'), label: value('The Silver Crown', 'en') },
       { id: value('501'), item: value('Q1'), label: value('La corona d’argento', 'it') },
       { id: value('OL100W'), item: value('Q2'), label: value('Corona, il film', 'it') },
-      { id: value('OL110W'), item: value('Q3'), label: value('La corona muta', 'it') },
+      ...rows.map(([id, kind, title]) => ({
+        id: value(id),
+        item: value('Q3'),
+        [kind]: value(title, 'it'),
+      })),
     ].filter((row) => query.includes(`"${row.id.value}"`));
   };
   const polite = (json: (url: string, ask: Ask) => unknown): Polite => ({
@@ -260,8 +272,9 @@ async function build(
   state: State = noState(),
   options: Partial<BuildOptions> = {},
   down: readonly string[] = [],
+  rows?: Parameters<typeof world>[1],
 ) {
-  const { services, asked } = world(down);
+  const { services, asked } = world(down, rows);
   const built = await buildCatalogue(services, state, { today: TODAY, ...options });
   const { catalogue } = built;
   const placeOf = (work: number) => catalogue.work.indexOf(work);
@@ -374,6 +387,63 @@ describe('the catalogue', () => {
     expect((await build(state)).catalogue.work).toContain(103);
   });
 
+  describe('that has a last one', () => {
+    /** Runs on these days, each after the other; gives the Italian title of one book on each day. */
+    const titlesOn = async (
+      days: readonly [today: string, rows: Parameters<typeof world>[1], down?: string[]][],
+    ) => {
+      const state = noState();
+      let before: Catalogue | null = null;
+      const shown: (string | undefined)[] = [];
+      for (const [today, rows, down] of days) {
+        const made = await build(state, { today, before }, down ?? [], rows);
+        before = made.catalogue;
+        shown.push(before.titles.it?.[made.placeOf(110)]);
+      }
+      return { shown, waiting: [...state.waiting] };
+    };
+    const label = (title: string) => [['OL110W', 'label', title] as const];
+    // Two months in which it is the turn of this book to be asked about, and the ones after them.
+    const [first, turn, next] = ['2026-12-25', '2027-02-10', '2027-03-10'];
+
+    it('never shows what was only there for a month', async () => {
+      const { shown, waiting } = await titlesOn([
+        [first, label('La corona muta')],
+        [turn, label('yea')],
+        [next, label('La corona muta')],
+      ]);
+      expect(shown).toEqual(['La corona muta', 'La corona muta', 'La corona muta']);
+      expect(waiting).toEqual([]);
+      const none = await titlesOn([
+        [first, []],
+        [turn, label('yea')],
+        [next, []],
+      ]);
+      expect(none.shown).toEqual([undefined, undefined, undefined]);
+    });
+
+    it('shows a new title of one source a run later, when the source says it again', async () => {
+      const { shown, waiting } = await titlesOn([
+        [first, []],
+        [turn, label('La corona muta')],
+        ['2027-02-20', label('La corona muta')],
+        // Without an answer nothing is confirmed. Later it is asked, though it is not its turn.
+        [next, label('La corona muta'), ['facts']],
+        ['2027-03-11', label('La corona muta')],
+      ]);
+      expect(shown).toEqual([undefined, undefined, undefined, undefined, 'La corona muta']);
+      expect(waiting).toEqual([]);
+    });
+
+    it('shows the title of an article at once', async () => {
+      const { shown } = await titlesOn([
+        [first, []],
+        [turn, [['OL110W', 'article', 'La corona muta']]],
+      ]);
+      expect(shown).toEqual([undefined, 'La corona muta']);
+    });
+  });
+
   it('leaves out readers, whose ratings then test it', async () => {
     const { readers } = await build(noState(), { readersLeftOut: 90 });
     expect(readers).toHaveLength(90);
@@ -401,6 +471,11 @@ describe('the catalogue', () => {
     for (const { work } of RATED) expect(catalogue.work).toContain(work);
     // New books were chosen for being new, so they stay longest.
     expect(catalogue.work).toContain(301);
+    // The next one has the same books: titles that wait leave no room for others.
+    const state = noState();
+    const mostBytes = bytes(whole.catalogue) - 60;
+    const { catalogue: before } = await build(state, { mostBytes });
+    expect((await build(state, { mostBytes, before })).catalogue).toEqual(before);
   });
 });
 

@@ -3,6 +3,7 @@
 import { gzipSync } from 'node:zlib';
 import { TITLE_LANGUAGES, type Catalogue } from '../../src/model/discover/catalogue.ts';
 import { authorsOf } from '../../src/model/discover/finder.ts';
+import { genresOf } from '../../src/model/discover/genres.ts';
 import type { LeftOut } from './choose.ts';
 
 /** How many books have what; the names are those of the report. */
@@ -94,6 +95,46 @@ export function newsOf(
   return { books, titles: titles.map(([, line]) => line) };
 }
 
+/**
+ * All that somebody would see of the difference between two files, book by book, the most read first:
+ * for reading what another run has made before the app shows it.
+ */
+export function differencesOf(before: Catalogue, after: Catalogue): Record<string, string[]> {
+  const placesIn = ({ work }: Catalogue) => new Map(work.map((id, at) => [id, at]));
+  const [old, now] = [placesIn(before), placesIn(after)];
+  const lineOf = (catalogue: Catalogue, at: number) =>
+    `${catalogue.title[at]} (${authorsOf(catalogue, at)}) [${catalogue.work[at]}]`;
+  const only = (catalogue: Catalogue, other: ReadonlyMap<number, number>) =>
+    catalogue.work.flatMap((id, at) => (other.has(id) ? [] : [lineOf(catalogue, at)]));
+  const both = after.work.flatMap((id, at) => {
+    const was = old.get(id);
+    return was === undefined ? [] : [{ was, at }];
+  });
+  const changed = (of: (catalogue: Catalogue, at: number) => string) =>
+    both.flatMap(({ was, at }) => {
+      const [one, two] = [of(before, was), of(after, at)];
+      return one === two ? [] : [`${lineOf(after, at)}: ${one || 'nothing'} → ${two || 'nothing'}`];
+    });
+  const youngOf = (catalogue: Catalogue, at: number) =>
+    genresOf(catalogue.genre[at]!)
+      .filter((genre) => genre === 'children' || genre === 'youngadult')
+      .join(', ');
+  return {
+    'books that came': only(after, old),
+    'books that went': only(before, now),
+    titles: changed(({ title }, at) => title[at]!),
+    authors: changed(authorsOf),
+    ...Object.fromEntries(
+      TITLE_LANGUAGES.map((code) => [
+        `titles in "${code}"`,
+        changed(({ titles }, at) => titles[code]?.[at] ?? ''),
+      ]),
+    ),
+    'for children or young adults': changed(youngOf),
+    covers: changed(({ cover }, at) => (cover[at] === 0 ? '' : String(cover[at]))),
+  };
+}
+
 export interface Findings {
   /** Where each book comes from, by its work. */
   sources: ReadonlyMap<number, string>;
@@ -102,6 +143,11 @@ export interface Findings {
   leftOut: LeftOut;
   /** Questions about so many books were put off to the next run. */
   open: number;
+  /** New titles that wait, and those that have waited and are shown, by work and language. */
+  titles?: {
+    waiting: ReadonlyMap<string, { title: string }>;
+    letIn: ReadonlyMap<string, string>;
+  };
 }
 
 const kB = (bytes: number) => `${Math.round(bytes / 1000)} kB`;
@@ -111,7 +157,7 @@ const plain = (text: string) => text.replace(/[\\`*_[\]<>|#]/g, ' ');
 /** Markdown for GitHub's page of the run. */
 export function describeCatalogue(
   catalogue: Catalogue,
-  { sources, how, leftOut, open }: Findings,
+  { sources, how, leftOut, open, titles }: Findings,
   before: Catalogue | null,
 ): string {
   const text = JSON.stringify(catalogue);
@@ -132,6 +178,13 @@ export function describeCatalogue(
       return `- ${reason}: ${count} (${titles})\n`;
     });
   const news = before === null ? null : newsOf(catalogue, before, sources);
+  const linesOf = (list: ReadonlyMap<string, string>) =>
+    [...list].map(([key, title]) => {
+      const [work, language] = key.split(' ');
+      const at = catalogue.work.indexOf(Number(work));
+      return `${catalogue.title[at]} (${authorsOf(catalogue, at)}), ${language}: ${title}`;
+    });
+  const waiting = [...(titles?.waiting ?? [])].map(([key, { title }]) => [key, title] as const);
   const listOf = (title: string, lines: readonly string[]) =>
     `\n**${title}: ${lines.length}**\n\n${lines
       .slice(0, MOST_LINES)
@@ -151,6 +204,11 @@ export function describeCatalogue(
     (news === null
       ? ''
       : listOf('New books that are not from the ratings', news.books) +
-        listOf('Titles that were different', news.titles))
+        listOf('Titles that were different', news.titles) +
+        listOf(
+          'New titles of one source that wait until the next catalogue',
+          linesOf(new Map(waiting)),
+        ) +
+        listOf('Titles that have waited and are shown now', linesOf(titles?.letIn ?? new Map())))
   );
 }

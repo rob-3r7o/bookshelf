@@ -29,6 +29,7 @@ import { buildCatalogue, type Services } from './build.ts';
 import { politeClient } from './http.ts';
 import { keeping } from './kept.ts';
 import { OPEN_LIBRARY_EVERY_MS } from './open-library.ts';
+import { ratedWorks } from './rated-works.ts';
 import { describeCatalogue, lossesOf } from './report.ts';
 import { isCatalogueDue, readState, stateText } from './state.ts';
 import { WIKIDATA_EVERY_MS } from './wikidata.ts';
@@ -100,6 +101,8 @@ try {
     today,
     readersLeftOut: Number(values['leave-out']),
     minutes: Number(values.minutes),
+    pairs: ratedWorks(),
+    before,
     log: (line) => {
       console.log(line);
       // GitHub stops a step that takes too long, and `finally` is not run then.
