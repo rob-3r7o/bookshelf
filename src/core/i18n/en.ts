@@ -812,6 +812,7 @@ export const en = {
   bookshelf_quote_empty: 'Enter the quote first.',
   bookshelf_quote_delete: 'Delete quote',
   bookshelf_quote_deleted: 'Quote deleted.',
+  bookshelf_discover: 'Discover',
   bookshelf_undo: 'Undo',
   bookshelf_quotes_search: 'Search in quotes',
   bookshelf_quotes_count: 'Quotes: {}',
