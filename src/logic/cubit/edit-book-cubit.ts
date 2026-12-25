@@ -11,17 +11,28 @@ import { Reading } from '../../model/reading';
 import type { ReadingTime } from '../../model/reading-time';
 import type { CoverAction, Repository } from '../../resources/repository';
 import type { Clock } from '../actions/book-actions';
-import type { DownloadedCover } from '../open-library/download-cover';
+import type { CoverTarget, DownloadedCover } from '../open-library/download-cover';
 import type { OpenLibraryDownloader } from '../open-library/downloader';
+import type { DescriptionResult } from '../open-library/fetch-description';
 import { prepareDownloadedCover, type PreparedCover } from '../open-library/prepare-cover';
 
 /**
  * Jobs a form prefilled from Open Library runs after it opens (plans/phase-3.md contract 4,
- * `add_book_screen.dart:392-414`): the cover by its Open Library id, the work's description.
+ * `add_book_screen.dart:392-414`): the cover by its Open Library id, the work's description. A
+ * suggestion of Discover can have Apple's picture instead, and its own way to the description.
  */
 export interface PendingDownloads {
   coverId?: number | null;
+  appleCover?: string | null;
   work?: string | null;
+  /** In place of the work's description; never rejects. */
+  describe?: (signal: AbortSignal) => Promise<DescriptionResult>;
+}
+
+/** The cover the form downloads, if it has one to download. */
+function pendingCover(pending: PendingDownloads | undefined): CoverTarget | null {
+  if (pending?.coverId != null) return { coverId: pending.coverId };
+  return pending?.appleCover != null ? { apple: pending.appleCover } : null;
 }
 
 export type DraftSource =
@@ -203,8 +214,9 @@ export function createEditBookDraft(
     let stopped = false;
     let openCleanup: (() => void) | null = null;
     let descriptionAbort: AbortController | null = null;
-    let initialCoverWanted = source.kind === 'new' && source.pending?.coverId != null;
-    let descriptionWanted = source.kind === 'new' && !!source.pending?.work;
+    const pending = source.kind === 'new' ? source.pending : undefined;
+    let initialCoverWanted = pendingCover(pending) !== null;
+    let descriptionWanted = !!(pending?.work || pending?.describe);
     // The description arrives later; it fills the field only if the user hasn't touched it.
     let descriptionTouched = false;
     const prepare = deps.prepareDownloaded ?? prepareDownloadedCover;
@@ -316,12 +328,11 @@ export function createEditBookDraft(
         const mine = ++session;
         stopped = false;
         const downloader = deps.downloader;
-        const pending = source.kind === 'new' ? source.pending : undefined;
-        const coverId = pending?.coverId;
-        if (downloader && coverId != null && initialCoverWanted) {
+        const cover = pendingCover(pending);
+        if (downloader && cover && initialCoverWanted) {
           void get()
             .runCoverJob(async (signal) => {
-              const r = await downloader.downloadCover({ coverId }, signal);
+              const r = await downloader.downloadCover(cover, signal);
               if (r.kind === 'found') return { kind: 'found', cover: r };
               if (r.kind === 'not-found') return { kind: 'not-found' };
               return { kind: 'failed', offline: r.offline, reason: r.reason };
@@ -331,10 +342,15 @@ export function createEditBookDraft(
             });
         }
         const work = pending?.work;
-        if (downloader && work && descriptionWanted) {
+        const describe =
+          pending?.describe ??
+          (downloader && work
+            ? (signal: AbortSignal) => downloader.fetchDescription(work, signal)
+            : undefined);
+        if (describe && descriptionWanted) {
           const controller = new AbortController();
           descriptionAbort = controller;
-          void downloader.fetchDescription(work, controller.signal).then((r) => {
+          void describe(controller.signal).then((r) => {
             if (mine !== session || stopped) return;
             descriptionWanted = false;
             if (descriptionTouched || r.kind !== 'found') return;

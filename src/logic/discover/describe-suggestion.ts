@@ -1,8 +1,8 @@
 // What a suggested book is about, for its page and its form: Open Library's description of the work,
 // and Apple's of the book in the chart, as plain text (plans/phase-10.md contract 9). No Dart
 // counterpart.
-import type { ChartCountry } from '../../model/discover/countries';
-import { fetchDescription } from '../open-library/fetch-description';
+import { chartCountryFor, isChartCountry, type ChartCountry } from '../../model/discover/countries';
+import { fetchDescription, type DescriptionResult } from '../open-library/fetch-description';
 import {
   olFailure,
   requestOptions,
@@ -131,4 +131,21 @@ export async function describeSuggestion(
     }
   }
   return failure ?? { kind: 'none' };
+}
+
+/**
+ * The same text for the filled form of a suggestion (`apple` is Apple's number of the book): the
+ * country is the one chosen for Discover, or the browser's.
+ */
+export async function formDescription(
+  suggestion: { work: string | null; apple: string | null; country: string | null },
+  deps?: OlDeps & { language?: string },
+): Promise<DescriptionResult> {
+  const { work, apple, country } = suggestion;
+  const result = await describeSuggestion(
+    { work, chart: apple === null ? null : { id: apple } },
+    isChartCountry(country) ? country : chartCountryFor(navigator.languages),
+    deps,
+  );
+  return result.kind === 'found' ? { kind: 'found', description: result.text } : result;
 }
