@@ -122,15 +122,12 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
                 </ListItemIcon>
                 <ListItemText
                   primary={t(label)}
-                  // The narrow rail breaks a long name (German, Greek) rather than cutting it.
+                  // A long name (German, Greek, large text) is broken rather than cut.
                   sx={{ m: 0, maxWidth: '100%', textAlign: wide ? 'left' : 'center' }}
                   slotProps={{
                     primary: {
                       variant: wide ? 'body1' : 'caption',
-                      noWrap: wide,
-                      sx: wide
-                        ? {}
-                        : { display: 'block', hyphens: 'auto', overflowWrap: 'anywhere' },
+                      sx: { display: 'block', hyphens: 'auto', overflowWrap: 'anywhere' },
                     },
                   }}
                 />
