@@ -15,6 +15,19 @@ const hasWords = (text: string, words: string) => ` ${text} `.includes(` ${words
 /** "Dune Chronicles" is in "Frank Herbert's Dune Saga Collection" as well. */
 const SERIES_WORD = / (?:chronicles|saga|series|trilogy|cycle|books|novels)$/;
 
+/** The series of one of these authors that has one of these names, or -1. */
+export function seriesNamed(
+  { data, seriesBy }: CatalogueIndex,
+  names: readonly string[],
+  authors: readonly number[],
+): number {
+  const bare = names.map((name) => name.replace(SERIES_WORD, ''));
+  for (const author of authors)
+    for (const series of seriesBy.get(author) ?? [])
+      if (bare.includes(titleKey(data.series[series]!).replace(SERIES_WORD, ''))) return series;
+  return -1;
+}
+
 /** The volumes in a book of the library that is not one itself; none when it is no set. */
 export function volumesIn(
   books: Books,

@@ -2,8 +2,9 @@
 import { BookStatus } from '../../../core/constants/enums/book-status.ts';
 import { titleKey } from '../../../model/discover/text-key.ts';
 import type { OwnBook } from '../contract.ts';
-import type { Books } from './books.ts';
+import type { Books, LaterVolume } from './books.ts';
 import { HIDDEN, OWN, TRASHED, type Library } from './library.ts';
+import { sharesName, volumesInTitle } from './volumes.ts';
 
 export interface NextVolume {
   readonly id: number;
@@ -23,7 +24,8 @@ export interface Series {
   /**
    * Whether a volume can be suggested: the first of a series that is not begun, and what follows
    * the last volume read. A volume with more readers than the first is one that people begin with,
-   * such as "The Da Vinci Code", the second with its hero.
+   * such as "The Da Vinci Code", the second with its hero. Of a series that only the chart knows,
+   * the later ones for who has read or begun an earlier one.
    */
   mayRead(id: number): boolean;
   /** Whether the reader has read or begun a volume of its series. */
@@ -128,16 +130,38 @@ export function followSeries(books: Books, library: Library): Series {
     return latest < DISLIKED ? latest : (latest + all) / 2;
   };
 
+  const follows = (state: Begun, number: number) =>
+    number > state.reached && number <= Math.floor(state.reached) + 1;
+  /** Whether the reader has begun an earlier volume of a series that the catalogue does not have. */
+  const hasEarlier = ({ names, number }: LaterVolume, authors: readonly number[]): boolean =>
+    library.reader.books.some((own) => {
+      if (own.status === BookStatus.forLater) return false;
+      if (!library.authors.get(own.id)!.some((author) => authors.includes(author))) return false;
+      if (own.series !== null && own.seriesNumber !== null && names.includes(titleKey(own.series)))
+        return own.seriesNumber < number;
+      // The first one often has the name of the series and no number.
+      if (names.includes(titleKey(own.title))) return true;
+      return volumesInTitle(own.title, false).volumes.some(
+        (volume) => volume.number < number && sharesName(volume.names, names),
+      );
+    });
+
   const mayRead = (id: number): boolean => {
-    const series = id < books.known ? seriesOf[id]! : -1;
+    if (id >= books.known) {
+      const volume = books.laterVolumeAt(id);
+      if (volume === null) return true;
+      if (volume.series < 0) return hasEarlier(volume, books.authorsAt(id));
+      const state = states.get(volume.series);
+      return state !== undefined && opinionOf(state) >= 0 && follows(state, volume.number);
+    }
+    const series = seriesOf[id]!;
     if (series < 0) return true;
     const number = numberOf[id]!;
     const state = states.get(series);
     if (state === undefined || state.reached < 0)
       return number === 1 ? true : isWayIn(id) && !isGone(firstOf(series)!);
     if (opinionOf(state) < 0) return false;
-    const next = Math.floor(state.reached) + 1;
-    return (number > state.reached && number <= next) || isWayIn(id);
+    return follows(state, number) || isWayIn(id);
   };
 
   const next: NextVolume[] = [];

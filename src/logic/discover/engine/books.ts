@@ -6,8 +6,9 @@ import { authorsOf, finderOf, type Finder } from '../../../model/discover/finder
 import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import { linksOf, type Links } from './links.ts';
 import { authorsIn, onePerson, peopleOf, type People } from './people.ts';
-import { volumesNamed } from './sets.ts';
+import { seriesNamed, volumesNamed } from './sets.ts';
 import { versionsIn, type FindVersion, type Version } from './versions.ts';
+import { sharesName, volumesInTitle, type Volume } from './volumes.ts';
 
 /** What is worked out once for a catalogue. */
 export interface CatalogueIndex {
@@ -162,12 +163,19 @@ export interface Books {
   chartAt(id: number): ChartBook | null;
   /** What it is another version of, if it is one. */
   versionAt(id: number): Version | null;
+  /** For a book that only the chart has: which later volume it is, if its title says so. */
+  laterVolumeAt(id: number): LaterVolume | null;
   /** The number of the book at a place in the chart's list. */
   readonly ofChart: Int32Array;
   /** The numbers a book of the library goes by: none, one, or one in the catalogue and one in the chart. */
   find(book: { title: string; author: string; olid: string | null }): number[];
   /** -1 when there is none. */
   byKey(key: string): number;
+}
+
+export interface LaterVolume extends Volume {
+  /** The catalogue's series, or -1. */
+  readonly series: number;
 }
 
 const WORK = /^OL([1-9]\d{0,14})W$/;
@@ -239,6 +247,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       if (of.length > 0) versions.set(known + i, { of, whole: true });
     }
   });
+  const later = laterVolumes();
   const foundOther = new Map<string, number>();
   const byApple = new Map(inChart.map(({ id }, place) => [id, ofChart[place]!]));
 
@@ -260,6 +269,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       return place < 0 ? null : inChart[place]!;
     },
     versionAt: (id) => index.versions.get(id) ?? versions.get(id) ?? null,
+    laterVolumeAt: (id) => later.get(id) ?? null,
     ofChart,
     find({ title, author, olid }) {
       const key = `${title}\n${author}`;
@@ -274,4 +284,33 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       return work > 0 ? finder.byWork(work) : (byApple.get(key) ?? -1);
     },
   };
+
+  function laterVolumes(): Map<number, LaterVolume> {
+    const isFrench = charts?.country === 'fr';
+    const authorsOfId = (id: number) =>
+      id < known ? index.authorsAt(id) : otherAuthors[id - known]!;
+    const said = inChart.map(({ title }, place) => ({
+      ...volumesInTitle(title, isFrench),
+      authors: authorsOfId(ofChart[place]!),
+    }));
+    /** "Asterix 18" is a volume when there is an "Asterix 17"; there is no "Catch-21". */
+    const hasOthers = ({ names, number }: Volume, authors: readonly number[], author: string) =>
+      said.some(
+        (other) =>
+          other.authors.some((each) => authors.includes(each)) &&
+          other.volumes.some((each) => each.number !== number && sharesName(each.names, names)),
+      ) || names.some((name) => findKnown(name, author) >= 0);
+    const all = new Map<number, LaterVolume>();
+    others.forEach((place, i) => {
+      const { isSure, volumes, authors } = said[place]!;
+      for (const volume of volumes) {
+        if (volume.number <= 1) continue;
+        const series = seriesNamed(index, volume.names, authors);
+        if (!isSure && series < 0 && !hasOthers(volume, authors, otherBooks[i]!.author)) continue;
+        all.set(known + i, { ...volume, series });
+        break;
+      }
+    });
+    return all;
+  }
 }
