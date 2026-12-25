@@ -20,6 +20,8 @@ export const END_AFTER_MS = 3 * 60_000;
 /** Changes that follow each other are passed on together, and after a pause. */
 const SOON_MS = 30;
 const PAUSE_MS = 500;
+/** Files that arrive together are announced together: every time, the pages draw everything again. */
+const TOGETHER_MS = 100;
 
 export interface DiscoverDeps {
   library: Pick<StoreApi<LibraryState>, 'getState' | 'subscribe'>;
@@ -104,6 +106,7 @@ export function createDiscoverStore({
     let endTimer: ReturnType<typeof setTimeout> | undefined;
     let wakeTimer: ReturnType<typeof setTimeout> | undefined;
     let changeTimer: ReturnType<typeof setTimeout> | undefined;
+    let newsTimer: ReturnType<typeof setTimeout> | undefined;
     let toldAt = -Infinity;
     /** One change of the reader after the other. */
     let telling: Promise<void> = Promise.resolve();
@@ -216,6 +219,13 @@ export function createDiscoverStore({
       }));
     };
 
+    const publishSoon = (s: Session) => {
+      clearTimeout(newsTimer);
+      newsTimer = setTimeout(() => {
+        publish(s).catch(() => undefined); // as above
+      }, TOGETHER_MS);
+    };
+
     /** The copy on the device. True when there is a valid one. */
     const readKept = async (s: Session, file: DataFile): Promise<boolean> => {
       const kept = await files.kept(file);
@@ -251,7 +261,7 @@ export function createDiscoverStore({
         if (!isWanted(s, file)) return;
         s.has.set(file.kind, now());
         s.isNew = true;
-        await publish(s);
+        publishSoon(s);
         const isKept = await got.keep();
         if (file.kind === 'catalogue') s.isKept = isKept;
       } catch (e) {

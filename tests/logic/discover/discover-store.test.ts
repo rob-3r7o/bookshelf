@@ -13,6 +13,7 @@ import {
   LOOK_EVERY_MS,
 } from '../../../src/logic/discover/discover-store';
 import { createEngine } from '../../../src/logic/discover/engine';
+import { seedOf } from '../../../src/logic/discover/engine/days';
 import type { LanguageState } from '../../../src/logic/language-store';
 import { Book } from '../../../src/model/book';
 import {
@@ -37,9 +38,9 @@ afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
-/** Everything that is on its way arrives. */
+/** Time goes by, and what is on its way arrives. */
 const settle = (ms = 0) => vi.advanceTimersByTimeAsync(ms);
-/** Until changes have reached the engine. */
+/** Until changes have reached the engine, and the pages. */
 const SOON = 1000;
 
 const book = (id: number, title: string, author: string, changes: Partial<Book> = {}): Book =>
@@ -88,9 +89,15 @@ interface Options {
   books?: Book[];
   caches?: ReturnType<typeof memoryCaches> | null;
   status?: LibraryState['status'];
+  stalledMs?: number;
 }
 
-function setup({ books = [SALT], caches = memoryCaches(), status = 'ready' }: Options = {}) {
+function setup({
+  books = [SALT],
+  caches = memoryCaches(),
+  status = 'ready',
+  stalledMs = 20_000,
+}: Options = {}) {
   const site = {
     files: {
       '/v1/books.json': testCatalogue(),
@@ -100,8 +107,9 @@ function setup({ books = [SALT], caches = memoryCaches(), status = 'ready' }: Op
     } as Record<string, unknown>,
     asked: [] as string[],
     isOffline: false,
-    /** Answers wait until this resolves. */
+    /** Answers wait until this resolves, and those for a path in `slow` so many milliseconds. */
     gate: Promise.resolve(),
+    slow: {} as Record<string, number>,
   };
   const engines: ReturnType<typeof testEngine>[] = [];
   const library = createStore<LibraryState>(
@@ -120,6 +128,7 @@ function setup({ books = [SALT], caches = memoryCaches(), status = 'ready' }: Op
     trashed,
     files: createDataFiles({
       url: SITE,
+      stalledMs,
       caches: caches ?? undefined,
       async fetch(url, { method, signal }) {
         const path = url.slice(SITE.length);
@@ -127,11 +136,13 @@ function setup({ books = [SALT], caches = memoryCaches(), status = 'ready' }: Op
         const isGivenUp = new Promise((_, reject) =>
           signal!.addEventListener('abort', () => reject(signal!.reason as Error)),
         );
-        await Promise.race([site.gate, isGivenUp]);
+        const { [path]: ms } = site.slow;
+        const arrives = ms === undefined ? site.gate : new Promise((then) => setTimeout(then, ms));
+        await Promise.race([arrives, isGivenUp]);
         if (site.isOffline) throw new TypeError('Failed to fetch');
         const content = JSON.stringify(site.files[path]);
         if (content === undefined) return new Response('no', { status: 404 });
-        const etag = `"${content.length} ${content.slice(0, 60)}"`;
+        const etag = `"${seedOf(content)}"`;
         return new Response(method === 'HEAD' ? null : content, { headers: { etag } });
       },
     }),
@@ -209,6 +220,43 @@ describe('the data', () => {
     ]);
   });
 
+  it('is shown when the catalogue is there: a slow chart comes later, a fast one waits', async () => {
+    const all = setup();
+    all.site.slow['/v1/charts/it.json'] = 5000;
+    all.site.slow['/v1/trending.json'] = 6000;
+    all.store.getState().start();
+    const feed = all.store.getState().feed(ALL, 10);
+    await settle(100);
+    expect((await feed).shelves.length).toBeGreaterThan(0);
+    expect(stateOf(all)).toEqual({ catalogue: 'ready', charts: 'loading', version: 1 });
+    await settle(5400);
+    expect(stateOf(all)).toEqual({ catalogue: 'ready', charts: 'ready', version: 2 });
+    await settle(1000);
+    expect(stateOf(all).version).toBe(3);
+    // Each was asked for once, although it was missing for a while.
+    expect(all.site.asked).toHaveLength(3);
+
+    const other = setup();
+    other.site.slow['/v1/books.json'] = 5000;
+    other.store.getState().start();
+    await settle(1000);
+    expect(stateOf(other)).toEqual({ catalogue: 'loading', charts: 'loading', version: 0 });
+    await settle(4000);
+    expect(stateOf(other)).toEqual({ catalogue: 'ready', charts: 'ready', version: 1 });
+  });
+
+  it('that arrives together is announced together', async () => {
+    const all = setup();
+    all.site.slow['/v1/charts/it.json'] = 40;
+    all.site.slow['/v1/trending.json'] = 90;
+    all.store.getState().start();
+    await settle(30);
+    expect(stateOf(all)).toEqual({ catalogue: 'ready', charts: 'loading', version: 1 });
+    await settle(SOON);
+    expect(stateOf(all)).toEqual({ catalogue: 'ready', charts: 'ready', version: 2 });
+    expect(all.store.getState().dates.trending).toBe('2026-12-25');
+  });
+
   it('is not needed before a page is open', async () => {
     const { site, engines } = setup();
     await settle(LOOK_EVERY_MS);
@@ -265,10 +313,35 @@ describe('the data', () => {
     ]);
     all.site.files['/v1/books.json'] = { ...newer, made: '2027-01-05' };
     expect(await firstTitles(all)).not.toContain('Just Out');
-    await settle(LOOK_EVERY_MS);
+    await settle(LOOK_EVERY_MS + SOON);
     expect(stateOf(all).version).toBe(2);
     expect(all.store.getState().dates.catalogue).toBe('2027-01-05');
     expect(await firstTitles(all)).toContain('Just Out');
+  });
+
+  it('that was made again on the same day is announced too', async () => {
+    const all = setup();
+    all.store.getState().start();
+    await settle();
+    const chart = testCharts('it');
+    all.site.files['/v1/charts/it.json'] = {
+      ...chart,
+      books: chart.books.map((each) => ({ ...each, title: each.title.toUpperCase() })),
+    };
+    await settle(LOOK_EVERY_MS + SOON);
+    expect(stateOf(all).version).toBe(2);
+    expect(await firstTitles(all, 'charts')).toContain('PAPER BOATS');
+  });
+
+  it('is asked for again after the clock was set back', async () => {
+    const all = setup();
+    all.store.getState().start();
+    await settle();
+    all.site.asked.length = 0;
+    vi.setSystemTime(MORNING - 48 * HOUR);
+    all.reopen().getState().start();
+    await settle();
+    expect(all.site.asked).toContain('HEAD /v1/books.json');
   });
 
   it('is looked for when the reader comes back to the page, if it is time', async () => {
@@ -354,9 +427,22 @@ describe('without a connection', () => {
     expect(stateOf(all).catalogue).toBe('failed');
     all.site.isOffline = false;
     all.returnToPage();
-    await settle();
+    await settle(SOON);
     expect(stateOf(all)).toMatchObject({ catalogue: 'ready', charts: 'ready' });
     stop();
+  });
+
+  it('a page that is opened again tries again, and its first question waits for it', async () => {
+    const all = setup();
+    all.site.isOffline = true;
+    const stop = all.store.getState().start();
+    await settle();
+    stop();
+    all.site.isOffline = false;
+    all.store.getState().start();
+    const feed = all.store.getState().feed(ALL, 10);
+    await settle();
+    expect((await feed).shelves.length).toBeGreaterThan(0);
   });
 
   it('to the chart only, the rest works', async () => {
@@ -372,11 +458,12 @@ describe('without a connection', () => {
     all.site.files['/v1/charts/it.json'] = chart;
     all.site.asked.length = 0;
     all.store.getState().retry();
-    await settle();
+    await settle(SOON);
     expect(stateOf(all)).toMatchObject({ catalogue: 'ready', charts: 'ready' });
     expect(stateOf(all).version).toBeGreaterThan(version);
-    // What is there is not asked for again.
+    // What is there is neither asked for nor read again.
     expect(all.site.asked).not.toContain('GET /v1/books.json');
+    expect(all.engines[0]!.loaded.filter((file) => file === 'catalogue')).toHaveLength(1);
     expect(await firstTitles(all, 'charts')).toContain('Paper Boats');
   });
 });
@@ -471,11 +558,14 @@ describe('the reader', () => {
     await settle(SOON);
     expect(all.trashed).toHaveBeenCalledTimes(2);
     expect(await firstTitles(all)).not.toContain('Thornwood');
-    // It cannot be read: better than no page.
-    all.trashed.mockRejectedValue(new Error('locked'));
+    // It cannot be read: better than no page, and it is tried again the next time.
+    all.trashed.mockRejectedValueOnce(new Error('locked'));
     all.setBooks([SALT, LUND]);
     await settle(SOON);
     expect(await firstTitles(all)).toContain('Thornwood');
+    all.language.setState({ active: 'it-IT' });
+    await settle(SOON);
+    expect(await firstTitles(all)).not.toContain('Thornwood');
   });
 
   it('gets the suggestions of the new day after midnight', async () => {
@@ -521,7 +611,7 @@ describe('the country', () => {
     // The pages keep what they show until there is something new.
     expect(stateOf(all).version).toBe(1);
     release();
-    await settle();
+    await settle(SOON);
     expect(stateOf(all)).toEqual({ catalogue: 'ready', charts: 'ready', version: 2 });
     expect(all.store.getState().dates.charts).toBe('2026-12-24');
     // Back again: from the device.
@@ -585,6 +675,35 @@ describe('the engine', () => {
     expect(all.site.asked).toEqual([]);
   });
 
+  it('follows the library as long as one of several pages is open', async () => {
+    const all = setup();
+    const subscribe = vi.spyOn(all.library, 'subscribe');
+    const [one, other] = [all.store.getState().start(), all.store.getState().start()];
+    await settle();
+    expect(subscribe).toHaveBeenCalledTimes(1);
+    one();
+    all.setBooks([SALT, LUND]);
+    await settle(SOON);
+    expect(stateOf(all).version).toBe(2);
+    other();
+    all.setBooks([SALT]);
+    await settle(SOON);
+    expect(stateOf(all).version).toBe(2);
+  });
+
+  it('does not end while the catalogue is still on its way', async () => {
+    const all = setup({ stalledMs: 10 * END_AFTER_MS });
+    all.site.slow['/v1/books.json'] = 1.5 * END_AFTER_MS;
+    const stop = all.store.getState().start();
+    await settle(1000);
+    stop();
+    await settle(1.5 * END_AFTER_MS);
+    expect(all.engines[0]!.isEnded).toBe(false);
+    expect(stateOf(all).catalogue).toBe('ready');
+    await settle(END_AFTER_MS);
+    expect(all.engines[0]!.isEnded).toBe(true);
+  });
+
   it('does not end where the catalogue would have to be downloaded again', async () => {
     const all = setup({ caches: null });
     const stop = all.store.getState().start();
@@ -627,12 +746,14 @@ describe('the engine', () => {
     const all = setup();
     all.site.gate = new Promise(() => undefined);
     all.store.getState().start();
-    const asked = all.store.getState().feed(ALL, 9);
-    const refused = expect(asked).rejects.toThrow('ended');
+    const onRefused = vi.fn();
+    all.store.getState().feed(ALL, 9).catch(onRefused);
     await settle();
     all.engines[0]!.crash();
+    // At once, not when the download that nobody needs any more has ended.
+    await settle();
+    expect(onRefused).toHaveBeenCalledTimes(1);
     await settle(60_000);
-    await refused;
     expect(all.engines).toHaveLength(1);
     expect(stateOf(all)).toMatchObject({ catalogue: 'failed', charts: 'failed' });
     await expect(all.store.getState().feed(ALL, 9)).rejects.toThrow('stopped');
