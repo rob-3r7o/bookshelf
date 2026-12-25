@@ -123,6 +123,8 @@ export function finderOf(catalogue: Catalogue): Finder {
       nameSeries(titleKey(text.split(/: | and the /)[0]!), list);
     }
     const heads = new Map<string, number[]>();
+    /** By the head: the pieces after it that could be titles. */
+    const tails: [head: string, tail: string, at: number][] = [];
     for (const at of books) {
       const own = titleKey(catalogue.title[at]!);
       const names = namesOf(at);
@@ -135,7 +137,11 @@ export function finderOf(catalogue: Catalogue): Finder {
       }
       for (const name of [catalogue.title[at]!, ...names]) {
         const [head, ...rest] = titleSegments(name);
-        if (head !== undefined && rest.length > 0 && head.name !== '') add(heads, head.key, at);
+        if (head === undefined || rest.length === 0 || head.name === '') continue;
+        add(heads, head.key, at);
+        const [tail] = rest;
+        if (rest.length === 1 && tail!.number === null && !tail!.inBrackets && tail!.name !== '')
+          tails.push([head.key, tail!.key, at]);
       }
     }
     for (const [key, list] of heads) {
@@ -149,6 +155,19 @@ export function finderOf(catalogue: Catalogue): Finder {
       if (name !== undefined && list.every((at) => place.get(at)?.name === name))
         nameSeries(key, volumes.get(name)!);
     }
+    // Books that share a head are told apart by the rest: "Tödliche Spiele" is one of them.
+    const owners = new Map<string, number[]>();
+    for (const [head, tail, at] of tails)
+      if (heads.get(head)!.length > 1 && !NOTE.test(tail)) add(owners, tail, at);
+    for (const [tail, list] of owners)
+      if (
+        list.length === 1 &&
+        !shelf.titles.has(tail) &&
+        !shelf.names.has(tail) &&
+        !shelf.series.has(tail) &&
+        !isAnySeries(tail)
+      )
+        shelf.names.set(tail, list);
     return shelf;
   }
 

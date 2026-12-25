@@ -46,6 +46,43 @@ describe('finder', () => {
     expect(books.work[finderOf(books).byName('Tides', 'Ann Lee')]).toBe(3);
   });
 
+  it('takes what follows the name of a series for a title too', () => {
+    const books = catalogueOf([
+      {
+        work: 1,
+        title: 'Low Tide',
+        author: 'Ann Lee',
+        readers: 90,
+        also: ['Maree: la barca'],
+        series: ['Tides', 1],
+      },
+      {
+        work: 2,
+        title: 'High Tide',
+        author: 'Ann Lee',
+        readers: 80,
+        also: ['Maree: il porto'],
+        series: ['Tides', 2],
+      },
+      {
+        work: 3,
+        title: 'Oak',
+        author: 'Ann Lee',
+        readers: 70,
+        also: ['Maree: la quercia'],
+        series: ['Tides', 3],
+      },
+      { work: 4, title: 'La quercia', author: 'Ann Lee', readers: 60 },
+      { work: 5, title: 'Ash', author: 'Ann Lee', readers: 50, also: ['Alberi: il frassino'] },
+    ]);
+    const find = (title: string) => books.work[finderOf(books).byName(title, 'Ann Lee')];
+    expect(find('Il porto')).toBe(2);
+    expect(find('Le maree - 2. Il porto')).toBe(2);
+    expect(find('La quercia')).toBe(4);
+    // Nothing says that "Alberi" is more than a part of this one title.
+    expect(find('Il frassino')).toBeUndefined();
+  });
+
   it('takes an own title before a name of another book', () => {
     const books = catalogueOf([
       { work: 1, title: 'Night Tide', author: 'Ann Lee', readers: 90, also: ['Low Water'] },
