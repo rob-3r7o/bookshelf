@@ -8,6 +8,7 @@ import { TUNING } from '../../../src/logic/discover/engine/tuning';
 import {
   catalogueOf,
   DATA_DAY,
+  TEST_BOOKS,
   testCatalogue,
   testCharts,
   type BookSpec,
@@ -397,6 +398,28 @@ describe('what speaks for a book', () => {
     expect(authors([essays])).toEqual([]);
   });
 
+  it('is nobody else who wrote with them, and nobody for books without an author', () => {
+    // Work 14 is by Nadia Brandt and Paul Rey.
+    const catalogue = catalogueOf([
+      ...TEST_BOOKS,
+      { work: 41, title: 'Rey Alone', author: 'Paul Rey', readers: 40 },
+      { work: 42, title: 'Voss Again', author: 'Clara Voss', readers: 40 },
+    ]);
+    const authors = (books: OwnBook[]) =>
+      works(engineWith({ catalogue, reader: readerWith(books) }).shelf('authors', ALL, 20).books);
+    const byOne = [
+      ownBook('The Ninth Witness', 'Nadia Brandt', { rating: 30 }),
+      ownBook('Not Known', 'Nadia Brandt', { rating: 50 }),
+    ];
+    expect(authors(byOne)).toEqual([13]);
+    const byNobody = [
+      ownBook('The Silent Ferry', '', { olid: 'OL12W', rating: 30 }),
+      ownBook('Not Known', '', { rating: 50 }),
+      ownBook('Not Known Either', '', { rating: 50 }),
+    ];
+    expect(authors(byNobody)).toEqual([]);
+  });
+
   it('is not many authors the reader likes at once: at most six of twenty for that alone', () => {
     const NAMES = 'Able Baker Cole Drew Eads Ford Gale Hall Ives Jones Kane Lane Moss Nash'.split(
       ' ',
@@ -625,6 +648,12 @@ describe('a book of the library', () => {
     // Neither is a set: years, and a book about the series.
     expect(engineOf(`${name} 2001-2003`).basis().known).toBe(0);
     expect(engineOf(`The World of ${name}`).basis().known).toBe(0);
+  });
+
+  it('without an author is not suggested, whichever of that title it is', () => {
+    expect(suggested([ownBook('The Second Tide', '')])).not.toContain(9003);
+    expect(suggested([ownBook('La seconda marea', ' ')])).not.toContain(9003);
+    expect(suggested([ownBook('', '')])).toEqual(suggested([ownBook('Something Else', '')]));
   });
 
   it('that is a box set belongs to the series whose name it has in full', () => {

@@ -2,6 +2,7 @@
 // somewhat above 1 (more of this).
 import { BookStatus } from '../../../core/constants/enums/book-status.ts';
 import type { TitleLanguage } from '../../../model/discover/catalogue.ts';
+import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import type { OwnBook, Reader } from '../contract.ts';
 import type { Books } from './books.ts';
 import { daysBetween } from './days.ts';
@@ -184,6 +185,10 @@ export function readLibrary(books: Books, reader: Reader, tuning: Tuning): Libra
       if (own.status !== BookStatus.forLater) begunAuthor[author] = 1;
     }
   }
+  // Without an author a title may be that of several books: none of them is suggested.
+  for (const own of reader.books)
+    if (own.author.trim() === '' && numbers.get(own.id)!.length === 0)
+      for (const id of books.index.finder.called(titleKey(own.title))) taken[id]! |= MAYBE_OWN;
   markMaybeOwn(books, reader, taken, (own) =>
     numbers.get(own.id)!.length > 0 || sets.has(own.id) ? [] : authors.get(own.id)!,
   );
@@ -217,7 +222,13 @@ function authorsByName(
 ): (author: string) => readonly number[] {
   const names = new Map<string, readonly number[]>();
   for (const [id, group] of groups)
-    for (const own of group) names.set(own.author, books.authorsAt(id));
+    for (const { author } of group) {
+      // Only a name that is not known itself, and only when it is clear whose it is: "Terry
+      // Pratchett" next to "Good Omens" is not Neil Gaiman too, and no name at all is nobody.
+      const authors = books.authorsAt(id);
+      if (names.has(author) || books.people.find(author).length > 0) continue;
+      if (splitAuthors(author).length === authors.length) names.set(author, authors);
+    }
   return (author) => {
     let found = names.get(author);
     if (found === undefined) names.set(author, (found = books.people.find(author)));
