@@ -80,7 +80,12 @@ export function groundsFor({ books, library, taste }: World, id: number): Ground
   }
   const rank = books.chartAt(id)?.rank;
   if (books.readers[id]! >= MANY_READERS || rank !== undefined)
-    grounds.push({ reason: { kind: 'popular' }, key: 'popular', weight: parts.readers });
+    // Below 0 for one that is read less than most: true all the same, and often the only reason.
+    grounds.push({
+      reason: { kind: 'popular' },
+      key: 'popular',
+      weight: Math.max(0, parts.readers),
+    });
   return grounds.sort((a, b) => b.weight - a.weight);
 }
 

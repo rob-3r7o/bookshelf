@@ -36,8 +36,9 @@ export const TUNING = {
   readers: 0.25,
   /** How much the number of readers counts when nothing is known about the reader. */
   readersAlone: 1,
-  /** The sum of signs at which half is known. */
+  /** The sum of signs at which half is known, and how much one that speaks against a book adds to it. */
   evidence: 1.5,
+  against: 0.5,
   /** So many books of the usual mix of genres are added to the reader's own. */
   usualGenres: 5,
 
