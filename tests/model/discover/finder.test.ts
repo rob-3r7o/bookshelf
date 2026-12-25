@@ -83,6 +83,60 @@ describe('finder', () => {
     expect(find('Il frassino')).toBeUndefined();
   });
 
+  describe('with what follows the name of a series', () => {
+    /** Books of one author, the most read first, each with its title in another language. */
+    const finds = (author: string, books: [title: string, translated: string][]) => {
+      const catalogue = catalogueOf(
+        books.map(([title, translated], i) => ({
+          work: i + 1,
+          title,
+          author,
+          readers: 90 - i,
+          also: [translated],
+        })),
+      );
+      const finder = finderOf(catalogue);
+      return (title: string) => catalogue.title[finder.byName(title, author)] ?? null;
+    };
+
+    it('finds a book by that alone, and behind the name of its series', () => {
+      const find = finds('Suzanne Collins', [
+        ['The Hunger Games', 'Die Tribute von Panem – Tödliche Spiele'],
+        ['Catching Fire', 'Die Tribute von Panem – Gefährliche Liebe'],
+      ]);
+      expect(find('Tödliche Spiele')).toBe('The Hunger Games');
+      expect(find('Die Tribute von Panem: Tödliche Spiele')).toBe('The Hunger Games');
+      expect(find('Die Tribute von Panem 2. Gefährliche Liebe')).toBe('Catching Fire');
+    });
+
+    it('finds none behind another name', () => {
+      const vampires = finds('L.J. Smith', [
+        ['The Awakening', 'Il diario del vampiro - Il risveglio'],
+        ['The Struggle', 'Il diario del vampiro - La lotta'],
+      ]);
+      expect(vampires('Il diario del vampiro. Il risveglio')).toBe('The Awakening');
+      expect(vampires('La setta dei vampiri. Il risveglio')).toBeNull();
+
+      const hunters = finds('Cassandra Clare', [
+        ['City of Bones', 'Shadowhunters - Città di ossa'],
+        ['Clockwork Angel', 'Shadowhunters - Le origini'],
+        ['Clockwork Princess', 'Shadowhunters - Le origini. La principessa'],
+      ]);
+      expect(hunters('Shadowhunters. Le origini. La principessa')).toBe('Clockwork Princess');
+      expect(hunters('Le origini. La principessa')).not.toBe('Clockwork Angel');
+    });
+
+    it('finds none by the number of a part', () => {
+      const find = finds('William Shakespeare', [
+        ['Henry VI, Part 2', 'Enrique VI - Segunda Parte'],
+        ['Henry VI, Part 3', 'Enrique VI - Tercera Parte'],
+      ]);
+      expect(find('Enrique VI: Segunda parte')).toBe('Henry VI, Part 2');
+      expect(find('El rey Enrique IV - Segunda parte')).toBeNull();
+      expect(find('Segunda parte')).toBeNull();
+    });
+  });
+
   it('takes an own title before a name of another book', () => {
     const books = catalogueOf([
       { work: 1, title: 'Night Tide', author: 'Ann Lee', readers: 90, also: ['Low Water'] },

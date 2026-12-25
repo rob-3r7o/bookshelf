@@ -3,12 +3,14 @@
 // wrong book would tell the reader's taste wrongly and show somebody else's cover.
 import { TITLE_LANGUAGES, type Catalogue } from './catalogue.ts';
 import {
+  COUNTS,
   nameKeys,
   plainText,
   similarAuthors,
   splitAuthors,
   titleKey,
   titleSegments,
+  VOLUME_WORDS,
   type Segment,
 } from './text-key.ts';
 
@@ -37,6 +39,8 @@ interface Shelf {
   names: Map<string, number[]>;
   /** What stands before a subtitle: many books are known by that alone. */
   heads: Map<string, number[]>;
+  /** What follows the name of a series, with that name. */
+  tails: Map<string, { at: number; head: string }>;
   /** The volumes of each series, by everything the series is called. */
   series: Map<string, Volume[]>;
 }
@@ -63,6 +67,10 @@ const add = <T>(index: Map<string, T[]>, key: string, value: T) => {
   if (known === undefined) index.set(key, [value]);
   else if (!known.includes(value)) known.push(value);
 };
+
+const PART = new RegExp(`^(?:${VOLUME_WORDS}|episod\\w*|\\d+\\w*)$`);
+/** "Segunda parte", "1er épisode": says nothing about which series. */
+const isPart = (key: string) => key.split(' ').every((word) => PART.test(word) || word in COUNTS);
 
 export function finderOf(catalogue: Catalogue): Finder {
   const { titles, also, inSeries, series } = catalogue;
@@ -105,6 +113,7 @@ export function finderOf(catalogue: Catalogue): Finder {
       titles: new Map(),
       names: new Map(),
       heads: new Map(),
+      tails: new Map(),
       series: new Map(),
     };
     const volumes = new Map<number, Volume[]>();
@@ -160,7 +169,7 @@ export function finderOf(catalogue: Catalogue): Finder {
     // Books that share a head are told apart by the rest: "Tödliche Spiele" is one of them.
     const owners = new Map<string, number[]>();
     for (const [head, tail, at] of tails)
-      if (heads.get(head)!.length > 1 && !NOTE.test(tail)) add(owners, tail, at);
+      if (heads.get(head)!.length > 1 && !NOTE.test(tail) && !isPart(tail)) add(owners, tail, at);
     for (const [tail, list] of owners)
       if (
         list.length === 1 &&
@@ -169,7 +178,10 @@ export function finderOf(catalogue: Catalogue): Finder {
         !shelf.series.has(tail) &&
         !isAnySeries(tail)
       )
-        shelf.names.set(tail, list);
+        shelf.tails.set(tail, {
+          at: list[0]!,
+          head: tails.find(([, each]) => each === tail)![0],
+        });
     return shelf;
   }
 
@@ -212,7 +224,14 @@ export function finderOf(catalogue: Catalogue): Finder {
       const at = look('titles', key);
       return at >= 0 ? at : look('names', key);
     };
-    const whole = called(titleKey(title));
+    /** By what follows the name of a series: alone, or after that name. */
+    const tail = (key: string, head: string | null): number => {
+      const found = own.flatMap((shelf) => shelf.tails.get(key) ?? []);
+      const fitting = found.filter((each) => head === null || each.head === head);
+      return fitting.length === 0 ? -1 : Math.min(...fitting.map(({ at }) => at));
+    };
+    let whole = called(titleKey(title));
+    if (whole < 0) whole = tail(titleKey(title), null);
     if (whole >= 0) return whole;
 
     const segments = titleSegments(title);
@@ -234,6 +253,7 @@ export function finderOf(catalogue: Catalogue): Finder {
       if (segment.name === '' || segment.inBrackets || isSeries(segment)) continue;
       let at = called(segment.key);
       if (at < 0 && segment === first) at = look('heads', segment.key);
+      if (at < 0 && segment !== first) at = tail(segment.key, first.name);
       let number = segment.number === null ? numberOf(segment) : null;
       if (at < 0 && segment.number !== null) {
         at = called(segment.name);
