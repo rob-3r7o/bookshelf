@@ -43,8 +43,11 @@ interface Session {
   readonly engine: DiscoverEngine;
   /** The files it has, with the time the site was last asked for a newer one. */
   readonly has: Map<DataFile['kind'], number>;
-  /** The files it is being fetched. */
+  /** The files that are being fetched for it. */
   readonly running: Map<string, Promise<void>>;
+  /** Resolves when it has crashed: nobody has to wait for its files then. */
+  readonly ended: Promise<void>;
+  end(): void;
   /** The reader it was told of, and the books that reader was made from. */
   told: Reader | null;
   books: LibraryState['books'] | null;
@@ -296,10 +299,14 @@ export function createDiscoverStore({
     // ---- The engine
 
     const begin = (): Session => {
+      let end = () => {};
+      const ended = new Promise<void>((resolve) => (end = resolve));
       const s: Session = {
         engine: createEngine(() => crashed(s)),
         has: new Map(),
         running: new Map(),
+        ended,
+        end,
         told: null,
         books: null,
         isNew: false,
@@ -317,6 +324,7 @@ export function createDiscoverStore({
     const crashed = (s: Session) => {
       if (session !== s) return;
       session = null;
+      s.end();
       // It worked before, so the browser may have taken it away: once more, without a word.
       if (s.answered) {
         if (open > 0) begin();
@@ -352,7 +360,7 @@ export function createDiscoverStore({
           throw new Error('The engine of Discover has stopped');
         const s = session ?? begin();
         try {
-          await s.ready;
+          if (!s.isSettled) await Promise.race([s.ready, s.ended]);
           if (isBehind(s)) await update(s);
           const answer = await question(s.engine);
           s.answered = true;
