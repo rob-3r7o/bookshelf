@@ -77,10 +77,14 @@ export const needsEnglishTitle = ({ rated, more }: Chosen, state: State): boolea
 export const mayHaveForeignCover = ({ coverEdition, languages }: Work): boolean =>
   coverEdition !== 0 && languages.length > 1 && languages.includes('eng');
 
-/** Whether Open Library's cover is known to be of an edition without a word of English. */
+/** Whether the cover that Open Library has for the work is the one of a translation. */
 export function hasForeignCover(work: Work, state: State): boolean {
-  const languages = mayHaveForeignCover(work) ? state.covers.get(work.coverEdition) : null;
-  return typeof languages === 'string' && !languages.split(',').includes('eng');
+  const edition = mayHaveForeignCover(work) ? state.covers.get(work.coverEdition) : null;
+  if (!edition) return false;
+  if (edition.languages.length > 0) return !edition.languages.includes('eng');
+  // Nobody says: the title does, when it is not the work's own ("Archangel's Kiss" may be French).
+  const nameOf = (title: string) => titleKey(splitSeries(title).title);
+  return !languagesOf(edition.title).includes('en') && nameOf(edition.title) !== nameOf(work.title);
 }
 
 /**

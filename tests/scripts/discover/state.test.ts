@@ -24,7 +24,7 @@ describe('what the builder remembers', () => {
     });
     state.facts.set(12, null);
     state.editions.de.set(11, { title: 'Nachtflut', subtitle: 'Roman', cover: 5 });
-    state.covers.set(7, 'fre').set(8, null);
+    state.covers.set(7, { title: 'La marée', languages: ['fre'] }).set(8, null);
     state.made = DAY;
     state.open = 3;
     state.writers.set('OL1A', { name: 'Ann Lee', languages: ['en'], known: 12 });

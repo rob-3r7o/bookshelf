@@ -210,6 +210,29 @@ describe('what is said about a book', () => {
     ]);
   });
 
+  it('shows the cover of a translation only where there is no English one', () => {
+    const state = noState();
+    const inBoth = { languages: ['eng', 'fre'] };
+    const covers: [string, string[], number][] = [
+      ['La marée de la nuit', ['fre'], 70],
+      ['La marée de la nuit', [], 70],
+      ['La marée de la nuit', ['fre'], 0],
+      ['Tide 4', ['eng', 'fre'], 70],
+      ['Tide 5', [], 70],
+      ['The Tide of the Night', [], 70],
+    ];
+    const list = covers.map(([title, languages, cover], at) => {
+      const id = at + 1;
+      state.covers.set(id + 10, { title, languages });
+      state.editions.en.set(id, { title: `Tide ${id}`, subtitle: '', cover });
+      return book(id, `Tide ${id}`, 'Ann Lee', {}, { ...inBoth, coverEdition: id + 10 });
+    });
+    // Its only cover, whatever it is of.
+    state.covers.set(17, { title: 'La marée', languages: ['fre'] });
+    list.push(book(7, 'Tide 7', 'Ann Lee', {}, { languages: ['fre'], coverEdition: 17 }));
+    expect(details(list, state).map(({ cover }) => cover)).toEqual([70, 70, 3, 4, 5, 6, 7]);
+  });
+
   it('keeps titles short, and the finder needs no long ones', () => {
     const [lean, other] = details([
       book(

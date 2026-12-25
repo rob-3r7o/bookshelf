@@ -169,25 +169,33 @@ export async function editionTitles(
   return titles;
 }
 
-/** The languages of editions ("eng,ita"), for those that say one; at most `KEYS` editions. */
-export async function editionLanguages(
+/** What tells whether the cover of an edition is one of a translation. */
+export interface CoverEdition {
+  title: string;
+  /** Codes such as "fre"; none when Open Library does not say. */
+  languages: string[];
+}
+
+/** Editions by their numbers, at most `KEYS`. */
+export async function coverEditions(
   client: Polite,
   editions: readonly number[],
-): Promise<Map<number, string>> {
+): Promise<Map<number, CoverEdition>> {
   const keys = editions.map((id) => `OLID:OL${id}M`).join(',');
   const url = `https://openlibrary.org/api/books?bibkeys=${keys}&jscmd=details&format=json`;
   const answer = await client.json(url);
   if (!isObject(answer)) throw new RequestFailed(`${url}: an answer without editions`, 200);
-  const languages = new Map<number, string>();
+  const found = new Map<number, CoverEdition>();
   for (const [key, book] of Object.entries(answer)) {
-    const details = isObject(book) && isObject(book.details) ? book.details : {};
-    const codes = (Array.isArray(details.languages) ? details.languages : []).flatMap(
-      (language) => {
-        const code = /^\/languages\/(\w+)$/.exec(isObject(language) ? String(language.key) : '');
+    if (!isObject(book) || !isObject(book.details)) continue;
+    const { title, languages } = book.details;
+    found.set(editionNumber(key.replace('OLID:', '')), {
+      title: typeof title === 'string' ? title : '',
+      languages: (Array.isArray(languages) ? languages : []).flatMap((language) => {
+        const code = isObject(language) ? /^\/languages\/(\w+)$/.exec(String(language.key)) : null;
         return code === null ? [] : [code[1]!];
-      },
-    );
-    if (codes.length > 0) languages.set(editionNumber(key.replace('OLID:', '')), codes.join());
+      }),
+    });
   }
-  return languages;
+  return found;
 }

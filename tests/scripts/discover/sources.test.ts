@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import {
-  editionLanguages,
+  coverEditions,
   editionTitles,
   mostRead,
   PAGE,
@@ -152,17 +152,18 @@ describe('Open Library', () => {
     ]);
   });
 
-  it('gives the languages of editions', async () => {
+  it('says of which editions the covers are', async () => {
     const { client, asked } = server(() => ({
-      'OLID:OL5M': { details: { languages: [{ key: '/languages/fre' }] } },
+      'OLID:OL5M': { details: { title: 'La marée', languages: [{ key: '/languages/fre' }] } },
       'OLID:OL6M': {
         details: { languages: [{ key: '/languages/ger' }, { key: '/languages/eng' }] },
       },
       'OLID:OL7M': { details: {} },
     }));
-    expect([...(await editionLanguages(client, [5, 6, 7, 8]))]).toEqual([
-      [5, 'fre'],
-      [6, 'ger,eng'],
+    expect([...(await coverEditions(client, [5, 6, 7, 8]))]).toEqual([
+      [5, { title: 'La marée', languages: ['fre'] }],
+      [6, { title: '', languages: ['ger', 'eng'] }],
+      [7, { title: '', languages: [] }],
     ]);
     expect(asked[0]!.searchParams.get('bibkeys')).toBe('OLID:OL5M,OLID:OL6M,OLID:OL7M,OLID:OL8M');
   });

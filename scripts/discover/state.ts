@@ -2,7 +2,7 @@
 // is, and what Wikidata and Open Library's editions say about a work. Kept between the monthly
 // runs, so that each asks only for what is new and for a sixth of the rest. No Dart counterpart.
 import { askAll } from './ask-all.ts';
-import type { EditionTitle, LanguageCode } from './open-library.ts';
+import type { CoverEdition, EditionTitle, LanguageCode } from './open-library.ts';
 import type { Facts, Writer } from './wikidata.ts';
 
 /** Everything is asked again after so many months. */
@@ -19,8 +19,8 @@ export interface State {
   facts: Map<number, Facts | null>;
   /** By language and work; null when there is no edition of its own. */
   editions: Record<LanguageCode, Map<number, EditionTitle | null>>;
-  /** By the edition that a cover is of: its languages, such as "fre"; null when it has none. */
-  covers: Map<number, string | null>;
+  /** The editions that the covers of works are of, by their numbers. */
+  covers: Map<number, CoverEdition | null>;
   /** By the author's key at Open Library; null when Wikidata does not know the author. */
   writers: Map<string, Writer | null>;
 }
@@ -42,7 +42,7 @@ type Saved = {
   works: [number, number][];
   facts: [number, Facts | null][];
   editions: Record<LanguageCode, [number, EditionTitle | null][]>;
-  covers: [number, string | null][];
+  covers: [number, CoverEdition | null][];
   writers: [string, Writer | null][];
 };
 

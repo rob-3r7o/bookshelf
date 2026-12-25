@@ -28,7 +28,7 @@ import { indexWorks } from './match.ts';
 import { learnRatings, nameAsShown } from './more-books.ts';
 import { likedOf, neighboursOf } from './neighbours.ts';
 import {
-  editionLanguages,
+  coverEditions,
   EDITIONS_ASKED,
   editionTitles,
   KEYS,
@@ -205,9 +205,9 @@ export async function buildCatalogue(
     state.covers,
     chosenWorks.filter(mayHaveForeignCover).map(({ coverEdition }) => coverEdition),
     { today, refresh, size: KEYS, hasTime: until(1) },
-    (editions) => editionLanguages(openLibrary, editions),
+    (editions) => coverEditions(openLibrary, editions),
   );
-  step('languages of the covers');
+  step('editions of the covers');
   for (const language of ['en', ...TITLE_LANGUAGES] as LanguageCode[]) {
     const wanted = chosen.filter((one) => {
       const { work } = one.rated ?? one.more;
