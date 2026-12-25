@@ -53,6 +53,15 @@ const note = (map: Map<number, Set<number>>, book: number, work: number) => {
   else known.add(work);
 };
 
+export interface Finding {
+  /** `YYYY-MM-DD` */
+  today: string;
+  refresh: boolean;
+  hasTime?: () => boolean;
+  /** What earlier runs have found, see rated-works.ts: for books that the state has no work for. */
+  pairs?: ReadonlyMap<number, number>;
+}
+
 /** What the search is asked for: without the subtitle, which others write differently. */
 const askedTitle = (title: string) => title.split(/\s*[:(]/)[0]!;
 
@@ -61,14 +70,13 @@ export async function findWorks(
   books: readonly RatedBook[],
   index: WorkIndex,
   state: State,
-  { today, refresh, hasTime }: { today: string; refresh: boolean; hasTime?: () => boolean },
+  { today, refresh, hasTime, pairs = new Map() }: Finding,
 ): Promise<Found> {
   const how: Record<string, number> = {};
   // What was found before is not looked for again.
   const ids = new Set(books.map(({ id }) => id));
-  const before = [
-    ...new Map([...state.works, ...[...BY_HAND].filter(([id]) => ids.has(id))]),
-  ].filter(([, work]) => work > 0);
+  const learned = [...state.works].filter(([, work]) => work > 0);
+  const before = [...new Map([...pairs, ...learned, ...BY_HAND])].filter(([id]) => ids.has(id));
   const gone = before.map(([, work]) => work).filter((work) => !index.works.has(work));
   const asked = await worksById(client, [...new Set(gone)]);
   addWorks(index, asked.works);

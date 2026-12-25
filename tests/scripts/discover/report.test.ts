@@ -7,6 +7,7 @@ import {
   numbersOf,
   samplesOf,
   newsOf,
+  differencesOf,
 } from '../../../scripts/discover/report';
 import { parseCatalogue } from '../../../src/model/discover/catalogue';
 import { genreMask } from '../../../src/model/discover/genres';
@@ -141,6 +142,34 @@ describe('the report', () => {
     expect(text).toContain('| books | 12 |  |');
     // Nothing to compare with.
     expect(text).not.toContain('New books');
+  });
+
+  it('compares two files book by book', () => {
+    const [one, two, three] = [entry(1), entry(2), entry(3)];
+    const before = assemble(
+      [
+        { ...one, title: 'Night', titles: { it: 'Notte' } },
+        { ...two, title: 'Dawn' },
+      ],
+      '2026-11-25',
+    );
+    const after = assemble(
+      [
+        { ...one, title: 'Nights', titles: {}, genre: genreMask(['children']) },
+        { ...three, title: 'Noon' },
+      ],
+      '2026-12-25',
+    );
+    const differences = differencesOf(before, after);
+    expect(differences).toMatchObject({
+      'books that came': [expect.stringMatching(/^Noon \(.*\) \[3\]$/)],
+      'books that went': [expect.stringMatching(/^Dawn \(.*\) \[2\]$/)],
+      titles: [expect.stringMatching(/\[1\]: Night → Nights$/)],
+      'titles in "it"': [expect.stringMatching(/\[1\]: Notte → nothing$/)],
+      authors: [],
+      'for children or young adults': [expect.stringMatching(/: nothing → children$/)],
+    });
+    expect(Object.values(differencesOf(before, before)).flat()).toEqual([]);
   });
 
   it('lists what nobody has seen yet: new books and changed titles, the rated ones first', () => {

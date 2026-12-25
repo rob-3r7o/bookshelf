@@ -63,6 +63,8 @@ export interface BuildOptions {
   /** After so many minutes nothing more is asked that can wait for the next run. */
   minutes?: number;
   quotas?: Quotas;
+  /** Works of rated books that need not be looked for: see rated-works.ts. */
+  pairs?: ReadonlyMap<number, number>;
   log?: (line: string) => void;
 }
 
@@ -110,6 +112,7 @@ export async function buildCatalogue(
     mostBytes = 1_450_000,
     minutes = Infinity,
     quotas = QUOTAS,
+    pairs = new Map(),
     log = () => undefined,
   }: BuildOptions,
 ): Promise<Built> {
@@ -158,6 +161,7 @@ export async function buildCatalogue(
     today,
     refresh,
     hasTime: until(0.6),
+    pairs,
   });
   let { open } = found;
   const leftOut = new LeftOut();
