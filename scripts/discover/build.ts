@@ -257,7 +257,14 @@ export async function buildCatalogue(
   open += await learn(
     state.covers,
     chosenWorks.filter(mayHaveForeignCover).map(({ coverEdition }) => coverEdition),
-    { today, refresh, size: KEYS, hasTime: until(1) },
+    {
+      today,
+      refresh,
+      size: KEYS,
+      hasTime: until(1),
+      // Open Library has the edition of every cover: an answer without it was none.
+      again: (edition) => state.covers.get(edition) === null,
+    },
     (editions) => coverEditions(openLibrary, editions),
   );
   step('editions of the covers');

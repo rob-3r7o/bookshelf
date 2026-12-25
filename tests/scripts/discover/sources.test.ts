@@ -171,6 +171,13 @@ describe('Open Library', () => {
     expect(asked[0]!.searchParams.get('bibkeys')).toBe('OLID:OL5M,OLID:OL6M,OLID:OL7M,OLID:OL8M');
   });
 
+  it('takes an answer without any of the editions of the covers for a failure', async () => {
+    const { client } = server(() => ({}));
+    await expect(coverEditions(client, [5, 6])).rejects.toThrow(RequestFailed);
+    // One alone may be gone.
+    expect((await coverEditions(client, [5])).size).toBe(0);
+  });
+
   it('asks for a page of a list once more when it fails, and must have it in the end', async () => {
     let failures = 1;
     const { client } = server((_, url) => {

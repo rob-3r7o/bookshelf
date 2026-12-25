@@ -201,5 +201,8 @@ export async function coverEditions(
       }),
     });
   }
+  // In trouble it says "{}" for a hundred editions that it has.
+  if (found.size === 0 && editions.length > 1)
+    throw new RequestFailed(`${url}: none of the editions`, 200);
   return found;
 }

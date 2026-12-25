@@ -378,6 +378,15 @@ describe('the catalogue', () => {
       await expect(build(noState(), {}, [kind]), kind).rejects.toThrow();
   });
 
+  it('asks again about a cover of which nothing was known', async () => {
+    const state = noState();
+    const { catalogue } = await build(state);
+    for (const edition of state.covers.keys()) state.covers.set(edition, null);
+    state.editions.en.clear();
+    expect((await build(state)).catalogue).toEqual(catalogue);
+    expect(state.covers.get(100)).toMatchObject({ languages: ['fre'] });
+  });
+
   it('keeps the work of a book when Open Library does not say how it is today', async () => {
     const state = noState();
     await build(state);
