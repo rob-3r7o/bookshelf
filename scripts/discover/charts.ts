@@ -82,11 +82,15 @@ const offered = (feed: readonly FeedBook[]): FeedBook[] =>
  * The books of `feed` that are of the genre; null when most are not. Apple does not say when it
  * does not know a genre: it answers with the chart of all books.
  */
-function ofGenre(feed: readonly FeedBook[], genre: Genre, above?: string): FeedBook[] | null {
+function ofGenre(
+  feed: readonly FeedBook[],
+  genre: Genre,
+  above: readonly string[] = [],
+): FeedBook[] | null {
   const known = (book: FeedBook) => {
     const genres = genresOfApple(book.genre);
     // A number that is not in the table yet proves nothing.
-    return genres === null ? null : genres.includes(genre) || book.genre === above;
+    return genres === null ? null : genres.includes(genre) || above.includes(book.genre);
   };
   const books = feed.filter((book) => known(book) !== false);
   const proven = books.some((book) => known(book) === true);
@@ -116,11 +120,12 @@ export function mergeCharts(
 /** The chart of one genre of ours; null when what came is of other genres, undefined when nothing came. */
 function genreFeed(
   genre: Genre,
-  { charts, within, above }: GenreSource,
+  { charts, within, above, without }: GenreSource,
   { all, genres }: CountryFeeds,
 ): FeedBook[] | null | undefined {
   const feeds = charts.flatMap((number) => {
-    const feed = offered(genres.get(number) ?? []);
+    // Before the look at the genre: in some countries they are half of the chart.
+    const feed = offered(genres.get(number) ?? []).filter((book) => book.genre !== without);
     return feed.length === 0 ? [] : [feed];
   });
   if (feeds.length === 0) return undefined;

@@ -44,9 +44,8 @@ const TABLE: readonly [ours: string, numbers: string][] = [
     '9026 10015 10016 11051-11053 11337-11349 50000071 50000072 50000074-50000087 50000089 ' +
       '50000090 50000094-50000120',
   ],
-  ['poetry', '10093'],
-  // Plays, which Apple counts among the arts.
-  ['poetry leisure', '10036'],
+  // With plays (10036), which Apple counts among the arts.
+  ['poetry', '10036 10093'],
   ['humour', '9012 11246'],
   ['biography', '9008 11027 11029 11030 11032 11033 11036 11038 11039'],
   ['biography business', '11028'],
@@ -114,33 +113,35 @@ export interface GenreSource {
   charts: readonly string[];
   /** A genre whose chart has the books of all `charts` in one order. */
   within?: string;
-  /** The genre above, which is all that Apple writes for some books of `charts`. */
-  above?: string;
+  /** The genres above, which are all that Apple writes for some books of `charts`. */
+  above?: readonly string[];
+  /** A genre below that is another one of ours. */
+  without?: string;
 }
 
 export const GENRE_SOURCES: Readonly<Record<Genre, GenreSource>> = {
-  fantasy: { charts: ['10044'], above: '9020' },
+  fantasy: { charts: ['10044'], above: ['9020'] },
   // Apple has two genres of this name.
-  scifi: { charts: ['10063', '10064'], within: '9020', above: '9020' },
+  scifi: { charts: ['10063', '10064'], within: '9020', above: ['9020'] },
   crime: { charts: ['9032'] },
   romance: { charts: ['9003'] },
-  horror: { charts: ['10048'], above: '9031' },
-  historical: { charts: ['10047'], above: '9031' },
+  horror: { charts: ['10048'], above: ['9031'] },
+  historical: { charts: ['10047'], above: ['9031'] },
   fiction: { charts: ['9031'] },
-  classics: { charts: ['10042'], above: '9031' },
+  classics: { charts: ['10042'], above: ['9031'] },
   youngadult: { charts: ['11165'] },
   children: { charts: ['11086'] },
   comics: { charts: ['9026'] },
-  poetry: { charts: ['10093'], above: '9031' },
+  poetry: { charts: ['10093', '10036'], above: ['9031', '9007'] },
   humour: { charts: ['9012'] },
   biography: { charts: ['9008'] },
   history: { charts: ['9015'] },
   science: { charts: ['9019'] },
   mind: { charts: ['9025'] },
   business: { charts: ['9009'] },
-  society: { charts: ['9034', '10120'], above: '9002' },
-  philosophy: { charts: ['10091', '9018'], above: '9002' },
-  leisure: { charts: ['9007', '9028', '9004', '9024', '9035'] },
+  society: { charts: ['9034', '10120'], above: ['9002'] },
+  philosophy: { charts: ['10091', '9018'], above: ['9002'] },
+  leisure: { charts: ['9007', '9028', '9004', '9024', '9035'], without: '10036' },
 };
 
 /** All of Apple's charts that `GENRE_SOURCES` needs, each once. */

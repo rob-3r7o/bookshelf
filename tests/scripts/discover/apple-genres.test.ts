@@ -21,6 +21,8 @@ describe('the genres of Apple', () => {
     ['11341', ['comics']],
     ['10149', ['crime', 'society']],
     ['11059', ['leisure']],
+    // Plays: Apple has them among the arts.
+    ['10036', ['poetry']],
     // Known, but none of ours: a dictionary, and what only says "nonfiction".
     ['10099', []],
     ['9002', []],
@@ -37,10 +39,10 @@ describe('the genres of Apple', () => {
   it('give every genre of ours a chart of its own', () => {
     expect(Object.keys(GENRE_SOURCES)).toEqual(GENRES);
     for (const genre of GENRES) {
-      const { charts, within, above } = GENRE_SOURCES[genre];
+      const { charts, within, above = [], without } = GENRE_SOURCES[genre];
       expect(charts.length, genre).toBeGreaterThan(0);
       for (const number of charts) expect(genresOfApple(number), number).toContain(genre);
-      for (const number of [within, above])
+      for (const number of [within, without, ...above])
         if (number !== undefined) expect(genresOfApple(number), number).not.toBeNull();
     }
     expect(new Set(NEEDED_CHARTS).size).toBe(NEEDED_CHARTS.length);

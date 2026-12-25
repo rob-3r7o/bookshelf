@@ -177,6 +177,33 @@ describe('the charts of genres', () => {
     ]);
   });
 
+  it('have plays with the poems and not with the arts, also where half of the arts are plays', () => {
+    const { charts, notOfGenre } = build(feed(novel(1, 'Tides', '9031')), {
+      9007: feed(
+        novel(2, 'The Crossing', '10036'),
+        novel(3, 'Masks', '10036'),
+        novel(4, 'Learn to Draw', '10029'),
+      ),
+      10036: feed(
+        novel(2, 'The Crossing', '10036'),
+        // Apple only says that it is something of the arts.
+        novel(5, 'Three Acts', '9007'),
+        novel(3, 'Masks', '10036'),
+      ),
+      10093: feed(novel(6, 'Verses', '10093'), novel(7, 'Late Poems', '9031')),
+    });
+    expect(notOfGenre).toEqual([]);
+    expect(titles(charts, charts.charts.leisure)).toEqual(['Learn to Draw']);
+    expect(titles(charts, charts.charts.poetry)).toEqual([
+      'Verses',
+      'The Crossing',
+      'Late Poems',
+      'Three Acts',
+      'Masks',
+    ]);
+    expect(genresOfBook(charts, 'The Crossing')).toEqual(['poetry']);
+  });
+
   it('leave out what is something else to us, and keep numbers that are new', () => {
     const { charts } = build(feed(novel(1, 'Tides', '9031')), {
       9031: feed(
