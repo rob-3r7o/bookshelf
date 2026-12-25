@@ -138,6 +138,60 @@ export function learnWorth(
   return (work) => 1 / (1 + Math.exp(-dot(weights, signs(work, ofAuthor(work)))));
 }
 
+/** The book has so many more ratings than another of the ratings' files has at least. */
+const NOT_RATED = 3.85;
+
+/**
+ * The logarithm of how many ratings a book would have, by what Open Library's readers do with it:
+ * learned from the rated ones, a line through all signs.
+ */
+export function learnRatings(
+  rated: readonly { book: { ratings: number }; work: Work }[],
+  thisYear: number,
+): (book: { work: Work; year: number }) => number {
+  const rows = rated.map(({ book, work }) => ({
+    x: signs(work, 0),
+    y: Math.log10(Math.max(1, book.ratings)),
+  }));
+  const size = rows[0]?.x.length ?? 0;
+  const matrix = Array.from({ length: size }, (_, a) =>
+    Array.from({ length: size }, (__, b) => (a === b ? 1 : 0)),
+  );
+  const right = new Array<number>(size).fill(0);
+  for (const { x, y } of rows)
+    for (let a = 0; a < size; a++) {
+      right[a]! += y * x[a]!;
+      for (let b = 0; b <= a; b++) matrix[a]![b]! += x[a]! * x[b]!;
+    }
+  const weights = solve(matrix, right);
+  return ({ work, year }) => {
+    const guess = dot(weights, signs(work, 0));
+    // The ratings have the 10,000 most read books of 2017: what is older and not among them had
+    // fewer readers than any of those, whatever Open Library says.
+    if (year !== 0 && year <= 2015) return Math.min(NOT_RATED, guess - 0.5);
+    return Math.min(6, guess - (year >= thisYear - 1 ? 0.1 : 0.2));
+  };
+}
+
+const TITLES_AND_DEGREES = /\s+(?:ph\.?d\.?|m\.?d\.?|faaa|frcs|mba|jr|esq)\.?(?=\s|$)/gi;
+
+/** "Rogers, Carl R." is Carl R. Rogers; "Rumi (Jalāl ad-Dīn …)" is Rumi. */
+export function nameAsShown(raw: string): string {
+  let name = raw
+    .replace(/\s*\([^)]*\)/g, '')
+    .replace(/,?\s*(?:\d{4}-(?:\d{4})?|b\. \d{4}|baron .*|sir|author)$/i, '')
+    .replace(TITLES_AND_DEGREES, '')
+    .replace(/\s+/g, ' ')
+    .trim();
+  const turned = /^([^,]+), ([^,]+)$/.exec(name);
+  if (turned !== null) name = `${turned[2]} ${turned[1]}`;
+  // "Ram Dass.", but not "Hank Green Jr." or "John D."
+  name = name.replace(/(?<=\p{L}{3})\.$/u, '');
+  if (name === name.toUpperCase() || name === name.toLowerCase())
+    name = name.toLowerCase().replace(/(?<![\p{L}'’])\p{L}/gu, (letter) => letter.toUpperCase());
+  return name;
+}
+
 const dot = (a: readonly number[], b: readonly number[]) =>
   a.reduce((sum, x, at) => sum + x * b[at]!, 0);
 

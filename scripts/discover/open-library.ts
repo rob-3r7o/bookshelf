@@ -101,7 +101,11 @@ export async function worksByTitle<T extends { title: string; surname: string }>
   const fields = `${FIELDS},editions,editions.title,editions.subtitle,editions.language`;
   for (const part of chunks(books, TITLES)) {
     const q = part
-      .map(({ title, surname }) => `(title:${inQuotes(title)} AND author:${inQuotes(surname)})`)
+      .map(({ title, surname }) =>
+        surname === ''
+          ? `title:${inQuotes(title)}`
+          : `(title:${inQuotes(title)} AND author:${inQuotes(surname)})`,
+      )
       .join(' OR ');
     each(part, worksOf(await docsOf(client, searchUrl(q, 200, { sort: 'readinglog', fields }))));
   }
@@ -114,12 +118,13 @@ export interface EditionTitle {
 
 /** The search's codes of the languages, and the ones it writes itself. */
 export const LANGUAGE_CODES = { en: 'eng', it: 'ita', de: 'ger', fr: 'fre', es: 'spa' } as const;
+export type LanguageCode = keyof typeof LANGUAGE_CODES;
 
 /** The title of an edition in this language, for the works that have one. */
 export async function editionTitles(
   client: Polite,
   ids: readonly number[],
-  language: keyof typeof LANGUAGE_CODES,
+  language: LanguageCode,
 ): Promise<Map<number, EditionTitle>> {
   const code = LANGUAGE_CODES[language];
   const titles = new Map<number, EditionTitle>();

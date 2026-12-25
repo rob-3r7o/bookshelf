@@ -1,9 +1,9 @@
 // Which Open Library work a book of goodbooks is. A wrong one does more harm than none: its cover,
 // its description and its translated titles would all be those of another book. No Dart counterpart.
 import {
+  plainText,
   samePerson,
   similarAuthors,
-  surnameOf,
   titleKey,
   titleParts,
 } from '../../src/model/discover/text-key.ts';
@@ -12,7 +12,7 @@ import type { Work } from './work-doc.ts';
 
 /** Books about a book, or made from it. */
 export const DERIVED =
-  /\b(?:study guide|sparknotes?|cliffs ?notes|cliffsnotes|summary|summar(?:y|ies) of|workbook|companion|analysis|teacher'?s? guide|lesson plans?|adaptation|adapted|abridged|graphic novel|movie|film|read-aloud|gift set|display|sampler|calendar|journal|colou?ring|quiz|trivia|unofficial|guide to|notes on|retold|penguin readers|oxford bookworms|playscript|screenplay|audio ?(?:book|cd)|conversation starters|instaread|supersummary|litcharts|team assessment)\b/i;
+  /\b(?:study guide|sparknotes?|cliffs ?notes|cliffsnotes|bookrags|summary|summaries of|workbook|companion|teacher'?s? guide|lesson plans?|(?:authorized |pop-up )?adaptation|adapted|abridged|graphic novel|comic book|manga|the play|movie|film|making of|read-aloud|gift set|sampler|calendar|colou?ring|quiz|trivia|unofficial|retold|penguin readers|oxford bookworms|playscript|screenplay|audio ?(?:book|cd)|conversation starters|instaread|supersummary|litcharts|team assessment|pop-up)\b|^(?:a |the )?(?:notes on|guide to|analysis of)\b/i;
 
 /** Several books in one. */
 export const SEVERAL =
@@ -29,28 +29,33 @@ interface Names {
 
 const distinct = (keys: string[]) => [...new Set(keys)].filter((key) => key !== '');
 
+/** "What the Dog Saw and Other Adventures" is known without the others, too. */
+const FIRST = /^(.+?)(?:\s*[:(]\s|\s*,?\s+(?:and|&)\s+other\s)/i;
+
 function namesOf(titles: string[]): Names {
   const whole = distinct(titles.map(titleKey));
   const parts = titles.map(titleParts);
+  const first = distinct([
+    ...parts.filter((list) => list.length > 1).map((list) => list[0]!),
+    ...titles.map((title) => titleKey(FIRST.exec(title)?.[1] ?? '')),
+  ]);
   return {
     whole,
-    first: distinct(parts.flatMap((list) => list.slice(0, 1))).filter(
-      (key) => !whole.includes(key),
-    ),
-    parts: distinct(parts.flatMap((list) => list.slice(1))),
+    first: first.filter((key) => !whole.includes(key)),
+    parts: distinct(parts.flatMap((list) => list.slice(-1))),
   };
 }
 
-const workNames = new WeakMap<Work, Names>();
-export function namesOfWork(work: Work): Names {
+const workNames = new WeakMap<Work, { own: Names; all: Names }>();
+/** The names of a work by its own title, and by those of its editions as well. */
+export function namesOfWork(work: Work): { own: Names; all: Names } {
   let names = workNames.get(work);
   if (names === undefined) {
     const { title } = splitSeries(work.title);
-    names = namesOf([
-      title,
-      ...(work.subtitle === '' ? [] : [`${title}: ${work.subtitle}`]),
-      ...work.others.map((other) => splitSeries(other).title),
-    ]);
+    const titles = [title, ...(work.subtitle === '' ? [] : [`${title}: ${work.subtitle}`])];
+    const own = namesOf(titles);
+    const editions = work.others.map((other) => splitSeries(other).title);
+    names = { own, all: editions.length === 0 ? own : namesOf([...titles, ...editions]) };
     workNames.set(work, names);
   }
   return names;
@@ -137,7 +142,7 @@ export function addWorks(index: WorkIndex, works: Iterable<Work>): void {
       others.push(...more);
       workNames.delete(work);
     }
-    const { whole, first } = namesOfWork(work);
+    const { whole, first } = namesOfWork(work).all;
     for (const key of [...whole, ...first]) add(index.byTitle, key, work);
     for (const id of work.goodreads) add(index.byGoodreads, id, work);
   }
@@ -162,32 +167,41 @@ export interface Hints {
   listed?: ReadonlyMap<number, ReadonlySet<number>>;
   /** Works to look at because a search for the title has found them. */
   seen?: ReadonlyMap<number, ReadonlySet<number>>;
-  /** See `titlesAgree`. */
-  shared?: (book: RatedBook) => ReadonlySet<string>;
+  around?: (book: RatedBook) => Around;
 }
 
-/** What several books of an author begin with, and the names of the author's series. */
-export function sharedNames(books: readonly RatedBook[]): (book: RatedBook) => Set<string> {
-  const times = new Map<string, Map<string, number>>();
-  const add = (author: string, key: string, count: number) => {
-    const keys = times.get(author) ?? new Map<string, number>();
-    times.set(author, keys);
-    keys.set(key, (keys.get(key) ?? 0) + count);
-  };
-  for (const { authors, title, series } of books) {
-    const { first, whole } = namesOf([title]);
-    for (const key of new Set([...first, ...whole])) add(authors[0] ?? '', key, 1);
-    if (series !== null) add(authors[0] ?? '', titleKey(series.name), 1);
+/** What else there is by the author of a book. */
+export interface Around {
+  /** What several of the books begin with, and the names of series: see `titlesAgree`. */
+  shared: ReadonlySet<string>;
+  /** The titles of the other books. */
+  others: ReadonlySet<string>;
+}
+const NOTHING: Around = { shared: NONE, others: NONE };
+
+export function aroundOf(books: readonly RatedBook[]): (book: RatedBook) => Around {
+  const byAuthor = new Map<string, RatedBook[]>();
+  for (const book of books) {
+    const author = book.authors[0] ?? '';
+    const known = byAuthor.get(author);
+    if (known === undefined) byAuthor.set(author, [book]);
+    else known.push(book);
   }
-  return ({ authors, title, series }) => {
-    const own = titleKey(title);
-    const shared = new Set(
-      [...(times.get(authors[0] ?? '') ?? [])].filter(([, count]) => count > 1).map(([key]) => key),
-    );
+  return (book) => {
+    const { whole, first } = namesOf([book.title]);
+    const own = new Set([...whole, ...first]);
+    const [shared, others] = [new Set<string>(), new Set<string>()];
+    for (const other of byAuthor.get(book.authors[0] ?? '') ?? []) {
+      if (other.series !== null) shared.add(titleKey(other.series.name));
+      if (other === book) continue;
+      const names = namesOf([other.title]);
+      for (const key of names.whole) if (!own.has(key)) others.add(key);
+      for (const key of [...names.whole, ...names.first]) if (own.has(key)) shared.add(key);
+    }
     // The first volume often has the name of its series, and is meant by it.
-    if (series !== null && titleKey(series.name) !== own) shared.add(titleKey(series.name));
-    else if (series?.first === 1) shared.delete(own);
-    return shared;
+    const name = titleKey(book.series?.name ?? '');
+    if (book.series?.first === 1 && own.has(name)) shared.delete(name);
+    return { shared, others };
   };
 }
 
@@ -202,10 +216,20 @@ function sameAuthor(book: RatedBook, work: Work, hints: Hints, surnameIsEnough: 
   if (work.authors.some(({ name }) => names.some((own) => similarAuthors(own, name)))) return true;
   const keys = hints.authors?.get(names[0] ?? '');
   if (keys !== undefined && work.authors.some(({ key }) => keys.has(key))) return true;
-  // "H.G. Bissinger" and "Buzz Bissinger"
-  const surnames = surnameIsEnough ? names.map(surnameOf) : [];
-  return work.authors.some(({ name }) => surnames.includes(surnameOf(name)));
+  if (!surnameIsEnough) return false;
+  // "H.G. Bissinger" and "Buzz Bissinger", "Jalaluddin Rumi" and "Rumi (Jalāl ad-Dīn Balkhī)"
+  const words = new Set(names.flatMap((name) => plainText(name).split(' ')).filter(isLong));
+  return work.authors.some(({ name }) =>
+    plainText(name)
+      .split(' ')
+      .some((word) => words.has(word)),
+  );
 }
+const isLong = (word: string) => word.length > 3;
+
+/** Nobody, as goodbooks writes it. */
+export const isUnknown = (author: string | undefined): boolean =>
+  author === undefined || /^(?:unknown|anonymous|various)$/i.test(author);
 
 const lastNumber = (key: string) => /(\d+)\D*$/.exec(key)?.[1];
 
@@ -215,25 +239,32 @@ export function judge(
   names: Names,
   work: Work,
   hints: Hints = {},
-  shared = NONE,
+  { shared, others }: Around = NOTHING,
 ): Match | null {
   const listed =
     book.goodreads.some((id) => work.goodreads.includes(id)) ||
     (hints.listed?.get(book.id)?.has(work.id) ?? false);
   const known = namesOfWork(work);
-  let titles = titlesAgree(names, known, shared);
-  const others = titles === 3 ? [] : (hints.titles?.(work) ?? []);
+  let titles = titlesAgree(names, known.all, shared);
+  const labels = titles === 3 ? [] : (hints.titles?.(work) ?? []);
   // A label belongs to the work as a whole: as good as its own title.
-  if (others.length > 0)
-    titles = Math.max(titles, titlesAgree(names, namesOf(others), shared)) as 0 | 1 | 2 | 3;
-  const authors = sameAuthor(book, work, hints, listed && titles >= 2);
-  if (!authors && !(listed && titles >= 2 && work.authors.length === 0)) return null;
+  if (labels.length > 0)
+    titles = Math.max(titles, titlesAgree(names, namesOf(labels), shared)) as 0 | 1 | 2 | 3;
+  // An edition that was filed under another book of the author.
+  if (known.own.whole.some((key) => others.has(key)) && titlesAgree(names, known.own, shared) < 3)
+    return null;
+  const seen = hints.seen?.get(book.id)?.has(work.id) ?? false;
+  const sure = titles === 3 ? listed || seen : titles === 2 && listed;
+  if (!sameAuthor(book, work, hints, sure)) {
+    const nobody = work.authors.length === 0 || isUnknown(book.authors[0]);
+    if (!(sure && nobody)) return null;
+  }
   const own = `${book.title} ${book.original}`;
   const text = `${work.title} ${work.subtitle}`;
   const [derived, ownDerived] = [DERIVED.test(text), DERIVED.test(own)];
   // The guide to a book is not the book, and volume 2 not volume 1.
   if (ownDerived && !derived && titles < 3) return null;
-  const [volume, other] = [names.whole[0], known.whole[0]].map((key) => lastNumber(key ?? ''));
+  const [volume, other] = [names.whole[0], known.own.whole[0]].map((key) => lastNumber(key ?? ''));
   if (titles < 3 && volume !== undefined && other !== undefined && volume !== other) return null;
   const apart = book.year === 0 || work.year === 0 ? null : Math.abs(book.year - work.year);
   const sameYear = apart !== null && apart <= 1;
@@ -257,7 +288,7 @@ export function judge(
 /** All the works a book may be, the likeliest first. */
 export function candidates(book: RatedBook, index: WorkIndex, hints: Hints = {}): Match[] {
   const names = namesOfBook(book);
-  const shared = hints.shared?.(book);
+  const around = hints.around?.(book);
   const works = new Set([
     ...[...names.whole, ...names.first].flatMap((key) => index.byTitle.get(key) ?? []),
     ...book.goodreads.flatMap((id) => index.byGoodreads.get(id) ?? []),
@@ -266,7 +297,7 @@ export function candidates(book: RatedBook, index: WorkIndex, hints: Hints = {})
       .flatMap((id) => index.works.get(id) ?? []),
   ]);
   return [...works]
-    .map((work) => judge(book, names, work, hints, shared))
+    .map((work) => judge(book, names, work, hints, around))
     .filter((match) => match !== null)
     .sort((a, b) => b.score - a.score);
 }
@@ -274,19 +305,33 @@ export function candidates(book: RatedBook, index: WorkIndex, hints: Hints = {})
 /**
  * One work for every book, and one book for every work: the surest pairs first. Editions that are
  * filed under another volume lose their place to the volume itself. The ratings have some books
- * twice: `doubles` says whose they are.
+ * twice: `doubles` says whose they are. `settled` are pairs that are known already.
  */
 export function assign(
   books: readonly RatedBook[],
   index: WorkIndex,
   hints: Hints = {},
+  settled: ReadonlyMap<number, Work> = new Map(),
 ): { found: Map<number, Match>; doubles: Map<number, number> } {
-  const all = books
-    .flatMap((book) => candidates(book, index, hints))
-    .sort((a, b) => b.score - a.score || b.book.ratings - a.book.ratings);
   const found = new Map<number, Match>();
   const owner = new Map<number, Match>();
   const doubles = new Map<number, number>();
+  // Of several books with one work the most read stands for it: they are in that order.
+  for (const book of books) {
+    const work = settled.get(book.id);
+    if (work === undefined) continue;
+    const other = owner.get(work.id);
+    const match: Match = { book, work, score: Infinity, titles: 3, listed: true };
+    if (other !== undefined) doubles.set(book.id, other.book.id);
+    else {
+      found.set(book.id, match);
+      owner.set(work.id, match);
+    }
+  }
+  const all = books
+    .filter(({ id }) => !settled.has(id))
+    .flatMap((book) => candidates(book, index, hints))
+    .sort((a, b) => b.score - a.score || b.book.ratings - a.book.ratings);
   for (const match of all) {
     if (found.has(match.book.id) || doubles.has(match.book.id)) continue;
     const other = owner.get(match.work.id);
@@ -334,7 +379,7 @@ export function authorKeys(
         if (key === '') continue;
         const pair = `${author}\n${key}`;
         const certain = samePerson(author, name);
-        const titles = titlesAgree(namesOfBook(book), namesOfWork(work)) === 3;
+        const titles = titlesAgree(namesOfBook(book), namesOfWork(work).all) === 3;
         const times = (pairs.get(pair) ?? 0) + (certain ? 2 : titles && !LATIN.test(name) ? 2 : 1);
         pairs.set(pair, times);
         if (times >= 2 && (certain || !LATIN.test(name) || times >= 4)) {

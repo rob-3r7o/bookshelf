@@ -1,0 +1,253 @@
+// Which books the catalogue has: the rated ones that are books of their own, and of Open Library's
+// others the well-known, the new, and those read in the four other languages. No Dart counterpart.
+import { titleKey } from '../../src/model/discover/text-key.ts';
+import { eroticShare } from './genre-table.ts';
+import type { RatedBook } from './goodbooks.ts';
+import { bookKey, firstYear, learnWorth, refusalOf } from './more-books.ts';
+import { DERIVED, SEVERAL } from './match.ts';
+import { isLatin } from './titles.ts';
+import type { Work } from './work-doc.ts';
+import type { Writer } from './wikidata.ts';
+
+/** What was left out, by the reason, with some titles for the report. */
+export class LeftOut {
+  readonly count = new Map<string, number>();
+  readonly titles = new Map<string, string[]>();
+
+  add(reason: string, title: string): void {
+    this.count.set(reason, (this.count.get(reason) ?? 0) + 1);
+    const titles = this.titles.get(reason) ?? [];
+    this.titles.set(reason, titles);
+    if (titles.length < 6) titles.push(title.slice(0, 50));
+  }
+}
+
+/** Books that belong to a film, a game or a school rather than to a reader. */
+const NOT_ITS_OWN =
+  /\b(?:movie|film) (?:companion|storybook|diary|scrapbook)|\bofficial (?:illustrated|movie|companion)|visual companion|making of|sparknotes|cliffs ?notes|bookrags|user'?s guide|director'?s notebook|pop-up book|for soprano|\bthe play\b|screenplay|script book|calendar|grimmerie|colou?ring book|study guide|teacher'?s? guide/i;
+
+/** From this share of shelves for erotica on a book is one: "Fifty Shades" and the like. */
+const EROTIC = 0.12;
+
+export interface Rated {
+  book: RatedBook;
+  work: Work;
+  /** Further entries of the ratings for the same book. */
+  doubles: RatedBook[];
+}
+
+/** `works` and `doubles` as find-works.ts gives them. */
+export function chooseRated(
+  books: readonly RatedBook[],
+  works: ReadonlyMap<number, Work>,
+  doubles: ReadonlyMap<number, number>,
+  leftOut: LeftOut,
+): Rated[] {
+  const places = new Map<number, Rated>();
+  /** The most ratings a single volume has, by the series. */
+  const volumes = new Map<string, number>();
+  for (const { series, ratings } of books)
+    if (series !== null && series.first === series.last && !series.partial)
+      volumes.set(series.name, Math.max(volumes.get(series.name) ?? 0, ratings));
+  for (const book of books) {
+    const { id, title, series } = book;
+    if (doubles.has(id)) continue;
+    const work = works.get(id);
+    const reason =
+      work === undefined
+        ? 'no work found'
+        : series?.partial
+          ? 'part of a volume'
+          : SEVERAL.test(title)
+            ? 'several books'
+            : NOT_ITS_OWN.test(title) || (DERIVED.test(title) && /sparknotes|bookrags/i.test(title))
+              ? 'about a book or a film'
+              : eroticShare(book.shelves) >= EROTIC
+                ? 'erotica'
+                : null;
+    if (reason !== null) {
+      leftOut.add(`rated: ${reason}`, title);
+      continue;
+    }
+    if (series !== null && series.last > series.first) {
+      // Several volumes in one are a book of their own only when that is how it is known: "The Lord
+      // of the Rings", or more read than its parts, such as "The Once and Future King".
+      const isWhole = titleKey(title) === titleKey(series.name);
+      if (!isWhole && book.ratings < (volumes.get(series.name) ?? 0)) {
+        leftOut.add('rated: several volumes', title);
+        continue;
+      }
+    }
+    places.set(id, { book, work: work!, doubles: [] });
+  }
+  for (const [id, main] of doubles) places.get(main)?.doubles.push(books[id - 1]!);
+  return [...places.values()];
+}
+
+export interface More {
+  work: Work;
+  /** The first author, by the name the catalogue shows. */
+  author: string;
+  year: number;
+  /** 0 to 1: how much it looks like a well-known book. */
+  worth: number;
+  kind: 'known' | 'new' | 'foreign';
+}
+
+export interface Sources {
+  /** The most read, those of the last years and the bestsellers; the rated ones among them. */
+  works: Iterable<Work>;
+  /** Works without an English edition that are read in one of the four languages. */
+  foreign: readonly Work[];
+  rated: readonly Rated[];
+  /** The rated books that were left out: their works are not wanted either. */
+  refused: ReadonlySet<number>;
+  /** The name of an author of Open Library that the catalogue shows; empty when there is none. */
+  nameOf: (author: { key: string; name: string }) => string;
+  writers: ReadonlyMap<string, Writer | null>;
+  thisYear: number;
+}
+
+/** How many of each kind at most; the size of the file sets the end. */
+export interface Quotas {
+  known: number;
+  recent: number;
+  /** For each of the four languages. */
+  foreign: number;
+}
+
+const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr', spa: 'es' };
+/** This year and the two before. */
+const RECENT_YEARS = 2;
+
+export function chooseMore(
+  { works, foreign, rated, refused, nameOf, writers, thisYear }: Sources,
+  quotas: Quotas,
+  leftOut: LeftOut,
+): More[] {
+  const mine = new Set(rated.map(({ work }) => work.id));
+  const taken = new Set<string>();
+  const perAuthor = new Map<string, number>();
+  for (const { book, work } of rated) {
+    const author = book.authors[0] ?? '';
+    for (const title of [
+      book.title,
+      book.title.split(/\s*[:(]/)[0]!,
+      book.original,
+      work.title,
+      ...work.others,
+    ])
+      taken.add(bookKey(title, author));
+    for (const { key } of work.authors.slice(0, 2))
+      perAuthor.set(key, (perAuthor.get(key) ?? 0) + 1);
+  }
+  const ofAuthor = (work: Work) =>
+    Math.max(0, ...work.authors.slice(0, 2).map(({ key }) => perAuthor.get(key) ?? 0));
+
+  const all = new Map<number, Work>();
+  for (const work of works) all.set(work.id, work);
+  // When the other books of an author came out tells a slip of a library from an old book.
+  const years = new Map<string, number[]>();
+  /** The best known work of each title: summaries borrow it. */
+  const byTitle = new Map<string, Work>();
+  for (const work of all.values()) {
+    const key = work.authors[0]?.key ?? '';
+    if (key !== '' && work.year > 0) {
+      const list = years.get(key);
+      if (list === undefined) years.set(key, [work.year]);
+      else list.push(work.year);
+    }
+    const title = titleKey(work.title);
+    if ((byTitle.get(title)?.readers ?? -1) < work.readers) byTitle.set(title, work);
+  }
+  const yearOf = (work: Work) => firstYear(work, thisYear, years.get(work.authors[0]?.key ?? ''));
+  const isCopy = (work: Work) => {
+    const key = titleKey(work.title);
+    const other = byTitle.get(key);
+    return (
+      other !== undefined &&
+      other !== work &&
+      key.includes(' ') &&
+      other.readers > 8 * work.readers &&
+      work.editions <= 3 &&
+      yearOf(work) >= yearOf(other) &&
+      nameOf(other.authors[0] ?? { key: '', name: '' }) !== nameOf(work.authors[0]!)
+    );
+  };
+
+  const training: { work: Work; known: boolean }[] = [];
+  const candidates: Work[] = [];
+  for (const work of all.values()) {
+    const known = mine.has(work.id) || refused.has(work.id);
+    const reason = known ? null : refusalOf(work);
+    if (reason !== null) {
+      leftOut.add(`other: ${reason}`, work.title);
+      continue;
+    }
+    if (!known) candidates.push(work);
+    // The ratings are of 2017: later books are missing there for no fault of their own.
+    if (work.year > 0 && work.year <= 2015 && work.readers >= 20) training.push({ work, known });
+  }
+  const worthOf = learnWorth(training, ofAuthor);
+
+  const chosen: More[] = [];
+  const add = (work: Work, kind: More['kind'], worth: number): boolean => {
+    const author = nameOf(work.authors[0]!);
+    if (author === '' || !isLatin(work.title)) return false;
+    const key = bookKey(work.title, author);
+    if (taken.has(key)) {
+      leftOut.add('other: a double', work.title);
+      return false;
+    }
+    if (isCopy(work)) {
+      leftOut.add('other: the title of another book', work.title);
+      return false;
+    }
+    taken.add(key);
+    chosen.push({ work, author, year: yearOf(work), worth, kind });
+    return true;
+  };
+  const take = (
+    list: readonly { work: Work; worth: number }[],
+    kind: More['kind'],
+    most: number,
+  ) => {
+    let count = 0;
+    for (const { work, worth } of [...list].sort(
+      (a, b) => b.worth - a.worth || a.work.id - b.work.id,
+    ))
+      if (count < most && add(work, kind, worth)) count++;
+  };
+  const judged = candidates.map((work) => ({ work, worth: worthOf(work) }));
+  const isNew = (work: Work) => yearOf(work) >= thisYear - RECENT_YEARS;
+  // New books first: they had no time yet to collect readers and editions.
+  take(
+    judged.filter(({ work }) => isNew(work)),
+    'new',
+    quotas.recent,
+  );
+  for (const [code, language] of Object.entries(CODES)) {
+    const own = foreign.flatMap((work) => {
+      const writer = writers.get(work.authors[0]?.key ?? '');
+      if (!writer || !work.languages.includes(code) || mine.has(work.id)) return [];
+      if (writer.languages[0] !== language && !isOnly(writer.languages, language)) return [];
+      if (refusalOf(work) !== null) return [];
+      const worth =
+        Math.log10(1 + work.readers) +
+        0.6 * Math.log10(1 + writer.known) +
+        0.5 * Math.log10(1 + work.editions);
+      return [{ work, worth: worth / 5 }];
+    });
+    take(own, 'foreign', quotas.foreign);
+  }
+  take(
+    judged.filter(({ work }) => !isNew(work)),
+    'known',
+    quotas.known,
+  );
+  return chosen;
+}
+
+/** Writes in this language and not in English, as far as Wikidata says. */
+const isOnly = (languages: readonly string[], language: string) =>
+  languages.includes(language) && !languages.includes('en');

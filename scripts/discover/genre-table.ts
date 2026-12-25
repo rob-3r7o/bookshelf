@@ -383,4 +383,3 @@ export function genresOfSubjects(subjects: readonly string[], pages: number): Ge
   return { mask: mask === 0 && fiction === true ? genreMask(['fiction']) : mask, fiction };
 }
 
-export { plainText };

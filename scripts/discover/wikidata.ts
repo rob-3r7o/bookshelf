@@ -110,20 +110,39 @@ export async function factsOf(
   return facts;
 }
 
-/** The names of authors in English, by their key at Open Library ("OL26320A"). */
-export async function authorNames(
+export interface Writer {
+  /** In English; empty when Wikidata has none. */
+  name: string;
+  /** Codes such as "it": what the author writes and speaks. */
+  languages: string[];
+  /** How many Wikipedias have an article about the author. */
+  known: number;
+}
+
+/** Authors by their key at Open Library ("OL26320A"); those that Wikidata does not know are missing. */
+export async function writersOf(
   client: Polite,
   keys: readonly string[],
-): Promise<Map<string, string>> {
-  const names = new Map<string, string>();
+): Promise<Map<string, Writer>> {
+  const writers = new Map<string, Writer>();
   for (const part of chunks(keys, WORKS)) {
-    const query = `SELECT ?ol ?label WHERE {
+    const query = `SELECT ?ol ?known (SAMPLE(?label) AS ?name) (GROUP_CONCAT(DISTINCT ?code) AS ?codes) WHERE {
   VALUES ?ol { ${values(part)} }
-  ?item wdt:P648 ?ol ; rdfs:label ?label . FILTER(LANG(?label) = "en")
-}`;
-    for (const row of await ask(client, query))
-      if (row.ol && row.label && !names.has(row.ol.value))
-        names.set(row.ol.value, label(row.label.value));
+  ?item wdt:P648 ?ol ; wikibase:sitelinks ?known .
+  OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) = "en") }
+  OPTIONAL { ?item wdt:P103|wdt:P6886|wdt:P1412 ?language . ?language wdt:P218 ?code . }
+} GROUP BY ?ol ?item ?known`;
+    for (const row of await ask(client, query)) {
+      const key = row.ol?.value ?? '';
+      const known = Number(row.known?.value ?? 0);
+      // Of two people with one number the better known.
+      if (key === '' || (writers.get(key)?.known ?? -1) >= known) continue;
+      writers.set(key, {
+        name: label(row.name?.value ?? ''),
+        languages: (row.codes?.value ?? '').split(' ').filter((code) => code !== ''),
+        known,
+      });
+    }
   }
-  return names;
+  return writers;
 }

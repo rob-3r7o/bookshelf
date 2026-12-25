@@ -1,0 +1,118 @@
+// Finds the Open Library work of every rated book: among the most read works, then by the ISBN,
+// then by title and author. No Dart counterpart.
+import { surnameOf } from '../../src/model/discover/text-key.ts';
+import type { RatedBook } from './goodbooks.ts';
+import type { Polite } from './http.ts';
+import {
+  addWorks,
+  aroundOf,
+  assign,
+  authorKeys,
+  isUnknown,
+  namesOfBook,
+  namesOfWork,
+  SEVERAL,
+  titlesAgree,
+  type Hints,
+  type Match,
+  type WorkIndex,
+} from './match.ts';
+import { worksById, worksByIsbn, worksByTitle } from './open-library.ts';
+import { isDue, type State } from './state.ts';
+import type { Work } from './work-doc.ts';
+
+export interface Found {
+  /** By the number of the book. */
+  works: Map<number, Work>;
+  /** Books that the ratings have twice: the number of the entry that stands for both. */
+  doubles: Map<number, number>;
+  /** How it was found, for the report. */
+  how: Record<string, number>;
+  /** The keys of an author at Open Library, by the name in the ratings. */
+  authors: Map<string, Set<string>>;
+}
+
+const note = (map: Map<number, Set<number>>, book: number, work: number) => {
+  const known = map.get(book);
+  if (known === undefined) map.set(book, new Set([work]));
+  else known.add(work);
+};
+
+/** What the search is asked for: without the subtitle, which others write differently. */
+const askedTitle = (title: string) => title.split(/\s*[:(]/)[0]!;
+
+export async function findWorks(
+  client: Polite,
+  books: readonly RatedBook[],
+  index: WorkIndex,
+  state: State,
+  today: string,
+): Promise<Found> {
+  const how: Record<string, number> = {};
+  // What was found before is not looked for again.
+  const before = [...state.works].filter(([, work]) => work > 0);
+  const gone = before.map(([, work]) => work).filter((work) => !index.works.has(work));
+  addWorks(index, await worksById(client, [...new Set(gone)]));
+  const settled = new Map<number, Work>();
+  for (const [book, id] of before) {
+    const work = index.works.get(id);
+    if (work !== undefined) settled.set(book, work);
+  }
+  how['found before'] = settled.size;
+
+  const [listed, seen] = [new Map<number, Set<number>>(), new Map<number, Set<number>>()];
+  const around = aroundOf(books);
+  let result = { found: new Map<number, Match>(), doubles: new Map<number, number>() };
+  let authors = new Map<string, Set<string>>();
+  const match = (name: string) => {
+    const already = result.found.size + result.doubles.size;
+    authors = authorKeys(books, index, { listed });
+    const hints: Hints = { around, listed, seen, authors };
+    result = assign(books, index, hints, settled);
+    how[name] = result.found.size + result.doubles.size - already;
+  };
+  /** Those that were looked for in vain are looked for again now and then. */
+  const missing = () =>
+    books.filter(
+      ({ id }) =>
+        !result.found.has(id) &&
+        !result.doubles.has(id) &&
+        (state.works.get(id) !== 0 || isDue(id, today)),
+    );
+  match('among the most read');
+
+  const withIsbn = missing().filter(({ isbn }) => isbn !== '');
+  const byIsbn = await worksByIsbn(
+    client,
+    withIsbn.map(({ isbn }) => isbn),
+  );
+  addWorks(index, byIsbn.works);
+  for (const { id, isbn } of withIsbn)
+    for (const work of byIsbn.found.get(isbn) ?? []) note(listed, id, work);
+  match('by the ISBN');
+
+  const wanted = missing()
+    .filter(({ title }) => !SEVERAL.test(title))
+    .map((book) => ({
+      book,
+      title: askedTitle(book.title),
+      surname: isUnknown(book.authors[0]) ? '' : surnameOf(book.authors[0]!),
+    }));
+  await worksByTitle(client, wanted, (asked, works) => {
+    addWorks(index, works);
+    for (const { book } of asked)
+      for (const { id } of works)
+        if (titlesAgree(namesOfBook(book), namesOfWork(index.works.get(id)!).all) > 0)
+          note(seen, book.id, id);
+  });
+  match('by title and author');
+
+  const works = new Map<number, Work>();
+  for (const [book, { work }] of result.found) works.set(book, work);
+  for (const { id } of books) {
+    const work = works.get(result.doubles.get(id) ?? id);
+    if (work !== undefined) state.works.set(id, work.id);
+    else if (!state.works.has(id) || isDue(id, today)) state.works.set(id, 0);
+  }
+  return { works, doubles: result.doubles, how, authors };
+}
