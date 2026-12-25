@@ -151,6 +151,9 @@ export function finderOf(catalogue: Catalogue): Finder {
     return shelf;
   }
 
+  /** All titles whoever wrote the book, for the few questions without an author. */
+  let whole: Map<string, number[]> | null = null;
+
   const shelves = new Map<number, Shelf>();
   /** Of the authors whose name may be this one. */
   function shelvesOf(author: string): Shelf[] {
@@ -253,6 +256,13 @@ export function finderOf(catalogue: Catalogue): Finder {
       );
       return isNamed ? at : -1;
     },
-    called: (key) => whole.get(key) ?? [],
+    called(key) {
+      if (whole === null) {
+        whole = new Map();
+        for (let at = 0; at < catalogue.title.length; at++)
+          for (const name of [catalogue.title[at]!, ...namesOf(at)]) add(whole, titleKey(name), at);
+      }
+      return whole.get(key) ?? [];
+    },
   };
 }

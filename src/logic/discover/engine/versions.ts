@@ -30,17 +30,17 @@ export interface Candidate {
 const COMICS = genreMask(['comics']);
 
 const MORE =
-  'the|an?|la|le|il|lo|el|die|das|der|eine?|un|una|une|and|full|colou?r|new|first|original|official|unofficial|complete|ultimate|essential|insider s|illustrated|deluxe|special|collector s|anniversary|movie|film|tv|authorized|ufficiale|offizielle[rs]?|officiel(?:le)?|oficial|grosse|grande';
+  'the|an?|la|le|il|lo|el|die|das|der|eine?|un|una|une|and|full|colou?r|new|first|original|official|unofficial|complete|ultimate|essential|insiders|illustrated|deluxe|special|collectors|anniversary|movie|film|tv|authorized|ufficiale|offizielle[rs]?|officiel(?:le)?|oficial|grosse|grande';
 /** The same story told in another way: a title of its own may say so as well. */
 const RETOLD =
   'graphic (?:novel|adaptation|edition)|manga(?: classics| edition)?|comic (?:book|adaptation)|(?:roman|romanzo) (?:graphique|a fumetti)|a fumetti|novela grafica|bande dessinee|en bd|als comic|screenplay|stage play|young readers edition|adapted for young readers';
 /** The same text once more. */
 const EDITION =
-  '(?:illustrated|annotated|collector s|anniversary|deluxe|special|movie tie in) edition|(?:illustrated|annotated)$|edizione (?:illustrata|speciale|deluxe|integrale)|(?:illustrierte|vollstandige) ausgabe|schmuckausgabe|edition (?:illustree|collector|integrale)|edicion (?:ilustrada|especial)';
+  '(?:illustrated|annotated|collectors|anniversary|deluxe|special|movie tie in) edition|(?:illustrated|annotated)$|edizione (?:illustrata|speciale|deluxe|integrale)|(?:illustrierte|vollstandige) ausgabe|schmuckausgabe|edition (?:illustree|collector|integrale)|edicion (?:ilustrada|especial)';
 const SHORTENED = 'abridged(?: edition)?|gekurzte ausgabe|version abregee|edizione ridotta';
 /** About a book or a series: these always belong to another one. */
 const ABOUT =
-  '(?:(?:movie|film|official|unofficial|illustrated|complete|ultimate) )+(?:companion|guide|cookbook|diary|storybook|handbook)|insider s guide|companion|study guide|sheet music|guida ufficiale|guide officiel|guia oficial|das offizielle (?:handbuch|begleitbuch)';
+  '(?:(?:movie|film|official|unofficial|illustrated|complete|ultimate) )+(?:companion|guide|cookbook|diary|storybook|handbook)|insiders guide|companion|study guide|sheet music|guida ufficiale|guide officiel|guia oficial|das offizielle (?:handbuch|begleitbuch)';
 
 /** The first that fits: "Illustrated Movie Companion" is no illustrated edition. */
 const KINDS = [
