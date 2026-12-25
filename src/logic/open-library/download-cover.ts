@@ -1,11 +1,13 @@
 // Cover download with validation (decision 9; Dart's form download had none): status 200,
-// `image/*` content type, at least 500 bytes, and the bytes must decode. A cover id ≤ 0 or null
-// and a missing or implausible ISBN or edition id mean "no cover" without a request.
+// `image/*` content type, at least 500 bytes, and the bytes must decode. A cover id ≤ 0 or null,
+// a missing or implausible ISBN or edition id and no plausible path mean "no cover" without a
+// request.
 //
 // Result: `found` (bytes as received plus type and pixel size, see `coverBytesForStorage`),
 // `not-found` (404, an empty id/ISBN, or a body under 500 bytes: Open Library's placeholder),
 // or `error` (network, throttled, server, timeout, aborted; a 200 that is not an image or does not
 // decode is `bad-data`).
+import { appleCoverUrl, isCoverPath } from '../../model/discover/charts';
 import {
   buildCoverByEditionUrl,
   buildCoverByIdUrl,
@@ -18,10 +20,16 @@ import { olFailure, requestOptions, serviceOf, type OlDeps, type OlFailure } fro
 /** Below this many bytes a cover response is "no cover" (Dart `getCover`: `< 500`). */
 export const MIN_COVER_BYTES = 500;
 
+/** Apple fits a picture into this box: a cover as tall as the storage format takes. */
+const APPLE_COVER_BOX = [600, 900] as const;
+const APPLE_PICTURES = 'https://is1-ssl.mzstatic.com';
+
 export type CoverTarget =
   | { coverId: number | null | undefined }
   | { edition: string | null | undefined }
-  | { isbn: string | null | undefined };
+  | { isbn: string | null | undefined }
+  /** A picture of Apple's, by its path (model/discover/charts.ts). */
+  | { apple: string | null | undefined };
 
 export interface DownloadedCover {
   bytes: Uint8Array;
@@ -39,6 +47,9 @@ export interface CoverDeps extends OlDeps {
 }
 
 function targetUrl(target: CoverTarget): string | null {
+  if ('apple' in target) {
+    return isCoverPath(target.apple) ? appleCoverUrl(target.apple, ...APPLE_COVER_BOX) : null;
+  }
   if ('coverId' in target) {
     const id = target.coverId;
     return typeof id === 'number' && Number.isSafeInteger(id) && id > 0
@@ -74,7 +85,11 @@ export async function downloadCover(
 ): Promise<CoverDownloadResult> {
   const url = targetUrl(target);
   if (url === null) return { kind: 'not-found' };
-  const response = await serviceOf(deps).tryGetCoverImage(url, requestOptions(deps));
+  const response = await serviceOf(deps).tryGetCoverImage(
+    url,
+    requestOptions(deps),
+    'apple' in target ? APPLE_PICTURES : undefined,
+  );
   if (!response.ok) {
     return response.reason === 'not-found' ? { kind: 'not-found' } : olFailure(response.reason);
   }
