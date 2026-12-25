@@ -64,6 +64,8 @@ describe('titles', () => {
     ['The Harbour =', 'The Harbour'],
     ['The Harbour [with many pictures', 'The Harbour'],
     ['The\\Harbour', 'The Harbour'],
+    ['« The Harbour »', 'The Harbour'],
+    ['"Tide" and "Ebb"', '"Tide" and "Ebb"'],
   ])('%s becomes %s', (raw, title) => expect(cleanTitle(raw, true, 'Mira Holloway')).toBe(title));
 
   it('are read by those who know Latin letters', () => {

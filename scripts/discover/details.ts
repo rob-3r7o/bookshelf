@@ -27,7 +27,7 @@ import {
 } from './titles.ts';
 import {
   NO_COVER,
-  NOT_FOR_CHILDREN,
+  NOT_THEIR_GENRES,
   NOT_THEIR_FACTS,
   TITLES,
   TRANSLATIONS,
@@ -467,7 +467,7 @@ export function detailsOf(
   for (const book of list) {
     book.pages = pagesOf(book.pages, book.genre);
     book.year = YEARS.get(book.work.id) ?? book.year;
-    if (NOT_FOR_CHILDREN.has(book.work.id)) book.genre &= ~genreMask(['children']);
+    book.genre &= ~genreMask(NOT_THEIR_GENRES.get(book.work.id) ?? []);
   }
   if (newTitles) keepOldTitles(list, chosen, state, newTitles);
   // Mostly these are translations of the title. Somebody should have a look at them all the same.

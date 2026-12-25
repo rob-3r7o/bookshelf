@@ -108,6 +108,8 @@ const tidied = (title: string) =>
     // The same with the original behind it, or a remark: "Pays de neige =", "Zug zum Zoo [Zählen".
     .replace(/(?<=\S)\s*(?:=|\[[^\]]*)$/, '')
     .replace(/\\/g, ' ')
+    // All of it in quotation marks.
+    .replace(/^\s*[«"“„]\s*([^«»"“”„]+?)\s*[»"”“]\s*$/u, '$1')
     .replace(/\s*-{2,}\s*/g, ' – ')
     .replace(/\s+([:;,]) /g, '$1 ')
     // "L' or"
