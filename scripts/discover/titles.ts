@@ -50,6 +50,26 @@ export function languagesOf(title: string): Language[] {
   return LANGUAGES.filter((_, at) => counts[at] === most);
 }
 
+/** The words of English titles: they tell what small words cannot, "American Marxism" from a translation. */
+export class EnglishWords {
+  private readonly times = new Map<string, number>();
+  private static wordsOf = (title: string) =>
+    plainText(title.replace(/\s*\([^)]*\)$/, ''))
+      .split(' ')
+      .filter((word) => word.length > 2 && !/\d/.test(word));
+
+  learn(title: string): void {
+    for (const word of new Set(EnglishWords.wordsOf(title)))
+      this.times.set(word, (this.times.get(word) ?? 0) + 1);
+  }
+
+  /** Whether all words of the title are in others as well. */
+  areIn(title: string): boolean {
+    const found = EnglishWords.wordsOf(title);
+    return found.length > 0 && found.every((word) => (this.times.get(word) ?? 0) >= 2);
+  }
+}
+
 /** Not surely in another language: libraries mix them up, and "Il" and "d'" are French as well. */
 function mayBeIn(title: string, language: Language): boolean {
   const counts = countsOf(title);
@@ -64,6 +84,10 @@ const EDITION =
 /** A kind of book, not a part of its title. */
 const KIND =
   /\s*[-–:;,/.(]\s*(?:an? |the )?(?:(?:(?!graphic )\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|tome? unique)\)?\s*$/i;
+
+/** What shops and libraries write behind the title of one edition, in the four languages. */
+const REMARK =
+  /\s*(?:\(\s*(?:traduzione|lettura|ab \d+ j|werke in|edizione|edición|édition|ausgabe)[^()]*\)|; (?:italian|german|french|spanish) edition of .*| [-–] (?:nouvelle édition|nuova edizione|nueva edición|neue ausgabe)\b.*| [-–] \d+ [-–] \d.*)[\s.]*$/i;
 
 const ARTICLE_LAST = /^(.+), ?(the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les)$/i;
 
@@ -87,7 +111,8 @@ export function plainTitle(raw: string): string {
   let title = tidied(raw);
   for (;;) {
     const shorter = splitSeries(title)
-      .title.replace(EDITION, '')
+      .title.replace(REMARK, '')
+      .replace(EDITION, '')
       .replace(KIND, '')
       .replace(/[\s:;,/–-]+$/, '')
       .replace(/^[\s:;,/]+/, '')
@@ -208,7 +233,10 @@ export const isLatin = (text: string) => LATIN.test(text) && !NOT_LATIN.test(tex
 /** Words of Dutch, Danish and the like, and letters that somebody read wrongly. */
 const ELSEWHERE = /(?<!\p{L})(?:[Hh]et|[Ee]en|og|med(?!\.)|ikke|och|på|lille)(?!\p{L})|Ã(?!O)/u;
 /** "um" is a word of German as well. */
-const PORTUGUESE = /(?<!\p{L})(?:[Uu]ma?|não)(?!\p{L})/u;
+const PORTUGUESE =
+  /(?<!\p{L})(?:[Uu]ma?|não|do|ao|[Aa]s(?= \p{Lu}\p{Ll}+ d[aeo])|[Ss]obre a|o(?= \p{Lu}\p{Ll}+ que))(?!\p{L})/u;
+/** Neither French nor German, but for the German "los". */
+const SPANISH = /(?<!\p{L})(?:del|[Ee]l|las)(?!\p{L})/u;
 
 /** "FiÃ¨vre" is "Fièvre", read with the wrong letters. As it is when that explains nothing. */
 function withRightLetters(title: string): string {
@@ -299,6 +327,7 @@ export function translatedTitles(
     const isElsewhere = (title: string) =>
       ELSEWHERE.test(title) ||
       (language !== 'de' && PORTUGUESE.test(title)) ||
+      ((language === 'fr' || language === 'de') && SPANISH.test(title)) ||
       isEnglishWithSubtitle(title, book.title, language) ||
       // English ones are often the title there too: "Will & Will", "The Dome".
       (![language, 'en'].some((one) => languagesOf(title).includes(one as Language)) &&

@@ -27,6 +27,7 @@ import {
 } from './goodbooks.ts';
 import type { Polite } from './http.ts';
 import { indexWorks } from './match.ts';
+import { NAMES } from './by-hand.ts';
 import { learnRatings, nameAsShown } from './more-books.ts';
 import { isVague, likedOf, neighboursOf } from './neighbours.ts';
 import {
@@ -181,7 +182,8 @@ export async function buildCatalogue(
   const nameOf = ({ key, name }: { key: string; name: string }) => {
     const known = shown({ key, name });
     if (known !== undefined) return known;
-    return nameAsShown(isLatin(name) ? name : (state.writers.get(key)?.name ?? ''));
+    const own = nameAsShown(isLatin(name) ? name : (state.writers.get(key)?.name ?? ''));
+    return NAMES.get(own) ?? own;
   };
   step('authors');
 
@@ -251,6 +253,7 @@ export async function buildCatalogue(
   const details = detailsOf(all, factsInPlace(all, state), {
     thisYear,
     ratingsOf: learnRatings(known, thisYear),
+    leftOut,
   });
   fillGenres(details);
 
@@ -330,26 +333,40 @@ export async function buildCatalogue(
 /** New books and those of other languages were chosen with a measure of their own. */
 const rankOf = ({ kind, worth }: More) => worth + (kind === 'known' ? 0 : 1);
 
-/** A book that nothing is said about gets the usual genres of its author. */
-function fillGenres(details: readonly Details[]): void {
+/** Whether a book is for children has to be said of the book itself: many write for both. */
+const NEVER_GUESSED: ReadonlySet<Genre> = new Set(['children', 'youngadult']);
+const LEAST_AGREEING = 3;
+
+/**
+ * A book that nothing is said about gets the usual genres of its author, if three books agree. By the
+ * number at Open Library: two authors may have one name.
+ */
+export function fillGenres(
+  details: readonly { work: Pick<Work, 'authors'>; authors: string[]; genre: number }[],
+): void {
   const usual = new Map<string, Map<Genre, number>>();
   const books = new Map<string, number>();
-  for (const { authors, genre } of details) {
-    const author = authors[0]!;
-    if (genre === 0) continue;
+  const keyOf = ({ work, authors }: (typeof details)[number]) =>
+    work.authors[0]?.key || authors[0]!;
+  for (const book of details) {
+    if (book.genre === 0) continue;
+    const author = keyOf(book);
     books.set(author, (books.get(author) ?? 0) + 1);
     const counts = usual.get(author) ?? new Map<Genre, number>();
     usual.set(author, counts);
-    for (const each of genresOf(genre)) counts.set(each, (counts.get(each) ?? 0) + 1);
+    for (const each of genresOf(book.genre)) counts.set(each, (counts.get(each) ?? 0) + 1);
   }
-  for (const book of details) {
-    if (book.genre !== 0) continue;
-    const author = book.authors[0]!;
+  const guessed = details.map((book) => {
+    const author = keyOf(book);
     const most = [...(usual.get(author) ?? [])].filter(
-      ([, count]) => count * 2 >= books.get(author)!,
+      ([genre, count]) =>
+        count >= LEAST_AGREEING && count * 2 >= books.get(author)! && !NEVER_GUESSED.has(genre),
     );
-    book.genre = genreMask(most.map(([genre]) => genre));
-  }
+    return genreMask(most.map(([genre]) => genre));
+  });
+  details.forEach((book, at) => {
+    if (book.genre === 0) book.genre = guessed[at]!;
+  });
 }
 
 function testReaders(

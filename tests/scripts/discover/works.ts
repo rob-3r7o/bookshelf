@@ -31,6 +31,7 @@ export function work(id: number, title: string, author: string, more: Partial<Wo
     editions: 5,
     series: null,
     goodreads: [],
+    wikidata: false,
     others: [],
     ...more,
   };

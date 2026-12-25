@@ -185,6 +185,10 @@ describe('titles, names and years of libraries', () => {
     expect(of([1998, 1999, 2003])).toBe(1998);
     expect(of([1901, 1998, 1999, 2003])).toBe(1998);
     expect(of([1901, 1998], [1990, 1995, 2001])).toBe(1998);
+    // Several wrong ones, and some among the author's other books as well.
+    expect(
+      of([1657, 1755, 1979, 1980], [1657, 1755, 1973, 1976, 1977, 1978, 1980, 1982, 1985]),
+    ).toBe(1979);
     // A classic that was printed again and again.
     expect(of([1851, 1892, 1920, 1950, 1990])).toBe(1851);
     expect(of([12, 1998])).toBe(1998);

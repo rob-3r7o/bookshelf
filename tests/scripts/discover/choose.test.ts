@@ -159,6 +159,37 @@ describe('the others of Open Library', () => {
     ]);
   });
 
+  it('have something that speaks for them and that nobody can make with a few clicks', () => {
+    const alone = { editions: 1, readers: 41, read: 14, ratings: 14, year: 2025, goodreads: [1] };
+    const { list, leftOut } = choose(
+      {
+        works: [
+          work(1, 'Ontology of Tides', 'Mira Holloway', alone),
+          work(2, 'Two Printings', 'Clara Voss', { ...alone, editions: 2 }),
+          work(3, 'An Item', 'Paul Rey', { ...alone, wikidata: true }),
+          work(4, 'Many Readers', 'Tom Hale', { ...alone, readers: 60 }),
+          work(5, 'On the List', 'Ida Berg', { ...alone, subjects: ['New York Times bestseller'] }),
+          work(6, 'Some Years Old', 'Leo Marsh', { ...alone, year: 2021 }),
+          work(7, 'The Next Novel', 'Nora Lind', alone),
+          work(8, 'The Last Novel', 'Nora Lind', { editions: 9, readers: 300, year: 2019 }),
+        ],
+      },
+      { ...quotas, perYear: 9 },
+    );
+    expect(titles(list)).not.toContain('Ontology of Tides');
+    expect(titles(list)).toEqual(
+      expect.arrayContaining([
+        'Two Printings',
+        'An Item',
+        'Many Readers',
+        'On the List',
+        'Some Years Old',
+        'The Next Novel',
+      ]),
+    );
+    expect(leftOut.titles.get('other: no evidence')).toEqual(['Mira Holloway: Ontology of Tides']);
+  });
+
   it('are neither there already, nor under the title of a better known book', () => {
     const { list, leftOut } = choose({
       works: [
@@ -270,10 +301,73 @@ describe('what is said about a book', () => {
     expect(list.map(({ pages }) => pages)).toEqual([0, 14, 20, 0]);
   });
 
+  it('drops the unfit title of an edition and not the book, and tells of it', () => {
+    const state = noState();
+    const edition = (title: string) => ({ title, subtitle: '', cover: 0 });
+    state.editions.it.set(1, edition('tgbyg6e5r4t6wsetyq5tv'));
+    state.editions.fr.set(1, edition('9137126385'));
+    state.editions.de.set(1, edition('Nachtflut'));
+    const leftOut = new LeftOut();
+    const chosen = [
+      {
+        rated: {
+          book: rated(1, 'Night Tide', 'Ann Lee'),
+          work: work(1, 'Night Tide', 'Ann Lee'),
+          doubles: [],
+        },
+      },
+    ];
+    const [made] = detailsOf(chosen, state, { thisYear: 2026, ratingsOf: () => 4, leftOut });
+    expect(made!.titles).toEqual({ de: 'Nachtflut' });
+    expect(leftOut.titles.get('titles: not fit')).toEqual([
+      'Night Tide: tgbyg6e5r4t6wsetyq5tv',
+      'Night Tide: 9137126385',
+    ]);
+  });
+
+  it('has no further names that are about another book', () => {
+    const chosen = (title: string) => [
+      {
+        rated: {
+          book: rated(1, 'Eva Tide', 'Ann Lee'),
+          work: work(1, title, 'Ann Lee'),
+          doubles: [],
+        },
+      },
+    ];
+    const also = (edition: string) => {
+      const state = noState();
+      state.editions.en.set(1, { title: edition, subtitle: '', cover: 0 });
+      return detailsOf(chosen('Eva Tide'), state, { thisYear: 2026, ratingsOf: () => 4 })[0]!.also;
+    };
+    expect(also('Eva Tide 4')).toEqual([]);
+    expect(also('Eva Tide Companion')).toEqual([]);
+    expect(also("The Hunter's Moon")).toEqual([]);
+    expect(also('The Tide of Eva')).toEqual(['The Tide of Eva']);
+    expect(also('La marea')).toEqual(['La marea']);
+  });
+
   it('has those who wrote it as authors, not who read or translated it', () => {
     const names = ['Nora Lind', 'Angela Dawe', 'Jon Reed', '村上 春樹'];
     const [made] = details([book(1, 'Night', names.join(', '), {}, {})]);
     expect(made!.authors).toEqual(['Nora Lind', 'Jon Reed']);
+  });
+
+  it('takes no title of an edition that is mash or a translation', () => {
+    const words = { areIn: (title: string) => /^(?:Murder Games|Big Tide|Pirates)$/.test(title) };
+    const shown = (own: string, edition: string) => {
+      const state = noState();
+      state.editions.en.set(5, { title: edition, subtitle: '', cover: 0 });
+      const one = other(5, own, 'Ann Lee');
+      return titleOf({ more: { ...one.more!, words } }, state);
+    };
+    expect(shown('Big Tide Blasts Off!', 'Bitttttt...tgbyg6e5r4t6wsetyq5tv')).toBe(
+      'Big Tide Blasts Off!',
+    );
+    expect(shown('Murder Games', 'Jeu De Massacres')).toBe('Murder Games');
+    expect(shown('Pirates', 'The Rise of Kyoshi')).toBe('The Rise of Kyoshi');
+    expect(shown('Ann Lee 2023', 'Out of Nowhere')).toBe('Out of Nowhere');
+    expect(shown('Culpa', 'My Fault')).toBe('My Fault');
   });
 
   it('gives the English title, whatever language a library or the ratings have', () => {

@@ -1,12 +1,17 @@
 import { gzipSync } from 'node:zlib';
 import { describe, expect, it } from 'vitest';
-import { buildCatalogue, type BuildOptions, type Services } from '../../../scripts/discover/build';
+import {
+  buildCatalogue,
+  fillGenres,
+  type BuildOptions,
+  type Services,
+} from '../../../scripts/discover/build';
 import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import { numbersOf } from '../../../scripts/discover/report';
 import { noState, readState, stateText, type State } from '../../../scripts/discover/state';
 import { parseCatalogue, type Catalogue } from '../../../src/model/discover/catalogue';
 import { authorsOf } from '../../../src/model/discover/finder';
-import { genresOf } from '../../../src/model/discover/genres';
+import { genreMask, genresOf } from '../../../src/model/discover/genres';
 
 const TODAY = '2026-12-25';
 
@@ -391,5 +396,30 @@ describe('the catalogue', () => {
     for (const { work } of RATED) expect(catalogue.work).toContain(work);
     // New books were chosen for being new, so they stay longest.
     expect(catalogue.work).toContain(301);
+  });
+});
+
+describe('a book without a genre', () => {
+  const book = (author: string, key: string, ...genres: Parameters<typeof genreMask>[0][]) => ({
+    work: { authors: [{ key, name: author }] },
+    authors: [author],
+    genre: genreMask(genres.flatMap((each) => [...each])),
+  });
+  /** What the first of the books is, after that. */
+  const genreOf = (list: ReturnType<typeof book>[]) => {
+    fillGenres(list);
+    return genresOf(list[0]!.genre);
+  };
+
+  it('gets those that three books of its author have in common', () => {
+    const [none, crime] = [book('Ann Lee', 'OL1A'), book('Ann Lee', 'OL1A', ['crime'])];
+    expect(genreOf([{ ...none }, crime, crime, crime])).toEqual(['crime']);
+    expect(genreOf([{ ...none }, crime, crime])).toEqual([]);
+  });
+
+  it('is never taken for a book for children, nor for one of a namesake', () => {
+    const story = book('Ann Lee', 'OL1A', ['children', 'youngadult', 'fantasy']);
+    expect(genreOf([book('Ann Lee', 'OL1A'), story, story, story])).toEqual(['fantasy']);
+    expect(genreOf([book('Ann Lee', 'OL2A'), story, story, story])).toEqual([]);
   });
 });

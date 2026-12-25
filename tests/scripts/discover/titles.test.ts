@@ -234,6 +234,28 @@ describe('titles in other languages', () => {
     });
   });
 
+  it('are neither Portuguese nor Spanish where another language is meant', () => {
+    const edition = (title: string) => ({ title, subtitle: '' });
+    for (const title of ['Ensaio Sobre a Cegueira', 'Manual do guerreiro', 'As Marés da Noite'])
+      expect(titles({ editions: { es: edition(title), it: edition(title) } }), title).toEqual({});
+    expect(titles({ editions: { fr: edition('La trompeta del cisne') } })).toEqual({});
+    expect(titles({ editions: { it: edition('Il viaggio del mare') } })).toEqual({
+      it: 'Il viaggio del mare',
+    });
+  });
+
+  it('are without the remarks of an edition', () => {
+    const title = (text: string) => plainTitle(text);
+    expect(title('Avversario segreto (traduzione 2022) (lettura Facile, Carattere 12pt)')).toBe(
+      'Avversario segreto',
+    );
+    expect(title("Si salvi chi può; Italian edition of 'The Long Tide'")).toBe('Si salvi chi può');
+    expect(title('Innocent - Nouvelle édition avec bandeau')).toBe('Innocent');
+    expect(title('Ojos de la noche - 146 - 7 - 4ta Edicion')).toBe('Ojos de la noche');
+    expect(title('Das Schwert. ( Ab 12 J.).')).toBe('Das Schwert.');
+    expect(title('Trilogia - 3 romanzi')).toBe('Trilogia - 3 romanzi');
+  });
+
   it('are repaired when somebody read them with the wrong letters', () => {
     expect(
       titles({
