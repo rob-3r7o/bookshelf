@@ -42,8 +42,23 @@ suggestion says why it is there.
 - **Opening the app.** Settings → "Open the app with" chooses the books or Discover. Going to Books
   afterwards stays in Books.
 
-The lists of books are downloaded from the app's data site, which a daily job refreshes; covers and
-descriptions come from Open Library and Apple. The data has a licence of its own,
+What is loaded, and from where:
+
+- **The data site**, <https://data.bookshelf-1ep.pages.dev>: the catalogue of books, the charts of the
+  country you chose and the list of the week, when you open Discover. These are the same files for
+  everybody, and a daily job ([`scripts/discover`](scripts/discover/README.md)) refreshes them. The app
+  looks for newer ones after 3 hours at the earliest, and downloads the catalogue, about 1.4 MB, only
+  when it has changed.
+- **Open Library and Apple**: the covers of the suggestions you see, and the description of one whose
+  page you open. They learn which picture or book is asked for, as with every request, but not what is
+  in your library: your own books are shown with the cover and description they have there.
+
+The files of the data site are kept in the browser's cache storage under the name
+`bookshelf-discover`, with the charts of the last three countries at most. They are the copy that works
+offline, they hold nothing about you, and they are not part of a backup; if they are deleted, they are
+downloaded again. To use another data site, build the app with `VITE_DISCOVER_DATA_URL`.
+
+The data has a licence of its own,
 [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/), and is not part of this repository.
 It is made from:
 
