@@ -40,6 +40,13 @@ export interface DiscoverDeps {
 
 const NO_DATES: DataDates = { catalogue: null, charts: null, trending: null };
 
+/** Compared by identity: all of them are replaced when they change. */
+interface Sources {
+  readonly books: LibraryState['books'];
+  readonly hidden: Reader['hidden'];
+  readonly language: string;
+}
+
 /** An engine and what it was given. */
 interface Session {
   readonly engine: DiscoverEngine;
@@ -50,9 +57,9 @@ interface Session {
   /** Resolves when it has crashed: nobody has to wait for its files then. */
   readonly ended: Promise<void>;
   end(): void;
-  /** The reader it was told of, and the books that reader was made from. */
+  /** The reader it was told of, and what that reader was made from last. */
   told: Reader | null;
-  books: LibraryState['books'] | null;
+  from: Sources | null;
   /** It has taken over a file that the pages do not know of yet. */
   isNew: boolean;
   /** Resolves when questions have an answer: everything on the device is read, or there is nothing. */
@@ -144,21 +151,24 @@ export function createDiscoverStore({
         });
       });
 
+    const sources = (): Sources => ({
+      books: library.getState().books,
+      hidden: prefs.getState().hidden,
+      language: language.getState().active,
+    });
     /** Tells the engine of the reader as they are now. True when that is another one than before. */
     const tell = async (s: Session): Promise<boolean> => {
       await libraryRead();
       // After the library: a book that has just left it is in the trash by now.
       const inTrash = await readTrash();
       if (session !== s) return false;
-      const { books } = library.getState();
+      s.from = sources();
       const reader: Reader = {
-        books: ownBooksOf(books),
+        ...s.from,
+        books: ownBooksOf(s.from.books),
         trashed: inTrash,
-        hidden: prefs.getState().hidden,
-        language: language.getState().active,
         today: dayOf(new Date(now())),
       };
-      s.books = books;
       if (s.told !== null && sameReader(s.told, reader)) return false;
       s.told = reader;
       toldAt = now();
@@ -318,7 +328,7 @@ export function createDiscoverStore({
         ended,
         end,
         told: null,
-        books: null,
+        from: null,
         isNew: false,
         ready: Promise.resolve(),
         isSettled: false,
@@ -357,11 +367,13 @@ export function createDiscoverStore({
     };
 
     /** A page that opens again must not begin with the answer from before a change. */
-    const isBehind = ({ told, books }: Session) =>
-      told !== null &&
-      (books !== library.getState().books ||
-        told.hidden !== prefs.getState().hidden ||
-        told.language !== language.getState().active);
+    const isBehind = ({ from }: Session) => {
+      const { books, hidden, language } = sources();
+      return (
+        from !== null &&
+        (from.books !== books || from.hidden !== hidden || from.language !== language)
+      );
+    };
 
     const ask = async <T>(question: (engine: DiscoverEngine) => Promise<T>): Promise<T> => {
       for (;;) {

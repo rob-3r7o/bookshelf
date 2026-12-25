@@ -2,7 +2,7 @@
 // the device, so that Discover opens at once and works without a connection. No Dart counterpart.
 import type { DataFile } from './contract';
 
-/** Also in the README: the only thing Discover keeps besides its preferences. */
+/** The only thing Discover keeps on the device besides its preferences. */
 export const DATA_CACHE = 'bookshelf-discover';
 
 const DATA_URL = import.meta.env.VITE_DISCOVER_DATA_URL ?? 'https://data.bookshelf-1ep.pages.dev';
