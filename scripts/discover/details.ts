@@ -305,7 +305,7 @@ function addTitles(list: readonly Details[], chosen: readonly Chosen[], state: S
       .filter((name) => {
         const key = titleKey(name);
         const owner = ownerOf(key, surname);
-        if (key === '' || !isLatin(name) || (owner !== undefined && owner !== work.id))
+        if (key === own || !isLatin(name) || (owner !== undefined && owner !== work.id))
           return false;
         // The finder looks at the first part anyway: "The Lean Startup: How Today's Entrepreneurs …"
         const [head, next] = titleSegments(name);

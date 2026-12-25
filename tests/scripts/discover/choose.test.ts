@@ -1,0 +1,264 @@
+import { describe, expect, it } from 'vitest';
+import {
+  chooseMore,
+  chooseRated,
+  LeftOut,
+  type Quotas,
+  type Rated,
+  type Sources,
+} from '../../../scripts/discover/choose';
+import { detailsOf, withoutDoubles, type Chosen } from '../../../scripts/discover/details';
+import type { RatedBook } from '../../../scripts/discover/goodbooks';
+import { noState, type State } from '../../../scripts/discover/state';
+import type { Work } from '../../../scripts/discover/work-doc';
+import { rated, work } from './works';
+
+const titles = (list: readonly { work: Work }[]) => list.map(({ work: { title } }) => title);
+
+describe('the rated books of the catalogue', () => {
+  const choose = (books: RatedBook[]) => {
+    const leftOut = new LeftOut();
+    const works = new Map(books.map(({ id, title }) => [id, work(id, title, 'Ann Lee')]));
+    works.delete(99);
+    const list = chooseRated(books, works, new Map(), leftOut);
+    return { titles: list.map(({ book }) => book.title), leftOut: [...leftOut.count.keys()] };
+  };
+
+  it('are books of their own', () => {
+    const { titles, leftOut } = choose([
+      rated(1, 'Night Tide (Tides, #1)', 'Ann Lee'),
+      rated(2, 'Night Tide, Part One (Tides, #1: Part 1 of 2)', 'Ann Lee'),
+      rated(3, 'Tides Box Set (Tides, #1-3)', 'Ann Lee'),
+      rated(4, 'Night Tide: The Official Movie Companion', 'Ann Lee'),
+      rated(5, 'Red Tide', 'Ann Lee', {
+        shelves: new Map([
+          ['erotica', 900],
+          ['romance', 800],
+        ]),
+      }),
+      rated(99, 'Lost Tide', 'Ann Lee'),
+    ]);
+    expect(titles).toEqual(['Night Tide']);
+    expect(leftOut).toEqual([
+      'rated: part of a volume',
+      'rated: several books',
+      'rated: about a book or a film',
+      'rated: erotica',
+      'rated: no work found',
+    ]);
+  });
+
+  it('may hold several volumes if that is how the book is known', () => {
+    const volumes = [
+      rated(1, 'Night (Tides, #1)', 'Ann Lee', { ratings: 900 }),
+      rated(2, 'Day (Tides, #2)', 'Ann Lee', { ratings: 800 }),
+    ];
+    // By its name, or because it is read more than its volumes.
+    expect(choose([...volumes, rated(3, 'Tides (Tides, #1-2)', 'Ann Lee')]).titles).toContain(
+      'Tides',
+    );
+    const other = (ratings: number) =>
+      rated(3, 'Night and Day (Tides, #1-2)', 'Ann Lee', { ratings });
+    expect(choose([...volumes, other(1000)]).titles).toContain('Night and Day');
+    expect(choose([...volumes, other(500)]).titles).not.toContain('Night and Day');
+  });
+});
+
+describe('the others of Open Library', () => {
+  const quotas: Quotas = { known: 100, perYear: 2, foreign: 1 };
+  /** What a well-known book looks like: the rated ones have many readers, the others few. */
+  const examples: Rated[] = Array.from({ length: 30 }, (_, n) => ({
+    book: rated(n + 1, `Known ${n}`, `Star ${n}`, { year: 1990 }),
+    work: work(1000 + n, `Known ${n}`, `Star ${n}`, { year: 1990, readers: 900, editions: 50 }),
+    doubles: [],
+  }));
+  const poor = examples.map(({ work: { id } }) =>
+    work(id + 100, `Poor ${id}`, `Nobody ${id}`, { year: 1990, readers: 25, editions: 1 }),
+  );
+
+  function choose(changes: Partial<Sources>, most = quotas) {
+    const leftOut = new LeftOut();
+    const { works = [], rated: mine = [], refused = new Set(), ...others } = changes;
+    const list = chooseMore(
+      {
+        foreign: [],
+        nameOf: ({ name }) => name,
+        writers: new Map(),
+        thisYear: 2026,
+        ...others,
+        works: [...works, ...poor, ...examples.map((one) => one.work)],
+        rated: [...mine, ...examples],
+        refused,
+      },
+      most,
+      leftOut,
+    );
+    return { list: list.filter(({ work: { title } }) => !title.startsWith('Poor')), leftOut };
+  }
+
+  it('fill up the years that the ratings do not have', () => {
+    const works = [1, 2, 3, 4].flatMap((n) => [
+      work(n, `New ${n}`, `Writer ${n}`, { year: 2024, readers: n * 100 }),
+      work(n + 10, `Older ${n}`, `Writer ${n}`, { year: 2015, readers: n * 100 }),
+    ]);
+    const mine: Rated[] = [
+      {
+        book: rated(1, 'Older 4', 'Writer 4', { year: 2015 }),
+        work: works.find(({ id }) => id === 14)!,
+        doubles: [],
+      },
+    ];
+    const { list } = choose({ works, rated: mine });
+    // Two of each year, with those that are there already.
+    expect(titles(list).sort()).toEqual(['New 3', 'New 4', 'Older 3']);
+    expect(new Set(list.map(({ kind }) => kind))).toEqual(new Set(['new']));
+  });
+
+  it('are neither there already, nor under the title of a better known book', () => {
+    const { list, leftOut } = choose({
+      works: [
+        work(1, 'The Long Night Tide', 'Ann Lee', { readers: 9000, editions: 80, year: 1990 }),
+        work(2, 'The Long Night Tide', 'Quick Reads', { readers: 40, editions: 1, year: 2008 }),
+        work(3, 'The long night tide', 'Lee, Ann', { readers: 60, year: 1995 }),
+        work(4, 'Another Tide', 'Jon Reed', { year: 1980 }),
+        work(5, 'Refused', 'Jon Reed', { year: 1980 }),
+      ],
+      refused: new Set([5]),
+    });
+    expect(titles(list).sort()).toEqual(['Another Tide', 'The Long Night Tide']);
+    expect(leftOut.count.get('other: a double')).toBe(1);
+    expect(leftOut.count.get('other: the title of another book')).toBe(1);
+  });
+
+  it('may be in another language, by authors who write in it', () => {
+    const writer = (languages: string[], known: number) => ({ name: '', languages, known });
+    const foreign = [
+      work(1, 'Il trono di ferro', 'George Tide', { languages: ['ita'], readers: 900 }),
+      work(2, 'Il mare di notte', 'Gianna Riva', { languages: ['ita'], readers: 40 }),
+      work(3, 'La casa sul fiume', 'Rosa Neri', { languages: ['ita'], readers: 30 }),
+      work(4, 'Nessuno la conosce', 'Nobody Knows', { languages: ['ita'], readers: 800 }),
+      work(5, 'Das Meer bei Nacht', 'Karl Ofen', { languages: ['ger'], readers: 20 }),
+    ];
+    const keyOf = (name: string) =>
+      foreign.find(({ authors }) => authors[0]!.name === name)!.authors[0]!.key;
+    const { list } = choose({
+      foreign,
+      writers: new Map([
+        [keyOf('George Tide'), writer(['en'], 90)],
+        [keyOf('Gianna Riva'), writer(['it'], 20)],
+        [keyOf('Rosa Neri'), writer(['it'], 2)],
+        [keyOf('Nobody Knows'), null],
+        [keyOf('Karl Ofen'), writer(['de'], 5)],
+      ]),
+    });
+    expect(titles(list)).toEqual(['Il mare di notte', 'Das Meer bei Nacht']);
+  });
+});
+
+describe('what is said about a book', () => {
+  const book = (
+    id: number,
+    full: string,
+    author: string,
+    more: Partial<RatedBook> = {},
+    of = {},
+  ) => ({
+    rated: { book: rated(id, full, author, more), work: work(id, full, author, of), doubles: [] },
+  });
+  const other = (id: number, title: string, author: string, of: Partial<Work> = {}): Chosen => ({
+    more: { work: work(id, title, author, of), author, year: 2001, worth: 0.5, kind: 'known' },
+  });
+  const label = (state: State, id: number, labels: object, more = {}) =>
+    state.facts.set(id, { labels, year: null, series: null, ...more });
+  const details = (chosen: Chosen[], state = noState()) =>
+    detailsOf(chosen, state, { thisYear: 2026, ratingsOf: () => 4 });
+
+  it('has a book once, whatever it is called', () => {
+    const state = noState();
+    label(state, 1, { en: 'No Longer Here', es: 'Ausente' });
+    const chosen = [
+      book(1, 'No Longer Here', 'Ann Lee'),
+      book(2, 'No longer here', 'Ann Lee'),
+      other(3, 'Ausente', 'Ann Lee'),
+      other(4, 'Ya no está aquí', 'Jon Reed'),
+    ];
+    const leftOut = new LeftOut();
+    const kept = withoutDoubles(chosen, state, leftOut);
+    expect(kept.map((one) => (one.rated ?? one.more).work.id)).toEqual([1]);
+    // The readers of both entries count for the one that stays.
+    expect(kept[0]!.rated!.doubles.map(({ id }) => id)).toEqual([2]);
+    expect(leftOut.count.get('other: a double')).toBe(1);
+    expect(leftOut.count.get('other: no English title')).toBe(1);
+  });
+
+  it('gives the English title, whatever language a library or the ratings have', () => {
+    const state = noState();
+    label(state, 1, { en: 'Blood of Trolls' });
+    state.editions.en.set(3, { title: 'The devils of the harbour', subtitle: '' });
+    const list = details(
+      [
+        book(1, 'Krew trolli (Saga, #1)', 'Ann Lee', { language: 'pol' }),
+        book(2, 'Marea', 'Jon Reed', { language: 'spa' }),
+        other(3, 'Los diablos del puerto', 'Clara Voss'),
+      ],
+      state,
+    );
+    expect(list.map(({ title }) => title)).toEqual([
+      'Blood of Trolls',
+      'Marea',
+      'The Devils of the Harbour',
+    ]);
+  });
+
+  it('keeps titles short, and the finder needs no long ones', () => {
+    const [lean, other] = details([
+      book(
+        1,
+        'The Lean Harbour: How Today’s Captains Use Small Boats to Reach Large Ships',
+        'Ann Lee',
+      ),
+      book(2, 'Tides', 'Jon Reed', { original: 'Gezeiten' }, { others: ['Tides: A Story'] }),
+    ]);
+    expect(lean).toMatchObject({ title: 'The Lean Harbour', also: [] });
+    expect([other!.title, other!.also]).toEqual(['Tides', ['Gezeiten']]);
+  });
+
+  it('puts all volumes of a series under one name, whoever mentions it', () => {
+    const state = noState();
+    label(state, 2, {}, { series: { name: 'The Harbour Tales', number: 2 } });
+    label(state, 4, {}, { series: { name: 'Le Monde’s 100 Books of the Century', number: 9 } });
+    const [first, second, others, none] = details(
+      [
+        book(1, 'Low Tide (Harbour Tales, #1)', 'Ann Lee'),
+        other(2, 'High Tide', 'Ann Lee'),
+        book(3, 'Oak (Harbour Tales, #1)', 'Jon Reed'),
+        other(4, 'Ash', 'Jon Reed'),
+      ],
+      state,
+    );
+    expect(first!.series).toEqual({ ...second!.series!, number: 1 });
+    expect(second!.series!.number).toBe(2);
+    expect(others!.series!.key).not.toBe(first!.series!.key);
+    expect(none!.series).toBeNull();
+  });
+
+  it('gives nobody a title that two editions have', () => {
+    const state = noState();
+    state.editions.it.set(1, { title: 'La marea', subtitle: '' });
+    state.editions.it.set(2, { title: 'La marea', subtitle: '' });
+    state.editions.it.set(3, { title: 'Il porto', subtitle: '' });
+    const list = details(
+      [
+        book(1, 'Low Tide', 'Ann Lee'),
+        book(2, 'High Tide', 'Ann Lee'),
+        book(3, 'The Harbour', 'Ann Lee'),
+      ],
+      state,
+    );
+    expect(list.map(({ titles: { it: italian } }) => italian)).toEqual([
+      undefined,
+      undefined,
+      'Il porto',
+    ]);
+  });
+});
