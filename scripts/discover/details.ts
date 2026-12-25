@@ -1,0 +1,360 @@
+// What the catalogue says about each of its books, put together from all the sources.
+// No Dart counterpart.
+import { TITLE_LANGUAGES, type TitleLanguage } from '../../src/model/discover/catalogue.ts';
+import { surnameOf, titleKey, titleSegments } from '../../src/model/discover/text-key.ts';
+import type { LeftOut, More, Rated } from './choose.ts';
+import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
+import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
+import { bookKey } from './more-books.ts';
+import type { State } from './state.ts';
+import {
+  cleanTitle,
+  isLatin,
+  languagesOf,
+  plainTitle,
+  shortTitle,
+  translatedTitles,
+} from './titles.ts';
+import type { Work } from './work-doc.ts';
+
+export interface Details {
+  work: Work;
+  title: string;
+  authors: string[];
+  year: number;
+  pages: number;
+  cover: number;
+  /** Bit mask of genres.ts. */
+  genre: number;
+  /** 0 to 99, not rounded. */
+  readers: number;
+  /** `key` tells series of the same name apart. */
+  series: { key: string; name: string; number: number } | null;
+  titles: Partial<Record<TitleLanguage, string>>;
+  also: string[];
+}
+
+/** A rated book or one of the others: exactly one of the two is given. */
+export type Chosen = { rated: Rated; more?: undefined } | { more: More; rated?: undefined };
+
+export const authorOf = ({ rated, more }: Chosen): string =>
+  rated?.book.authors[0] ?? more?.author ?? '';
+
+/** 500 ratings on Goodreads are 0, five million are 99. */
+export const readersOf = (logRatings: number): number =>
+  Math.min(99, Math.max(0, ((logRatings - 2.7) / 4) * 99));
+
+const LONGEST = 5000;
+
+const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr', spa: 'es' };
+
+/** What Wikidata and Open Library's English edition call a work. */
+const englishNames = (work: Work, state: State): string[] =>
+  [state.facts.get(work.id)?.labels.en, state.editions.en.get(work.id)?.title].filter(
+    (title): title is string => title !== undefined && title !== '' && isLatin(title),
+  );
+
+/** Whether a rated book has the title of an English edition: most have. */
+export const isInEnglish = ({ language, title }: RatedBook): boolean =>
+  (language === '' || language.startsWith('en')) && isLatin(title);
+
+/** Whether the work's own title is English beyond doubt: Open Library often files it under another. */
+const hasEnglishTitle = ({ title }: Work): boolean =>
+  !/[^ -~’–—…]/.test(title) && languagesOf(title).join() === 'en';
+
+/** Whether the title of an English edition decides what the book is called. */
+export const needsEnglishTitle = ({ rated, more }: Chosen, state: State): boolean =>
+  rated !== undefined
+    ? !isInEnglish(rated.book)
+    : more.kind !== 'foreign' &&
+      !hasEnglishTitle(more.work) &&
+      !isLatin(state.facts.get(more.work.id)?.labels.en ?? '');
+
+/**
+ * Whether the cover may be the one of a translation. Of works that are only in English it is not,
+ * and those that were never translated into English have no other.
+ */
+export const mayHaveForeignCover = ({ coverEdition, languages }: Work): boolean =>
+  coverEdition !== 0 && languages.length > 1 && languages.includes('eng');
+
+/** Whether the cover that Open Library has for the work is the one of a translation. */
+export function hasForeignCover(work: Work, state: State): boolean {
+  const edition = mayHaveForeignCover(work) ? state.covers.get(work.coverEdition) : null;
+  if (!edition) return false;
+  if (edition.languages.length > 0) return !edition.languages.includes('eng');
+  // Nobody says: the title does, when it is not the work's own ("Archangel's Kiss" may be French).
+  const nameOf = (title: string) => titleKey(splitSeries(title).title);
+  return !languagesOf(edition.title).includes('en') && nameOf(edition.title) !== nameOf(work.title);
+}
+
+/**
+ * The cover that readers of Open Library chose for the work is the best known one, mostly. Those of
+ * the English editions are often title pages and library bindings, but better than a translation.
+ */
+const coverOf = (work: Work, state: State): number =>
+  (hasForeignCover(work, state) && state.editions.en.get(work.id)?.cover) || work.cover;
+
+/**
+ * The title that the catalogue shows: the English one, or for books that were never translated the
+ * one in one of the four other languages. Null when there is neither.
+ */
+export function titleOf(one: Chosen, state: State): string | null {
+  const { rated, more } = one;
+  const clean = (title: string, english: boolean) => cleanTitle(title, english, authorOf(one));
+  if (rated !== undefined) {
+    const { book, work } = rated;
+    if (isInEnglish(book)) return plainTitle(book.title);
+    const [first] = englishNames(work, state);
+    if (first !== undefined) return clean(first, true);
+    return isLatin(book.title) && book.language in CODES ? plainTitle(book.title) : null;
+  }
+  const { work, kind } = more;
+  if (kind === 'foreign') return clean(work.title, false);
+  // Open Library often files a work under a title in another language.
+  const own = clean(work.title, true);
+  const names = englishNames(work, state);
+  const languages = languagesOf(work.title);
+  const isPlain = !/[^ -~’–—…]/.test(work.title);
+  if (names.some((title) => titleKey(title) === titleKey(own))) return own;
+  if (hasEnglishTitle(work)) return own;
+  const [first] = names;
+  if (first !== undefined) return clean(first, true);
+  return isPlain && languages.includes('en') && work.languages.includes('eng') ? own : null;
+}
+
+/**
+ * Without the books that have no title to show, and those that turn out to be the same now that
+ * more titles are known: "Indigno de ser humano" is the Spanish "No Longer Human". The first of
+ * them stays; the readers of a rated one count for it.
+ */
+export function withoutDoubles(
+  chosen: readonly Chosen[],
+  state: State,
+  leftOut: LeftOut,
+): Chosen[] {
+  const kept: Chosen[] = [];
+  const shown = new Map<string, Chosen>();
+  const called = new Set<string>();
+  for (const one of chosen) {
+    const { rated } = one;
+    const { work } = rated ?? one.more;
+    const title = titleOf(one, state);
+    if (title === null) {
+      leftOut.add(`${rated ? 'rated' : 'other'}: no English title`, work.title);
+      continue;
+    }
+    const author = authorOf(one);
+    const key = bookKey(title, author);
+    const other = shown.get(key);
+    if (other !== undefined || (!rated && called.has(key))) {
+      leftOut.add(`${rated ? 'rated' : 'other'}: a double`, title);
+      if (rated) other?.rated?.doubles.push(rated.book, ...rated.doubles);
+      continue;
+    }
+    kept.push(one);
+    shown.set(key, one);
+    const editions = TITLE_LANGUAGES.map(
+      (language) => state.editions[language].get(work.id)?.title,
+    );
+    for (const name of [...Object.values(state.facts.get(work.id)?.labels ?? {}), ...editions])
+      if (name !== undefined) called.add(bookKey(plainTitle(name), author));
+  }
+  return kept;
+}
+
+/** Dates of Wikidata are now and then those of a later edition, Open Library's of anything. */
+function yearOf(work: Work, dense: number, known: number | null | undefined, now: number): number {
+  if (known === null || known === undefined || known > now + 1) return dense;
+  if (dense === 0 || known <= dense) return known;
+  const before = work.years.filter((year) => year >= dense && year < known);
+  return new Set(before).size >= 2 || known - dense <= 3 ? dense : known;
+}
+
+const SERIES_WORD =
+  /\s+(?:trilogy|series|saga|cycle|quartet|quintet|duology|chronicles|novels|books)$/i;
+const seriesKey = (name: string) => titleKey(seriesName(name).replace(SERIES_WORD, ''));
+
+/** Series under the names of the ratings, and one name for each whoever mentions it. */
+export class SeriesNames {
+  private readonly names = new Map<string, string>();
+
+  /** Series of the same name by other authors are others: "Legacy" is the name of several. */
+  place(name: string, author: string, number: number) {
+    const key = `${seriesKey(name)}|${surnameOf(author)}`;
+    if (!this.names.has(key)) this.names.set(key, seriesName(name));
+    return { key, name: this.names.get(key)!, number };
+  }
+}
+
+/** Lists that Wikidata also calls series: "Le Monde's 100 Books of the Century". */
+const NO_SERIES =
+  /\b(?:books of the century|great books|penguin|classics|library|bibliothek|collection|editions?|list of|everyman|modern library|world's classics|suhrkamp|gallimard|urania)\b/i;
+
+export interface DetailOptions {
+  thisYear: number;
+  /** Logarithm of the ratings a book of Open Library would have on Goodreads. */
+  ratingsOf: (more: More) => number;
+}
+
+export function detailsOf(
+  chosen: readonly Chosen[],
+  state: State,
+  { thisYear, ratingsOf }: DetailOptions,
+): Details[] {
+  const series = new SeriesNames();
+  // The names of the ratings first: the others follow them.
+  for (const { rated } of chosen)
+    if (rated?.book.series) series.place(rated.book.series.name, rated.book.authors[0] ?? '', 0);
+
+  const titleOrOwn = (one: Chosen) => titleOf(one, state) ?? (one.rated ?? one.more).work.title;
+  /** How often each short title is used by an author: "Batman" is no name for one of many. */
+  const short = new Map<string, number>();
+  for (const one of chosen) {
+    const key = bookKey(titleOrOwn(one).split(/\s*[:(]/)[0]!, authorOf(one));
+    short.set(key, (short.get(key) ?? 0) + 1);
+  }
+
+  const list = chosen.map((one): Details => {
+    const { rated, more } = one;
+    const work = (rated ?? more).work;
+    const facts = state.facts.get(work.id);
+    const others = new Set(
+      [work.title, ...work.others, facts?.labels.en ?? ''].map((other) =>
+        titleKey(splitSeries(other).title),
+      ),
+    );
+    const details = {
+      work,
+      title: shortTitle(
+        titleOrOwn(one),
+        (text) => others.has(titleKey(text)),
+        (text) => (short.get(bookKey(text, authorOf(one))) ?? 0) > 1,
+      ),
+      cover: coverOf(work, state),
+      pages: work.pages > LONGEST ? 0 : work.pages,
+      titles: {},
+      also: [],
+    };
+    if (rated !== undefined) {
+      const { book } = rated;
+      const author = book.authors[0] ?? '';
+      return {
+        ...details,
+        authors: coAuthors(book.authors, work),
+        year: book.year !== 0 ? book.year : yearOf(work, work.year, facts?.year, thisYear),
+        genre: genresOfShelves(book.shelves).mask,
+        readers: readersOf(Math.log10(Math.max(1, book.ratings))),
+        series:
+          book.series === null || book.series.last > book.series.first
+            ? null
+            : series.place(book.series.name, author, book.series.first),
+      };
+    }
+    const place = seriesOf(work, state);
+    return {
+      ...details,
+      authors: [more.author],
+      year: yearOf(work, more.year, facts?.year, thisYear),
+      genre: genresOfSubjects(work.subjects, work.pages).mask,
+      readers: readersOf(ratingsOf(more)),
+      series: place === null ? null : series.place(place.name, more.author, place.number),
+    };
+  });
+  addTitles(list, chosen, state);
+  return list;
+}
+
+/** Those of the ratings' names that Open Library also has as authors: not the translators. */
+function coAuthors(names: readonly string[], work: Work): string[] {
+  const letters = (name: string) => name.toLowerCase().replace(/[^\p{L}]/gu, '');
+  const known = new Set(work.authors.map(({ name }) => letters(name)));
+  return names.filter((name, at) => at === 0 || known.has(letters(name))).slice(0, 3);
+}
+
+function seriesOf(work: Work, state: State): { name: string; number: number } | null {
+  const facts = state.facts.get(work.id);
+  const inTitle = [work.title, ...work.others, state.editions.en.get(work.id)?.title ?? '']
+    .map((title) => splitSeries(title).series)
+    .find((place) => place !== null);
+  const places = [
+    inTitle && inTitle.first === inTitle.last
+      ? { name: inTitle.name, number: inTitle.first }
+      : null,
+    facts?.series ?? null,
+    work.series !== null && work.series.number !== null
+      ? { name: work.series.name, number: work.series.number }
+      : null,
+  ];
+  return places.find((place) => place !== null && !NO_SERIES.test(place.name)) ?? null;
+}
+
+/** Titles in the four languages and further names, none of them a title of another book. */
+function addTitles(list: readonly Details[], chosen: readonly Chosen[], state: State): void {
+  /** Whose title it is, by the author: -1 when several claim it. */
+  const owners = new Map<string, number>();
+  const own = (title: string, author: string, work: number, sure: boolean) => {
+    const key = `${titleKey(title)}|${surnameOf(author)}`;
+    const other = owners.get(key);
+    if (other === undefined || (sure && other !== work)) owners.set(key, work);
+    else if (!sure && other !== work) owners.set(key, -1);
+  };
+  for (const book of list) {
+    const labels = state.facts.get(book.work.id)?.labels ?? {};
+    for (const title of Object.values(labels)) own(title, book.authors[0]!, book.work.id, false);
+  }
+  for (const book of list) own(book.title, book.authors[0]!, book.work.id, true);
+  const ownerOf = (key: string, surname: string) => owners.get(`${key}|${surname}`);
+  // Two works with an edition of the same title: nobody knows whose it is.
+  const claims = new Map<string, number>();
+  const claimOf = (book: Details, language: TitleLanguage, title: string) =>
+    `${language}|${bookKey(plainTitle(title), book.authors[0]!)}`;
+  const editionsOf = ({ work }: Details) =>
+    TITLE_LANGUAGES.flatMap((language) => {
+      const edition = state.editions[language].get(work.id);
+      return edition ? [{ language, edition }] : [];
+    });
+  for (const book of list)
+    for (const { language, edition } of editionsOf(book)) {
+      const claim = claimOf(book, language, edition.title);
+      claims.set(claim, (claims.get(claim) ?? 0) + 1);
+    }
+
+  list.forEach((book, at) => {
+    const { work } = book;
+    const labels = state.facts.get(work.id)?.labels ?? {};
+    const surname = surnameOf(book.authors[0]!);
+    const original = chosen[at]!.rated?.book.original ?? '';
+    book.titles = translatedTitles(
+      { work: work.id, surname, title: book.title },
+      {
+        labels,
+        original,
+        editions: Object.fromEntries(
+          editionsOf(book).flatMap(({ language, edition }) =>
+            claims.get(claimOf(book, language, edition.title)) === 1 ? [[language, edition]] : [],
+          ),
+        ),
+      },
+      ownerOf,
+    );
+    const rated = chosen[at]!.rated;
+    const names = [
+      ...(rated === undefined ? [] : [original, ...rated.doubles.map(({ title }) => title)]),
+      splitSeries(work.title).title,
+      labels.en ?? '',
+      state.editions.en.get(work.id)?.title ?? '',
+    ];
+    const own = titleKey(book.title);
+    book.also = names
+      .map((name) => plainTitle(name))
+      .filter((name) => {
+        const key = titleKey(name);
+        const owner = ownerOf(key, surname);
+        if (key === own || !isLatin(name) || (owner !== undefined && owner !== work.id))
+          return false;
+        // The finder looks at the first part anyway: "The Lean Startup: How Today's Entrepreneurs …"
+        const [head, next] = titleSegments(name);
+        return next === undefined || head!.key !== own || next.number !== null;
+      });
+  });
+}

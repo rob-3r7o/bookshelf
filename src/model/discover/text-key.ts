@@ -23,15 +23,60 @@ export function plainText(text: string): string {
     plain = plain
       .normalize('NFKD')
       .replace(/\p{M}+/gu, '')
-      .replace(/[ßæœøđðþłı]/g, (letter) => LETTERS[letter]!);
+      .replace(/[ßæœøđðþłı]/g, (letter) => LETTERS[letter]!)
+      .replace(/[’ʼ`´]/g, "'");
+  // "The Handmaid's Tale" is often typed without the sign.
+  if (plain.includes("'"))
+    plain = plain.replace(/(?<=\p{L})'(?=(?:s|t|re|ll|ve|m)(?!\p{L}))/gu, '');
   return plain.replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 }
 
 const ARTICLE =
   /^(?:the|an?|der|die|das|ein|eine|il|lo|la|i|gli|le|un|uno|una|l|el|los|las|unos|unas|les|une|des) (?=.)/;
+/** "Purpose-Driven Life, The" */
+const ARTICLE_LAST = /, *(?:the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les|l['’])$/i;
+/** "Angels & Demons" and "Angels and Demons": the sign is gone already. */
+const AND = / (?:and|und|et|y|e)(?= )/g;
 
-/** The whole title, without the article in front. Empty when it has no letters or digits. */
-export const titleKey = (title: string): string => plainText(title).replace(ARTICLE, '');
+/** What volumes are called, in the languages of the catalogue. */
+export const VOLUME_WORDS =
+  'volumes?|vol|book|bk|part|pt|issue|band|bd|buch|teil|folge|libro|parte|tomo|tome|livre|partie';
+const VOLUME = new RegExp(
+  `(?<= |^)(?:(?:${VOLUME_WORDS}) (\\d+|[a-z]+)|(?:number|numero|no|nr|n) (\\d+))(?= |$)`,
+  'g',
+);
+const COUNTS: Readonly<Record<string, string>> = Object.fromEntries(
+  [
+    'one i uno prima primo erster eins un premier premiere primera primero',
+    'two ii due seconda secondo zwei zweiter deux dos segunda segundo',
+    'three iii tre terza terzo drei dritter trois tres tercera tercero',
+    'four iv quattro quarta quarto vier vierter quatre cuatro cuarta',
+    'five v cinque quinta quinto cinq cinco',
+    'six vi sei sesta sechs seis sexta',
+    'seven vii sette settima sieben sept siete septima',
+    'eight viii otto ottava acht huit ocho octava',
+    'nine ix nove nona neun neuf nueve novena',
+    'ten x dieci decima zehn dix diez decima',
+  ].flatMap((names, at) => names.split(' ').map((name) => [name, String(at + 1)])),
+);
+
+/**
+ * The whole title, without the article in front, and with volumes written in one way: "Saga, Vol. 01"
+ * and "Saga 1" are the same. Empty when it has no letters or digits.
+ */
+export function titleKey(title: string): string {
+  let text = title;
+  if (text.includes(',')) text = text.replace(ARTICLE_LAST, '');
+  // "The A.B.C. Murders" and "The ABC Murders".
+  if (text.includes('.')) text = text.replace(/(?<=(?:^|[^\p{L}])\p{L})\.(?=\p{L}(?!\p{L}))/gu, '');
+  const key = plainText(text).replace(ARTICLE, '').replace(AND, '');
+  if (!key.includes(' ')) return key;
+  return key
+    .replace(VOLUME, (all, count: string | undefined, digits: string | undefined) =>
+      digits !== undefined || /^\d/.test(count!) ? (digits ?? count!) : (COUNTS[count!] ?? all),
+    )
+    .replace(/(?<= )0+(?=\d)/g, '');
+}
 
 /** Where a subtitle, a series or a note begins. A point does so only after a word: not in "Mr. Mercedes". */
 const BREAK = /\s*[:;([{/|)\]}]+\s*|\s+[-–—]+\s+|(?<=\p{L}{4}|\p{N})\.\s+/u;
@@ -50,6 +95,55 @@ export function titleParts(title: string): string[] {
   return [...new Set([parts[0]!, parts.at(-1)!])];
 }
 
+/** One of the pieces a long title is made of: the title itself, a series, a volume, a note. */
+export interface Segment {
+  /** As `titleKey` writes it. */
+  key: string;
+  /** The same without the number of a volume; empty for "Vol. 2". */
+  name: string;
+  /** The volume it speaks of: 2 in "En llamas 2" and in "Book Two"; null when there is none. */
+  number: number | null;
+  /** It stood in brackets: hardly ever the title. */
+  inBrackets: boolean;
+}
+
+const BRACKETS = /[([{]([^()[\]{}]*)[)\]}]/g;
+const PIECES = /\s*[:;|/]\s*|\s+[-–—]+\s+|(?<=\p{L}{4}|\p{N})\.\s+/u;
+/** Longer numbers are years. */
+const ONE_NUMBER = /^(?:(\d{1,3})(?: (.+))?|(.+) (\d{1,3}))$/;
+
+/** "Dune - Tome 3 (Pocket)" has the segments "dune", 3 and, in brackets, "pocket". */
+export function titleSegments(title: string): Segment[] {
+  const segments: Segment[] = [];
+  const add = (text: string, inBrackets: boolean) => {
+    for (const piece of text.split(PIECES)) {
+      const key = titleKey(piece);
+      if (key === '') continue;
+      const [, ahead, after, before, behind] = ONE_NUMBER.exec(key) ?? [];
+      const digits = ahead ?? behind;
+      const name = digits === undefined ? key : (after?.replace(ARTICLE, '') ?? before ?? '');
+      segments.push({
+        key,
+        name,
+        number: digits === undefined ? null : Number(digits),
+        inBrackets,
+      });
+    }
+  };
+  if (!/[([{]/.test(title)) {
+    add(title, false);
+    return segments;
+  }
+  let from = 0;
+  for (const match of title.matchAll(BRACKETS)) {
+    add(title.slice(from, match.index), false);
+    add(match[1]!, true);
+    from = match.index + match[0].length;
+  }
+  add(title.slice(from), false);
+  return segments;
+}
+
 const NOT_A_NAME = /^(?:jr|sr|ii|iii|iv|phd|md|dr|prof|sir|saint|st|san|santa)$/;
 
 interface Name {
@@ -66,6 +160,21 @@ function nameOf(text: string): Name | null {
     .filter((word) => word !== '' && !NOT_A_NAME.test(word));
   const last = words.at(-1);
   return last === undefined ? null : { first: words.length > 1 ? words[0]! : '', last };
+}
+
+/**
+ * What names are looked up by before `similarAuthors` decides: two that are similar share at least
+ * one of these keys.
+ */
+export function nameKeys(author: string): string[] {
+  const name = nameOf(author);
+  if (name === null) return [];
+  const sound = consonants(name.last);
+  return [
+    name.last,
+    ...(sound.length > 2 ? [`~${sound}`] : []),
+    ...(name.first.length > 2 ? [`${name.first} ${name.last[0]!}`] : []),
+  ];
 }
 
 /** What an author is looked up by; `samePerson` then tells those with the same surname apart. */

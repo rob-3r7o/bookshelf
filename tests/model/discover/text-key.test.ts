@@ -25,6 +25,26 @@ describe('titles', () => {
   });
 
   it.each([
+    ['The Handmaid’s Tale', 'Handmaids Tale'],
+    ['The Purpose-Driven Life', 'Purpose-Driven Life, The'],
+    ['Angels & Demons', 'Angels and Demons'],
+    ['Sense and Sensibility', 'Sense & Sensibility'],
+    ['The A.B.C. Murders', 'The ABC Murders'],
+    // Volumes, as every shop writes them.
+    ['Saga, Vol. 01', 'Saga 1'],
+    ['Saga, Volume One', 'Saga: Book 1'],
+    ['Berserk, Band III', 'Berserk 3'],
+  ])('finds that %j is %j', (one, other) => expect(titleKey(one)).toBe(titleKey(other)));
+
+  it.each([
+    ['Saga, Vol. 1', 'Saga, Vol. 2'],
+    ['Saga', 'Saga, Vol. 2'],
+    // Numbers that count no volumes.
+    ['No One Belongs Here More Than You', '1 Belongs Here More Than You'],
+    ['Part of Your World', 'Your World'],
+  ])('does not take %j for %j', (one, other) => expect(titleKey(one)).not.toBe(titleKey(other)));
+
+  it.each([
     ['Dune', []],
     ['Dune (Urania)', ['dune', 'urania']],
     ['The Lord of the Rings: The Two Towers', ['lord of the rings', 'two towers']],
@@ -35,8 +55,8 @@ describe('titles', () => {
     ['Mr. Mercedes', []],
     ['Dr. Jekyll and Mr. Hyde', []],
     ['Catch-22', []],
-    // What is too short to say anything.
-    ['It: Teil 1', ['teil 1']],
+    // What is too short to say anything: "it", and "1" for the volume.
+    ['It: Teil 1', []],
   ])('%s has the parts %j', (title, parts) => expect(titleParts(title)).toEqual(parts));
 });
 
