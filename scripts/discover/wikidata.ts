@@ -2,6 +2,7 @@
 // came out, and their place in a series. No Dart counterpart.
 import { TITLE_LANGUAGES, type TitleLanguage } from '../../src/model/discover/catalogue.ts';
 import { RequestFailed, type Polite } from './http.ts';
+import { heard, WITNESS, withWitness } from './witness.ts';
 import { workNumber } from './work-doc.ts';
 
 const ENDPOINT = 'https://query.wikidata.org/sparql';
@@ -105,7 +106,8 @@ export async function factsOf(
     known.set(item, entry);
     return entry;
   };
-  const ids = works.map((work) => (by === 'goodreads' ? String(work) : `OL${work}W`));
+  const asked = withWitness(works, by === 'goodreads' ? WITNESS.goodreads : WITNESS.work);
+  const ids = asked.map((work) => (by === 'goodreads' ? String(work) : `OL${work}W`));
   for (const row of await ask(client, titlesQuery(by, ids))) {
     if (!row.id || !row.item) continue;
     const entry = itemOf(row.id.value, row.item.value);
@@ -130,7 +132,7 @@ export async function factsOf(
     );
     if (best !== undefined) facts.set(by === 'goodreads' ? Number(id) : workNumber(id), best);
   }
-  return facts;
+  return heard(facts, works, 'Wikidata');
 }
 
 export interface Writer {
@@ -148,7 +150,7 @@ export async function writersOf(
   keys: readonly string[],
 ): Promise<Map<string, Writer>> {
   const query = `SELECT ?ol ?known (SAMPLE(?label) AS ?name) (GROUP_CONCAT(DISTINCT ?code) AS ?codes) WHERE {
-  VALUES ?ol { ${values(keys)} }
+  VALUES ?ol { ${values(withWitness(keys, WITNESS.author))} }
   ?item wdt:P648 ?ol ; wikibase:sitelinks ?known .
   OPTIONAL { ?item rdfs:label ?label . FILTER(LANG(?label) = "en") }
   OPTIONAL { ?item wdt:P103|wdt:P6886|wdt:P1412 ?language . ?language wdt:P218 ?code . }
@@ -165,7 +167,7 @@ export async function writersOf(
       known,
     });
   }
-  return writers;
+  return heard(writers, keys, 'Wikidata');
 }
 
 /** What a person is called, and the names that Wikidata says they wrote under. */
@@ -180,7 +182,7 @@ export async function namesOfPeople(
   keys: readonly string[],
 ): Promise<Map<string, PersonNames>> {
   const query = `SELECT ?ol ?name ?pen WHERE {
-  VALUES ?ol { ${values(keys)} }
+  VALUES ?ol { ${values(withWitness(keys, WITNESS.author))} }
   ?item wdt:P648 ?ol .
   { ?item rdfs:label ?name . FILTER(LANG(?name) = "en") }
   UNION { ?item wdt:P742 ?pen . }
@@ -193,5 +195,5 @@ export async function namesOfPeople(
     if (row.name) person.name ||= label(row.name.value);
     if (row.pen) person.pens.push(row.pen.value);
   }
-  return people;
+  return heard(people, keys, 'Wikidata');
 }
