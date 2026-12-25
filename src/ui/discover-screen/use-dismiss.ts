@@ -3,7 +3,7 @@
 import { useCallback } from 'react';
 import { flushSync } from 'react-dom';
 import type { DiscoverBook } from '../../logic/discover/contract';
-import { cardLink, cardOf, focusAfterUndo, neighbourOf } from './card-focus';
+import { cardLink, cardOf, focusAfterUndo, focusOrTitle, neighbourOf } from './card-focus';
 import type { SuggestionActions } from './use-suggestion-actions';
 
 export type Dismiss = (book: DiscoverBook, button: HTMLElement) => void;
@@ -15,7 +15,7 @@ export function useDismiss(actions: SuggestionActions): Dismiss {
       const list = card?.parentElement;
       const neighbour = neighbourOf(card);
       flushSync(() => actions.hide(book, () => focusAfterUndo(() => cardLink(book.key, list))));
-      neighbour?.focus({ preventScroll: true });
+      focusOrTitle(neighbour);
     },
     [actions],
   );

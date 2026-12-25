@@ -11,7 +11,7 @@ import { useDiscoverPrefs } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { isolate } from '../common/rtl';
-import { focusAfterUndo } from './card-focus';
+import { focusAfterUndo, focusOrTitle } from './card-focus';
 import { pageSx } from './page-sx';
 import { useSuggestionActions } from './use-suggestion-actions';
 
@@ -31,8 +31,7 @@ export function HiddenBooksScreen() {
     const row = button.closest('li');
     const neighbour = row?.nextElementSibling ?? row?.previousElementSibling;
     flushSync(() => actions.show(book, () => focusAfterUndo(() => buttonOf(book.key))));
-    const target = neighbour?.querySelector('button') ?? document.querySelector('main h1');
-    if (target instanceof HTMLElement) target.focus({ preventScroll: true });
+    focusOrTitle(neighbour?.querySelector('button'));
   };
   return (
     <Box sx={pageSx}>
@@ -102,7 +101,14 @@ export function HiddenBooksScreen() {
           ))}
         </Box>
         {books.length > most ? (
-          <Button sx={{ mt: 2 }} onClick={() => setMost(most + AT_ONCE)}>
+          <Button
+            sx={{ mt: 2 }}
+            onClick={() => {
+              // The first of the new ones, for whoever goes on by keyboard: the button may be gone.
+              flushSync(() => setMost(most + AT_ONCE));
+              focusOrTitle(list.current?.querySelectorAll('a')[most]);
+            }}
+          >
             {t('bookshelf_quotes_show_more')}
           </Button>
         ) : null}

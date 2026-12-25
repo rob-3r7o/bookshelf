@@ -16,9 +16,14 @@ export function cardLink(key: string, list?: Element | null): HTMLElement | null
 }
 
 /** Who has pressed a button on `card`, which then goes away, is at the next book, else the last. */
-export function neighbourOf(card: HTMLElement | null): HTMLElement | null {
-  const next = card?.nextElementSibling ?? card?.previousElementSibling;
-  return linkOf(next) ?? document.querySelector<HTMLElement>('main h1');
+export const neighbourOf = (card: HTMLElement | null): HTMLElement | null =>
+  linkOf(card?.nextElementSibling ?? card?.previousElementSibling);
+
+/** The title of the page, when `target` is not there. */
+export function focusOrTitle(target: HTMLElement | null | undefined): void {
+  const title = document.querySelector<HTMLElement>('main h1');
+  if (title !== null) title.tabIndex = -1; // a heading only takes the focus when it may
+  (target ?? title)?.focus({ preventScroll: true });
 }
 
 /**

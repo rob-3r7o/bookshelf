@@ -2,6 +2,7 @@
 // cards take what they show from the library and from the hidden books, so nothing here has to tell
 // them. No Dart counterpart.
 import { useMemo } from 'react';
+import { flushSync } from 'react-dom';
 import { td } from '../../core/i18n/discover';
 import { t } from '../../core/i18n/en';
 import { addForLater, addSuggestionDeps, undoAdd } from '../../logic/discover/add-suggestion';
@@ -75,7 +76,8 @@ export function useSuggestionActions(): SuggestionActions {
           action: {
             label: t('bookshelf_undo'),
             onClick: () => {
-              prefs.unhide(key);
+              // The book is on the page again before the focus goes to it.
+              flushSync(() => prefs.unhide(key));
               onUndo?.();
             },
           },
@@ -89,7 +91,7 @@ export function useSuggestionActions(): SuggestionActions {
           action: {
             label: t('bookshelf_undo'),
             onClick: () => {
-              prefs.hide({ key, title, author });
+              flushSync(() => prefs.hide({ key, title, author }));
               onUndo?.();
             },
           },

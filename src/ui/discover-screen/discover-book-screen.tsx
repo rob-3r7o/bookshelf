@@ -22,6 +22,7 @@ import { ratingLabels } from '../common/rating-labels';
 import { mirrorInRtl } from '../common/rtl';
 import { useLanguage } from '../language-context';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
+import { BackBar } from './back-bar';
 import { BookRow } from './book-row';
 import { focusAfterUndo } from './card-focus';
 import { cardsSx } from './cards-sx';
@@ -174,7 +175,7 @@ function BookView({
     book.chart === null ? null : chartPlaceText(book.chart, country, chartDay, language);
   return (
     <Box sx={[pageSx, cardsSx]} data-testid="suggested-book">
-      <ScreenAppBar title="" back="always" backFallback={paths.discover} />
+      <BackBar fallback={paths.discover} />
       <Box sx={columnsSx}>
         <Cover book={book} copy={copy} />
         <Box

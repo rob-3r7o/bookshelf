@@ -6,10 +6,12 @@ import {
   type SuggestionDescription,
 } from '../../logic/discover/describe-suggestion';
 import type { ChartCountry } from '../../model/discover/countries';
+import { useAppStores, type AppStores } from '../app-shell/app-stores';
 
 /** Those read in this session: going back and forth between books asks for none of them twice. */
-const known = new Map<string, SuggestionDescription>();
-const MAX_KNOWN = 60;
+const kept = new WeakMap<AppStores, Map<string, SuggestionDescription>>();
+const MAX_KEPT = 60;
+const NO_DESCRIPTION: SuggestionDescription = { kind: 'none' };
 
 export interface Description {
   result: SuggestionDescription | null;
@@ -22,30 +24,34 @@ export function useDescription(
   country: ChartCountry,
   language: string,
 ): Description {
+  const app = useAppStores();
   const name = book === null ? '' : `${book.key} ${country} ${language}`;
   const [loaded, setLoaded] = useState<{ name: string; result: SuggestionDescription } | null>(
     () => {
-      const result = known.get(name);
+      const result = kept.get(app)?.get(name);
       return result === undefined ? null : { name, result };
     },
   );
   const [tries, setTries] = useState(0);
   const isLoaded = loaded?.name === name;
+  // A book that only the library knows is known to nobody who could be asked.
+  const hasSource = book !== null && (book.work !== null || book.chart !== null);
   useEffect(() => {
-    if (book === null || isLoaded) return undefined;
+    if (!hasSource || isLoaded) return undefined;
     const abort = new AbortController();
     void describeSuggestion(book, country, { signal: abort.signal, language }).then((result) => {
       if (abort.signal.aborted) return;
       if (result.kind !== 'error') {
-        known.set(name, result);
-        if (known.size > MAX_KNOWN) known.delete(known.keys().next().value!);
+        const known = kept.get(app) ?? new Map<string, SuggestionDescription>();
+        kept.set(app, known.set(name, result));
+        if (known.size > MAX_KEPT) known.delete(known.keys().next().value!);
       }
       setLoaded({ name, result });
     });
     return () => abort.abort();
-  }, [book, country, language, name, isLoaded, tries]);
+  }, [app, book, hasSource, country, language, name, isLoaded, tries]);
   return {
-    result: isLoaded ? loaded.result : null,
+    result: isLoaded ? loaded.result : hasSource ? null : NO_DESCRIPTION,
     retry: () => {
       setLoaded(null);
       setTries(tries + 1);
