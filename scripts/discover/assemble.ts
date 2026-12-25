@@ -33,13 +33,25 @@ export interface Entry {
 const between = (value: number, least: number, most: number) =>
   Math.min(most, Math.max(least, value));
 
+/** "é" as one letter, not as "e" and an accent: some fonts put that beside it. */
+const inOneSpelling = (entry: Entry): Entry => ({
+  ...entry,
+  title: entry.title.normalize(),
+  authors: entry.authors.map((name) => name.normalize()),
+  series: entry.series && { ...entry.series, name: entry.series.name.normalize() },
+  titles: Object.fromEntries(
+    Object.entries(entry.titles).map(([language, title]) => [language, title.normalize()]),
+  ),
+  also: entry.also.map((title) => title.normalize()),
+});
+
 /** `pens`: a pen name and the main name of the same person, for those with books here. */
 export function assemble(
   entries: readonly Entry[],
   made: string,
   pens: readonly (readonly [pen: string, main: string])[] = [],
 ): Catalogue {
-  const books = [...entries].sort((a, b) => b.readers - a.readers || a.work - b.work);
+  const books = entries.map(inOneSpelling).sort((a, b) => b.readers - a.readers || a.work - b.work);
   const place = new Map(books.map(({ work }, at) => [work, at]));
   const names = () => {
     const list: string[] = [];
@@ -117,6 +129,7 @@ export function assemble(
   // Only for people who have a book here: the other name need not be on any.
   const shown = new Set(authors.list);
   const pen = pens
+    .map((pair) => [pair[0].normalize(), pair[1].normalize()] as const)
     .filter((pair) => pair[0] !== pair[1] && pair.some((name) => shown.has(name)))
     .map((pair): [number, number] => [authors.placeOf(pair[0]), authors.placeOf(pair[1])]);
   return pen.length === 0 ? catalogue : { ...catalogue, pen };

@@ -4,6 +4,7 @@ import {
   cleanTitle,
   isLatin,
   languagesOf,
+  languagesOfTranslation,
   plainTitle,
   shortTitle,
   translatedTitles,
@@ -17,6 +18,11 @@ describe('titles', () => {
     ['Low Tide: A Novel', 'Low Tide'],
     ['Low Tide (Harbour Tales, #2)', 'Low Tide'],
     ['Nachtflut: Roman', 'Nachtflut'],
+    ['Nachtflut. 3 CDs', 'Nachtflut'],
+    ['Nachtflut: Großdruck', 'Nachtflut'],
+    ['Nachtflut. Jubiläumsausg.', 'Nachtflut'],
+    ['Pack Marea - Tapa Dura', 'Pack Marea'],
+    ['Un pez en mi bolsillo', 'Un pez en mi bolsillo'],
     ['The Harbour, 25th Anniversary Edition', 'The Harbour'],
     ['The Harbour (Penguin Classics Deluxe Edition)', 'The Harbour'],
     ['The Harbour: Revised and Updated Edition', 'The Harbour'],
@@ -105,6 +111,8 @@ describe('titles', () => {
     expect(languagesOf('The Sound of the Sea')).toEqual(['en']);
     expect(languagesOf('Il rumore del mare')).toEqual(['it']);
     expect(languagesOf('Das Rauschen der See')).toEqual(['de']);
+    expect(languagesOfTranslation("Mira's Harbour")).toEqual(['en']);
+    expect(languagesOfTranslation("S'en aller")).not.toContain('en');
     expect(languagesOf('Momo')).toHaveLength(5);
   });
 });
@@ -248,6 +256,40 @@ describe('titles in other languages', () => {
     expect(titles({ labels: { it: 'Night Tide - Siamo noi a dire basta' } })).toEqual({
       it: 'Night Tide - Siamo noi a dire basta',
     });
+  });
+
+  it('are in order: the article in front, no number of the series, one language', () => {
+    const of = (language: 'es' | 'de' | 'fr', title: string) =>
+      titles({ editions: { [language]: { title, subtitle: '' } } })[language];
+    expect(of('es', 'Marea, La')).toBe('La Marea');
+    expect(of('es', 'NOCHE DEL PUERTO, la')).toBe('La noche del puerto');
+    expect(of('de', "Holloway's Lives")).toBeUndefined();
+    expect(of('es', 'Marea Mortal - 11, La')).toBe('La Marea Mortal');
+    expect(of('es', 'Marea Mortal - 8')).toBe('Marea Mortal');
+    expect(of('es', 'Los Puertos nº 02/04 Noche sin olas')).toBe('Noche sin olas');
+    expect(of('es', 'Marea Mortal/ The Sea at Night')).toBe('Marea Mortal');
+    expect(of('es', 'Marea Mortal /Sheltering Sea')).toBe('Marea Mortal');
+    expect(of('de', 'Sturm/Die Flut')).toBe('Sturm/Die Flut');
+    expect(of('de', 'Nachtflut. Roman.')).toBe('Nachtflut');
+    expect(of('fr', 'Le Cycle du port, I')).toBe('Le Cycle du port, I');
+  });
+
+  it('are neither the name of the author nor a number where there is more', () => {
+    const edition = { title: 'Mira Holloway', subtitle: '' };
+    const poems = { work: 1, surname: 'holloway', author: 'Mira Holloway', title: 'Poems' };
+    const none = () => undefined;
+    expect(
+      translatedTitles(poems, { labels: {}, editions: { fr: edition }, original: '' }, none),
+    ).toEqual({});
+    expect(
+      titles({ labels: { fr: 'La Marée haute' }, articles: { fr: 'Le Port : Tome 1' } }).fr,
+    ).toBe('La Marée haute');
+  });
+
+  it('keep all volumes of the label where the article is about one of them', () => {
+    const labels = { fr: 'Le Port / La Marée haute' };
+    expect(titles({ labels, articles: { fr: 'La Marée haute' } }).fr).toBe(labels.fr);
+    expect(titles({ labels, articles: { fr: 'Les Vagues' } }).fr).toBe('Les Vagues');
   });
 
   it('are neither Portuguese nor Spanish where another language is meant', () => {

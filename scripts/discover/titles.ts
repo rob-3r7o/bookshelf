@@ -50,6 +50,11 @@ export function languagesOf(title: string): Language[] {
   return LANGUAGES.filter((_, at) => counts[at] === most);
 }
 
+/** The same for one that may be a translation: "Isaac's Storm" is not French for its "s". */
+export const languagesOfTranslation = (title: string): Language[] =>
+  languagesOf(withGenitive(title));
+const withGenitive = (title: string) => title.replace(/(?<=\p{L})['’]s(?!\p{L})/gu, ' of ');
+
 /** The words of English titles: they tell what small words cannot, "American Marxism" from a translation. */
 export class EnglishWords {
   private readonly times = new Map<string, number>();
@@ -72,14 +77,14 @@ export class EnglishWords {
 
 /** Not surely in another language: libraries mix them up, and "Il" and "d'" are French as well. */
 function mayBeIn(title: string, language: Language): boolean {
-  const counts = countsOf(title);
+  const counts = countsOf(withGenitive(title));
   const own = counts[LANGUAGES.indexOf(language)]!;
   return own === Math.max(...counts) || own > counts[LANGUAGES.indexOf('en')]!;
 }
 
 /** What stands behind a title because of the edition: "The Very Hungry Caterpillar Board Book". */
 const EDITION =
-  /\s*[-–:;,/.(]*\s*(?:an? |the )?(?:(?:lap[- ])?board books?|(?:\d+(?:st|nd|rd|th)|\w+)[- ]anniversary(?: \w+)?(?: edition)?|(?:deluxe|illustrated|collector'?s|special|limited|revised|expanded|updated|complete|unabridged|annotated|enhanced|international|kindle|paperback|hardcover|movie tie-in|new|classic|(?:italian|spanish|french|german|english)(?: language)?|\w+ classics)(?: and \w+)? edition|movie tie-in|tie-in|m\/tv|unabridged|large print|with bonus \w+|paperback|hardcover)\)?\s*$/i;
+  /\s*[-–:;,/.(]*\s*(?:an? |the )?(?:(?:lap[- ])?board books?|(?:\d+(?:st|nd|rd|th)|\w+)[- ]anniversary(?: \w+)?(?: edition)?|(?:deluxe|illustrated|collector'?s|special|limited|revised|expanded|updated|complete|unabridged|annotated|enhanced|international|kindle|paperback|hardcover|movie tie-in|new|classic|(?:italian|spanish|french|german|english)(?: language)?|\w+ classics)(?: and \w+)? edition|movie tie-in|tie-in|m\/tv|unabridged|annotated|large print|with bonus \w+|paperback|hardcover)\)?\s*$/i;
 
 /** A kind of book, not a part of its title. */
 const KIND =
@@ -88,6 +93,10 @@ const KIND =
 /** What shops and libraries write behind the title of one edition, in the four languages. */
 const REMARK =
   /\s*(?:\(\s*(?:traduzione|lettura|ab \d+ j|werke in|edizione|edición|édition|ausgabe)[^()]*\)|; (?:italian|german|french|spanish) edition of .*| [-–] (?:nouvelle édition|nuova edizione|nueva edición|neue ausgabe)\b.*| [-–] \d+ [-–] \d.*)[\s.]*$/i;
+
+/** The same without brackets, but only behind a stop: "Un bolsillo para Corduroy" is a title. */
+const MEDIUM =
+  /\s*[.,:;(–-]\s*(?:(?:\d+ )?(?:audio-?|mp3-?)?(?:cds?|[ck]assetten?)|sonderausgabe|gro(?:ß|ss)druck|jubiläums-? ?(?:ausg(?:abe)?|edition)|(?:text )?mit materialien|tapa (?:dura|blanda)|\d+\. edici[oó]n|bolsillo)\.?\)?\s*$/iu;
 
 const ARTICLE_LAST = /^(.+), ?(the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les)$/i;
 
@@ -112,6 +121,7 @@ export function plainTitle(raw: string): string {
   for (;;) {
     const shorter = splitSeries(title)
       .title.replace(REMARK, '')
+      .replace(MEDIUM, '')
       .replace(EDITION, '')
       .replace(KIND, '')
       .replace(/[\s:;,/–-]+$/, '')
@@ -208,6 +218,7 @@ export interface Named {
   /** Whose title it is, for `taken`. */
   work: number;
   surname: string;
+  author?: string;
   /** The English title. */
   title: string;
 }
@@ -259,7 +270,7 @@ function isEnglishWithSubtitle(title: string, english: string, language: TitleLa
   const [own, en] = [SMALL_WORDS[language], SMALL_WORDS.en];
   return (
     behind.filter((word) => word.length > 1 && en.has(word) && !own.has(word)).length >
-    behind.filter((word) => own.has(word) && !en.has(word)).length
+    behind.filter((word) => word.length > 1 && own.has(word) && !en.has(word)).length
   );
 }
 
@@ -267,11 +278,42 @@ function isEnglishWithSubtitle(title: string, english: string, language: TitleLa
 function withoutEnglish(title: string, english: string): string {
   const before = title.slice(0, -english.length);
   if (english.length > 7 && title.endsWith(english) && /\p{Ll}$/u.test(before)) return before;
-  const slash = /^(.*[^\s/])\/ ?([^/]+)$/.exec(title);
+  // Written so for two languages: "Error Humano/ Human Error", "Regreso a Irlanda /Sheltering Rain".
+  const two = /^([^/]*[^\s/])(?:\/ | \/)(?=\S)[^/]+$/.exec(title);
+  if (two !== null) return two[1]!;
+  const slash = /^(.*[^\s/])\/([^/]+)$/.exec(title);
   if (slash === null) return title;
   const [behind, own] = [titleKey(slash[2]!), titleKey(english)];
   const isSame = behind.startsWith(own) || (behind.length > 3 && own.startsWith(behind));
   return isSame ? slash[1]! : title;
+}
+
+/** "La Huida" for "Huida, La", "Sonambula - 11, La" and "El Legado del Drow nº 02/04 La Huida". */
+function inOrder(title: string, language: TitleLanguage): string {
+  const [, name = title, article] = /^(.+), ?(\p{L}+)$/u.exec(title) ?? [];
+  const isArticle = article !== undefined && ARTICLES[language].test(`${article} `);
+  const plain = (isArticle ? name : title)
+    .replace(/^.+ nº \d+\/\d+ (?=\p{L})/u, '')
+    // The number in the series: Spanish editions of R. L. Stine have it there.
+    .replace(language === 'es' ? /(?<=\p{L}[!?]?) - \d{1,2}$/u : /$^/, '');
+  const quiet = isShouted(plain) ? plain.toLowerCase() : plain;
+  return isArticle ? `${capital(article.toLowerCase())} ${quiet}` : quiet;
+}
+
+/** "Le Journal d'un vampire, tome 1" says less than "La Naissance". */
+const NUMBER_LAST = /(?:tome|tomo|band|volume|vol\.?|teil) \d+$/i;
+
+/**
+ * What Wikidata and Wikipedia say, the best first. Anybody can change a label at once: Evelyn Hugo
+ * was "Alex" there. An article has more readers. But of a novel that is several volumes in France the
+ * label has them all, "Le Renégat / Danse de terreur / Racines", and the article is about one.
+ */
+function articleOrLabel(article = '', label = ''): string[] {
+  const isPart =
+    label.includes(' / ') &&
+    label.split(' / ').some((part) => titleKey(part) === titleKey(article));
+  const isNumber = (title: string) => NUMBER_LAST.test(plainTitle(title));
+  return isPart || (isNumber(article) && !isNumber(label)) ? [label, article] : [article, label];
 }
 
 /** The article that a title may begin with; "l'" stands without a space. */
@@ -292,7 +334,7 @@ const saysMore = (title: string, english: string, language: TitleLanguage): bool
 
 /** "The Surgeon of Crowthorne" is Wikidata's Spanish label because nobody has written another. */
 const isEnglishLabel = (title: string, label: string | undefined): boolean =>
-  titleKey(title) === titleKey(label ?? '') && languagesOf(title).join() === 'en';
+  titleKey(title) === titleKey(label ?? '') && languagesOfTranslation(title).join() === 'en';
 
 /** "Eva Luna racconta", "American Psyco": where others use the English title, this is no better one. */
 function isVariant(title: string, english: string, language: TitleLanguage): boolean {
@@ -335,6 +377,8 @@ export function translatedTitles(
 ): Partial<Record<TitleLanguage, string>> {
   const titles: Partial<Record<TitleLanguage, string>> = {};
   const isOwn = (title: string) => {
+    // "Rainer Maria Rilke" for his poems.
+    if (book.author !== undefined && titleKey(title) === titleKey(book.author)) return false;
     const other = owner(titleKey(title), book.surname);
     return other === undefined || other === book.work;
   };
@@ -346,13 +390,12 @@ export function translatedTitles(
       ((language === 'fr' || language === 'de') && SPANISH.test(title)) ||
       isEnglishWithSubtitle(title, book.title, language) ||
       // English ones are often the title there too: "Will & Will", "The Dome".
-      (![language, 'en'].some((one) => languagesOf(title).includes(one as Language)) &&
+      (![language, 'en'].some((one) => languagesOfTranslation(title).includes(one as Language)) &&
         [original, ...TITLE_LANGUAGES.map((other) => (other === language ? '' : labels[other]))]
           .map((other) => titleKey(other ?? ''))
           .includes(titleKey(title)));
-    // Anybody can change a label at once: Evelyn Hugo was "Alex" there. An article has more readers.
-    const said = [articles[language], labels[language]]
-      .map((title) => withRightLetters(title ?? ''))
+    const said = articleOrLabel(articles[language], labels[language])
+      .map(withRightLetters)
       .filter((title) => title !== '' && isLatin(title))
       .filter((title) => !isEnglishLabel(title, labels.en) && !isElsewhere(title))
       .map(plainTitle);
@@ -365,7 +408,7 @@ export function translatedTitles(
     if (
       original !== '' &&
       isLatin(original) &&
-      languagesOf(original).join() === language &&
+      languagesOfTranslation(original).join() === language &&
       !isElsewhere(original)
     ) {
       if (saysMore(original, book.title, language) && isOwn(original))
@@ -375,14 +418,15 @@ export function translatedTitles(
     const edition = editions[language];
     if (!edition || !isLatin(edition.title)) continue;
     const own = withoutEnglish(withRightLetters(edition.title), book.title);
-    const title = plainTitle(own).replace(/(?<=\p{Ll}{3})\.$/u, '');
+    const undotted = (text: string) => text.replace(/(?<=\p{Ll}{3})\.$/u, '');
+    const title = inOrder(undotted(plainTitle(undotted(own))), language);
     const key = titleKey(title);
     if (key.length < 2 || !saysMore(title, book.title, language) || !isOwn(title)) continue;
     if (said.length > 0 && isVariant(title, book.title, language)) continue;
     // Bound together, or a guide: "Dune / Dune Messiah".
     if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(own)) continue;
     if (!mayBeIn(title, language) || isElsewhere(title)) continue;
-    titles[language] = capital(isShouted(title) ? title.toLowerCase() : title);
+    titles[language] = capital(title);
   }
   return titles;
 }
