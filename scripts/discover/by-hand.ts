@@ -424,5 +424,8 @@ export const AUTHORS: ReadonlyMap<number, readonly string[]> = new Map([
   [1515165, ['W. W. Jacobs']], // The Monkey's Paw
 ]);
 
-/** Names of authors that Open Library has the wrong way round. */
-export const NAMES: ReadonlyMap<string, string> = new Map([['John Jory', 'Jory John']]);
+/** Names of authors that Open Library has the wrong way round, or that nobody knows them by. */
+export const NAMES: ReadonlyMap<string, string> = new Map([
+  ['John Jory', 'Jory John'],
+  ['Christopher A. Bohjalian', 'Chris Bohjalian'],
+]);

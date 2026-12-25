@@ -386,6 +386,8 @@ export function authorKeys(
         if (key === '') continue;
         const pair = `${author}\n${key}`;
         const certain = samePerson(author, name);
+        // Of two who write together each has a name of their own.
+        if (!certain && book.authors.slice(1).some((other) => samePerson(other, name))) continue;
         const titles = titlesAgree(namesOfBook(book), namesOfWork(work).all) === 3;
         const times = (pairs.get(pair) ?? 0) + (certain ? 2 : titles && !LATIN.test(name) ? 2 : 1);
         pairs.set(pair, times);

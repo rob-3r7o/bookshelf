@@ -83,6 +83,19 @@ describe('the work of a rated book', () => {
     expect(found(books, works, { authors: keys })).toEqual([11, 12, 13]);
   });
 
+  it('does not make one person of two who write together', () => {
+    const numbers = [1, 2, 3, 4, 5];
+    const books = (authors: string) =>
+      numbers.map((id) => rated(id, `Tide ${id}`, authors, { goodreads: [id] }));
+    const index = indexWorks(
+      numbers.map((id) => work(10 + id, `Tide ${id}`, 'Bo Reed', { goodreads: [id] })),
+    );
+    const [{ key }] = work(1, '', 'Bo Reed').authors as [{ key: string }];
+    expect(authorKeys(books('Ann Lee, Bo Reed'), index).get('Ann Lee')).toBeUndefined();
+    // When nobody else is named, it is the name that somebody writes under.
+    expect([...authorKeys(books('Ann Lee'), index).get('Ann Lee')!]).toEqual([key]);
+  });
+
   it('belongs to one book only; the same book twice is a double', () => {
     const books = [
       rated(1, 'Night Tide', 'Ann Lee'),
