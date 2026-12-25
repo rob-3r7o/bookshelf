@@ -339,11 +339,37 @@ export function detailsOf(
   return list;
 }
 
-/** Those of the ratings' names that Open Library also has as authors: not the translators. */
+/**
+ * Who read a book aloud or translated it. The ratings do not say what somebody did, but their file is of
+ * 2017 and stays as it is: these are all of them that Open Library has as authors as well.
+ */
+const NOT_AUTHORS: ReadonlySet<string> = new Set([
+  // Narrators.
+  'Angela Dawe',
+  'MacLeod Andrews',
+  'Orlagh Cassidy',
+  // Translators.
+  'Alison Layland',
+  'Anthea Bell',
+  'Denys Johnson-Davies',
+  'Gregory Rabassa',
+  'Juan Mascaró',
+  'K.A. Yoshida',
+  'Margaret Jull Costa',
+  'Paulette Møller',
+  'Philip Gabriel',
+]);
+
+/**
+ * Those of the ratings' names that Open Library also has as authors: not the translators, nor the same
+ * name again in other letters.
+ */
 function coAuthors(names: readonly string[], work: Work): string[] {
   const letters = (name: string) => name.toLowerCase().replace(/[^\p{L}]/gu, '');
   const known = new Set(work.authors.map(({ name }) => letters(name)));
-  return names.filter((name, at) => at === 0 || known.has(letters(name))).slice(0, 3);
+  const isAuthor = (name: string) =>
+    known.has(letters(name)) && isLatin(name) && !NOT_AUTHORS.has(name);
+  return names.filter((name, at) => at === 0 || isAuthor(name)).slice(0, 3);
 }
 
 export function seriesOf(work: Work, state: State): { name: string; number: number } | null {

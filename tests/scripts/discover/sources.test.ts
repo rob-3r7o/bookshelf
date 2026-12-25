@@ -8,7 +8,7 @@ import {
   worksByIsbn,
   worksByTitle,
 } from '../../../scripts/discover/open-library';
-import { factsOf, writersOf } from '../../../scripts/discover/wikidata';
+import { factsOf, namesOfPeople, writersOf } from '../../../scripts/discover/wikidata';
 import { readWork } from '../../../scripts/discover/work-doc';
 
 /** A server that answers with what `answer` makes of the question. */
@@ -248,6 +248,26 @@ describe('Wikidata', () => {
     );
     expect([...(await writersOf(client, ['OL1A']))]).toEqual([
       ['OL1A', { name: 'Ann Lee', languages: ['en', 'it'], known: 12 }],
+    ]);
+  });
+});
+
+describe('the names of a person', () => {
+  it('are the main one, the pen names and the others that Wikidata has', async () => {
+    const value = (text: string) => ({ value: text });
+    const ol = value('OL1A');
+    const { client } = server(() => ({
+      results: {
+        bindings: [
+          { ol, pen: value('A. Tide') },
+          { ol, name: value('Ann Lee') },
+          { ol, also: value('Annie Lee') },
+          { pen: value('Nobody') },
+        ],
+      },
+    }));
+    expect([...(await namesOfPeople(client, ['OL1A', 'OL2A']))]).toEqual([
+      ['OL1A', { name: 'Ann Lee', pens: ['A. Tide'], also: ['Annie Lee'] }],
     ]);
   });
 });

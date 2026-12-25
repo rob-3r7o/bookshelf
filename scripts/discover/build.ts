@@ -37,9 +37,9 @@ import {
   mostRead,
   type LanguageCode,
 } from './open-library.ts';
-import { namedLikeSeries, namesShown } from './pen-names.ts';
+import { namedLikeSeries, namesShown, pensOf, withTwoNames } from './pen-names.ts';
 import { learn, refreshes, type State } from './state.ts';
-import { factsOf, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
+import { factsOf, namesOfPeople, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
 import { isLatin } from './titles.ts';
 import type { Work } from './work-doc.ts';
 
@@ -206,6 +206,11 @@ export async function buildCatalogue(
   enough(state.facts, chosenIds);
   step('facts of Wikidata');
   more = namedLikeSeries(more, rated, state);
+  open += await learn(state.people, withTwoNames(rated), fromWikidata, (keys) =>
+    namesOfPeople(wikidata, keys),
+  );
+  const pens = pensOf(rated, state, nameOf);
+  step(`${pens.length} pen names: ${pens.map((pair) => pair.join(' = ')).join(' · ')}`);
   open += await learn(
     state.covers,
     chosenWorks.filter(mayHaveForeignCover).map(({ coverEdition }) => coverEdition),
@@ -293,6 +298,7 @@ export async function buildCatalogue(
         like: links[at]!.map(([to, strength]) => [books[to]!.work.id, strength]),
       })),
       today,
+      pens,
     );
     const bytes = gzipSync(JSON.stringify(catalogue), { level: 6 }).length;
     step(`${books.length} books are ${bytes} bytes compressed`);

@@ -252,6 +252,12 @@ describe('what is said about a book', () => {
     expect(list.map(({ pages }) => pages)).toEqual([0, 14, 20, 0]);
   });
 
+  it('has those who wrote it as authors, not who read or translated it', () => {
+    const names = ['Nora Lind', 'Angela Dawe', 'Jon Reed', '村上 春樹'];
+    const [made] = details([book(1, 'Night', names.join(', '), {}, {})]);
+    expect(made!.authors).toEqual(['Nora Lind', 'Jon Reed']);
+  });
+
   it('gives the English title, whatever language a library or the ratings have', () => {
     const state = noState();
     label(state, 1, { en: 'Blood of Trolls' });

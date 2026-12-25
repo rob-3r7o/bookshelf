@@ -4,7 +4,7 @@
 import { askAll } from './ask-all.ts';
 import { RequestFailed } from './http.ts';
 import type { CoverEdition, EditionTitle, LanguageCode } from './open-library.ts';
-import type { Facts, Writer } from './wikidata.ts';
+import type { Facts, PersonNames, Writer } from './wikidata.ts';
 
 /** Everything is asked again after so many months. */
 const MONTHS = 6;
@@ -24,6 +24,8 @@ export interface State {
   covers: Map<number, CoverEdition | null>;
   /** By the author's key at Open Library; null when Wikidata does not know the author. */
   writers: Map<string, Writer | null>;
+  /** The names of authors who have several, by the key; null when Wikidata does not know them. */
+  people: Map<string, PersonNames | null>;
 }
 
 export const noState = (): State => ({
@@ -34,6 +36,7 @@ export const noState = (): State => ({
   editions: { en: new Map(), it: new Map(), de: new Map(), fr: new Map(), es: new Map() },
   covers: new Map(),
   writers: new Map(),
+  people: new Map(),
 });
 
 type Saved = {
@@ -45,9 +48,20 @@ type Saved = {
   editions: Record<LanguageCode, [number, EditionTitle | null][]>;
   covers: [number, CoverEdition | null][];
   writers: [string, Writer | null][];
+  /** Not in the first files. */
+  people?: [string, PersonNames | null][];
 };
 
-export const stateText = ({ made, open, works, facts, editions, covers, writers }: State): string =>
+export const stateText = ({
+  made,
+  open,
+  works,
+  facts,
+  editions,
+  covers,
+  writers,
+  people,
+}: State): string =>
   JSON.stringify({
     format: 1,
     made,
@@ -57,6 +71,7 @@ export const stateText = ({ made, open, works, facts, editions, covers, writers 
     editions: Object.fromEntries(Object.entries(editions).map(([code, of]) => [code, [...of]])),
     covers: [...covers],
     writers: [...writers],
+    people: [...people],
   });
 
 /** An empty state for a file that is missing or cannot be used: all of it can be asked again. */
@@ -80,6 +95,7 @@ export function readState(text: string | null): State {
       },
       covers: new Map(saved.covers),
       writers: new Map(saved.writers),
+      people: new Map(saved.people),
     };
   } catch {
     return state;

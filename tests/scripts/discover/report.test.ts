@@ -53,6 +53,22 @@ describe('the file of the catalogue', () => {
     expect(catalogue.weight[1]).toBe('z7');
   });
 
+  it('has the second names of those who have a book here, and says nothing without any', () => {
+    const books = [entry(10, { authors: ['Ann Lee'] }), entry(20, { authors: ['Jon Reed'] })];
+    const catalogue = assemble(books, '2026-12-25', [
+      ['Ann Lee', 'Nora Lind'],
+      ['Mira Holloway', 'Jon Reed'],
+      ['Clara Voss', 'Paul Rey'],
+    ]);
+    expect(parseCatalogue(JSON.stringify(catalogue))).toEqual(catalogue);
+    expect(catalogue.authors).toEqual(['Ann Lee', 'Jon Reed', 'Nora Lind', 'Mira Holloway']);
+    expect(catalogue.pen).toEqual([
+      [0, 2],
+      [3, 1],
+    ]);
+    expect(assemble(books, '2026-12-25', [['Clara Voss', 'Paul Rey']])).not.toHaveProperty('pen');
+  });
+
   it('says every name once, and keeps series of the same name apart', () => {
     const catalogue = assemble(
       [

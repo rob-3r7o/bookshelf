@@ -1,6 +1,6 @@
 // Which name of an author a book shows. Open Library puts everything a person wrote under one number
 // and one name; the ratings have the name on the cover. No Dart counterpart.
-import { plainText, samePerson } from '../../src/model/discover/text-key.ts';
+import { plainText, samePerson, similarAuthors } from '../../src/model/discover/text-key.ts';
 import type { More, Rated } from './choose.ts';
 import type { State } from './state.ts';
 import { seriesKey, seriesOf } from './details.ts';
@@ -84,4 +84,47 @@ export function namedLikeSeries(
     return volumes >= 2 ? name : author;
   };
   return more.map((one) => ({ ...one, author: nameIn(one) }));
+}
+
+/** Whose number has rated books under a name that is not like Open Library's: it may be a pen name. */
+export const withTwoNames = (rated: readonly Rated[]): string[] => [
+  ...new Set(
+    rated.flatMap(({ book, work }) => {
+      const [person] = work.authors;
+      const name = book.authors[0] ?? '';
+      const isOther = person !== undefined && person.key !== '' && isLatin(person.name);
+      return isOther && !similarAuthors(name, person.name) ? [person.key] : [];
+    }),
+  ),
+];
+
+/**
+ * The pen names on the rated books with the main name of the same person, where Wikidata says that
+ * both are one: Malcolm X stands under Alex Haley's number and is somebody else.
+ */
+export function pensOf(
+  rated: readonly Rated[],
+  { people }: State,
+  nameOf: (author: { key: string; name: string }) => string,
+): [pen: string, main: string][] {
+  const pairs = new Map<string, [string, string]>();
+  for (const { book, work } of rated) {
+    const [person] = work.authors;
+    const known = people.get(person?.key ?? '');
+    const [name] = book.authors;
+    if (person === undefined || name === undefined || !known) continue;
+    const is = (names: readonly string[], one: string) =>
+      // "Madeleine Sophie Wickham" writes as Madeleine Wickham.
+      names.some((each) => plainText(each) === plainText(one) || samePerson(each, one));
+    const all = [known.name, ...known.pens, ...known.also];
+    // As the catalogue writes it, if it is the person's: the number may be somebody else's.
+    const own = nameOf(person);
+    const main = is(all, own) ? own : known.name;
+    if (!is(all, name) || !isLatin(main) || similarAuthors(main, name)) continue;
+    // Lemony Snicket is Daniel Handler, not the other way round.
+    const isPen = is(known.pens, main) && !is(known.pens, name);
+    const pair: [string, string] = isPen ? [main, name] : [name, main];
+    pairs.set(pair.join('|'), pair);
+  }
+  return [...pairs.values()];
 }

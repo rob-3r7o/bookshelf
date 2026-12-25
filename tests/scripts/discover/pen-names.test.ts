@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { More, Rated } from '../../../scripts/discover/choose';
-import { namedLikeSeries, namesShown } from '../../../scripts/discover/pen-names';
+import {
+  namedLikeSeries,
+  namesShown,
+  pensOf,
+  withTwoNames,
+} from '../../../scripts/discover/pen-names';
 import { noState } from '../../../scripts/discover/state';
 import { rated, work } from './works';
 
@@ -60,6 +65,36 @@ describe('the name on a book', () => {
     ];
     const names = namedLikeSeries(more, [], noState()).map((one) => one.author);
     expect(names).toEqual(['Franklin W. Dixon', 'Carolyn Keene']);
+  });
+
+  it('has a second one only where Wikidata says that both are one person', () => {
+    const book = (id: number, name: string, key: string, own: string): Rated => ({
+      book: rated(id, `Book ${id}`, name),
+      work: work(id, `Book ${id}`, own, { authors: [{ key, name: own }] }),
+      doubles: [],
+    });
+    const list = [
+      book(1, 'J.D. Robb', 'OL18977A', 'Nora Roberts'),
+      book(2, 'Nora Roberts', 'OL18977A', 'Nora Roberts'),
+      book(3, 'Malcolm X', 'OL217730A', 'Alex Haley'),
+      book(4, 'Daniel Handler', 'OL20588A', 'Lemony Snicket'),
+      book(5, 'Madeleine Wickham', 'OL39872A', 'Sophie Kinsella'),
+      book(6, 'Robin Cook', 'OL3A', 'Lisa Jackson'),
+      book(7, 'Ann Lee', 'OL4A', 'Lee, Ann'),
+    ];
+    expect(withTwoNames(list)).toEqual(['OL18977A', 'OL217730A', 'OL20588A', 'OL39872A', 'OL3A']);
+    const state = noState();
+    const person = (key: string, name: string, pens: string[], also: string[] = []) =>
+      state.people.set(key, { name, pens, also });
+    person('OL18977A', 'Nora Roberts', ['Nora Roberts', 'J. D. Robb', 'Jill March']);
+    person('OL217730A', 'Alex Haley', []);
+    person('OL20588A', 'Daniel Handler', ['Lemony Snicket']);
+    person('OL39872A', 'Sophie Kinsella', [], ['Madeleine Sophie Wickham']);
+    expect(pensOf(list, state, ({ name }) => name)).toEqual([
+      ['J.D. Robb', 'Nora Roberts'],
+      ['Lemony Snicket', 'Daniel Handler'],
+      ['Madeleine Wickham', 'Sophie Kinsella'],
+    ]);
   });
 
   it('is that of the series', () => {
