@@ -840,6 +840,9 @@ export const en = {
   bookshelf_undoing_import: 'Undoing the import…',
   bookshelf_import_undone: 'Import undone',
   bookshelf_import_undone_removed: 'Books deleted for good: {}',
+  // The Discover section and the choice of the page the app opens with.
+  bookshelf_discover: 'Discover',
+  bookshelf_start_page: 'Open the app with',
 } as const;
 
 export type Dictionary = typeof en;

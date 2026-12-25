@@ -5,12 +5,14 @@ import { t } from './core/i18n/en';
 import { devToolsEnabled } from './core/helpers/dev-tools';
 import type { DbClient } from './database/db-client';
 import { useDatabase } from './database/database-context';
+import { useAppStores } from './ui/app-shell/app-stores';
 import { AppStoresProvider } from './ui/app-shell/app-stores-provider';
 import { getBrowserRouter, preloadScreens } from './ui/app-shell/app-routes';
 import { DatabaseGate } from './ui/app-shell/database-gate';
 import { ShortcutsProvider } from './ui/app-shell/shortcuts-provider';
 import { useSnackbar } from './ui/app-shell/snackbar-context';
 import { SnackbarProvider } from './ui/app-shell/snackbar-provider';
+import { openStartPage } from './ui/app-shell/start-page';
 import { useLanguage } from './ui/language-context';
 
 const CorsProbeScreen = devToolsEnabled
@@ -28,6 +30,11 @@ interface AppProps {
 /** Test hooks for Playwright (dev-tools builds only), then the routed app. */
 function RoutedApp({ installTestHooks }: AppProps) {
   const db = useDatabase();
+  // Once, before the router reads the address. An empty library sees the welcome screen first.
+  const { discoverPrefs, welcome } = useAppStores();
+  useState(() =>
+    openStartPage(discoverPrefs.getState().startPage && !welcome.getState().showWelcome),
+  );
   useEffect(() => {
     installTestHooks?.(db);
   }, [db, installTestHooks]);

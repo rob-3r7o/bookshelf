@@ -65,6 +65,7 @@ export default defineConfig({
         shortcuts: [
           { name: 'Add a book', url: '/add/search' },
           { name: 'Search my books', url: '/search' },
+          { name: 'Discover', url: '/discover' },
           { name: 'Statistics', url: '/statistics' },
         ],
         // Android: "Share" in another app opens the search (src/logic/open-library/shared-text.ts).

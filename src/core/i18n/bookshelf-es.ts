@@ -543,4 +543,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_import_undone_removed: 'Libros eliminados para siempre: {}',
   // Discover (the English ones are in discover.ts).
   bookshelf_discover_about: 'Acerca de estas sugerencias',
+  // The Discover section and the choice of the page the app opens with.
+  bookshelf_discover: 'Descubrir',
+  bookshelf_start_page: 'Al abrir, mostrar',
 };

@@ -146,14 +146,14 @@ describe('Back control', () => {
 describe('navigation chrome by width', () => {
   const nav = () => screen.queryByRole('navigation', { name: 'Main navigation' });
 
-  it('shows a bottom bar with two destinations on phones', async () => {
+  it('shows a bottom bar with three destinations on phones', async () => {
     setViewportWidth(390);
     renderRoutes(['/']);
     await screen.findByRole('tab', { name: /Finished/ });
     expect(screen.getByTestId('nav-bottom')).toBeTruthy();
     expect(screen.queryByTestId('nav-rail')).toBeNull();
     const labels = Array.from(nav()!.querySelectorAll('a')).map((a) => a.textContent);
-    expect(labels).toEqual(['Books', 'Statistics']);
+    expect(labels).toEqual(['Books', 'Discover', 'Statistics']);
   });
 
   it('hides the bottom bar on other phone screens', async () => {
@@ -163,13 +163,29 @@ describe('navigation chrome by width', () => {
     expect(screen.queryByTestId('nav-bottom')).toBeNull();
   });
 
-  it('shows a rail with four destinations on tablets and a drawer on desktops', async () => {
+  it.each([390, 1440])(
+    'marks Discover as the current section on all its pages (%i px)',
+    async (width) => {
+      setViewportWidth(width);
+      const { router } = renderRoutes(['/discover']);
+      const current = async () =>
+        (await screen.findByRole('link', { name: 'Discover' })).getAttribute('aria-current');
+      expect(await current()).toBe('page');
+      await act(() => router.navigate(paths.discoverAbout));
+      // Phones have the bottom bar on the first page of a section only.
+      if (width < 600) expect(screen.queryByTestId('nav-bottom')).toBeNull();
+      else expect(await current()).toBe('page');
+    },
+  );
+
+  it('shows a rail with five destinations on tablets and a drawer on desktops', async () => {
     setViewportWidth(800);
     renderRoutes(['/']);
     await screen.findByRole('tab', { name: /Finished/ });
     expect(screen.getByTestId('nav-rail')).toBeTruthy();
     expect(Array.from(nav()!.querySelectorAll('a')).map((a) => a.textContent)).toEqual([
       'Books',
+      'Discover',
       'Statistics',
       'Trash',
       'Settings',
@@ -202,5 +218,20 @@ describe('global shortcuts', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/book/new'));
     fireEvent.keyDown(document.body, { key: '?', shiftKey: true });
     expect(await screen.findByRole('dialog', { name: 'Keyboard shortcuts' })).toBeTruthy();
+  });
+
+  // Search and add are of the library; Back returns to the suggestions as they were filtered.
+  it.each([
+    ['/', '/search'],
+    ['n', '/book/new'],
+  ])('"%s" works on a Discover page, and Back returns to it', async (key, to) => {
+    const { router } = renderRoutes(['/discover?genre=fantasy']);
+    await screen.findByRole('heading', { level: 1 });
+    fireEvent.keyDown(document.body, { key });
+    await waitFor(() => expect(router.state.location.pathname).toBe(to));
+    await act(() => router.navigate(-1));
+    expect(router.state.location.pathname + router.state.location.search).toBe(
+      '/discover?genre=fantasy',
+    );
   });
 });

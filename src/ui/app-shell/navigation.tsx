@@ -30,19 +30,40 @@ export function BottomNav({ section }: { section: Section }) {
       aria-label={t('bookshelf_main_navigation')}
       data-testid="nav-bottom"
       elevation={3}
-      sx={{ position: 'fixed', bottom: 0, left: 0, right: 0, zIndex: 'appBar', borderRadius: 0 }}
+      sx={{
+        position: 'fixed',
+        bottom: 0,
+        left: 0,
+        right: 0,
+        zIndex: 'appBar',
+        borderRadius: 0,
+        containerType: 'inline-size',
+      }}
     >
       <BottomNavigation
         showLabels
         value={section}
         sx={{
           height: BOTTOM_NAV_HEIGHT,
-          // In large text a long word takes more than its half, and the letters stop growing where
-          // it would push the other one off the screen.
+          // In large text a long word takes more than its third, and the letters stop growing where
+          // three of them would push each other off the screen.
           '& .MuiBottomNavigationAction-root': { minWidth: 'max-content', px: 0.5 },
           '& .MuiBottomNavigationAction-label': {
-            fontSize: 'min(0.75rem, 7vw)',
-            '&.Mui-selected': { fontSize: 'min(0.875rem, 7vw)' },
+            fontSize: 'min(0.75rem, 6vw)',
+            '&.Mui-selected': { fontSize: 'min(0.875rem, 6vw)' },
+          },
+          // With large text the places are as wide as their words need, and a word that still does
+          // not fit (in a wide font such as OpenDyslexic) goes on a second line.
+          '@container (max-width: 18rem)': {
+            display: 'grid',
+            gridTemplateColumns: 'repeat(3, minmax(0, auto))',
+            '& .MuiBottomNavigationAction-root': { minWidth: 0 },
+            '& .MuiBottomNavigationAction-label': {
+              lineHeight: 1.2,
+              textAlign: 'center',
+              hyphens: 'auto',
+              overflowWrap: 'anywhere',
+            },
           },
         }}
       >

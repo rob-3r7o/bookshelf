@@ -2,6 +2,7 @@
 import AutoStoriesIcon from '@mui/icons-material/AutoStories';
 import BarChartIcon from '@mui/icons-material/BarChart';
 import DeleteOutlinedIcon from '@mui/icons-material/DeleteOutlined';
+import ExploreIcon from '@mui/icons-material/Explore';
 import SettingsOutlinedIcon from '@mui/icons-material/SettingsOutlined';
 import type { SvgIconComponent } from '@mui/icons-material';
 import type { StringKey } from '../../core/i18n/en';
@@ -16,12 +17,16 @@ export interface NavItem {
 
 export const NAV_ITEMS: readonly NavItem[] = [
   { section: 'books', path: paths.home, label: 'books_settings', Icon: AutoStoriesIcon },
+  { section: 'discover', path: paths.discover, label: 'bookshelf_discover', Icon: ExploreIcon },
   { section: 'statistics', path: paths.statistics, label: 'statistics', Icon: BarChartIcon },
   { section: 'trash', path: paths.trash, label: 'bookshelf_trash', Icon: DeleteOutlinedIcon },
   { section: 'settings', path: paths.settings, label: 'settings', Icon: SettingsOutlinedIcon },
 ];
 
-/** Bottom bar on phones: the sections Dart's bottom bar has. Trash and Settings are in the menu. */
+/**
+ * Bottom bar on phones: the sections of Dart's bottom bar, and Discover, which Dart does not have.
+ * Trash and Settings are in the menu.
+ */
 export const BOTTOM_NAV_ITEMS = NAV_ITEMS.filter(
-  (i) => i.section === 'books' || i.section === 'statistics',
+  (i) => i.section !== 'trash' && i.section !== 'settings',
 );
