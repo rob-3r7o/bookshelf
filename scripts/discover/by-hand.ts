@@ -21,6 +21,13 @@ export const NEVER_SHOWN: ReadonlyMap<number, string> = new Map([
   [15395994, 'Oliver Twist, told again for children'],
   [17648509, 'Anna and the French Kiss: a second entry'],
   [11326425, 'The Street Lawyer, shortened for learners of English'],
+  [11326416, '1984, the same'],
+  [1929573, 'The Firm, the same'],
+  [1929570, 'The Pelican Brief, the same'],
+  [258831, 'The Tempest, adapted: the play has another entry'],
+  [271688, 'Harry Potter and the Chamber of Secrets: the music of the film'],
+  [470252, 'The Adventures of Pinocchio, mostly retold: a second entry'],
+  [3719377, 'Romeo and Juliet: a second entry'],
   [669814, 'cover not fit to be shown'],
   [9055787, '"Il Principle": The Prince has another entry'],
 ]);
@@ -105,6 +112,10 @@ export const YEARS: ReadonlyMap<number, number> = new Map([
   [19667287, 2015], // Under the Udala Trees
   [18146886, 2017], // Quests for Glory
   [15383089, 2008], // Escape from the Forest
+  // Only late editions have a year: none is better.
+  [1099903, 0], // Le château des Carpathes
+  [1456168, 0], // Die Judenbuche
+  [258709, 0], // Henry VI, Part 2
 ]);
 
 /** Translated titles; null where the sources have a wrong one and none is right for sure. */
@@ -280,6 +291,7 @@ export const WRONG_TITLES: ReadonlyMap<
   [18146886, { es: 'La escuela del Bien y del Mal Vol. 4' }], // Quests for Glory
   [549600, { de: 'Die Cappuccino-Jahre. Ein Adrian-Mole' }], // Adrian Mole
   [56888, { de: 'Barrayar, Band 2' }], // Young Miles
+  [15071187, { it: "Guardians of Ga'Hoole: To Be a King" }], // To Be a King
   [679359, { de: 'Fragile Things: Short Fictions & Wonders' }],
   [17633397, { de: 'The Benedict Option: A Strategy for Christians in a Post-Christian Nation' }],
   [81634, { es: 'Miseria' }], // Misery
@@ -396,6 +408,11 @@ export const NOT_THEIR_FACTS: ReadonlyMap<number, string> = new Map([
   [1214190, 'Relativity: "The Evolution of Physics"'],
   [1151518, 'Discourse on Method: "Rules for the Direction of the Mind"'],
   [73344, 'The Dragonriders of Pern: its second volume alone'],
+]);
+
+/** Authors where the ratings name somebody who told it again. */
+export const AUTHORS: ReadonlyMap<number, readonly string[]> = new Map([
+  [1515165, ['W. W. Jacobs']], // The Monkey's Paw
 ]);
 
 /** Names of authors that Open Library has the wrong way round. */

@@ -26,6 +26,7 @@ import {
   type Translations,
 } from './titles.ts';
 import {
+  AUTHORS,
   NO_COVER,
   NOT_THEIR_GENRES,
   NOT_THEIR_FACTS,
@@ -441,7 +442,7 @@ export function detailsOf(
       const author = book.authors[0] ?? '';
       return {
         ...details,
-        authors: coAuthors(book.authors, work),
+        authors: [...(AUTHORS.get(work.id) ?? coAuthors(book.authors, work))],
         year:
           book.year !== 0
             ? book.year
