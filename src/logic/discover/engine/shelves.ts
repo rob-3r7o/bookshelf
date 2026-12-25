@@ -257,7 +257,6 @@ function laterShelf(world: World, filters: DiscoverFilters): Choice[] {
   const nextOf = nextOnList(world);
   const known: { id: number; score: number; reason: Choice['reason'] }[] = [];
   const unknown: OwnBook[] = [];
-  const seen = new Set<number>();
   for (const own of library.reader.books) {
     if (own.status !== BookStatus.forLater) continue;
     const id = library.numbers.get(own.id)![0];
@@ -265,9 +264,8 @@ function laterShelf(world: World, filters: DiscoverFilters): Choice[] {
       if (fitsAlone(own, filters, library)) unknown.push(own);
       continue;
     }
-    // The other copy has been read or begun, or stands on the list already.
-    if (library.copies.get(id)!.id !== own.id || seen.has(id) || !passes(id)) continue;
-    seen.add(id);
+    // Another copy has been read or begun, or stands on the list already.
+    if (library.copies.get(id)!.id !== own.id || !passes(id)) continue;
     const place = nextOf.get(own.id);
     const name = series.nameOf(id);
     if (place === 'next' && name !== null)
@@ -276,7 +274,7 @@ function laterShelf(world: World, filters: DiscoverFilters): Choice[] {
       known.push({
         id,
         score: taste.score[id]! - (place === 'after' ? 0.5 : 0),
-        reason: groundsFor(world, id).find((ground) => isAbout(ground, own))?.reason ?? null,
+        reason: groundsFor(world, id)[0]?.reason ?? null,
       });
   }
   known.sort((a, b) => b.score - a.score || a.id - b.id);
@@ -288,10 +286,6 @@ function laterShelf(world: World, filters: DiscoverFilters): Choice[] {
     ...unknown.map((own) => ({ id: ownNumber(own), reason: null })),
   ];
 }
-
-/** A book is no reason for itself. */
-const isAbout = ({ reason }: Ground, own: OwnBook) =>
-  reason.kind !== 'because' || reason.id !== own.id;
 
 /** Of the volumes on the list: the next of a series that was begun, and those that come later. */
 function nextOnList({ books, library, series }: World): Map<number, 'next' | 'after'> {

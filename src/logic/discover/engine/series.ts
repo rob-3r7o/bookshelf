@@ -32,6 +32,12 @@ export interface Series {
   nameOf(id: number): { name: string; number: number } | null;
 }
 
+/**
+ * What a volume says that the reader did not like. Three stars from somebody who gives many say
+ * slightly less than nothing: that alone does not end a series.
+ */
+const DISLIKED = -0.15;
+
 interface Begun {
   /** The highest volume that was read, or is being read. */
   reached: number;
@@ -119,7 +125,7 @@ export function followSeries(books: Books, library: Library): Series {
     const last = values.filter(({ number }) => number === reached);
     const latest = last.reduce((sum, { value }) => sum + value, 0) / last.length;
     const all = values.reduce((sum, { value }) => sum + value, 0) / values.length;
-    return latest < 0 ? latest : (latest + all) / 2;
+    return latest < DISLIKED ? latest : (latest + all) / 2;
   };
 
   const mayRead = (id: number): boolean => {

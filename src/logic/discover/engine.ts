@@ -56,7 +56,7 @@ const SHELVES: readonly ShelfId[] = [
   'popular',
 ];
 /** Shown whole, whatever the shelves above them have: a chart with holes is none. */
-const WHOLE: readonly ShelfId[] = ['series', 'later', 'climbing', 'charts'];
+const WHOLE: readonly ShelfId[] = ['climbing', 'charts'];
 
 const NOBODY: Reader = {
   books: [],
@@ -142,8 +142,8 @@ export function createEngine(tuning: Tuning = TUNING): LocalEngine {
       const choices = choicesOf(id, filters);
       return { id, books: show(choices.slice(0, limit)), total: choices.length };
     },
-    // A book is shown once: on the first of the shelves that have it. Only the reader's own
-    // shelves and those of the charts are complete.
+    // A book is shown once: on the first of the shelves that have it. Next volumes and the reader's
+    // own list are on no other shelf anyway.
     feed(filters, perShelf) {
       const shown = new Set<number>();
       const feed: Shelf[] = [];
