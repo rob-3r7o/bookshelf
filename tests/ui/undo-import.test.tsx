@@ -68,6 +68,8 @@ const importTile = () => screen.getByRole('button', { name: 'Import Openreads CS
 const closed = () => waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
 /** Changes to the library are followed with a pause between the reads. */
 const LATER = { timeout: 3000 };
+const works = (button: HTMLElement) =>
+  waitFor(() => expect(button.getAttribute('aria-disabled')).toBeNull(), LATER);
 
 describe('undoing an import from its report', () => {
   it('asks first, with the focus on Cancel; then reports what it removed', async () => {
@@ -77,6 +79,7 @@ describe('undoing an import from its report', () => {
     const report = screen.getByTestId('import-report');
     const button = await within(report).findByRole('button', { name: 'Undo last import' });
     expect(screen.getAllByRole('button', { name: UNDO })).toEqual([button]); // no entry beside it
+    await works(button);
     fireEvent.click(button);
     const text = (await question()).textContent;
     expect(text).toContain('Books that will be deleted for good: 3');
@@ -102,6 +105,22 @@ describe('undoing an import from its report', () => {
     expect(document.activeElement).toBe(importTile());
     fireEvent.click(screen.getByRole('button', { name: 'Close' }));
     expect(screen.queryByTestId('undo-report')).toBeNull();
+  });
+
+  it('has its button from the first moment, which works once the library was read', async () => {
+    const { show, importBooks } = await setup();
+    show();
+    // The first look at the library is over; the next one comes after a pause.
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    await importBooks('One');
+    const report = screen.getByTestId('import-report');
+    const button = within(report).getByRole('button', { name: UNDO });
+    expect(button.getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(button);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    await works(button);
+    fireEvent.click(button);
+    await question();
   });
 
   it('is not offered for an import that added nothing: the entry stays for the one before', async () => {

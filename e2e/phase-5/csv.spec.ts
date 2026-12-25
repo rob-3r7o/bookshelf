@@ -450,6 +450,44 @@ test('Yes downloads covers for the imported books only, and Back returns', async
   await expect(importReport(page)).toHaveCount(0);
 });
 
+test.describe('the report of an import on a phone', () => {
+  test.use({ viewport: { width: 360, height: 740 }, hasTouch: true });
+
+  test('scrolls into view, and then nothing moves under the finger', async ({ page }) => {
+    await restoreLibrary(page, []);
+    await openBackup(page);
+    await pick(page, 'bookwyrm', 'old.csv', fixture('bookwyrm-old-export.csv'));
+    await expect(summary(page)).toBeVisible();
+    // The section reads what can be undone, then pauses before it looks again: so the answer about
+    // the coming import arrives after its report.
+    await page.evaluate(() => window.__bookshelf!.library.events.emit({ kind: 'books' }));
+    // Where "Yes" is, in every frame in which all of it is on the screen.
+    await page.evaluate(() => {
+      const places: number[] = [];
+      Object.assign(window, { places });
+      const look = () => {
+        const yes = [...document.querySelectorAll('[data-testid="import-report"] button')].find(
+          (button) => button.textContent === 'Yes',
+        );
+        const box = yes?.getBoundingClientRect();
+        if (box && box.bottom <= window.innerHeight) places.push(Math.round(box.top));
+        requestAnimationFrame(look);
+      };
+      look();
+    });
+    await confirm(page);
+
+    const undo = importReport(page).getByRole('button', { name: 'Undo last import' });
+    await expect(undo).not.toHaveAttribute('aria-disabled', 'true');
+    await expect(undo).toBeInViewport({ ratio: 1 });
+    await page.evaluate(
+      () => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))),
+    );
+    const places = await page.evaluate(() => (window as unknown as { places: number[] }).places);
+    expect([...new Set(places)]).toHaveLength(1);
+  });
+});
+
 /** Holds the next call of a library method until `release`. */
 const hold = (page: Page, what: 'presence' | 'write') =>
   page.evaluate((what) => {
