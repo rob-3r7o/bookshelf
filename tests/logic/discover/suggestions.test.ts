@@ -2,9 +2,16 @@
 import { describe, expect, it } from 'vitest';
 import { BookStatus } from '../../../src/core/constants/enums/book-status';
 import type { DiscoverBook, OwnBook, Reader } from '../../../src/logic/discover/contract';
+import { bestFirst } from '../../../src/logic/discover/engine/choose';
 import { ownScaleOf, signOf } from '../../../src/logic/discover/engine/library';
 import { TUNING } from '../../../src/logic/discover/engine/tuning';
-import { catalogueOf, DATA_DAY, testCatalogue, type BookSpec } from '../../helpers/discover-data';
+import {
+  catalogueOf,
+  DATA_DAY,
+  testCatalogue,
+  testCharts,
+  type BookSpec,
+} from '../../helpers/discover-data';
 import {
   ALL,
   engineWith,
@@ -42,21 +49,21 @@ describe('what the library says about its reader', () => {
     { work: 3, title: 'Winter Hill', author: 'Cleo Cole', readers: 50 },
     { work: 4, title: 'Summer Hill', author: 'Dan Drew', readers: 50 },
   ]);
-  type Say = Partial<OwnBook> | 'not interested';
+  type Say = Partial<OwnBook> | 'nothing' | 'thrown away' | 'not interested';
   /** Whether the first book says more for its neighbour than the second does for its own. */
   const isFirst = (first: Say, second: Say) => {
     const said = [
       { title: 'North Road', author: 'Ann Able', say: first },
       { title: 'South Road', author: 'Ben Baker', say: second },
     ];
+    const saying = (what: Say) => said.filter(({ say }) => say === what);
     const reader = readerWith(
       said.flatMap(({ title, author, say }) =>
-        say === 'not interested' ? [] : [ownBook(title, author, say)],
+        typeof say === 'string' ? [] : [ownBook(title, author, say)],
       ),
       {
-        hidden: said.flatMap(({ title, author, say }) =>
-          say === 'not interested' ? [{ key: '1', title, author }] : [],
-        ),
+        hidden: saying('not interested').map(({ title, author }) => ({ key: '1', title, author })),
+        trashed: saying('thrown away').map(({ title, author }) => ({ title, author, olid: null })),
       },
     );
     const { books } = engineWith({ catalogue: PAIR, reader, tuning: STEADY }).shelf(
@@ -93,6 +100,8 @@ describe('what the library says about its reader', () => {
     ['having read it', 'having it on the list for later', read, later],
     ['having it on the list for later', 'three stars', later, { rating: 30 }],
     ['three stars', '"not interested"', { rating: 30 }, 'not interested'],
+    ['nothing at all', '"not interested"', 'nothing', 'not interested'],
+    ['throwing it away', '"not interested"', 'thrown away', 'not interested'],
     ['"not interested"', 'giving it up', 'not interested', gaveUp],
     ['giving it up', 'two stars', gaveUp, { rating: 20 }],
     ['having read it this month', 'years ago', lately, longAgo],
@@ -278,21 +287,169 @@ describe('what is suggested', () => {
   });
 });
 
+describe('what speaks for a book', () => {
+  /** What is suggested first from a few books without genres that equally many have read. */
+  const firstOf = (specs: Partial<BookSpec>[], own: OwnBook[], tuning = STEADY) => {
+    const catalogue = catalogueOf(
+      specs.map((spec, i) => ({
+        work: i + 1,
+        title: `Title ${'abcdefghij'[i]!.repeat(4)}`,
+        author: `Ann ${'Able Baker Cole Drew Eads Ford Gale Hall Ives Jones'.split(' ')[i]!}`,
+        readers: 50,
+        ...spec,
+      })),
+    );
+    return engineWith({ catalogue, reader: readerWith(own), tuning }).shelf('foryou', ALL, 1)
+      .books[0]!;
+  };
+  const own = (letter: string, changes: Partial<OwnBook> = {}) => {
+    const place = 'abcdefghij'.indexOf(letter);
+    const surname = 'Able Baker Cole Drew Eads Ford Gale Hall Ives Jones'.split(' ')[place]!;
+    return ownBook(`Title ${letter.repeat(4)}`, `Ann ${surname}`, { rating: 50, ...changes });
+  };
+
+  it('are the lists of the library’s books, and those that have one of these in theirs', () => {
+    expect(firstOf([{}, {}, { like: [[1, 30]] }], [own('a')])).toMatchObject({
+      work: 'OL3W',
+      reason: { kind: 'because', title: 'Title aaaa' },
+    });
+    // The other way it counts less.
+    const both = [
+      { like: [[3, 20]] as [number, number][] },
+      { like: [[1, 30]] as [number, number][] },
+      {},
+    ];
+    expect(firstOf(both, [own('a')]).work).toBe('OL3W');
+  });
+
+  it('is an author the reader likes', () => {
+    const letters = ownBook('Letters', 'Ann Cole', { rating: 50 });
+    expect(firstOf([{}, {}, {}], [letters])).toMatchObject({
+      work: 'OL3W',
+      reason: { kind: 'author', name: 'Ann Cole' },
+    });
+  });
+
+  it('is a genre the reader has more of than others', () => {
+    const [crime, science]: Partial<BookSpec>[] = [{ genres: ['crime'] }, { genres: ['science'] }];
+    const specs = [crime!, crime!, crime!, crime!, science!, science!, science!, crime!, science!];
+    expect(
+      firstOf(
+        [science!, ...specs],
+        ['b', 'c', 'd', 'e'].map((letter) => own(letter)),
+      ),
+    ).toMatchObject({ work: 'OL9W', reason: { kind: 'genre', genre: 'crime' } });
+  });
+
+  it('is a little how many read it, also when much is known about the reader', () => {
+    const known = { ...STEADY, evidence: 0.0001 };
+    const like: [number, number][] = [
+      [2, 30],
+      [3, 29],
+    ];
+    expect(firstOf([{ like }, { readers: 40 }, { readers: 70 }], [own('a')], known).work).toBe(
+      'OL3W',
+    );
+    expect(firstOf([{ like }, { readers: 65 }, { readers: 70 }], [own('a')], known).work).toBe(
+      'OL2W',
+    );
+  });
+
+  it('is less for each of several volumes of a series', () => {
+    const volume = (number: number): Partial<BookSpec> => ({
+      author: 'Ann Able',
+      series: ['Alphabet', number],
+      like: [[8, 30]],
+    });
+    const alone: Partial<BookSpec> = { like: [[9, 30]] };
+    const specs = [volume(1), volume(2), volume(3), volume(4), alone, alone, alone, {}, {}];
+    const books = [
+      ...['a', 'b', 'c', 'd'].map((letter) => own(letter, { author: 'Ann Able' })),
+      ...['e', 'f', 'g'].map((letter) => own(letter)),
+    ];
+    // Four volumes say less than three books that have nothing to do with each other.
+    expect(firstOf(specs, books).work).toBe('OL9W');
+    expect(firstOf(specs, books.slice(0, 5)).work).toBe('OL8W');
+  });
+
+  it('is given as the reason in the direction in which it counts', () => {
+    const specs: Partial<BookSpec>[] = [{ like: [[3, 30]] }, {}, { like: [[2, 35]] }];
+    const [leads, isInList] = [own('a'), own('b')];
+    expect(firstOf(specs, [isInList, leads]).reason).toMatchObject({ title: leads.title });
+  });
+
+  it('is its author and not the book, when the library’s book is by the same', () => {
+    const like: [number, number][] = [[2, 30]];
+    expect(firstOf([{ like }, { author: 'Ann Able' }], [own('a')]).reason).toEqual({
+      kind: 'author',
+      name: 'Ann Able',
+    });
+  });
+
+  it('is known by the name the library gives its author next to a book that is known', () => {
+    const [stars, essays] = [
+      ownBook('Come si contano le stelle', 'I. Duarte Costa', { olid: 'OL21W', rating: 30 }),
+      ownBook('Saggi', 'I. Duarte Costa', { rating: 50 }),
+    ];
+    const authors = (books: OwnBook[]) =>
+      works(engineWith({ reader: readerWith(books) }).shelf('authors', ALL, 9).books);
+    expect(authors([stars, essays])).toEqual([22]);
+    expect(authors([essays])).toEqual([]);
+  });
+
+  it('is not many authors the reader likes at once: at most six of twenty for that alone', () => {
+    const NAMES = 'Able Baker Cole Drew Eads Ford Gale Hall Ives Jones Kane Lane Moss Nash'.split(
+      ' ',
+    );
+    const catalogue = catalogueOf([
+      ...NAMES.flatMap((name, i) =>
+        [0, 1, 2].map((n): BookSpec => ({
+          work: 10 * i + n + 1,
+          title: `${name} ${['One', 'Two', 'Three'][n]!}`,
+          author: `Ann ${name}`,
+          readers: 60,
+        })),
+      ),
+      ...MANY_BOOKS,
+    ]);
+    const library = NAMES.map((name) => ownBook(`${name} One`, `Ann ${name}`, { rating: 50 }));
+    const { books } = engineWith({ catalogue, reader: readerWith(library) }).shelf(
+      'foryou',
+      ALL,
+      20,
+    );
+    expect(countOf(books, ({ reason }) => reason?.kind === 'author')).toBe(6);
+    expect(books).toHaveLength(20);
+  });
+
+  it('moves with the day by the book, not by its place in the catalogue', () => {
+    const before = works(forYou([ownWork(1010, { rating: 50 })]));
+    const bestseller = { work: 9, title: 'Everywhere', author: 'Zoe Zorn', readers: 99 };
+    const engine = engineWith({
+      catalogue: catalogueOf([bestseller, ...MANY_BOOKS]),
+      reader: readerWith([ownWork(1010, { rating: 50 })], {
+        trashed: [{ ...bestseller, olid: 'OL9W' }],
+      }),
+    });
+    expect(works(engine.shelf('foryou', ALL, FIRST).books)).toEqual(before);
+  });
+});
+
+describe('bestFirst', () => {
+  it('gives the highest score first, and of the same the lowest number', () => {
+    const score = Float32Array.of(1, 3, 2, 3, 0, 2, 3, -1, 1);
+    expect([...bestFirst(score, (id) => id !== 6)]).toEqual([1, 3, 2, 5, 0, 8]);
+  });
+});
+
 describe('a reader who has only said what they do not want', () => {
   it('gets less of it', () => {
-    const [before, after] = [
-      forYou([]),
-      forYou([], {
-        hidden: [1001, 1002, 1003, 1005].map((work) => ({
-          key: `OL${work}W`,
-          title: '',
-          author: '',
-        })),
-      }),
-    ];
-    expect(share(before, 1)).toBeGreaterThanOrEqual(3);
+    const books = [1001, 1002, 1003].map((work) => ({ ...ownWork(work), key: `OL${work}W` }));
+    // What is in the trash says nothing about the reader.
+    const [before, after] = [forYou([], { trashed: books }, 60), forYou([], { hidden: books }, 60)];
+    expect(share(before, 1)).toBeGreaterThanOrEqual(5);
     expect(share(after, 1)).toBeLessThan(share(before, 1) / 2);
-    expect(after).toHaveLength(FIRST);
+    expect(after).toHaveLength(60);
     // It is no reason for anything.
     expect(after.every(({ reason }) => reason?.kind === 'popular')).toBe(true);
   });
@@ -362,12 +519,12 @@ describe('a book of the library', () => {
   const CATALOGUE: readonly BookSpec[] = [
     ...MANY_BOOKS,
     // The same book once more, under another number.
-    { work: 9001, title: MANY_BOOKS[0]!.title, author: MANY_BOOKS[0]!.author, readers: 3 },
+    { work: 9001, title: MANY_BOOKS[0]!.title, author: MANY_BOOKS[0]!.author, readers: 94 },
     {
       work: 9002,
       title: 'The Little Tide',
       author: 'Ines Solane',
-      readers: 94,
+      readers: 90,
       genres: ['fantasy'],
       like: [[1010, 30]],
     },
@@ -375,7 +532,7 @@ describe('a book of the library', () => {
       work: 9003,
       title: 'The Second Tide',
       author: 'Ines Solane',
-      readers: 60,
+      readers: 93,
       genres: ['fantasy'],
       titles: { it: 'La seconda marea' },
     },
@@ -399,8 +556,10 @@ describe('a book of the library', () => {
       expect(engine.basis().known).toBe(1);
       expect(works(engine.shelf('foryou', ALL, 200).books)).not.toContain(1010);
     }
-    const renamed = { ...book, title: 'Un altro titolo', author: '', olid: 'OL1010W' };
-    expect(suggested([renamed])).not.toContain(1010);
+    for (const olid of ['OL1010W', '/works/OL1010W', ' OL1010W ']) {
+      const renamed = { ...book, title: 'Un altro titolo', author: '', olid };
+      expect(suggested([renamed])).not.toContain(1010);
+    }
   });
 
   it('is not suggested under the other number it has', () => {
@@ -412,7 +571,7 @@ describe('a book of the library', () => {
   });
 
   it('counts once when it is there twice, with the stars of the copy that has some', () => {
-    const [rated, copy] = [ownWork(1010, { rating: 50 }), ownWork(1010)];
+    const [copy, rated] = [ownWork(1010), ownWork(1010, { rating: 50 })];
     const engine = engineWith({ catalogue: manyBooks(), reader: readerWith([copy, rated]) });
     expect(engine.basis()).toMatchObject({ books: 2, known: 2, strongest: [{ id: rated.id }] });
     const reasons = engine.shelf('foryou', ALL, 20).books.map(({ reason }) => reason);
@@ -449,13 +608,40 @@ describe('a book of the library', () => {
         works(engine.shelf(id as 'foryou', ALL, 200).books),
       );
       expect([title, ...all.filter((work) => volumes.includes(work))]).toEqual([title]);
-      expect(engine.basis().known).toBe(1);
+      expect(engine.basis()).toMatchObject({ known: 1, strongest: [{ title }] });
+      const reasons = engine.shelf('foryou', ALL, 20).books.map(({ reason }) => reason);
+      expect(reasons.some((reason) => reason?.kind === 'because' && reason.title === title)).toBe(
+        true,
+      );
     }
-    const trilogy = engineWith({
-      catalogue: manyBooks(),
-      reader: readerWith([ownBook(`${name} Trilogy`, author, { rating: 50 })]),
-    });
-    expect(works(trilogy.shelf('series', ALL, 20).books)).toEqual([1061]);
+    const engineOf = (title: string) =>
+      engineWith({
+        catalogue: manyBooks(),
+        reader: readerWith([ownBook(title, author, { rating: 50 })]),
+      });
+    const next = (title: string) => works(engineOf(title).shelf('series', ALL, 20).books);
+    expect(next(`${name} Trilogy`)).toEqual([1061]);
+    expect(next(`${name} (#1-2)`)).toEqual([1041]);
+    // Neither is a set: years, and a book about the series.
+    expect(engineOf(`${name} 2001-2003`).basis().known).toBe(0);
+    expect(engineOf(`The World of ${name}`).basis().known).toBe(0);
+  });
+
+  it('that is a box set belongs to the series whose name it has in full', () => {
+    const author = 'Per Dahl';
+    const catalogue = catalogueOf(
+      ['Tide', 'Tide Wars'].flatMap((name, i) =>
+        [1, 2, 3, 4].map((number): BookSpec => ({
+          work: 10 * i + number,
+          title: `${name} ${'I'.repeat(number)}`,
+          author,
+          series: [name, number],
+        })),
+      ),
+    );
+    const own = ownBook('Tide Wars Trilogy', author, { rating: 50 });
+    const engine = engineWith({ catalogue, reader: readerWith([own]) });
+    expect(works(engine.shelf('series', ALL, 20).books)).toEqual([14]);
   });
 });
 
@@ -473,6 +659,16 @@ describe('titles', () => {
     expect(titleIn('it-IT')).toContain('Cold Ledger');
     expect(titleIn('en-US')).toContain('Murder at Pier Nine');
     expect(titleIn('pl-PL')).toContain('Murder at Pier Nine');
+  });
+
+  it('are those of the country’s chart when it is in that language', () => {
+    const charts = testCharts('it');
+    charts.books[2] = { ...charts.books[2]!, title: 'Il nono testimone' };
+    const titleIn = (language: string) =>
+      engineWith({ charts, reader: readerWith([], { language }) }).book('OL14W')!.book.title;
+    expect(titleIn('it-IT')).toBe('Il nono testimone');
+    expect(titleIn('en-US')).toBe('The Ninth Witness');
+    expect(titleIn('de-DE')).toBe('The Ninth Witness');
   });
 
   it('of the library’s own books are the library’s', () => {
