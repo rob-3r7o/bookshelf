@@ -36,8 +36,8 @@ export interface Charts {
   /** The day the charts were collected, `YYYY-MM-DD`. */
   updated: string;
   /**
-   * How many days before `updated` the chart was that `was` and `climbing` compare with: 7 after the
-   * first week, if no run was left out. Below 2 there is none, and nothing climbs.
+   * How many days before `updated` the chart was that `was` and `climbing` compare with: 1 on the
+   * second day, 7 after the first week, if no run was left out. 0 when there is none: nothing climbs.
    */
   known: number;
   books: ChartBook[];

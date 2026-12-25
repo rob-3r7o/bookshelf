@@ -64,7 +64,7 @@ export function withToday(days: ChartDays, today: string, books: readonly string
 
 /** What the days before say about today's chart, by its places. */
 export interface Movement {
-  /** How many days ago the day was that `was` is about; below 2 there is none. */
+  /** How many days ago the day was that today is compared with; 0 when there is none. */
   known: number;
   /** The place then, from 1; null when it was not in the chart. */
   was: (number | null)[];
@@ -74,10 +74,14 @@ export interface Movement {
   climbing: number[];
 }
 
-/** Compared is with the day nearest to a week ago, so a run that was left out does no harm. */
+/**
+ * Compared is with the day nearest to a week ago, so a run that was left out does no harm. In the
+ * first days that is a later one, at the very beginning yesterday: charts tremble from day to day,
+ * but what climbs since yesterday is better than nothing.
+ */
 const WEEK = 7;
-/** A day is no comparison: charts tremble. Two weeks and more are not "lately". */
-const COMPARABLE = (age: number) => age >= 2 && age <= 2 * WEEK;
+/** What is longer ago is not "lately". */
+const LONGEST_AGO = 2 * WEEK;
 /** So many days without a chart are not taken for a break. */
 const LONGEST_GAP = 3;
 
@@ -109,7 +113,7 @@ export function movementOf(days: ChartDays, today: string, books: readonly strin
 
   // `before` begins with the latest: of two that are equally near to a week ago, the older is taken.
   const then = before
-    .filter(({ age }) => COMPARABLE(age))
+    .filter(({ age }) => age <= LONGEST_AGO)
     .reduce<(typeof before)[number] | null>(
       (best, day) =>
         best === null || Math.abs(day.age - WEEK) <= Math.abs(best.age - WEEK) ? day : best,
@@ -118,9 +122,10 @@ export function movementOf(days: ChartDays, today: string, books: readonly strin
 
   // In small countries a few copies decide about the lower places, and most of them change every day.
   // So that a book that was missing on that one day is not taken for a new one, the days next to it
-  // count as well: what `was` gives is the best place of the three.
+  // count as well: what `was` gives is the best place of the three. Only yesterday does not count
+  // beside an older day: what came in yesterday is still new.
   const around = before.filter(
-    ({ age }) => then !== null && COMPARABLE(age) && Math.abs(age - then.age) <= 1,
+    ({ age }) => then !== null && (age === then.age || (age > 1 && Math.abs(age - then.age) === 1)),
   );
   const was = books.map((book) => {
     const places = around.flatMap((day) => placeOn(day, book) ?? []);
@@ -148,7 +153,7 @@ export function movementOf(days: ChartDays, today: string, books: readonly strin
           .slice(0, CLIMBING.books);
 
   return {
-    known: then?.age ?? (before.some(({ age }) => age === 1) ? 1 : 0),
+    known: then?.age ?? 0,
     was,
     days: inChart,
     climbing,

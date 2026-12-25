@@ -83,21 +83,22 @@ describe('what the days before say about today', () => {
     });
   });
 
-  it('nothing about climbing on the second', () => {
-    const second = movementOf({ [ago(1)]: chart(100) }, TODAY, chart(100, { 50: 1 }));
-    expect(second).toMatchObject({ known: 1, climbing: [] });
-    expect(second.was.every((place) => place === null)).toBe(true);
-    expect(second.days.every((days) => days === 2)).toBe(true);
+  it('on the second what has climbed since yesterday', () => {
+    const second = movementOf({ [ago(1)]: chart(100) }, TODAY, chart(99, { 50: 1, 701: 20 }));
+    expect(second).toMatchObject({ known: 1, climbing: [0, 19] });
+    expect(second.was.slice(0, 3)).toEqual([50, 1, 2]);
+    expect(second.was[19]).toBeNull();
+    expect(second.days.slice(17, 21)).toEqual([2, 2, 1, 2]);
   });
 
   it('compares with a week ago, before that with the oldest day', () => {
     const days: Record<string, string[]> = {};
-    for (const n of [2, 3, 4, 5, 6, 7, 8, 9]) {
+    for (const n of [1, 2, 3, 4, 5, 6, 7, 8, 9]) {
       // The book was on place 10 + n, n days ago: the day after the compared one was a better one.
       days[ago(n)] = chart(100, { 90: 10 + n });
       const { known, was } = movementOf(days, TODAY, chart(100, { 90: 1 }));
       const age = Math.min(n, 7);
-      expect([known, was[0]], `${n} days`).toEqual([age, 10 + Math.max(2, age - 1)]);
+      expect([known, was[0]], `${n} days`).toEqual([age, 10 + (age < 3 ? age : age - 1)]);
     }
   });
 
@@ -117,16 +118,20 @@ describe('what the days before say about today', () => {
     expect(climbing.map((at) => now[at])).toEqual(['703', '702']);
   });
 
-  it('does not count yesterday as a day about a week ago', () => {
+  it('still takes for climbing on the third day what came up on the second', () => {
     const days = { [ago(1)]: chart(100, { 90: 1 }), [ago(2)]: chart(100, { 90: 70 }) };
-    expect(movementOf(days, TODAY, chart(100, { 90: 1 })).was[0]).toBe(70);
+    const third = movementOf(days, TODAY, chart(100, { 90: 1 }));
+    expect(third).toMatchObject({ known: 2, climbing: [0] });
+    expect(third.was[0]).toBe(70);
   });
 
   it.each([
+    [[1], 1],
+    [[1, 2], 2],
     [[1, 6, 9], 6],
     [[1, 6, 8], 8],
     [[1, 3, 13], 3],
-    // Yesterday is too near and three weeks ago too far.
+    // Three weeks ago is too far, so yesterday is the only one.
     [[1, 20], 1],
     [[16, 20], 0],
   ])('with runs %j days ago compares with %i', (ages, known) => {
