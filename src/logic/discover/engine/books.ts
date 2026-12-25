@@ -6,6 +6,7 @@ import { authorsOf, finderOf, type Finder } from '../../../model/discover/finder
 import { splitAuthors, titleKey } from '../../../model/discover/text-key.ts';
 import { linksOf, type Links } from './links.ts';
 import { peopleOf, type People } from './people.ts';
+import { volumesNamed } from './sets.ts';
 import { versionsIn, type FindVersion, type Version } from './versions.ts';
 
 /** What is worked out once for a catalogue. */
@@ -176,10 +177,19 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
   const inChart = charts?.books ?? [];
   const ofChart = new Int32Array(inChart.length);
   const chartOf = new Int32Array(known).fill(-1);
+  const remember = (cache: Map<string, number>, key: string, find: () => number) => {
+    let id = cache.get(key);
+    if (id === undefined) cache.set(key, (id = find()));
+    return id;
+  };
+  const findKnown = (title: string, author: string) =>
+    remember(index.found, `${title}\n${author}`, () => finder.byName(title, author));
   /** Places in the chart of the books that the catalogue does not have. */
   const others: number[] = [];
   inChart.forEach((book, place) => {
-    const at = book.work === undefined ? -1 : finder.byWork(book.work);
+    let at = book.work === undefined ? -1 : finder.byWork(book.work);
+    // The chart may have been made with another catalogue than the one that is here.
+    if (at < 0) at = findKnown(book.title, book.author);
     ofChart[place] = at >= 0 ? at : known + others.length;
     if (at < 0) others.push(place);
     // Two editions in one chart: the one that is higher up.
@@ -220,15 +230,15 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       isBySame: (other) => authorsIn(data, other).some((author) => authors.includes(author)),
     });
     if (version !== null) versions.set(known + i, version);
+    else {
+      // Who has volumes of a series does not need the box set of it.
+      const of = volumesNamed(index, title, null, authors);
+      if (of.length > 0) versions.set(known + i, { of, whole: true });
+    }
   });
   const foundOther = new Map<string, number>();
   const byApple = new Map(inChart.map(({ id }, place) => [id, ofChart[place]!]));
 
-  const remember = (cache: Map<string, number>, key: string, find: () => number) => {
-    let id = cache.get(key);
-    if (id === undefined) cache.set(key, (id = find()));
-    return id;
-  };
   return {
     index,
     charts,
@@ -252,7 +262,7 @@ export function joinBooks(index: CatalogueIndex, charts: Charts | null): Books {
       const key = `${title}\n${author}`;
       const work = workNumber(olid);
       let at = work > 0 ? finder.byWork(work) : -1;
-      if (at < 0) at = remember(index.found, key, () => finder.byName(title, author));
+      if (at < 0) at = findKnown(title, author);
       const other = remember(foundOther, key, () => otherFinder.byName(title, author));
       return [...(at < 0 ? [] : [at]), ...(other < 0 ? [] : [known + other])];
     },

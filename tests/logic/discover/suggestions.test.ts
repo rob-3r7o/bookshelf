@@ -8,6 +8,7 @@ import { TUNING } from '../../../src/logic/discover/engine/tuning';
 import {
   catalogueOf,
   DATA_DAY,
+  TEST_BOOKS,
   testCatalogue,
   testCharts,
   type BookSpec,
@@ -386,6 +387,15 @@ describe('what speaks for a book', () => {
     });
   });
 
+  it('is not a book that was given up, unless it was liked all the same', () => {
+    const reasons = (rating: number) =>
+      forYou([ownWork(1010, { status: BookStatus.unfinished, rating })]).filter(
+        ({ reason }) => reason?.kind === 'because',
+      );
+    expect(reasons(35)).toEqual([]);
+    expect(reasons(50)[0]?.reason).toMatchObject({ how: 'liked' });
+  });
+
   it('is known by the name the library gives its author next to a book that is known', () => {
     const [stars, essays] = [
       ownBook('Come si contano le stelle', 'I. Duarte Costa', { olid: 'OL21W', rating: 30 }),
@@ -395,6 +405,28 @@ describe('what speaks for a book', () => {
       works(engineWith({ reader: readerWith(books) }).shelf('authors', ALL, 9).books);
     expect(authors([stars, essays])).toEqual([22]);
     expect(authors([essays])).toEqual([]);
+  });
+
+  it('is nobody else who wrote with them, and nobody for books without an author', () => {
+    // Work 14 is by Nadia Brandt and Paul Rey.
+    const catalogue = catalogueOf([
+      ...TEST_BOOKS,
+      { work: 41, title: 'Rey Alone', author: 'Paul Rey', readers: 40 },
+      { work: 42, title: 'Voss Again', author: 'Clara Voss', readers: 40 },
+    ]);
+    const authors = (books: OwnBook[]) =>
+      works(engineWith({ catalogue, reader: readerWith(books) }).shelf('authors', ALL, 20).books);
+    const byOne = [
+      ownBook('The Ninth Witness', 'Nadia Brandt', { rating: 30 }),
+      ownBook('Not Known', 'Nadia Brandt', { rating: 50 }),
+    ];
+    expect(authors(byOne)).toEqual([13]);
+    const byNobody = [
+      ownBook('The Silent Ferry', '', { olid: 'OL12W', rating: 30 }),
+      ownBook('Not Known', '', { rating: 50 }),
+      ownBook('Not Known Either', '', { rating: 50 }),
+    ];
+    expect(authors(byNobody)).toEqual([]);
   });
 
   it('is not many authors the reader likes at once: at most six of twenty for that alone', () => {
@@ -625,6 +657,58 @@ describe('a book of the library', () => {
     // Neither is a set: years, and a book about the series.
     expect(engineOf(`${name} 2001-2003`).basis().known).toBe(0);
     expect(engineOf(`The World of ${name}`).basis().known).toBe(0);
+  });
+
+  it('without an author is not suggested, whichever of that title it is', () => {
+    expect(suggested([ownBook('The Second Tide', '')])).not.toContain(9003);
+    expect(suggested([ownBook('La seconda marea', ' ')])).not.toContain(9003);
+    expect(suggested([ownBook('', '')])).toEqual(suggested([ownBook('Something Else', '')]));
+  });
+
+  it('is known in a chart that was made with another catalogue', () => {
+    const charts = testCharts();
+    for (const book of charts.books) delete book.work;
+    // The number of a work that the catalogue does not have any more.
+    charts.books[2]!.work = 7777;
+    const engine = engineWith({
+      charts,
+      reader: readerWith([ownBook('The Ninth Witness', 'Nadia Brandt')]),
+    });
+    expect(works(engine.shelf('climbing', ALL, 20).books)).toContain(1);
+    const chart = engine.shelf('charts', ALL, 20).books;
+    expect(chart.find(({ work }) => work === 'OL14W')?.own).not.toBeNull();
+    // Hidden by one number, it is hidden by the other.
+    const { title, author } = TEST_BOOKS[0]!;
+    engine.setReader(
+      readerWith([], { hidden: [{ key: 'OL1W', title, author: author as string }] }),
+    );
+    for (const id of ['climbing', 'charts', 'foryou'] as const)
+      expect(titles(engine.shelf(id, ALL, 50).books)).not.toContain(title);
+  });
+
+  it('that is a volume keeps the box set of its series in a chart from being suggested', () => {
+    const { author, series } = MANY_BOOKS[0]!;
+    const title = `${series![0].replace(' Cycle', '')} Saga Collection: Books 1 - 4`;
+    const charts = testCharts();
+    Object.assign(charts.books[1]!, { title, author, genre: 1 });
+    const shelvesOf = (books: OwnBook[]) => {
+      const engine = engineWith({ catalogue: manyBooks(), charts, reader: readerWith(books) });
+      return (['foryou', 'authors', 'climbing', 'new'] as const).filter((id) =>
+        titles(engine.shelf(id, ALL, 200).books).includes(title),
+      );
+    };
+    expect(shelvesOf([])).toContain('climbing');
+    expect(shelvesOf([ownWork(1021, { rating: 50 })])).toEqual([]);
+    // And who has the box set needs none of its volumes, although the chart knows it.
+    const engine = engineWith({
+      catalogue: manyBooks(),
+      charts,
+      reader: readerWith([ownBook(title, author as string, { rating: 50 })]),
+    });
+    const all = (['foryou', 'series', 'authors', 'popular'] as const).flatMap((id) =>
+      works(engine.shelf(id, ALL, 200).books),
+    );
+    expect(all.filter((work) => [1001, 1021, 1041, 1061].includes(work))).toEqual([]);
   });
 
   it('that is a box set belongs to the series whose name it has in full', () => {

@@ -53,7 +53,7 @@ interface Session {
   /** The files it has, with the time the site was last asked for a newer one. */
   readonly has: Map<DataFile['kind'], number>;
   /** The files that are being fetched for it. */
-  readonly running: Map<string, Promise<void>>;
+  readonly running: Map<DataFile, Promise<void>>;
   /** Resolves when it has crashed: nobody has to wait for its files then. */
   readonly ended: Promise<void>;
   end(): void;
@@ -190,20 +190,21 @@ export function createDiscoverStore({
           changeTimer = undefined;
           if (session !== null && open > 0) void update(session);
         },
-        Math.max(SOON_MS, toldAt + PAUSE_MS - now()),
+        // Not for hours when the clock was set back.
+        Math.min(PAUSE_MS, Math.max(SOON_MS, toldAt + PAUSE_MS - now())),
       );
     };
 
     // ---- The files
 
-    const allFiles = (): DataFile[] => [
-      { kind: 'catalogue' },
-      { kind: 'charts', country: get().country },
-      { kind: 'trending' },
-    ];
-    /** Something newer for a country that is no longer chosen comes too late. */
+    const catalogueFile: DataFile = { kind: 'catalogue' };
+    const trendingFile: DataFile = { kind: 'trending' };
+    /** Another object for every choice: who goes back to a country begins anew with its chart. */
+    let chartsFile: DataFile = { kind: 'charts', country: countryNow() };
+    const allFiles = (): DataFile[] => [catalogueFile, chartsFile, trendingFile];
+    /** What comes for a choice that was changed comes too late. */
     const isWanted = (s: Session, file: DataFile) =>
-      session === s && (file.kind !== 'charts' || file.country === get().country);
+      session === s && (file.kind !== 'charts' || file === chartsFile);
     const isDue = (s: Session, file: DataFile) =>
       // Also after the clock was set back.
       Math.abs(now() - (s.has.get(file.kind) ?? -Infinity)) >= LOOK_EVERY_MS;
@@ -254,9 +255,8 @@ export function createDiscoverStore({
     /** Asks the site for a newer file; without one, what there is stays. */
     const refresh = (s: Session, file: DataFile): Promise<void> => {
       const { running } = s;
-      const name = file.kind === 'charts' ? file.country : file.kind;
-      const work = running.get(name) ?? download(s, file).finally(() => running.delete(name));
-      running.set(name, work);
+      const work = running.get(file) ?? download(s, file).finally(() => running.delete(file));
+      running.set(file, work);
       return work;
     };
     const download = async (s: Session, file: DataFile): Promise<void> => {
@@ -336,7 +336,9 @@ export function createDiscoverStore({
         isKept: false,
       };
       session = s;
-      set({ country: countryNow() });
+      const country = countryNow();
+      chartsFile = { kind: 'charts', country };
+      set({ country });
       settle(s, allFiles());
       if (open === 0) endLater();
       return s;
@@ -404,6 +406,21 @@ export function createDiscoverStore({
       void update(session);
       void lookAgain(session);
     };
+    /** Until the chart of another country is there, or has failed, the pages keep what they show. */
+    const followCountry = () => {
+      const country = countryNow();
+      const s = session;
+      if (country === get().country || s === null) return;
+      const file: DataFile = { kind: 'charts', country };
+      chartsFile = file;
+      set({ country, charts: 'loading' });
+      s.has.delete('charts');
+      void s.engine
+        .forgetCharts()
+        .then(() => fill(s, file))
+        .then((has) => (has ? publish(s) : undefined))
+        .catch(() => undefined);
+    };
     const retry = () => {
       if (session === null) begin();
       else if (get().catalogue === 'failed' || get().charts === 'failed') {
@@ -416,6 +433,8 @@ export function createDiscoverStore({
     };
     const follow = (): (() => void) => {
       clearTimeout(endTimer);
+      // Restored settings may have brought another one while no page was open.
+      followCountry();
       retry();
       wake();
       const stops = [
@@ -425,17 +444,7 @@ export function createDiscoverStore({
         language.subscribe(changed),
         prefs.subscribe((state, before) => {
           if (state.hidden !== before.hidden) changed();
-          const country = countryNow();
-          const s = session;
-          if (country === get().country || s === null) return;
-          set({ country, charts: 'loading' });
-          s.has.delete('charts');
-          // Until the chart is there, or has failed, the pages keep what they show.
-          void s.engine
-            .forgetCharts()
-            .then(() => fill(s, { kind: 'charts', country }))
-            .then((has) => (has ? publish(s) : undefined))
-            .catch(() => undefined);
+          followCountry();
         }),
         onReturn(wake),
       ];
