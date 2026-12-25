@@ -399,7 +399,7 @@ export const NOT_THEIR_GENRES: ReadonlyMap<number, readonly Genre[]> = new Map<n
 
 /** Works whose cover at Open Library is an empty page or not theirs: the app draws one. */
 export const NO_COVER: ReadonlySet<number> = new Set([
-  24685844, 27973653, 15236170, 18946626, 37838306, 19662996, 21351323, 629344,
+  24685844, 27973653, 15236170, 18946626, 37838306, 19662996, 21351323, 629344, 13009717, 27279506,
 ]);
 
 /** Works whose item at Wikidata is about another book that no other rule finds. */
