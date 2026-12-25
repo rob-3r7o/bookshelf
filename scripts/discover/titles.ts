@@ -294,6 +294,22 @@ const saysMore = (title: string, english: string, language: TitleLanguage): bool
 const isEnglishLabel = (title: string, label: string | undefined): boolean =>
   titleKey(title) === titleKey(label ?? '') && languagesOf(title).join() === 'en';
 
+/** "Eva Luna racconta", "American Psyco": where others use the English title, this is no better one. */
+function isVariant(title: string, english: string, language: TitleLanguage): boolean {
+  const [key, own] = [titleKey(title), titleKey(english)];
+  if (key.startsWith(`${own} `)) return true;
+  // "Les étrangers" for "Strangers" is no slip.
+  if (ARTICLES[language].test(title)) return false;
+  if (own.length < 7 || Math.abs(key.length - own.length) > 1) return false;
+  let start = 0;
+  while (start < key.length && key[start] === own[start]) start++;
+  const rest = (text: string, skipped: number) => text.slice(start + skipped);
+  return (
+    key !== own &&
+    [rest(key, 1), rest(key, 0)].some((one) => one === rest(own, 1) || one === rest(own, 0))
+  );
+}
+
 /** Whether Wikidata or the Wikipedia of that language has a title that is not the English one. */
 export const isTranslated = (
   english: string,
@@ -361,6 +377,7 @@ export function translatedTitles(
     const title = plainTitle(own).replace(/(?<=\p{Ll}{3})\.$/u, '');
     const key = titleKey(title);
     if (key.length < 2 || !saysMore(title, book.title, language) || !isOwn(title)) continue;
+    if (said.length > 0 && isVariant(title, book.title, language)) continue;
     // Bound together, or a guide: "Dune / Dune Messiah".
     if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(own)) continue;
     if (!mayBeIn(title, language) || isElsewhere(title)) continue;

@@ -163,6 +163,16 @@ describe('titles in other languages', () => {
     expect(titles({ articles: { it: 'Marea bassa', de: 'Den lille tidevand' } })).toEqual({});
   });
 
+  it('are not a variant of the English one that everybody else uses', () => {
+    const of = (title: string, labels: Translations['labels'] = { it: 'Night Tide' }) =>
+      titles({ labels, editions: { it: { title, subtitle: '' } } }).it;
+    expect(of('Night Tide racconta')).toBeUndefined();
+    expect(of('Nigt Tide')).toBeUndefined();
+    expect(of('Marea notturna')).toBe('Marea notturna');
+    // Nothing says that it has the English title there.
+    expect(of('Night Tide racconta', {})).toBe('Night Tide racconta');
+  });
+
   it('may differ from the English one by the article alone', () => {
     const hobbit = (known: Partial<Translations>) =>
       translatedTitles(
