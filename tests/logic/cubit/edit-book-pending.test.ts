@@ -205,6 +205,59 @@ describe('pending downloads of a prefilled draft', () => {
   });
 });
 
+describe('a suggestion of Discover (phase 10)', () => {
+  const PATH = 'Publication/v4/aa/bb/cc/9004/cover.jpg';
+
+  it("downloads Apple's picture, unless there is Open Library's cover", async () => {
+    for (const [pending, target] of [
+      [{ appleCover: PATH }, { apple: PATH }],
+      [{ coverId: 12, appleCover: PATH }, { coverId: 12 }],
+    ] as const) {
+      const downloadCover = vi.fn(() => Promise.resolve(found()));
+      const { store } = draftWith(pending, {
+        downloader: { downloadCover, fetchDescription: vi.fn() },
+      });
+      store.getState().start();
+      await flush();
+      expect(downloadCover).toHaveBeenCalledWith(target, expect.any(AbortSignal));
+      expect(store.getState().coverAction).toEqual({ kind: 'set', bytes: COVER });
+    }
+  });
+
+  it('takes the description from its own source, not from the work, and keeps typed text', async () => {
+    let resolve!: (r: DescriptionResult) => void;
+    let signal: AbortSignal | undefined;
+    const describe = (s: AbortSignal) => {
+      signal = s;
+      return new Promise<DescriptionResult>((r) => (resolve = r));
+    };
+    const fetchDescription = vi.fn();
+    const downloader = { downloadCover: vi.fn(), fetchDescription };
+
+    const one = draftWith({ work: 'OL1W', describe }, { downloader });
+    one.store.getState().start();
+    resolve({ kind: 'found', description: 'As the page showed it.' });
+    await flush();
+    expect(one.store.getState().draft.description).toBe('As the page showed it.');
+    expect(one.store.getState().dirty).toBe(false);
+    expect(fetchDescription).not.toHaveBeenCalled();
+
+    const two = draftWith({ describe }, { downloader });
+    two.store.getState().start();
+    two.store.getState().setDescription('Mine');
+    resolve({ kind: 'found', description: 'Late' });
+    await flush();
+    expect(two.store.getState().draft.description).toBe('Mine');
+
+    const three = draftWith({ describe }, { downloader });
+    three.store.getState().start()();
+    expect(signal!.aborted).toBe(true);
+    resolve({ kind: 'found', description: 'Closed' });
+    await flush();
+    expect(three.store.getState().draft.description).toBeNull();
+  });
+});
+
 describe('saving while a cover downloads', () => {
   async function repo() {
     return new Repository(await memoryLibrary());
