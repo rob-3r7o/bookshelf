@@ -9,20 +9,23 @@ export interface People {
 }
 
 /**
- * For each name of an author who has several, the one that stands for all: that of most of their
- * books. It is Stephen King for Richard Bachman, but Lemony Snicket and not Daniel Handler, and never
+ * For each name of an author who has several, the one that stands for all: that whose books
+ * have the most readers together. It is Stephen King for Richard Bachman, but Lemony Snicket and not Daniel Handler, and never
  * a name that no book has.
  */
-export function onePerson({ author, pen = [] }: Catalogue): ReadonlyMap<number, number> {
+export function onePerson({ author, readers, pen = [] }: Catalogue): ReadonlyMap<number, number> {
   const person = new Map<number, number>();
   if (pen.length === 0) return person;
-  const books = new Map<number, number>();
-  for (const name of author.flat()) books.set(name, (books.get(name) ?? 0) + 1);
+  const known = new Map<number, number>();
+  author.forEach((one, at) => {
+    // One more for each book, so that a name with a book is always before one without.
+    for (const name of [one].flat()) known.set(name, (known.get(name) ?? 0) + readers[at]! + 1);
+  });
   const all = new Map<number, number[]>();
   for (const [name, main] of pen) all.set(main, [...(all.get(main) ?? [main]), name]);
-  const booksOf = (name: number) => books.get(name) ?? 0;
+  const readersOf = (name: number) => known.get(name) ?? 0;
   for (const group of all.values()) {
-    const best = group.reduce((one, other) => (booksOf(other) > booksOf(one) ? other : one));
+    const best = group.reduce((one, other) => (readersOf(other) > readersOf(one) ? other : one));
     for (const name of group) person.set(name, best);
   }
   return person;
