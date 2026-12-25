@@ -99,14 +99,19 @@ describe('sections', () => {
     expect(sectionOfPath('/search')).toBe('books');
     expect(sectionOfPath('/similar/tag/x')).toBe('books');
     expect(sectionOfPath('/display')).toBe('books');
+    expect(sectionOfPath('/discover')).toBe('discover');
+    expect(sectionOfPath(paths.discoverShelf('climbing'))).toBe('discover');
+    expect(sectionOfPath(paths.discoverBook('OL45883W'))).toBe('discover');
     expect(sectionOfPath('/statistics')).toBe('statistics');
     expect(sectionOfPath('/trash')).toBe('trash');
     expect(sectionOfPath('/settings')).toBe('settings');
     expect(sectionOfPath('/statisticsx')).toBe('books');
   });
 
-  it('shows the phone bottom bar only on Books and Statistics', () => {
+  it('shows the phone bottom bar only on Books, Discover and Statistics', () => {
     expect(showsBottomNav('/')).toBe(true);
+    expect(showsBottomNav('/discover')).toBe(true);
+    expect(showsBottomNav('/discover/about')).toBe(false);
     expect(showsBottomNav('/statistics')).toBe(true);
     expect(showsBottomNav('/trash')).toBe(false);
     expect(showsBottomNav('/book/1')).toBe(false);

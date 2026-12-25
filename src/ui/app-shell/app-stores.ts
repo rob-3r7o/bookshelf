@@ -61,6 +61,7 @@ import {
   createBackupReminderStore,
   type BackupReminderState,
 } from '../../logic/backup-reminder-store';
+import { createDiscoverPrefs, type DiscoverPrefsState } from '../../logic/discover/discover-prefs';
 import { createLibraryJobStore, type LibraryJobState } from '../../logic/library-job-store';
 import {
   createMissingCoversStore,
@@ -94,6 +95,8 @@ export interface AppStores {
   jobs: StoreApi<LibraryJobState>;
   missingCovers: StoreApi<MissingCoversState>;
   backupReminder: StoreApi<BackupReminderState>;
+  /** The reader's choices for Discover; its pages have a store of their own, made when they open. */
+  discoverPrefs: StoreApi<DiscoverPrefsState>;
   /** Whether the welcome screen may still be shown. */
   welcome: StoreApi<WelcomeState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
@@ -132,6 +135,7 @@ export function createAppStores(
       return browserMissingCoversDeps(new Repository(lib), lib.events);
     }),
     backupReminder,
+    discoverPrefs: createDiscoverPrefs(prefs),
     welcome: createWelcomeBloc(prefs),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
@@ -198,5 +202,7 @@ export const useLibraryJobs = <T>(selector: (state: LibraryJobState) => T): T =>
   useStore(useAppStores().jobs, selector);
 export const useMissingCovers = <T>(selector: (state: MissingCoversState) => T): T =>
   useStore(useAppStores().missingCovers, selector);
+export const useDiscoverPrefs = <T>(selector: (state: DiscoverPrefsState) => T): T =>
+  useStore(useAppStores().discoverPrefs, selector);
 export const useBackupReminder = <T>(selector: (state: BackupReminderState) => T): T =>
   useStore(useAppStores().backupReminder, selector);

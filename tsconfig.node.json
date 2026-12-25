@@ -13,6 +13,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
+    "erasableSyntaxOnly": true,
     "types": ["node"]
   },
   "include": [
@@ -20,6 +21,7 @@
     "vitest.config.ts",
     "vitest.live.config.ts",
     "playwright.config.ts",
-    "scripts/licences.ts"
+    "scripts/licences.ts",
+    "scripts/discover"
   ]
 }

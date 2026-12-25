@@ -31,6 +31,14 @@ const loadStatistics = () => import('../statistics-screen/statistics-screen');
 const loadOlSearch = () => import('../search-ol-screen/search-ol-screen');
 const loadOlEditions = () => import('../search-ol-editions-screen/search-ol-editions-screen');
 
+/** Discover brings its own texts and most of what is known about books. */
+const loadDiscover = () => import('../discover-screen/discover-pages');
+const discoverPage = (path: string, page: keyof Awaited<ReturnType<typeof loadDiscover>>) => ({
+  path: `discover${path}`,
+  hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+  lazy: async () => ({ Component: (await loadScreen(loadDiscover))[page] }),
+});
+
 /** The screens under Settings are visited rarely, so each loads when first opened. */
 const settingsScreen = (path: string, load: () => Promise<ComponentType>): RouteObject => ({
   path: `settings/${path}`,
@@ -69,6 +77,11 @@ export const appRoutes: RouteObject[] = [
               Component: (await loadScreen(loadOlEditions)).SearchOlEditionsScreen,
             }),
           },
+          discoverPage('', 'DiscoverScreen'),
+          discoverPage('/shelf/:shelf', 'ShelfScreen'),
+          discoverPage('/book/:key', 'DiscoverBookScreen'),
+          discoverPage('/hidden', 'HiddenBooksScreen'),
+          discoverPage('/about', 'AboutDiscoverScreen'),
           { path: 'trash', element: <TrashScreen /> },
           { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
           { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
