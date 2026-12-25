@@ -98,11 +98,19 @@ export const withTwoNames = (rated: readonly Rated[]): string[] => [
   ),
 ];
 
-/** Clear cases, a pen name and the main name; Wikidata adds others, and does not know all of these. */
+/**
+ * Clear cases, a pen name and the main name, or two ways to write a name that are too far apart to be
+ * seen as one. Wikidata adds others, and does not know all of these.
+ */
 const KNOWN_PENS: readonly (readonly [pen: string, main: string])[] = [
+  ['Alisa Valdes', 'Alisa Valdes-Rodriguez'],
   ['Brian Coffey', 'Dean Koontz'],
+  ['Brother Lawrence', 'Brother Lawrence of the Resurrection'],
   ['David Axton', 'Dean Koontz'],
+  ['Dick Winters', 'Richard D. Winters'],
   ['Geoffrey Crayon', 'Washington Irving'],
+  ['H.G. Bissinger', 'Buzz Bissinger'],
+  ['J. Sheridan Le Fanu', 'Sheridan Le Fanu'],
   ['J.D. Robb', 'Nora Roberts'],
   ['Jack Higgins', 'Henry Patterson'],
   ['K.R. Dwyer', 'Dean Koontz'],
@@ -117,6 +125,11 @@ const KNOWN_PENS: readonly (readonly [pen: string, main: string])[] = [
   ['Richard Bachman', 'Stephen King'],
   ['Richard Paige', 'Dean Koontz'],
   ['Robert Galbraith', 'J.K. Rowling'],
+  ['Tayeb Salih', 'al-Ṭayyib Ṣāliḥ'],
+  [
+    'The Church of Jesus Christ of Latter-day Saints',
+    'Church of Jesus Christ of Latter-day Saints',
+  ],
 ];
 
 /**
