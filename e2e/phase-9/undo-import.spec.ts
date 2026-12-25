@@ -183,6 +183,8 @@ for (const vp of [
       await page.keyboard.press('Enter');
       const undo = button(importReport(page), 'Undo last import');
       await tabTo(undo);
+      // It is there at once, and works when the library has been read.
+      await expect(undo).not.toHaveAttribute('aria-disabled', 'true');
       await page.keyboard.press('Enter');
       await expect(button(question(page), 'Cancel')).toBeFocused();
       await page.keyboard.press('Escape');
