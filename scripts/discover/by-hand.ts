@@ -1,6 +1,7 @@
 // What somebody has seen in the catalogue and set right by hand. One line and one run of the workflow
 // "now" are enough for the next find: the number stands in the address of the work at Open Library,
 // openlibrary.org/works/OL1322561W. No Dart counterpart.
+import type { Genre } from '../../src/model/discover/genres.ts';
 import type { TitleLanguage } from '../../src/model/discover/catalogue.ts';
 
 /** Works that are never shown, wherever they come from. */
@@ -69,6 +70,10 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
   [15619778, 'HHhH'],
   [41322, 'The Homework Machine'],
   [134639, 'Wild Mountain Thyme'],
+  [1338196, 'El príncipe destronado'],
+  [72398, 'Secret Admirer'],
+  [19721157, 'Harry Potter: A History of Magic'],
+  [25920782, 'The Fear'],
   [262667, 'The Cassandra Compact'],
   [20161699, 'It’s Trevor Noah: Born a Crime'],
   [10430871, 'Das Brot der frühen Jahre'],
@@ -200,6 +205,9 @@ export const TRANSLATIONS: ReadonlyMap<
   [457174, { de: 'Wut' }],
   [21181790, { de: 'Das Ende von allem' }],
   [587843, { fr: 'Les Floods' }],
+  [61462, { it: 'Le mamme sono brave a...' }],
+  [21747086, { fr: 'Un bébé pour Rosemary' }],
+  [818129, { fr: 'L’Idée géniale de Kristy' }],
   [134382, { de: 'Blinder Passagier' }],
   [15094220, { es: 'La noche del muñeco viviente III' }],
   [3951517, { de: 'Die Selbstmord-Schwestern' }],
@@ -367,14 +375,18 @@ export const WRONG_TITLES: ReadonlyMap<
   [5819891, { es: 'Pack Eragon - Eldest - Tapa Dura' }], // Eragon & Eldest
 ]);
 
-/** Books for adults that Open Library's subjects make children's books. */
-export const NOT_FOR_CHILDREN: ReadonlySet<number> = new Set([
-  893807, // A Simple Heart
+/** Genres that Open Library's subjects give a book wrongly. */
+export const NOT_THEIR_GENRES: ReadonlyMap<number, readonly Genre[]> = new Map<number, Genre[]>([
+  [893807, ['children']], // A Simple Heart
+  [19738261, ['children', 'comics']], // How to Write an Autobiographical Novel
+  [38909152, ['children']], // The Norton Anthology of American Literature
+  [938685, ['children']], // Leyendas de Guatemala
+  [20801210, ['children']], // Disability Visibility
 ]);
 
-/** Works whose cover at Open Library is an empty page or a placeholder: the app draws one. */
+/** Works whose cover at Open Library is an empty page or not theirs: the app draws one. */
 export const NO_COVER: ReadonlySet<number> = new Set([
-  24685844, 27973653, 15236170, 18946626, 37838306,
+  24685844, 27973653, 15236170, 18946626, 37838306, 19662996, 21351323, 629344,
 ]);
 
 /** Works whose item at Wikidata is about another book that no other rule finds. */
