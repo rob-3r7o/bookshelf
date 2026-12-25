@@ -13,8 +13,10 @@ import type {
   BookPage,
   DataDates,
   DataFile,
+  DiscoverBook,
   DiscoverFilters,
   Feed,
+  OwnBook,
   Reader,
   Shelf,
   ShelfId,
@@ -24,7 +26,7 @@ import type { Choice } from './engine/choose.ts';
 import { describe } from './engine/describe.ts';
 import { HIDDEN, OWN, readLibrary, TRASHED } from './engine/library.ts';
 import { followSeries } from './engine/series.ts';
-import { groundsFor, shelfOf, type World } from './engine/shelves.ts';
+import { groundsFor, ownNumber, shelfOf, type World } from './engine/shelves.ts';
 import { favouriteGenres, tasteOf } from './engine/taste.ts';
 import { TUNING, type Tuning } from './engine/tuning.ts';
 
@@ -157,18 +159,13 @@ export function createEngine(tuning: Tuning = TUNING): LocalEngine {
     },
     book(key) {
       const now = worldNow();
-      const own = /^own-(\d+)$/.exec(key);
-      if (own !== null) {
-        const id = Number(own[1]);
-        if (!now.library.reader.books.some((book) => book.id === id)) return null;
-        return { book: describe(now, { id: -1 - id, reason: null }), similar: [] };
-      }
+      if (key.startsWith('own-')) return ownPage(now, Number(key.slice(4)));
       const id = now.books.byKey(key);
       if (id < 0) return null;
       const reason = now.library.taken[id] === 0 ? (groundsFor(now, id)[0]?.reason ?? null) : null;
       return {
         book: describe(now, { id, reason }),
-        similar: show(similarTo(now, id).map((each) => ({ id: each, reason: null }))),
+        similar: similarTo(now, id),
       };
     },
     basis() {
@@ -191,36 +188,50 @@ export function createEngine(tuning: Tuning = TUNING): LocalEngine {
   };
 }
 
-/**
- * What the readers of a book also liked: more of the same series or author comes last. For a book
- * that only the chart has, what the readers of its author's other books liked.
- */
-function similarTo({ books, library }: World, id: number): number[] {
+/** The page of a book of the library, whether or not one of the files knows it. */
+function ownPage(world: World, ownId: number): BookPage | null {
+  const { library } = world;
+  const own = library.reader.books.find((book) => book.id === ownId);
+  if (own === undefined) return null;
+  const id = library.numbers.get(ownId)![0] ?? ownNumber(own);
+  return { book: describe(world, { id, reason: null }, own), similar: similarTo(world, id, own) };
+}
+
+/** The most read books of these authors say what a book is like that the catalogue does not know. */
+const MOST_READ = 5;
+
+/** What the readers of a book also liked: more of the same series or author comes last. */
+function similarTo(world: World, id: number, own?: OwnBook): DiscoverBook[] {
+  const { books, library } = world;
   const { links, seriesOf } = books.index;
-  const authors = books.authorsAt(id);
+  const isKnown = id >= 0 && id < books.known;
+  const authors = id < 0 ? library.authors.get(own!.id)! : books.authorsAt(id);
   const isBy = (other: number) => books.authorsAt(other).some((author) => authors.includes(author));
-  const from: number[] = [];
-  if (id < books.known) from.push(id);
-  else
-    for (let other = 0; other < books.known && from.length < 5; other++)
-      if (isBy(other)) from.push(other);
+  /** Of a box set: nobody needs its volumes too. */
+  const volumes = (own && library.sets.get(own.id)) ?? [];
+  let from = isKnown ? [id] : volumes.slice(0, 1);
+  if (from.length === 0 && authors.length > 0)
+    for (let other = 0; other < books.known && from.length < MOST_READ; other++)
+      if (isBy(other)) from = [...from, other];
+
   const strength = new Map<number, number>();
+  const add = (other: number, value: number) =>
+    strength.set(other, (strength.get(other) ?? 0) + value);
   for (const each of from) {
-    // The author's most read books are similar themselves when the book is unknown.
-    if (each !== id) strength.set(each, (strength.get(each) ?? 0) + 1);
-    for (let slot = links.start[each]!; slot < links.start[each + 1]!; slot++) {
-      const other = links.to[slot]!;
-      strength.set(other, (strength.get(other) ?? 0) + links.there[slot]!);
-    }
+    add(each, 1);
+    for (let slot = links.start[each]!; slot < links.start[each + 1]!; slot++)
+      add(links.to[slot]!, links.there[slot]!);
   }
+  const isLeftOut = (other: number) =>
+    other === id ||
+    volumes.includes(other) ||
+    ((library.taken[other]! & (HIDDEN | TRASHED)) !== 0 && (library.taken[other]! & OWN) === 0);
   const isSame = (other: number) =>
-    (id < books.known && seriesOf[other]! >= 0 && seriesOf[other] === seriesOf[id]) || isBy(other);
-  const isRefused = (other: number) =>
-    (library.taken[other]! & (HIDDEN | TRASHED)) !== 0 && (library.taken[other]! & OWN) === 0;
+    (isKnown && seriesOf[other]! >= 0 && seriesOf[other] === seriesOf[id]) || isBy(other);
   return [...strength.keys()]
-    .filter((other) => other !== id && !isRefused(other))
+    .filter((other) => !isLeftOut(other))
     .map((other) => ({ other, same: isSame(other), strength: strength.get(other)! }))
     .sort((a, b) => Number(a.same) - Number(b.same) || b.strength - a.strength || a.other - b.other)
     .slice(0, SIMILAR)
-    .map(({ other }) => other);
+    .map(({ other }) => describe(world, { id: other, reason: null }));
 }

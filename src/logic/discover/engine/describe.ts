@@ -78,12 +78,16 @@ function titleOf({ books, library }: World, id: number, own: OwnBook | undefined
   return chart !== null && spoken.includes(language) ? chart.title : data.title[id]!;
 }
 
-export function describe(world: World, { id, reason }: Choice): DiscoverBook {
+/** `own`: the copy that is meant, when the library has several. */
+export function describe(
+  world: World,
+  { id, reason }: Choice,
+  own = world.library.copies.get(id),
+): DiscoverBook {
   const { books, library, series } = world;
   if (id < 0) return describeOwn(world, -1 - id);
-  const own = library.copies.get(id);
   // A box set is not one of its volumes.
-  const copy = own !== undefined && library.sets.has(own.id) ? undefined : own;
+  const copy = own !== undefined && library.numbers.get(own.id)!.includes(id) ? own : undefined;
   const chart = books.chartAt(id);
   const isKnown = id < books.known;
   const { data } = books.index;

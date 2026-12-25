@@ -173,7 +173,7 @@ export function followSeries(books: Books, library: Library): Series {
     isBegun: (id) => (states.get(seriesOf[id]!)?.reached ?? -1) >= 0,
     nameOf(id) {
       const own = library.copies.get(id);
-      if (own?.series && own.seriesNumber !== null && !library.sets.has(own.id))
+      if (own?.series && own.seriesNumber !== null && library.numbers.get(own.id)!.includes(id))
         return { name: own.series, number: own.seriesNumber };
       const series = id < books.known ? seriesOf[id]! : -1;
       if (series < 0) return null;
