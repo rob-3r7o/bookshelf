@@ -53,6 +53,9 @@ export interface Rated {
   doubles: RatedBook[];
 }
 
+/** "The Lord of the Rings" has a quarter of its first volume's readers, a box a fortieth. */
+const LEAST_OF_WHOLE = 0.05;
+
 /** `works` and `doubles` as find-works.ts gives them. */
 export function chooseRated(
   books: readonly RatedBook[],
@@ -78,8 +81,10 @@ export function chooseRated(
     if (series !== null && series.last > series.first) {
       // Several volumes in one are a book of their own only when that is how it is known: "The Lord
       // of the Rings", or more read than its parts, such as "The Once and Future King".
-      const isWhole = titleKey(title) === titleKey(series.name);
-      if (!isWhole && book.ratings < (volumes.get(series.name) ?? 0)) {
+      const most = volumes.get(series.name) ?? 0;
+      const isWhole =
+        titleKey(title) === titleKey(series.name) && book.ratings >= most * LEAST_OF_WHOLE;
+      if (!isWhole && book.ratings < most) {
         leftOut.add('rated: several volumes', title);
         continue;
       }

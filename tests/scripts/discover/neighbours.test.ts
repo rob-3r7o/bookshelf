@@ -131,6 +131,29 @@ describe('the lists of similar books', () => {
     expect(alone).toEqual(['Night']);
   });
 
+  it('have what readers liked before new books that only seem to be alike', () => {
+    const books = [
+      book('Alone', 'Jon Reed'),
+      book('Close', 'Ann Lee'),
+      book('Far', 'Clara Voss'),
+      book('New', 'Paul Rey'),
+      book('His New One', 'Jon Reed'),
+      ...[1, 2, 3, 4].map((n) => book(`Twin ${n}`, `Tom Baker ${n}`)),
+    ];
+    // Its readers like two books a little, and there are books with much closer ones.
+    const readers = [
+      ...times(80, [0, 1, 2]),
+      ...times(600, [1]),
+      ...times(900, [2]),
+      ...times(300, [5, 6]),
+      ...times(300, [7, 8]),
+    ];
+    const said = ['sea', 'fog', 'ships', 'salt'];
+    const about = [said, ...times(2, ['bread']), said, said, ...times(4, ['bread'])];
+    const [alone] = lists(books, readers, about);
+    expect(alone).toEqual(['Close', 'His New One', 'Far', 'New']);
+  });
+
   it('name the volume of a series that people begin with', () => {
     const books = [
       book('Alone', 'Jon Reed'),
@@ -185,7 +208,8 @@ describe('the lists of similar books', () => {
       book('Soup', 'Clara Voss'),
       book('New Sail', 'Paul Rey'),
     ];
-    const subjects = [['sailing', 'sea'], ['knots'], ['cooking'], ['cooking'], ['sailing', 'sea']];
+    const sailing = ['sailing', 'sea', 'boats', 'wind'];
+    const subjects = [sailing, ['knots'], ['cooking'], ['cooking'], sailing];
     const readers = [...times(50, [0, 1]), ...times(50, [2, 3])];
     const all = lists(books, readers, subjects);
     // Nothing says that ropes are like sails, but its readers do.
@@ -193,6 +217,9 @@ describe('the lists of similar books', () => {
     expect(all[0]).toContain('New Sail');
     expect(all[2]).not.toContain('New Sail');
     expect(lists(books, readers, subjects, { newInKnown: 0 })[0]).not.toContain('New Sail');
+    // Too little is known about it to tell those who like sails.
+    const vague = subjects.map((names) => names.slice(0, 1));
+    expect(lists(books, readers, vague)[0]).not.toContain('New Sail');
   });
 
   it('are measured with one scale: a weak link stays weak where it is the best', () => {

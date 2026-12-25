@@ -19,13 +19,18 @@ export type Refusal =
   | 'no cover';
 
 const NOBODY =
-  /^(?:undefined|unknown|n\/?a|null|none|various|author|anonim|sconosciuto|collectif)$/i;
+  /^(?:undefined|unknown|n\/?a|null|none|various|author|anonim|sconosciuto|collectif|anon\d+)$/i;
+
+/** Papers of a parliament have many readers there. */
+const OFFICE = /^(?:united states|great britain)\b|\b(?:congress|committee)\b/i;
+/** Not a title, but what a library calls something without one: "[Works]". */
+const DESCRIBED = /^\[[^\]]*\][\s.]*$/;
 
 const ABOUT_A_BOOK =
   /\b(?:summary|summaries|résumé|resumen|riassunto|zusammenfassung|study guide|sparknotes?|cliffs ?notes|workbook|cuaderno de trabajo|analysis of .+['’]s|conversation starters|companion (?:to|book|guide|edition)|teacher'?s? (?:guide|edition)|lesson plans?|trivia|unofficial|instaread|supersummary|litcharts|bookrags|en 50 minutes|key takeaways|penguin readers|oxford bookworms|movie (?:storybook|novelization)|official (?:guide|movie)|making of (?:a |an |the )?(?:movie|film|motion picture)|sampler|sneak peek|free preview|excerpt)\b/i;
 
 const NOT_TO_READ =
-  /\b(?:colou?ring|sticker|activity book|planner|diary 20\d\d|log ?book|address book|annual report|proceedings|price guide|blue book|sheet music|songbook|hymnal|user manual|(?:service|repair|owner'?s) manual|test ?bank|solutions? manual|(?:past|question) papers?|word search|sudoku|crosswords|flash ?cards|digest magazine|bulletin|report of|collection of articles|digest no)\b/i;
+  /\b(?:colou?ring|sticker|activity book|planner|diary 20\d\d|log ?book|address book|annual report|proceedings|price guide|blue book|sheet music|songbook|hymnal|user manual|(?:service|repair|owner'?s) manual|test ?bank|solutions? manual|(?:past|question) papers?|word search|sudoku|crosswords|flash ?cards|digest magazine|bulletin|gesetzbuch|report of|collection of articles|digest no)\b/i;
 
 /**
  * "Black's Law Dictionary" and "The Miracle Morning Journal", but not "The Atlas Six", "Journal of a
@@ -114,7 +119,9 @@ export function refusalOf(work: Work): Refusal | null {
   const { title, subtitle, read, readers } = work;
   const full = `${title} ${subtitle}`;
   const [author] = work.authors;
-  if (author === undefined || NOBODY.test(author.name)) return 'no author';
+  if (author === undefined || NOBODY.test(author.name) || OFFICE.test(author.name))
+    return 'no author';
+  if (DESCRIBED.test(title)) return 'not a book to read';
   if (work.languages.length > 0 && !work.languages.some((code) => CLOSE.has(code)))
     return 'another language';
   if (!LATIN_LETTER.test(title) && OTHER_LETTERS.test(title)) return 'another language';
@@ -125,7 +132,7 @@ export function refusalOf(work: Work): Refusal | null {
     /\/ ?\p{Lu}.+\p{L}{3}/u.test(title)
   )
     return 'several books';
-  if (NOT_SUGGESTED.test(title)) return 'not to be suggested';
+  if (NOT_SUGGESTED.test(title) || /\bhitler$/i.test(author.name)) return 'not to be suggested';
   if (ABOUT_A_BOOK.test(full)) return 'about a book';
   if (NOT_TO_READ.test(title)) return 'not a book to read';
   const subjects = work.subjects.map(plainText);
@@ -261,6 +268,7 @@ export function nameAsShown(raw: string): string {
     .replace(/\s*\([^)]*\)/g, '')
     .replace(/,?\s*(?:\d{4}-(?:\d{4})?|b\. \d{4}|baron .*|sir|author)$/i, '')
     .replace(TITLES_AND_DEGREES, '')
+    .replace(/,\s*$/, '')
     .replace(/\s+/g, ' ')
     .trim();
   const turned = /^([^,]+), ([^,]+)$/.exec(name);

@@ -7,7 +7,12 @@ import {
   type Rated,
   type Sources,
 } from '../../../scripts/discover/choose';
-import { detailsOf, withoutDoubles, type Chosen } from '../../../scripts/discover/details';
+import {
+  detailsOf,
+  factsInPlace,
+  withoutDoubles,
+  type Chosen,
+} from '../../../scripts/discover/details';
 import type { RatedBook } from '../../../scripts/discover/goodbooks';
 import { noState, type State } from '../../../scripts/discover/state';
 import type { Work } from '../../../scripts/discover/work-doc';
@@ -57,6 +62,9 @@ describe('the rated books of the catalogue', () => {
     expect(choose([...volumes, rated(3, 'Tides (Tides, #1-2)', 'Ann Lee')]).titles).toContain(
       'Tides',
     );
+    // A box that hardly anybody knows as a book.
+    const box = rated(3, 'Tides (Tides, #1-2)', 'Ann Lee', { ratings: 40 });
+    expect(choose([...volumes, box]).titles).not.toContain('Tides');
     const other = (ratings: number) =>
       rated(3, 'Night and Day (Tides, #1-2)', 'Ann Lee', { ratings });
     expect(choose([...volumes, other(1000)]).titles).toContain('Night and Day');
@@ -265,6 +273,21 @@ describe('what is said about a book', () => {
     expect(none!.series).toBeNull();
   });
 
+  it('gives a book what Wikidata says of it at the number of another', () => {
+    const state = noState();
+    label(state, 2, { en: 'Night Tide', de: 'Nachtflut' }, { year: 1990 });
+    label(state, 3, { en: 'The Harbor', de: 'Der Hafen' });
+    const chosen = [
+      book(1, 'Night Tide', 'Ann Lee'),
+      book(2, 'Low Tide', 'Ann Lee'),
+      // Nobody else is called so: another spelling.
+      book(3, 'The Harbour', 'Ann Lee'),
+    ];
+    const list = details(chosen, factsInPlace(chosen, state));
+    expect(list.map(({ titles }) => titles.de)).toEqual(['Nachtflut', undefined, 'Der Hafen']);
+    expect(state.facts.has(1)).toBe(false);
+  });
+
   it('gives nobody a title that two editions have', () => {
     const state = noState();
     state.editions.it.set(1, { title: 'La marea', subtitle: '', cover: 0 });
@@ -282,6 +305,47 @@ describe('what is said about a book', () => {
       undefined,
       undefined,
       'Il porto',
+    ]);
+  });
+
+  it('gives no name to two books of an author, and that of a series only to its first', () => {
+    const state = noState();
+    label(state, 1, { en: 'Night Tide', it: 'Marea' });
+    label(state, 2, { en: 'Low Tide', it: 'Marea bassa' });
+    label(state, 3, { en: 'The Harbour', de: 'Gezeiten', fr: 'Marea bassa' });
+    label(state, 4, { en: 'The Bay', de: 'Tides' });
+    const list = details(
+      [
+        book(1, 'Night Tide (Marea, #1)', 'Ann Lee'),
+        book(2, 'Low Tide (Tides, #2)', 'Ann Lee', { original: 'Gezeiten' }),
+        book(3, 'The Harbour', 'Ann Lee, Jon Reed'),
+        book(4, 'The Bay (Tides, #4)', 'Ann Lee'),
+      ],
+      state,
+    );
+    expect(list.map(({ titles, also }) => [titles, also])).toEqual([
+      [{ it: 'Marea' }, []],
+      [{}, []],
+      // Wikidata says whose this one is.
+      [{ de: 'Gezeiten' }, []],
+      [{}, []],
+    ]);
+  });
+
+  it('knows an author’s book from the one drawn from it', () => {
+    const list = details([
+      book(1, 'Night Tide', 'Ann Lee'),
+      book(
+        2,
+        'Night Tide: The Graphic Novel by a Friend',
+        'Jon Reed, Ann Lee',
+        {},
+        { others: ['Night Tide'] },
+      ),
+    ]);
+    expect(list.map(({ title }) => title)).toEqual([
+      'Night Tide',
+      'Night Tide: The Graphic Novel by a Friend',
     ]);
   });
 });

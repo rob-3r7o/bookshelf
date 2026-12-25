@@ -15,6 +15,10 @@ describe('works that are no books to suggest', () => {
   it.each([
     ['no author', work(1, 'Night Tide', '')],
     ['no author', work(1, 'Night Tide', 'Unknown')],
+    ['no author', work(1, 'Tide tables', 'United States. Congress. Committee on Tides')],
+    ['no author', work(1, 'Night Tide', 'Anon9780000000000')],
+    ['not a book to read', work(1, '[Letters about the tide.]', 'Ann Lee')],
+    ['not to be suggested', work(1, 'Collected Speeches', 'Adolf Hitler')],
     ['several books', work(1, 'Tides Box Set', 'Ann Lee')],
     ['several books', work(1, 'Night Tide / Low Tide', 'Ann Lee')],
     ['about a book', work(1, 'Summary of Night Tide', 'Jon Reed')],

@@ -36,6 +36,10 @@ const FEW = 60;
 const WIDER = 6;
 /** For a book without ratings: so many of the most similar ones say what its readers like. */
 const NEAREST = 10;
+/** With less said about it a book seems to be close to any other of its genre. */
+const LEAST_SAID = 4;
+/** So many books that the readers of a rated one like come before the unrated ones. */
+const SURE = 5;
 /** What is only read from subjects is less sure than what thousands of readers did. */
 const UNRATED = 0.85;
 
@@ -194,20 +198,32 @@ export function neighboursOf(
     });
   });
 
-  // A well-known book names the unrated ones that are closest to it, in the last places.
+  // A well-known book names the unrated ones that are closest to it. How close is only guessed, and
+  // from their side: they stand behind what thousands of readers liked most, and those of another
+  // author behind several of these.
   const back: Links[] = books.map(() => []);
   lists.forEach((list, at) => {
     if (isRated(at)) return;
-    const { series } = books[at]!;
+    const { series, author } = books[at]!;
+    const isVague = subjects.features[at]!.length < LEAST_SAID;
     // Only what can be suggested to somebody who has read nothing else of it.
     if (series !== null && wayInto(books, volumes[at]!, at) !== at) return;
-    for (const [to, strength] of list) if (isRated(to)) back[to]!.push([at, strength]);
+    for (const [to, strength] of list)
+      if (isRated(to) && (!isVague || books[to]!.author === author)) back[to]!.push([at, strength]);
   });
   back.forEach((list, at) => {
     if (list.length === 0) return;
     list.sort((a, b) => b[1] - a[1] || a[0] - b[0]);
     const own = lists[at]!;
-    const fresh = list.filter(([to]) => !own.some(([known]) => known === to)).slice(0, newInKnown);
+    const best = own[0]?.[1] ?? 1;
+    const usual = own[Math.min(own.length, SURE) - 1]?.[1] ?? 1;
+    const fresh = list
+      .filter(([to]) => !own.some(([known]) => known === to))
+      .slice(0, newInKnown)
+      .map(([to, strength]): Links[number] => [
+        to,
+        Math.min(strength, books[to]!.author === books[at]!.author ? best : usual),
+      ]);
     lists[at] = [...own.slice(0, most - fresh.length), ...fresh].sort((a, b) => b[1] - a[1]);
   });
   return lists;

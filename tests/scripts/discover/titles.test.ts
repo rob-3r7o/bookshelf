@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanTitle,
+  isLatin,
   languagesOf,
   plainTitle,
   shortTitle,
@@ -21,7 +22,11 @@ describe('titles', () => {
     // Words that belong to the title.
     ['The New Edition', 'The New Edition'],
     ['A Graphic Novel', 'A Graphic Novel'],
+    // Another book than the one it is drawn from.
+    ['Low Tide: The Graphic Novel', 'Low Tide: The Graphic Novel'],
     ['The Board Book of Tides', 'The Board Book of Tides'],
+    ["L' île d' or", "L'île d'or"],
+    ["The Boys' Harbour", "The Boys' Harbour"],
   ])('%s is plainly %s', (raw, plain) => expect(plainTitle(raw)).toBe(plain));
 
   it.each([
@@ -43,6 +48,13 @@ describe('titles', () => {
     ['Poems by Mira Holloway', 'Poems by Mira Holloway'],
     ['The Harbour. Mira Holloway', 'The Harbour'],
   ])('%s becomes %s', (raw, title) => expect(cleanTitle(raw, true, 'Mira Holloway')).toBe(title));
+
+  it('are read by those who know Latin letters', () => {
+    for (const title of ['1984', '11/22/63', 'Hawaiʻi', 'Łódź', 'A 100% Life'])
+      expect(isLatin(title), title).toBe(true);
+    for (const title of ['', '…', 'Прилив', '潮 2', 'น้ำ 3', 'Tide 潮'])
+      expect(isLatin(title), title).toBe(false);
+  });
 
   it('leaves the words of other languages as they are', () =>
     expect(cleanTitle('il rumore del mare', false)).toBe('Il rumore del mare'));

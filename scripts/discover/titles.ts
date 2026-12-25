@@ -63,7 +63,7 @@ const EDITION =
 
 /** A kind of book, not a part of its title. */
 const KIND =
-  /\s*[-–:;,/.(]\s*(?:an? |the )?(?:(?:\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|graphic novel|tome? unique)\)?\s*$/i;
+  /\s*[-–:;,/.(]\s*(?:an? |the )?(?:(?:(?!graphic )\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|tome? unique)\)?\s*$/i;
 
 const ARTICLE_LAST = /^(.+), ?(the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les)$/i;
 
@@ -74,6 +74,8 @@ const tidied = (title: string) =>
     .replace(/(?<=\S)\s*\([^()]*$/, '')
     .replace(/\s*-{2,}\s*/g, ' – ')
     .replace(/\s+([:;,]) /g, '$1 ')
+    // "L' or"
+    .replace(/(?<=(?:^|\s)(?:l|d|un|qu|dell|all|nell|dall|sull))(['’]) (?=\p{L})/giu, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -170,9 +172,10 @@ export interface Translations {
   original: string;
 }
 
-const LATIN = /\p{Script=Latin}/u;
-const NOT_LATIN =
-  /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hebrew}]/u;
+/** Digits will do: "1984" and "11/22/63". */
+const LATIN = /[\p{Script=Latin}\p{N}]/u;
+/** The sign in "Hawaiʻi" belongs to no script. */
+const NOT_LATIN = /(?![\p{Script=Latin}\p{Script=Common}])\p{L}/u;
 export const isLatin = (text: string) => LATIN.test(text) && !NOT_LATIN.test(text);
 
 /**
@@ -205,7 +208,7 @@ export function translatedTitles(
     }
     const edition = editions[language];
     if (!edition || !isLatin(edition.title)) continue;
-    const title = plainTitle(edition.title);
+    const title = plainTitle(edition.title).replace(/(?<=\p{Ll}{3})\.$/u, '');
     const key = titleKey(title);
     if (key.length < 2 || key === english || !isOwn(title)) continue;
     // Bound together, or a guide: "Dune / Dune Messiah".

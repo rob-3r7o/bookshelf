@@ -8,6 +8,7 @@ import { chooseMore, chooseRated, LeftOut, type More, type Quotas } from './choo
 import { shelfFeatures, subjectFeatures, vectorsOf } from './content.ts';
 import {
   detailsOf,
+  factsInPlace,
   hasForeignCover,
   mayHaveForeignCover,
   needsEnglishTitle,
@@ -237,7 +238,10 @@ export async function buildCatalogue(
   );
   const known = all.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
   const others = all.flatMap(({ more: one }) => (one === undefined ? [] : [one]));
-  const details = detailsOf(all, state, { thisYear, ratingsOf: learnRatings(known, thisYear) });
+  const details = detailsOf(all, factsInPlace(all, state), {
+    thisYear,
+    ratingsOf: learnRatings(known, thisYear),
+  });
   fillGenres(details);
 
   const left = readersLeftOut(ratings, testers);

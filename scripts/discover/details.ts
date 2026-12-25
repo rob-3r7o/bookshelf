@@ -5,6 +5,7 @@ import { surnameOf, titleKey, titleSegments } from '../../src/model/discover/tex
 import type { LeftOut, More, Rated } from './choose.ts';
 import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
 import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
+import { SEVERAL } from './match.ts';
 import { bookKey } from './more-books.ts';
 import type { State } from './state.ts';
 import {
@@ -15,6 +16,7 @@ import {
   shortTitle,
   translatedTitles,
 } from './titles.ts';
+import type { Facts } from './wikidata.ts';
 import type { Work } from './work-doc.ts';
 
 export interface Details {
@@ -139,8 +141,13 @@ export function withoutDoubles(
     const { rated } = one;
     const { work } = rated ?? one.more;
     const title = titleOf(one, state);
-    if (title === null) {
+    if (title === null || titleKey(title) === '') {
       leftOut.add(`${rated ? 'rated' : 'other'}: no English title`, work.title);
+      continue;
+    }
+    // "Harry Potter" is a box only by the title of its English edition.
+    if (!rated && SEVERAL.test(title)) {
+      leftOut.add('other: several books', title);
       continue;
     }
     const author = authorOf(one);
@@ -153,6 +160,8 @@ export function withoutDoubles(
     }
     kept.push(one);
     shown.set(key, one);
+    // "Alice in Wonderland" by Jane Carruth and Lewis Carroll is also his.
+    for (const name of rated?.book.authors.slice(1) ?? []) called.add(bookKey(title, name));
     const editions = TITLE_LANGUAGES.map(
       (language) => state.editions[language].get(work.id)?.title,
     );
@@ -160,6 +169,31 @@ export function withoutDoubles(
       if (name !== undefined) called.add(bookKey(plainTitle(name), author));
   }
   return kept;
+}
+
+/**
+ * Now and then Wikidata's item of one book has the number of another: all it says of "Dune" stood at
+ * "Dune Messiah". What bears the title of another book of the author is about that one.
+ */
+export function factsInPlace(chosen: readonly Chosen[], state: State): State {
+  const own = new Map<string, Work>();
+  const titles = chosen.map((one) => titleKey(titleOf(one, state) ?? ''));
+  const keyOf = (title: string, one: Chosen) => `${title}|${surnameOf(authorOf(one))}`;
+  chosen.forEach((one, at) => own.set(keyOf(titles[at]!, one), (one.rated ?? one.more).work));
+  const facts = new Map(state.facts);
+  const moved: [Work, Facts][] = [];
+  chosen.forEach((one, at) => {
+    const { work } = one.rated ?? one.more;
+    const said = state.facts.get(work.id);
+    const name = titleKey(plainTitle(said?.labels.en ?? ''));
+    if (!said || name === '' || name === titles[at] || name === titleKey(work.title)) return;
+    const owner = own.get(keyOf(name, one));
+    if (owner === undefined || owner === work) return;
+    facts.set(work.id, null);
+    moved.push([owner, said]);
+  });
+  for (const [owner, said] of moved) if (!facts.get(owner.id)) facts.set(owner.id, said);
+  return { ...state, facts };
 }
 
 /** Dates of Wikidata are now and then those of a later edition, Open Library's of anything. */
@@ -209,9 +243,11 @@ export function detailsOf(
   const titleOrOwn = (one: Chosen) => titleOf(one, state) ?? (one.rated ?? one.more).work.title;
   /** How often each short title is used by an author: "Batman" is no name for one of many. */
   const short = new Map<string, number>();
+  const authorsOf = (one: Chosen) => one.rated?.book.authors ?? [authorOf(one)];
   for (const one of chosen) {
-    const key = bookKey(titleOrOwn(one).split(/\s*[:(]/)[0]!, authorOf(one));
-    short.set(key, (short.get(key) ?? 0) + 1);
+    const title = titleOrOwn(one).split(/\s*[:(]/)[0]!;
+    for (const key of new Set(authorsOf(one).map((author) => bookKey(title, author))))
+      short.set(key, (short.get(key) ?? 0) + 1);
   }
 
   const list = chosen.map((one): Details => {
@@ -228,7 +264,7 @@ export function detailsOf(
       title: shortTitle(
         titleOrOwn(one),
         (text) => others.has(titleKey(text)),
-        (text) => (short.get(bookKey(text, authorOf(one))) ?? 0) > 1,
+        (text) => authorsOf(one).some((author) => (short.get(bookKey(text, author)) ?? 0) > 1),
       ),
       cover: coverOf(work, state),
       pages: work.pages > LONGEST ? 0 : work.pages,
@@ -357,4 +393,38 @@ function addTitles(list: readonly Details[], chosen: readonly Chosen[], state: S
         return next === undefined || head!.key !== own || next.number !== null;
       });
   });
+  keepOwnNames(list);
+}
+
+/**
+ * What two books of one author are called is a name of neither, unless one shows it as its title:
+ * most of these are names of a series. The first volume may be called like it, no other.
+ */
+function keepOwnNames(list: readonly Details[]): void {
+  const holders = new Map<string, Set<Details>>();
+  const shown = new Map<string, Details>();
+  const keysOf = (book: Details, title: string) =>
+    book.authors.map((author) => bookKey(title, author));
+  const namesOf = ({ titles, also }: Details) => [...Object.values(titles), ...also];
+  for (const book of list) {
+    for (const key of keysOf(book, book.title)) shown.set(key, book);
+    for (const key of namesOf(book).flatMap((title) => keysOf(book, title)))
+      holders.set(key, (holders.get(key) ?? new Set()).add(book));
+  }
+  for (const book of list) {
+    const own = titleKey(book.title);
+    const { series } = book;
+    const mayKeep = (title: string) => {
+      if (titleKey(title) === own) return true;
+      if (series !== null && series.number !== 1 && titleKey(title) === seriesKey(series.name))
+        return false;
+      return keysOf(book, title).every(
+        (key) => (shown.get(key) ?? book) === book && holders.get(key)!.size === 1,
+      );
+    };
+    book.also = book.also.filter(mayKeep);
+    for (const language of TITLE_LANGUAGES)
+      if (book.titles[language] !== undefined && !mayKeep(book.titles[language]))
+        delete book.titles[language];
+  }
 }
