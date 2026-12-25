@@ -457,10 +457,15 @@ describe('what speaks for a book', () => {
   it('moves with the day by the book, not by its place in the catalogue', () => {
     const before = works(forYou([ownWork(1010, { rating: 50 })]));
     const bestseller = { work: 9, title: 'Everywhere', author: 'Zoe Zorn', readers: 99 };
+    // With this one, books are read as much as before on the average.
+    const unknown = { work: 10, title: 'Nowhere', author: 'Yves Yarrow', readers: 12 };
     const engine = engineWith({
-      catalogue: catalogueOf([bestseller, ...MANY_BOOKS]),
+      catalogue: catalogueOf([bestseller, unknown, ...MANY_BOOKS]),
       reader: readerWith([ownWork(1010, { rating: 50 })], {
-        trashed: [{ ...bestseller, olid: 'OL9W' }],
+        trashed: [
+          { ...bestseller, olid: 'OL9W' },
+          { ...unknown, olid: 'OL10W' },
+        ],
       }),
     });
     expect(works(engine.shelf('foryou', ALL, FIRST).books)).toEqual(before);

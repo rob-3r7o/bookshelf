@@ -1,8 +1,9 @@
-// node scripts/discover/evaluate.ts <folder> [--readers 600] [--sizes 3,10,50] [--tuning '{"daily":0}']
+// node scripts/discover/evaluate.ts <folder> [--readers 600] [--from 0] [--sizes 3,10,50] [--tuning '{"daily":0}']
 //
 // How good the suggestions are, measured with readers who were left out of the learning: the real
 // engine sees a few of the books a reader has rated and suggests 20; then it is counted how many of
-// those the reader rated with 4 or 5 stars (hits) and with 1 or 2 (misses). Most of the books a
+// those the reader rated with 4 or 5 stars (hits) and with 1 or 2 (misses). Hits "beyond" are those
+// that are not among the 500 most read books: to find one of them is worth more. Most of the books a
 // reader would like were never rated, so the numbers only compare one way with another:
 //
 // - "for you": the shelf as the page shows it. Its rules cost hits on purpose: a later volume of a
@@ -36,6 +37,8 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     readers: { type: 'string', default: '600' },
+    /** To leave out the readers that the numbers were tuned with. */
+    from: { type: 'string', default: '0' },
     sizes: { type: 'string', default: '3,10,50' },
     tuning: { type: 'string', default: '{}' },
   },
@@ -53,6 +56,8 @@ const books = joinBooks(indexCatalogue(catalogue, tuning.back), null);
 
 const EVERYTHING: DiscoverFilters = { genres: [], length: null, years: null, newAuthors: false };
 const SHOWN = 20;
+/** The first books of the catalogue are the most read. */
+const WELL_KNOWN = 500;
 
 /** The same numbers in every run. */
 function random(seed: number): () => number {
@@ -117,6 +122,7 @@ function byScoreAlone(reader: Reader): number[] {
 
 class Count {
   hits = 0;
+  beyond = 0;
   misses = 0;
   shown = 0;
   /** Sum of 0 to 99, how much each suggestion is read. */
@@ -126,7 +132,10 @@ class Count {
   add(places: readonly number[], stars: ReadonlyMap<number, number>) {
     for (const at of places) {
       const given = stars.get(at);
-      if (given !== undefined && given >= 4) this.hits++;
+      if (given !== undefined && given >= 4) {
+        this.hits++;
+        if (at >= WELL_KNOWN) this.beyond++;
+      }
       if (given !== undefined && given <= 2) this.misses++;
       this.shown++;
       this.readers += catalogue.readers[at]!;
@@ -148,8 +157,9 @@ for (const size of values.sizes.split(',').map(Number)) {
     string,
     { readers: number; ms: number; counts: Map<string, Count>; reasons: Map<string, number> }
   >();
-  readers.slice(0, Number(values.readers)).forEach((reader, number) => {
-    const next = random(number + 1);
+  const from = Number(values.from);
+  readers.slice(from, from + Number(values.readers)).forEach((reader, i) => {
+    const next = random(from + i + 1);
     const ratings = reader.ratings.filter(([work]) => place.has(work));
     if (ratings.length < size + 30) return;
     const mixed = shuffled(ratings, next);
@@ -201,7 +211,7 @@ for (const size of values.sizes.split(',').map(Number)) {
     );
     for (const [name, count] of result.counts)
       console.log(
-        `  ${name.padEnd(13)} hits ${each(count.hits)}  misses ${each(count.misses)}  of ${each(count.shown).padStart(5)}` +
+        `  ${name.padEnd(13)} hits ${each(count.hits)}  beyond ${each(count.beyond)}  misses ${each(count.misses)}  of ${each(count.shown).padStart(5)}` +
           `  read by ${(count.readers / Math.max(1, count.shown)).toFixed(0)} of 99  ${count.different.size} different`,
       );
   }

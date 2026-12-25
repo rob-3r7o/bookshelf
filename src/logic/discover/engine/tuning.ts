@@ -30,10 +30,10 @@ export const TUNING = {
   /** How much "also liked", genres, authors and the number of readers count. */
   linked: 1,
   /** A link counts so much in the other direction. */
-  back: 0.4,
+  back: 0.25,
   genre: 0.1,
   author: 0.2,
-  readers: 0.25,
+  readers: 0.3,
   /** How much the number of readers counts when nothing is known about the reader. */
   readersAlone: 1,
   /** The sum of signs at which half is known, and how much one that speaks against a book adds to it. */
