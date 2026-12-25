@@ -35,7 +35,10 @@ The file is under the licence of goodbooks-10k, CC BY-SA 4.0.
    never translated into English, by authors who write in that language.
 3. **What is said about each** (`details.ts`, `titles.ts`, `genre-table.ts`): the English title, short
    where the short form is how the book is known; titles in the four languages from Wikidata, else from
-   an edition; never one that belongs to another book of the author.
+   an edition; never one that belongs to another book of the author. The cover is the one that
+   Open Library shows for the work. Only when that is of a translation is it the one of the English
+   edition: compared side by side, the covers of single editions are more often title pages, library
+   bindings and photographs of a book on a table.
 4. **The neighbours** (`also-liked.ts`, `content.ts`, `neighbours.ts`): the readers who gave a book 4 or
    5 stars, and what they like more than all readers do. Books that nobody has rated get what the
    readers of the most similar rated books like, and the well-known books lead to some of them. Of a
@@ -48,9 +51,23 @@ Weights have one scale for the whole file: a weak link of one book is as weak as
 ## Between two runs
 
 `state/catalogue.json` keeps what was found: which work a book is, and what Wikidata and the editions say.
-A sixth of it is asked again every month. Without it the first run needs about an hour and asks
-only what fits into its time; the next one goes on. When less than 85% of the books, titles, covers or
-neighbours are left, the old file stays and the run fails: something has changed at one of the sources.
+A sixth of it is asked again every month.
+
+The daily job calls the script with `--when-due`: it does nothing as long as there is a catalogue of
+this month. A run by hand can ask for a new one at any time.
+
+## When a source is in trouble
+
+- Open Library gives up on a question after ten seconds. A question that fails is asked again in halves
+  and then in quarters, after all the others; what is still open is left to the next run, and the
+  report says how much that is. With more than 1,000 answers missing, the next day goes on.
+- The same holds when the time is up (`--minutes`), and when a server fails so often that nothing more
+  is asked of it.
+- Without the lists of the most read works, or with less than 80% of what Wikidata knows, there is no
+  new catalogue. What was learned is kept, the old file stays, and the next day tries again.
+- Nor is there one when less than 85% of the books, titles, covers or neighbours are left: something has
+  changed at one of the sources. If that is right, start the workflow by hand and choose "now, even with
+  much less in it" (`--anyway`).
 
 ## Is it good?
 

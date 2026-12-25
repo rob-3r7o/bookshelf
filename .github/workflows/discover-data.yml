@@ -10,9 +10,12 @@ on:
   workflow_dispatch:
     inputs:
       catalogue:
-        description: Make a new catalogue of books, even if this month has one
-        type: boolean
-        default: false
+        description: Make a new catalogue of books
+        type: choice
+        options:
+          - when it is due
+          - now
+          - now, even with much less in it
 
 # The next run begins with what this one publishes, so they wait for each other.
 concurrency:
@@ -71,9 +74,15 @@ jobs:
         id: catalogue
         continue-on-error: true
         timeout-minutes: 150
-        run: >-
-          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site"
-          ${{ inputs.catalogue != true && '--when-due' || '' }}
+        env:
+          WHEN: ${{ inputs.catalogue }}
+        run: |
+          case "$WHEN" in
+            now) set -- ;;
+            'now, even with much less in it') set -- --anyway ;;
+            *) set -- --when-due ;;
+          esac
+          node scripts/discover/catalogue.ts "$RUNNER_TEMP/site" "$@"
 
       - name: Fetch the charts and the trending list
         id: charts

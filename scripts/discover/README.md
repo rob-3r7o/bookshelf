@@ -23,7 +23,7 @@ repository. Their formats, and the parsers that the app and these scripts share,
    history is, so anything wrong with it ends the job. Only when the site has nothing at all does the
    job start anew.
 2. The catalogue is made here, once a month, by a script of its own: `catalogue.ts`, see
-   [CATALOGUE.md](CATALOGUE.md). To have a new one at once, start the workflow by hand and tick the box.
+   [CATALOGUE.md](CATALOGUE.md). To have a new one at once, start the workflow by hand and choose "now".
 3. `charts` fetches the charts and the trending list, about 400 requests in three minutes. A country
    that fails keeps its last file; with fewer than 30 countries the job ends.
 4. `check` reads every file with the app's parsers, then adds the pages in `pages/` and the list of
