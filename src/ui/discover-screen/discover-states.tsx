@@ -25,16 +25,26 @@ const blank = {
 } as const;
 
 /** Cards without books, as large as the real ones, so that nothing moves when these come. */
-export function BlankCards({ wide, count }: { wide: boolean; count: number }) {
+export function BlankCards({
+  wide,
+  count,
+  hasReason = true,
+}: {
+  wide: boolean;
+  count: number;
+  hasReason?: boolean;
+}) {
   return (
     <>
       {Array.from({ length: count }, (_, i) =>
         wide ? (
           <li key={i} className="card wide">
-            <div className="large">
-              <div className="reason">
-                <Box sx={{ ...blank, width: '70%', height: '0.875rem' }} />
-              </div>
+            <div className={hasReason ? 'large' : 'large bare'}>
+              {hasReason ? (
+                <div className="reason">
+                  <Box sx={{ ...blank, width: '70%', height: '0.875rem' }} />
+                </div>
+              ) : null}
               <div className="cover">
                 <Box sx={{ ...blank, aspectRatio: '2 / 3' }} />
               </div>
@@ -43,7 +53,7 @@ export function BlankCards({ wide, count }: { wide: boolean; count: number }) {
                 <Box sx={{ ...blank, width: '55%', height: '0.875rem', mt: '4px' }} />
               </div>
               <div className="actions">
-                <Box sx={{ ...blank, width: '8rem', height: '2.5rem', borderRadius: '999px' }} />
+                <Box sx={{ ...blank, width: '8rem', height: '2.5rem', borderRadius: '12px' }} />
               </div>
             </div>
           </li>

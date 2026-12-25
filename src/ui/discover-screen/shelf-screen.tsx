@@ -160,7 +160,7 @@ function ShelfPage({ id }: { id: ShelfId }) {
               {td('bookshelf_discover_loading')}
             </Box>
             <Box component="ul" aria-hidden="true" sx={[gridSx, cardsSx]}>
-              <BlankCards wide count={9} />
+              <BlankCards wide count={9} hasReason={!isChart(id)} />
             </Box>
           </>
         ) : null}

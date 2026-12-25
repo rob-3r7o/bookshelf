@@ -52,7 +52,7 @@ function About() {
         back="always"
         backFallback={paths.discover}
       />
-      <Box sx={{ maxWidth: 760, mx: 'auto', px: 'var(--edge)', pt: 1, pb: 6 }}>
+      <Box sx={{ maxWidth: 760, mx: 'auto', px: 'var(--edge)', pt: 2, pb: 6 }}>
         <Part title={td('bookshelf_discover_about_how')}>
           <Text>{td('bookshelf_discover_about_how_1')}</Text>
           <Text>{td('bookshelf_discover_about_how_2')}</Text>

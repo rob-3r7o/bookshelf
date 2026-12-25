@@ -87,14 +87,13 @@ export const LargeCard = memo(function LargeCard({
   hasReason?: boolean;
 }) {
   const facts = factsOf(book, language);
+  const reason = hasReason ? book.reason : null;
   // The reason says so already.
-  const series = book.reason?.kind === 'series' ? null : book.series;
+  const series = reason?.kind === 'series' ? null : book.series;
   return (
     <li className="card wide" data-book={book.key} data-testid="suggestion">
-      <div className="large">
-        {book.reason === null || !hasReason ? null : (
-          <ReasonLine reason={book.reason} because={because} />
-        )}
+      <div className={reason === null ? 'large bare' : 'large'}>
+        {reason === null ? null : <ReasonLine reason={reason} because={because} />}
         <div className="cover">
           <CoverPicture title={book.title} author={book.author} cover={book.cover} copy={copy} />
         </div>
