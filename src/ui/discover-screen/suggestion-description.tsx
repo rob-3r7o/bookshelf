@@ -25,7 +25,7 @@ function useOverflows(ref: RefObject<HTMLElement | null>, text: string): boolean
   return overflows;
 }
 
-function DescriptionText({ text, from }: { text: string; from: 'openlibrary' | 'apple' }) {
+function DescriptionText({ text, from }: { text: string; from: 'openlibrary' | 'apple' | null }) {
   const body = useRef<HTMLDivElement>(null);
   const [isOpen, setIsOpen] = useState(false);
   const overflows = useOverflows(body, text);
@@ -60,9 +60,11 @@ function DescriptionText({ text, from }: { text: string; from: 'openlibrary' | '
             {td(isOpen ? 'bookshelf_discover_less' : 'bookshelf_discover_more')}
           </Button>
         ) : null}
-        <Typography sx={{ fontSize: '0.8125rem' }} color="text.secondary">
-          {td('bookshelf_discover_source', [from === 'apple' ? APPLE_BOOKS : OPEN_LIBRARY])}
-        </Typography>
+        {from === null ? null : (
+          <Typography sx={{ fontSize: '0.8125rem' }} color="text.secondary">
+            {td('bookshelf_discover_source', [from === 'apple' ? APPLE_BOOKS : OPEN_LIBRARY])}
+          </Typography>
+        )}
       </Box>
     </>
   );

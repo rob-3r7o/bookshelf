@@ -115,9 +115,13 @@ describe('the description', () => {
       others: { [workUrl(4)]: { description: text } },
     });
     await screen.findByTestId('description-text');
+    const shown = screen.getByTestId('description').textContent;
+    expect(shown).toContain('Source: Open Library');
     fireEvent.click(button(/^For later: Thornwood/));
     await screen.findByTestId('own-copy');
     expect((await repo.getAllBooks()).map(({ description }) => description)).toEqual([null, text]);
+    // What somebody may be reading stays as it is, its source too.
+    expect(screen.getByTestId('description').textContent).toBe(shown);
   });
 });
 
@@ -199,6 +203,17 @@ describe('a book of the library', () => {
     expect(titlesIn(screen.getByTestId('similar'))).toEqual(
       expect.arrayContaining(['The Patient Ocean', 'Small Machines']),
     );
+  });
+
+  it('has the description that the library has, and nobody is asked for one', async () => {
+    const { site } = await openDiscover('/discover/book/own-1', {
+      books: [own(1, { rating: 50, description: 'What I wrote about it.' })],
+    });
+    await screen.findByTestId('own-copy');
+    expect(screen.getByTestId('description-text').textContent).toBe('What I wrote about it.');
+    expect(screen.getByTestId('description').textContent).not.toContain('Source');
+    await screen.findByTestId('similar');
+    expect(site.asked.filter((url) => !url.includes('/v1/'))).toEqual([]);
   });
 
   it('is found also when the catalogue does not know it', async () => {

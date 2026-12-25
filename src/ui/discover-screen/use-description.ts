@@ -10,31 +10,41 @@ const kept = new WeakMap<AppStores, Map<string, SuggestionDescription>>();
 const MAX_KEPT = 60;
 const NO_DESCRIPTION: SuggestionDescription = { kind: 'none' };
 
+/** `from` is null for what the library itself says. */
+type ShownDescription =
+  | Exclude<SuggestionDescription, { kind: 'found' }>
+  | { kind: 'found'; text: string; from: 'openlibrary' | 'apple' | null };
+
 export interface Description {
-  result: SuggestionDescription | null;
+  result: ShownDescription | null;
   retry: () => void;
 }
 
-/** Null while it is on its way. */
+/**
+ * Null while it is on its way. What the library says (`own`) comes first and nobody is asked; but a
+ * text that is on the page stays there when its book is saved for later.
+ */
 export function useDescription(
   book: DiscoverBook | null,
   country: ChartCountry,
   language: string,
+  own: string | null,
 ): Description {
   const app = useAppStores();
   const name = book === null ? '' : `${book.key} ${country} ${language}`;
   const [loaded, setLoaded] = useState<{ name: string; result: SuggestionDescription } | null>(
     () => {
-      const result = kept.get(app)?.get(name);
+      const result = own === null ? kept.get(app)?.get(name) : undefined;
       return result === undefined ? null : { name, result };
     },
   );
   const [tries, setTries] = useState(0);
   const isLoaded = loaded?.name === name;
+  const hasOwn = own !== null;
   // A book that only the library knows is known to nobody who could be asked.
   const hasSource = book !== null && (book.work !== null || book.chart !== null);
   useEffect(() => {
-    if (!hasSource || isLoaded) return undefined;
+    if (!hasSource || isLoaded || hasOwn) return undefined;
     const abort = new AbortController();
     // Loaded here, because only the page of a book needs what cleans the texts of Apple.
     void import('../../logic/discover/describe-suggestion')
@@ -52,9 +62,15 @@ export function useDescription(
         setLoaded({ name, result });
       });
     return () => abort.abort();
-  }, [app, book, hasSource, country, language, name, isLoaded, tries]);
+  }, [app, book, hasSource, hasOwn, country, language, name, isLoaded, tries]);
   return {
-    result: isLoaded ? loaded.result : hasSource ? null : NO_DESCRIPTION,
+    result: isLoaded
+      ? loaded.result
+      : own !== null
+        ? { kind: 'found', text: own, from: null }
+        : hasSource
+          ? null
+          : NO_DESCRIPTION,
     retry: () => {
       setLoaded(null);
       setTries(tries + 1);
