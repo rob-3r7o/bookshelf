@@ -218,6 +218,16 @@ describe('addForLater', () => {
     expect(book.description).not.toContain('@@@@@');
   });
 
+  it('cuts no character in half at the limit of the description', async () => {
+    const { repo, deps } = await setup();
+    const result = added(
+      await addForLater(suggestion({ cover: null }), deps, {
+        description: `${'d'.repeat(49_999)}\u{1F600}`,
+      }),
+    );
+    expect((await repo.getBook(result.id))!.description).toBe('d'.repeat(49_999));
+  });
+
   it.each([
     ['the same work', { title: 'Another title', author: 'x', olid: 'OL1W' }],
     ['the same title and author', { title: 'the salt crown', author: 'Mira  Holloway' }],
@@ -434,6 +444,17 @@ describe('undoAdd', () => {
     const result = added(await addForLater(suggestion(), deps));
     const both = await Promise.all([undoAdd(result.id, deps), undoAdd(result.id, deps)]);
     expect(both).toEqual(['removed', 'missing']);
+  });
+
+  it('can take back the latest twenty, not more', async () => {
+    const { deps } = await setup();
+    const ids: number[] = [];
+    for (let i = 0; i < 21; i++) {
+      const book = suggestion({ title: `Book ${i}`, work: `OL${i + 1}W`, cover: null });
+      ids.push(added(await addForLater(book, deps)).id);
+    }
+    expect(await undoAdd(ids[0]!, deps)).toBe('changed');
+    expect(await undoAdd(ids[1]!, deps)).toBe('removed');
   });
 
   it('works with deps made again for the same library', async () => {

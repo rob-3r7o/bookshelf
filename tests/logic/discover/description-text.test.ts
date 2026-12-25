@@ -39,6 +39,12 @@ describe.each(['the browser', 'without a DOM'])('htmlDescription (Apple), %s', (
     expect(htmlDescription('Fish &amp; <3 chips')).toBe('Fish & <3 chips');
   });
 
+  it('drops any tag, also one that nobody expects', () => {
+    expect(htmlDescription('<mark>Marked</mark> and <x-y data-a="1">custom</x-y>.')).toBe(
+      'Marked and custom.',
+    );
+  });
+
   it('has nothing for nothing but markup, and no more than the form holds', () => {
     expect(htmlDescription('<br /><br />  <p>&nbsp;</p>')).toBe('');
     const long = htmlDescription(`<b>${'word '.repeat(20_000)}</b>`);
@@ -68,6 +74,20 @@ describe('markdownDescription (Open Library)', () => {
     expect(markdownDescription('A.\n\nContained in: [X](https://example.org/x)')).toBe('A.');
     // In a sentence the words are just words.
     expect(markdownDescription('The box contains a key.')).toBe('The box contains a key.');
+  });
+
+  it('drops "see also" and a line that only links to the source', () => {
+    expect(markdownDescription('A map.\n\nSee also:\n- [Two](https://example.org/2)')).toBe(
+      'A map.',
+    );
+    expect(markdownDescription('A map.\n\n**See also:** the next one')).toBe('A map.');
+    expect(markdownDescription('A map.\n\n[Source](https://example.org/s)')).toBe('A map.');
+    expect(markdownDescription('A map.\n\n[Wikipedia][1]\n\n[1]: https://example.org/w')).toBe(
+      'A map.',
+    );
+    expect(markdownDescription('You will see also how it ends.')).toBe(
+      'You will see also how it ends.',
+    );
   });
 
   it('drops the notes of sources and the addresses of reference links', () => {

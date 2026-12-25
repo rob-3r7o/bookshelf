@@ -58,6 +58,8 @@ export interface AddSuggestionDeps {
 
 /** By library, so that every page's deps see the same books. */
 const addedBooks = new WeakMap<object, Map<number, Added>>();
+/** So many of the latest can be taken back: each keeps its cover in memory. */
+const UNDOABLE = 20;
 
 /** Collects what adding needs from the app's stores. */
 export function addSuggestionDeps(
@@ -155,7 +157,10 @@ export async function addForLater(
   deps: AddSuggestionDeps,
   extra: { description?: string | null } = {},
 ): Promise<AddedSuggestion> {
-  const description = extra.description?.trim().slice(0, FORM_LIMITS.description);
+  const description = extra.description
+    ?.trim()
+    .slice(0, FORM_LIMITS.description)
+    .replace(/[\ud800-\udbff]$/, ''); // no half of a character
   const book = withoutSeparators(
     suggestedBook(suggestion, BookStatus.forLater, deps.defaults()).copyWith({
       description: description || null,
@@ -188,6 +193,7 @@ export async function addForLater(
   const { id, record } = result;
   if (record === null) return { kind: 'present', id };
   deps.added.set(id, record);
+  if (deps.added.size > UNDOABLE) deps.added.delete(deps.added.keys().next().value!);
   return { kind: 'added', id, cover: fetchCover(id, suggestion.cover, record, deps) };
 }
 
