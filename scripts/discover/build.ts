@@ -100,6 +100,11 @@ const LEAST_KNOWN = 0.8;
 
 /** So many of the most read works are looked at. */
 const MOST_READ = 70_000;
+/**
+ * Compressed. No more than 1,500,000 shall be sent, and one file has 1.4% more or less in it by the
+ * version of Node and by the server.
+ */
+const MOST_BYTES = 1_475_000;
 const QUOTAS: Quotas = { known: 8_000, perYear: 450, foreign: 350 };
 
 /** The readers to leave out: always the same, whatever the number of others. */
@@ -116,7 +121,7 @@ export async function buildCatalogue(
   {
     today,
     readersLeftOut: testers = 0,
-    mostBytes = 1_500_000,
+    mostBytes = MOST_BYTES,
     minutes = Infinity,
     quotas = QUOTAS,
     pairs = new Map(),

@@ -55,7 +55,7 @@ The file is under the licence of goodbooks-10k, CC BY-SA 4.0.
    readers of the most similar rated books like, and the well-known books lead to some of them. Of a
    series a list names only the volume that people begin with, or the next one: the app suggests no
    others.
-6. **The size**: at most 1.5 MB with gzip. The least likely books are left out until it fits.
+6. **The size**: at most 1.5 MB as the site sends it. The least likely books are left out until it fits.
 
 Weights have one scale for the whole file: a weak link of one book is as weak as that of another.
 
