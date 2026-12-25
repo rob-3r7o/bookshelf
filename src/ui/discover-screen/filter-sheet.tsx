@@ -121,15 +121,17 @@ export function FilterSheet({
             />
           ))}
         </Choices>
-        <FormControlLabel
-          control={
-            <Switch
-              checked={filters.newAuthors}
-              onChange={(event) => onChange({ ...filters, newAuthors: event.target.checked })}
-            />
-          }
-          label={filterName({ kind: 'authors' })}
-        />
+        <div>
+          <FormControlLabel
+            control={
+              <Switch
+                checked={filters.newAuthors}
+                onChange={(event) => onChange({ ...filters, newAuthors: event.target.checked })}
+              />
+            }
+            label={filterName({ kind: 'authors' })}
+          />
+        </div>
         <CountrySelect />
         <Button
           sx={{ alignSelf: 'flex-start', '&[aria-disabled=true]': { opacity: 0.5 } }}
