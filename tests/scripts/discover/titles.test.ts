@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   cleanTitle,
+  isLatin,
   languagesOf,
   plainTitle,
   shortTitle,
@@ -21,7 +22,11 @@ describe('titles', () => {
     // Words that belong to the title.
     ['The New Edition', 'The New Edition'],
     ['A Graphic Novel', 'A Graphic Novel'],
+    // Another book than the one it is drawn from.
+    ['Low Tide: The Graphic Novel', 'Low Tide: The Graphic Novel'],
     ['The Board Book of Tides', 'The Board Book of Tides'],
+    ["L' île d' or", "L'île d'or"],
+    ["The Boys' Harbour", "The Boys' Harbour"],
   ])('%s is plainly %s', (raw, plain) => expect(plainTitle(raw)).toBe(plain));
 
   it.each([
@@ -42,7 +47,24 @@ describe('titles', () => {
     ['Low Tide (Harbour Tales) (Penguin Classics)', 'Low Tide'],
     ['Poems by Mira Holloway', 'Poems by Mira Holloway'],
     ['The Harbour. Mira Holloway', 'The Harbour'],
+    ['The Harbour by Mira Holloway', 'The Harbour'],
+    ['The Harbour by Holloway, Mira', 'The Harbour'],
+    ['The Harbour (Tides #1) by Mira Holloway, Jon Reed (Illustrator)', 'The Harbour'],
+    ['Day by Day', 'Day by Day'],
+    ['Taken by Mira', 'Taken by Mira'],
+    ['Mira Holloway by Mira Holloway', 'Mira Holloway by Mira Holloway'],
+    ['The Harbour M/TV', 'The Harbour'],
+    ['The Harbour =', 'The Harbour'],
+    ['The Harbour [with many pictures', 'The Harbour'],
+    ['The\\Harbour', 'The Harbour'],
   ])('%s becomes %s', (raw, title) => expect(cleanTitle(raw, true, 'Mira Holloway')).toBe(title));
+
+  it('are read by those who know Latin letters', () => {
+    for (const title of ['1984', '11/22/63', 'Hawaiʻi', 'Łódź', 'A 100% Life'])
+      expect(isLatin(title), title).toBe(true);
+    for (const title of ['', '…', 'Прилив', '潮 2', 'น้ำ 3', 'Tide 潮'])
+      expect(isLatin(title), title).toBe(false);
+  });
 
   it('leaves the words of other languages as they are', () =>
     expect(cleanTitle('il rumore del mare', false)).toBe('Il rumore del mare'));
@@ -129,6 +151,47 @@ describe('titles in other languages', () => {
         },
       }),
     ).toEqual({});
+  });
+
+  it('are not those of a third language, nor English ones that nobody translated', () => {
+    const edition = (title: string) => ({ title, subtitle: '' });
+    expect(
+      titles({
+        labels: {
+          de: 'Den lille tidevand',
+          es: 'Night Tide: The Science of the Harbour',
+          fr: 'Mar\u00c3\u00a9e',
+        },
+      }),
+    ).toEqual({});
+    expect(
+      titles({ editions: { de: edition('Het tij'), es: edition('A noite e uma mar\u00e9') } }),
+    ).toEqual({});
+    // A French title that the Spanish label repeats.
+    expect(
+      titles({ labels: { fr: 'Les marées de la nuit', es: 'Les marées de la nuit' } }),
+    ).toEqual({
+      fr: 'Les marées de la nuit',
+    });
+    // Words that German has as well, and an English title that both languages took.
+    expect(
+      titles({ labels: { de: 'Lärm um die Flut', fr: 'Will & Will', es: 'Will & Will' } }),
+    ).toEqual({
+      de: 'Lärm um die Flut',
+      fr: 'Will & Will',
+      es: 'Will & Will',
+    });
+    // The English title with a subtitle of its own is one.
+    expect(titles({ labels: { it: 'Night Tide - Siamo noi a dire basta' } })).toEqual({
+      it: 'Night Tide - Siamo noi a dire basta',
+    });
+  });
+
+  it('are without the English one that stands behind them', () => {
+    const edition = (title: string) => ({ es: { title, subtitle: '' } });
+    for (const title of ['Marea de noche/ Night Tide', 'Marea de nocheNight Tide'])
+      expect(titles({ editions: edition(title) }), title).toEqual({ es: 'Marea de noche' });
+    expect(titles({ editions: edition('Night Tide/night Tide') })).toEqual({});
   });
 
   it('are left out when they are the English one', () => {

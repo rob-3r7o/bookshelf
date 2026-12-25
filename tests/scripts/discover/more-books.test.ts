@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  isIdeologue,
   bookKey,
   eroticAuthors,
   firstYear,
@@ -15,6 +16,17 @@ describe('works that are no books to suggest', () => {
   it.each([
     ['no author', work(1, 'Night Tide', '')],
     ['no author', work(1, 'Night Tide', 'Unknown')],
+    ['no author', work(1, 'Tide tables', 'United States. Congress. Committee on Tides')],
+    ['no author', work(1, 'Night Tide', 'Anon9780000000000')],
+    ['not a book to read', work(1, '[Letters about the tide.]', 'Ann Lee')],
+    ['propaganda', work(1, 'Collected Speeches', 'Adolf Hitler')],
+    ['propaganda', work(1, 'Kampf um Berlin', 'Joseph Goebbels')],
+    ['propaganda', work(1, 'Rassenkunde', 'Hans F. K. Günther')],
+    ['not a book to read', work(1, '[Works', 'Ann Lee')],
+    ['not a book to read', work(1, 'Obras completas', 'Ann Lee')],
+    ['not a book to read', work(1, 'Lees Werke', 'Ann Lee')],
+    ['not a book to read', work(1, 'Circulaire aux marins', 'Ann Lee')],
+    ['several books', work(1, 'Three Complete Novels', 'Ann Lee')],
     ['several books', work(1, 'Tides Box Set', 'Ann Lee')],
     ['several books', work(1, 'Night Tide / Low Tide', 'Ann Lee')],
     ['about a book', work(1, 'Summary of Night Tide', 'Jon Reed')],
@@ -51,11 +63,28 @@ describe('works that are no books to suggest', () => {
     // A classic of the trade, read by many who are no students.
     work(1, 'Harbour Engineering, 2nd edition', 'Ann Lee', { readers: 200, read: 40 }),
     work(1, '1922', 'Ann Lee'),
+    // Others with the surname of an ideologue, and books about them.
+    work(1, 'Die Wand', 'Marlen Haushofer'),
+    work(1, 'Nonviolent Communication', 'Marshall B. Rosenberg'),
+    work(1, 'The Life of Joseph Goebbels', 'Ann Lee'),
+    work(1, 'Lettere dal mare', 'Ann Lee'),
     work(1, 'Life with Children Ages 2-7', 'Ann Lee'),
     // One reader's word among many.
     work(1, 'Night Tide', 'Ann Lee', { subjects: many('Erotica') }),
     work(1, 'Night Tide', 'Ann Lee', { subjects: many('Fiction, romance, erotica') }),
   ])('but $title is one', (found) => expect(refusalOf(found)).toBeNull());
+
+  it('know an ideologue by the whole name, however it is written', () => {
+    for (const name of ['Günther, Hans F. K.', 'Arthur, comte de Gobineau', 'JULIUS EVOLA'])
+      expect(isIdeologue(name), name).toBe(true);
+    for (const name of [
+      'Alex Rosenberg',
+      'Joel C. Rosenberg',
+      'Walter Rudolf Hess',
+      'John Gunther',
+    ])
+      expect(isIdeologue(name), name).toBe(false);
+  });
 
   it('know who writes nothing but erotica', () => {
     const of = (id: number, author: string, subjects: string[]) =>

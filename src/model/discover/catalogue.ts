@@ -26,8 +26,13 @@ export interface Catalogue {
   format: typeof CATALOGUE_FORMAT;
   /** `YYYY-MM-DD` */
   made: string;
-  /** Every author once, by the name to show. */
+  /** Every author once, by the name to show. Names that only `pen` has are never shown. */
   authors: string[];
+  /**
+   * Two names of one person, as places in `authors`: a pen name, then the main name. A book shows the
+   * one it came out under and is found by both: "Thinner" is by Richard Bachman, who is Stephen King.
+   */
+  pen?: [pen: number, main: number][];
   /** Names of the series. */
   series: string[];
 
@@ -92,6 +97,18 @@ export function isCatalogue(json: unknown): json is Catalogue {
 
   if (!each(work, isWhole(1, 1e15)) || new Set(work).size !== count) return false;
   if (!authors.every(isText) || !series.every(isText)) return false;
+  const { pen = [] } = json;
+  if (
+    !Array.isArray(pen) ||
+    !pen.every(
+      (pair) =>
+        Array.isArray(pair) &&
+        pair.length === 2 &&
+        pair.every((place) => isPlace(place, authors.length)) &&
+        pair[0] !== pair[1],
+    )
+  )
+    return false;
   if (!each(json.title, isText)) return false;
   const isAuthor = (value: unknown) => isPlace(value, authors.length);
   if (

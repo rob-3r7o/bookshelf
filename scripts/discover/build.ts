@@ -8,6 +8,7 @@ import { chooseMore, chooseRated, LeftOut, type More, type Quotas } from './choo
 import { shelfFeatures, subjectFeatures, vectorsOf } from './content.ts';
 import {
   detailsOf,
+  factsInPlace,
   hasForeignCover,
   mayHaveForeignCover,
   needsEnglishTitle,
@@ -36,6 +37,7 @@ import {
   mostRead,
   type LanguageCode,
 } from './open-library.ts';
+import { namedLikeSeries, namesShown } from './pen-names.ts';
 import { learn, refreshes, type State } from './state.ts';
 import { factsOf, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
 import { isLatin } from './titles.ts';
@@ -159,11 +161,13 @@ export async function buildCatalogue(
   step(`${found.works.size} works of rated books found, ${rated.length} kept`);
 
   // Authors by the names of the ratings, then by their own; Wikidata helps with other letters.
-  const shown = new Map<string, string>();
-  for (const [name, keys] of found.authors) for (const key of keys) shown.set(key, name);
+  const times = new Map<string, number>();
+  for (const { authors, ratings: count } of books)
+    times.set(authors[0] ?? '', (times.get(authors[0] ?? '') ?? 0) + count);
+  const shown = namesShown(found.authors, times);
   const strange = [...works.values(), ...foreign]
     .flatMap(({ authors }) => authors.slice(0, 1))
-    .filter(({ key, name }) => key !== '' && !shown.has(key) && !isLatin(name))
+    .filter(({ key, name }) => key !== '' && !isLatin(name) && shown({ key, name }) === undefined)
     .map(({ key }) => key);
   const askWriters = (keys: string[]) => writersOf(wikidata, keys);
   const fromWikidata = { today, refresh, size: WIKIDATA_ASKED, hasTime: until(0.8) };
@@ -174,7 +178,7 @@ export async function buildCatalogue(
   open += await learn(state.writers, foreignWriters, fromWikidata, askWriters);
   enough(state.writers, foreignWriters);
   const nameOf = ({ key, name }: { key: string; name: string }) => {
-    const known = shown.get(key);
+    const known = shown({ key, name });
     if (known !== undefined) return known;
     return nameAsShown(isLatin(name) ? name : (state.writers.get(key)?.name ?? ''));
   };
@@ -185,7 +189,7 @@ export async function buildCatalogue(
       .filter(([, work]) => !rated.some((one) => one.work === work))
       .map(([, { id }]) => id),
   );
-  const more = chooseMore(
+  let more = chooseMore(
     { works: works.values(), foreign, rated, refused, nameOf, writers: state.writers, thisYear },
     quotas,
     leftOut,
@@ -201,6 +205,7 @@ export async function buildCatalogue(
   open += await learn(state.facts, chosenIds, fromWikidata, (ids) => factsOf(wikidata, ids));
   enough(state.facts, chosenIds);
   step('facts of Wikidata');
+  more = namedLikeSeries(more, rated, state);
   open += await learn(
     state.covers,
     chosenWorks.filter(mayHaveForeignCover).map(({ coverEdition }) => coverEdition),
@@ -237,7 +242,10 @@ export async function buildCatalogue(
   );
   const known = all.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
   const others = all.flatMap(({ more: one }) => (one === undefined ? [] : [one]));
-  const details = detailsOf(all, state, { thisYear, ratingsOf: learnRatings(known, thisYear) });
+  const details = detailsOf(all, factsInPlace(all, state), {
+    thisYear,
+    ratingsOf: learnRatings(known, thisYear),
+  });
   fillGenres(details);
 
   const left = readersLeftOut(ratings, testers);
@@ -259,15 +267,20 @@ export async function buildCatalogue(
     subjectFeatures(work.subjects, authors[0]!, genresOf(genre)),
   );
 
+  const foreigners = new Set(
+    others.flatMap(({ kind, work }) => (kind === 'foreign' ? [work.id] : [])),
+  );
+
   /** The catalogue with `count` of the others. */
   const make = (count: number) => {
     const books = details.slice(0, known.length + count);
     const links = neighboursOf(
-      books.map(({ title, authors, readers, series }) => ({
+      books.map(({ title, authors, readers, series, genre, work }) => ({
         title,
         author: authors[0]!,
         readers,
         series,
+        vague: genre === 0 && foreigners.has(work.id),
       })),
       liked,
       vectorsOf(shelfList.slice(0, books.length)),

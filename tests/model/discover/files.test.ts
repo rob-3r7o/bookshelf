@@ -141,6 +141,10 @@ describe('the catalogue', () => {
   it('is read as it was written', () => {
     expect(parseCatalogue(JSON.stringify(testCatalogue()))).toEqual(testCatalogue());
     expect(isCatalogue(testCatalogue())).toBe(true);
+    // With two names of one author, and without.
+    expect(testCatalogue().pen).toBeUndefined();
+    const withPen = { ...testCatalogue(), pen: [[0, 1]] };
+    expect(parseCatalogue(JSON.stringify(withPen))).toEqual(withPen);
   });
 
   it.each<[string, (catalogue: Catalogue) => void]>([
@@ -151,6 +155,11 @@ describe('the catalogue', () => {
     ['a book without a title', (c) => (c.title[3] = '')],
     ['an author who is not in the list', (c) => (c.author[0] = 99)],
     ['a list of one author', (c) => (c.author[0] = [1])],
+    ['a pen name that is not in the list', (c) => (c.pen = [[99, 0]])],
+    ['a pen name of nobody in the list', (c) => (c.pen = [[0, -1]])],
+    ['a pen name that is the main name', (c) => (c.pen = [[1, 1]])],
+    ['a pen name alone', (c) => Object.assign(c, { pen: [[1]] })],
+    ['pen names that are no list', (c) => Object.assign(c, { pen: {} })],
     ['a year that is none', (c) => (c.year[0] = 1999.5)],
     ['more than 99 readers', (c) => (c.readers[0] = 100)],
     ['a book that likes itself', (c) => (c.like[1]![0] = 1)],

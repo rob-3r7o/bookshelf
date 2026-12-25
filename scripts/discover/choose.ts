@@ -1,12 +1,14 @@
 // Which books the catalogue has: the rated ones that are books of their own, and of Open Library's
 // others the well-known, the new, and those read in the four other languages. No Dart counterpart.
 import { titleKey } from '../../src/model/discover/text-key.ts';
-import { eroticShare } from './genre-table.ts';
+import { genresOf } from '../../src/model/discover/genres.ts';
+import { eroticShare, genresOfSubjects } from './genre-table.ts';
 import type { RatedBook } from './goodbooks.ts';
 import {
   bookKey,
   eroticAuthors,
   firstYear,
+  isIdeologue,
   learnWorth,
   NOT_SUGGESTED,
   refusalOf,
@@ -26,7 +28,8 @@ export class LeftOut {
     this.count.set(reason, (this.count.get(reason) ?? 0) + 1);
     const titles = this.titles.get(reason) ?? [];
     this.titles.set(reason, titles);
-    if (titles.length < 6) titles.push(title.slice(0, 50));
+    // Of these every one is to be seen: the list goes by names, and others may have them too.
+    if (titles.length < 6 || reason.endsWith('propaganda')) titles.push(title.slice(0, 50));
   }
 }
 
@@ -38,7 +41,8 @@ const NOT_ITS_OWN =
 const EROTIC = 0.12;
 
 /** Why a rated book is none of its own, by its entry alone; null when it may be one. */
-export function faultOf({ title, series, shelves }: RatedBook): string | null {
+export function faultOf({ title, series, shelves, authors }: RatedBook): string | null {
+  if (authors.some(isIdeologue)) return 'propaganda';
   if (series?.partial === true) return 'part of a volume';
   if (SEVERAL.test(title)) return 'several books';
   if (NOT_ITS_OWN.test(title)) return 'about a book or a film';
@@ -52,6 +56,9 @@ export interface Rated {
   /** Further entries of the ratings for the same book. */
   doubles: RatedBook[];
 }
+
+/** "The Lord of the Rings" has a quarter of its first volume's readers, a box a fortieth. */
+const LEAST_OF_WHOLE = 0.05;
 
 /** `works` and `doubles` as find-works.ts gives them. */
 export function chooseRated(
@@ -78,8 +85,10 @@ export function chooseRated(
     if (series !== null && series.last > series.first) {
       // Several volumes in one are a book of their own only when that is how it is known: "The Lord
       // of the Rings", or more read than its parts, such as "The Once and Future King".
-      const isWhole = titleKey(title) === titleKey(series.name);
-      if (!isWhole && book.ratings < (volumes.get(series.name) ?? 0)) {
+      const most = volumes.get(series.name) ?? 0;
+      const isWhole =
+        titleKey(title) === titleKey(series.name) && book.ratings >= most * LEAST_OF_WHOLE;
+      if (!isWhole && book.ratings < most) {
         leftOut.add('rated: several volumes', title);
         continue;
       }
@@ -132,6 +141,10 @@ const CODES: Readonly<Record<string, string>> = { ita: 'it', ger: 'de', fre: 'fr
 const RATINGS_THIN_OUT = 2014;
 /** New books are few in Open Library: with so little to say for them they are not worth a place. */
 const LEAST_WORTH = 0.006;
+const LEAFLET = 30;
+
+const titleFor = (reason: Refusal, { title, authors }: Work) =>
+  reason === 'propaganda' ? `${authors[0]!.name}: ${title}` : title;
 
 export function chooseMore(
   { works, foreign, rated, refused, nameOf, writers, thisYear }: Sources,
@@ -150,7 +163,9 @@ export function chooseMore(
       work.title,
       ...work.others,
     ])
-      taken.add(bookKey(title, author));
+      // Open Library has it under the name of the person, and the ratings under the pen name.
+      for (const name of [author, ...work.authors.slice(0, 1).map(nameOf)])
+        taken.add(bookKey(title, name));
     for (const { key } of work.authors.slice(0, 2))
       perAuthor.set(key, (perAuthor.get(key) ?? 0) + 1);
   }
@@ -192,13 +207,26 @@ export function chooseMore(
   const reasonOf = (work: Work): Refusal | null =>
     refusalOf(work) ?? (erotic.has(work.authors[0]!.key) ? 'erotica' : null);
 
+  /**
+   * A few pages by somebody who has written nothing else that is read. With several editions the number
+   * of pages is wrong, not the book: "Big Swiss" has 1.
+   */
+  const isLeaflet = (work: Work) =>
+    work.pages > 1 &&
+    work.pages < LEAFLET &&
+    work.editions === 1 &&
+    (years.get(work.authors[0]?.key ?? '')?.length ?? 0) <= 1 &&
+    !genresOf(genresOfSubjects(work.subjects, work.pages).mask).some(
+      (genre) => genre === 'children' || genre === 'comics',
+    );
+
   const training: { work: Work; known: boolean }[] = [];
   const candidates: Work[] = [];
   for (const work of all.values()) {
     const known = mine.has(work.id) || refused.has(work.id);
     const reason = known ? null : reasonOf(work);
     if (reason !== null) {
-      leftOut.add(`other: ${reason}`, work.title);
+      leftOut.add(`other: ${reason}`, titleFor(reason, work));
       continue;
     }
     // Those without an English edition are chosen by their authors, below.
@@ -243,7 +271,9 @@ export function chooseMore(
   for (const { book } of rated) ratedOf.set(book.year, (ratedOf.get(book.year) ?? 0) + 1);
   for (let of = RATINGS_THIN_OUT; of <= thisYear + 1; of++)
     take(
-      judged.filter(({ worth, year }) => year === of && worth >= LEAST_WORTH),
+      judged.filter(
+        ({ work, worth, year }) => year === of && worth >= LEAST_WORTH && !isLeaflet(work),
+      ),
       'new',
       quotas.perYear - (ratedOf.get(of) ?? 0),
     );
@@ -252,7 +282,9 @@ export function chooseMore(
       const writer = writers.get(work.authors[0]?.key ?? '');
       if (!writer || !work.languages.includes(code) || mine.has(work.id)) return [];
       if (writer.languages[0] !== language && !isOnly(writer.languages, language)) return [];
-      if (reasonOf(work) !== null) return [];
+      const reason = reasonOf(work);
+      if (reason === 'propaganda') leftOut.add(`other: ${reason}`, titleFor(reason, work));
+      if (reason !== null) return [];
       const worth =
         Math.log10(1 + work.readers) +
         0.6 * Math.log10(1 + writer.known) +

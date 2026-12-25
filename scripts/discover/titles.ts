@@ -1,7 +1,7 @@
 // What a book is called: short in English, as readers know it, and in the four other languages.
 // A title that belongs to another book does more harm than none. No Dart counterpart.
 import { TITLE_LANGUAGES, type TitleLanguage } from '../../src/model/discover/catalogue.ts';
-import { titleKey } from '../../src/model/discover/text-key.ts';
+import { plainText, titleKey } from '../../src/model/discover/text-key.ts';
 import { splitSeries } from './goodbooks.ts';
 
 type Language = TitleLanguage | 'en';
@@ -59,11 +59,11 @@ function mayBeIn(title: string, language: Language): boolean {
 
 /** What stands behind a title because of the edition: "The Very Hungry Caterpillar Board Book". */
 const EDITION =
-  /\s*[-–:;,/.(]*\s*(?:an? |the )?(?:(?:lap[- ])?board books?|(?:\d+(?:st|nd|rd|th)|\w+)[- ]anniversary(?: \w+)?(?: edition)?|(?:deluxe|illustrated|collector'?s|special|limited|revised|expanded|updated|complete|unabridged|annotated|enhanced|international|kindle|paperback|hardcover|movie tie-in|new|classic|(?:italian|spanish|french|german|english)(?: language)?|\w+ classics)(?: and \w+)? edition|movie tie-in|tie-in|unabridged|large print|with bonus \w+|paperback|hardcover)\)?\s*$/i;
+  /\s*[-–:;,/.(]*\s*(?:an? |the )?(?:(?:lap[- ])?board books?|(?:\d+(?:st|nd|rd|th)|\w+)[- ]anniversary(?: \w+)?(?: edition)?|(?:deluxe|illustrated|collector'?s|special|limited|revised|expanded|updated|complete|unabridged|annotated|enhanced|international|kindle|paperback|hardcover|movie tie-in|new|classic|(?:italian|spanish|french|german|english)(?: language)?|\w+ classics)(?: and \w+)? edition|movie tie-in|tie-in|m\/tv|unabridged|large print|with bonus \w+|paperback|hardcover)\)?\s*$/i;
 
 /** A kind of book, not a part of its title. */
 const KIND =
-  /\s*[-–:;,/.(]\s*(?:an? |the )?(?:(?:\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|graphic novel|tome? unique)\)?\s*$/i;
+  /\s*[-–:;,/.(]\s*(?:an? |the )?(?:(?:(?!graphic )\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|tome? unique)\)?\s*$/i;
 
 const ARTICLE_LAST = /^(.+), ?(the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les)$/i;
 
@@ -72,8 +72,13 @@ const tidied = (title: string) =>
     .replace(/\s*\[[^\]]*\]\s*/g, ' ')
     // Cut off by somebody: "Rowan of Rin (Rowan of Rin".
     .replace(/(?<=\S)\s*\([^()]*$/, '')
+    // The same with the original behind it, or a remark: "Pays de neige =", "Zug zum Zoo [Zählen".
+    .replace(/(?<=\S)\s*(?:=|\[[^\]]*)$/, '')
+    .replace(/\\/g, ' ')
     .replace(/\s*-{2,}\s*/g, ' – ')
     .replace(/\s+([:;,]) /g, '$1 ')
+    // "L' or"
+    .replace(/(?<=(?:^|\s)(?:l|d|un|qu|dell|all|nell|dall|sull))(['’]) (?=\p{L})/giu, '$1')
     .replace(/\s+/g, ' ')
     .trim();
 
@@ -101,13 +106,35 @@ const isShouted = (title: string) => {
   return letters.length > 6 && letters === letters.toUpperCase();
 };
 
+/** "Poems by Emily Dickinson": without the name nobody knows which. */
+const ANYBODYS =
+  /^(?:(?:the|selected|collected|complete|short|best) )*(?:poems|poetry|stories|tales|essays|letters|plays|works|novels)$/i;
+
+/** "The Black Tulip by Alexandre Dumas", "Little Bear by Minarik, Else Holmelund"; not "One by One". */
+function withoutAuthor(title: string, author: string): string {
+  const sorted = (words: string[]) => [...words].sort().join(' ');
+  const name = plainText(author).split(' ');
+  for (const { index, 0: by } of title.matchAll(/\s+by (?=\p{Lu})/gu)) {
+    const behind = plainText(title.slice(index + by.length)).split(' ');
+    const before = title.slice(0, index);
+    // "James Patterson by James Patterson" is called so.
+    if (
+      sorted(behind.slice(0, name.length)) === sorted(name) &&
+      sorted(plainText(before).split(' ')) !== sorted(name) &&
+      !ANYBODYS.test(before)
+    )
+      return before;
+  }
+  return title;
+}
+
 /**
  * A title of Open Library as readers know it, with English capitals: libraries write "The practice of
  * management", and some readers shout. "Gone. Michael Grant" has the author in it.
  */
 export function cleanTitle(raw: string, english: boolean, author = ''): string {
   let title = plainTitle(
-    raw
+    withoutAuthor(raw, author)
       // The original behind it: "Celebrated Cases of Judge Dee = Dee goong an".
       .replace(/(?<=\S) = .*$/, '')
       // "The Beetle. A Mystery", but not "Mr. Mercedes" or "Life Sucks. Get Used to It."
@@ -170,10 +197,41 @@ export interface Translations {
   original: string;
 }
 
-const LATIN = /\p{Script=Latin}/u;
-const NOT_LATIN =
-  /[\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Arabic}\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hebrew}]/u;
+/** Digits will do: "1984" and "11/22/63". */
+const LATIN = /[\p{Script=Latin}\p{N}]/u;
+/** The sign in "Hawaiʻi" belongs to no script. */
+const NOT_LATIN = /(?![\p{Script=Latin}\p{Script=Common}])\p{L}/u;
 export const isLatin = (text: string) => LATIN.test(text) && !NOT_LATIN.test(text);
+
+/** Words of Dutch, Danish and the like, and letters that somebody read wrongly. */
+const ELSEWHERE =
+  /(?<!\p{L})(?:[Hh]et|[Ee]en|og|med(?!\.)|ikke|och|på|lille)(?!\p{L})|Ã[\u0080-\u00bf]/u;
+/** "um" is a word of German as well. */
+const PORTUGUESE = /(?<!\p{L})(?:[Uu]ma?|não)(?!\p{L})/u;
+
+/** "Blink: The Power of Thinking Without Thinking" is no Spanish title: nobody translated it. */
+function isEnglishWithSubtitle(title: string, english: string, language: TitleLanguage): boolean {
+  const start = plainText(english);
+  const words = plainText(title);
+  if (!words.startsWith(`${start} `)) return false;
+  const behind = words.slice(start.length + 1).split(' ');
+  const [own, en] = [SMALL_WORDS[language], SMALL_WORDS.en];
+  return (
+    behind.filter((word) => word.length > 1 && en.has(word) && !own.has(word)).length >
+    behind.filter((word) => own.has(word) && !en.has(word)).length
+  );
+}
+
+/** Editions in two languages: "El Patito Feo/ the Ugly Duckling", "Voz en el VientoA Voice in the Wind". */
+function withoutEnglish(title: string, english: string): string {
+  const before = title.slice(0, -english.length);
+  if (english.length > 7 && title.endsWith(english) && /\p{Ll}$/u.test(before)) return before;
+  const slash = /^(.*[^\s/])\/ ?([^/]+)$/.exec(title);
+  if (slash === null) return title;
+  const [behind, own] = [titleKey(slash[2]!), titleKey(english)];
+  const isSame = behind.startsWith(own) || (behind.length > 3 && own.startsWith(behind));
+  return isSame ? slash[1]! : title;
+}
 
 /**
  * The titles of a book in the four languages. `owner` says which work has a title already, among
@@ -191,8 +249,18 @@ export function translatedTitles(
     return other === undefined || other === book.work;
   };
   for (const language of TITLE_LANGUAGES) {
+    /** The title of another language that somebody filed under this one as well. */
+    const isElsewhere = (title: string) =>
+      ELSEWHERE.test(title) ||
+      (language !== 'de' && PORTUGUESE.test(title)) ||
+      isEnglishWithSubtitle(title, book.title, language) ||
+      // English ones are often the title there too: "Will & Will", "The Dome".
+      (![language, 'en'].some((one) => languagesOf(title).includes(one as Language)) &&
+        [original, ...TITLE_LANGUAGES.map((other) => (other === language ? '' : labels[other]))]
+          .map((other) => titleKey(other ?? ''))
+          .includes(titleKey(title)));
     const label = labels[language];
-    if (label !== undefined && isLatin(label)) {
+    if (label !== undefined && isLatin(label) && !isElsewhere(label)) {
       const title = plainTitle(label);
       // The same as in English: there is none, or nothing to add.
       if (titleKey(title) !== english && isOwn(title)) titles[language] = title;
@@ -205,13 +273,13 @@ export function translatedTitles(
     }
     const edition = editions[language];
     if (!edition || !isLatin(edition.title)) continue;
-    const title = plainTitle(edition.title);
+    const own = withoutEnglish(edition.title, book.title);
+    const title = plainTitle(own).replace(/(?<=\p{Ll}{3})\.$/u, '');
     const key = titleKey(title);
     if (key.length < 2 || key === english || !isOwn(title)) continue;
     // Bound together, or a guide: "Dune / Dune Messiah".
-    if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(edition.title))
-      continue;
-    if (!mayBeIn(title, language)) continue;
+    if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(own)) continue;
+    if (!mayBeIn(title, language) || isElsewhere(title)) continue;
     titles[language] = capital(isShouted(title) ? title.toLowerCase() : title);
   }
   return titles;

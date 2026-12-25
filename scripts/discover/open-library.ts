@@ -17,6 +17,8 @@ export const PAGE = 1000;
 /** Numbers in one question: more make the address too long. */
 export const KEYS = 100;
 const TITLES = 12;
+/** Open Library gives up after ten seconds, and the titles of editions take most of them. */
+const TITLES_OF_EDITIONS = 4;
 /**
  * Works in one question about their editions. It gives up after ten seconds, which 100 works need; 20
  * take one and a half, 40 five.
@@ -123,9 +125,11 @@ export async function worksByTitle<T extends { title: string; surname: string }>
   client: Polite,
   books: readonly T[],
   each: (asked: readonly T[], works: readonly Work[]) => void,
-  hasTime: () => boolean = () => true,
+  { hasTime, editions = true }: { hasTime?: () => boolean; editions?: boolean } = {},
 ): Promise<void> {
-  const fields = `${FIELDS},editions,editions.title,editions.subtitle,editions.language`;
+  const fields = editions
+    ? `${FIELDS},editions,editions.title,editions.subtitle,editions.language`
+    : FIELDS;
   const ask = async (part: T[]) => {
     const q = part
       .map(({ title, surname }) =>
@@ -136,7 +140,7 @@ export async function worksByTitle<T extends { title: string; surname: string }>
       .join(' OR ');
     each(part, worksOf(await docsOf(client, searchUrl(q, 200, { sort: 'readinglog', fields }))));
   };
-  await askAll(books, TITLES, ask, hasTime);
+  await askAll(books, editions ? TITLES_OF_EDITIONS : TITLES, ask, hasTime);
 }
 
 export interface EditionTitle {

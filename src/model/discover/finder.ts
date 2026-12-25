@@ -15,7 +15,10 @@ import {
 export interface Finder {
   /** By the number of an Open Library work: the place in the catalogue, or -1. */
   byWork(work: number): number;
-  /** The place in the catalogue, or -1. Without an author nothing is found: too many share a title. */
+  /**
+   * The place in the catalogue, or -1. Without an author nothing is found: too many share a title. A
+   * book is also found by the other name of an author who has two.
+   */
   byName(title: string, author: string): number;
   /** All books of this whole title (a `titleKey`), whoever wrote them. */
   called(key: string): readonly number[];
@@ -154,23 +157,31 @@ export function finderOf(catalogue: Catalogue): Finder {
   /** All titles whoever wrote the book, for the few questions without an author. */
   let whole: Map<string, number[]> | null = null;
 
+  /** The other names of an author: "Richard Bachman" and "Stephen King". */
+  const otherNames = new Map<number, number[]>();
+  for (const [pen, main] of catalogue.pen ?? [])
+    for (const [one, other] of [
+      [pen, main],
+      [main, pen],
+    ] as const)
+      otherNames.set(one, [...(otherNames.get(one) ?? []), other]);
+
   const shelves = new Map<number, Shelf>();
-  /** Of the authors whose name may be this one. */
-  function shelvesOf(author: string): Shelf[] {
+  function shelfOf(author: number): Shelf {
+    const known = shelves.get(author);
+    if (known !== undefined) return known;
+    const shelf = makeShelf(booksOf[author]!);
+    shelves.set(author, shelf);
+    return shelf;
+  }
+  /** The authors whose name may be this one. */
+  function authorsCalled(author: string): number[] {
     const authors = new Set(
       splitAuthors(author)
         .flatMap(nameKeys)
         .flatMap((key) => byKey.get(key) ?? []),
     );
-    return [...authors]
-      .filter((each) => similarAuthors(author, catalogue.authors[each]!))
-      .map((each) => {
-        const known = shelves.get(each);
-        if (known !== undefined) return known;
-        const shelf = makeShelf(booksOf[each]!);
-        shelves.set(each, shelf);
-        return shelf;
-      });
+    return [...authors].filter((each) => similarAuthors(author, catalogue.authors[each]!));
   }
 
   function find(title: string, own: readonly Shelf[]): number {
@@ -263,12 +274,23 @@ export function finderOf(catalogue: Catalogue): Finder {
     return saysMore ? -1 : called(name.key);
   }
 
+  const isSameTitle = (a: number, b: number) =>
+    titleKey(catalogue.title[a]!) === titleKey(catalogue.title[b]!);
+
   return {
     byWork: (work) => works.get(work) ?? -1,
     byName(title, author) {
-      const own = shelvesOf(author);
+      const own = authorsCalled(author);
       if (own.length === 0 || titleKey(title) === '') return -1;
-      const at = find(title, own);
+      let at = find(title, own.map(shelfOf));
+      const others = new Set(own.flatMap((each) => otherNames.get(each) ?? []));
+      for (const each of own) others.delete(each);
+      if (others.size > 0) {
+        const other = find(title, [...others].map(shelfOf));
+        if (at < 0) at = other;
+        // A book of the same title under each name: nobody knows which it is.
+        else if (other >= 0 && other !== at && isSameTitle(at, other)) return -1;
+      }
       // A book of several volumes is none of them.
       if (place.has(at) && SEVERAL.test(title)) return -1;
       const other = at < 0 ? null : OTHER_BOOK.exec(plainText(title));

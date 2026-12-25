@@ -105,12 +105,15 @@ describe('Open Library', () => {
     });
     const answered: string[] = [];
     await worksByTitle(some.client, books, (asked) => answered.push(...asked.map((b) => b.title)));
-    // Asked again in halves and quarters: only its closest neighbours are lost with it.
+    // Asked again in halves and quarters: none of its neighbours is lost with it.
     expect(books.map(({ title }) => title).filter((title) => !answered.includes(title))).toEqual([
-      'Book 0',
       'Book 1',
-      'Book 2',
     ]);
+    // Without the titles of editions more books fit into one question.
+    const plain = server(() => ({ docs: [] }));
+    await worksByTitle(plain.client, books, () => undefined, { editions: false });
+    expect(plain.asked.length).toBeLessThan(books.length / 4);
+    expect(plain.asked[0]!.searchParams.get('fields')).not.toContain('editions.title');
     const none = server(() => {
       throw new RequestFailed('not tried', null);
     });
