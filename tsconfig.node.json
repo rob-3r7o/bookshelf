@@ -13,6 +13,7 @@
     "strict": true,
     "noUncheckedIndexedAccess": true,
     "exactOptionalPropertyTypes": false,
+    "erasableSyntaxOnly": true,
     "types": ["node"]
   },
   "include": [
