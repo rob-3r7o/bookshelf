@@ -102,6 +102,7 @@ try {
     readersLeftOut: Number(values['leave-out']),
     minutes: Number(values.minutes),
     pairs: ratedWorks(),
+    before,
     log: (line) => {
       console.log(line);
       // GitHub stops a step that takes too long, and `finally` is not run then.

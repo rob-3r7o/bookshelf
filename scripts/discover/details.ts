@@ -13,6 +13,7 @@ import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
 import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
 import { SEVERAL } from './match.ts';
 import { bookKey, VOLUMES } from './more-books.ts';
+import type { NewTitles } from './new-titles.ts';
 import type { State } from './state.ts';
 import {
   cleanTitle,
@@ -377,12 +378,14 @@ export interface DetailOptions {
   ratingsOf: (more: More) => number;
   /** Gets the texts that are not fit to be shown. */
   leftOut?: Pick<LeftOut, 'add'>;
+  /** Holds back what nobody has confirmed. */
+  newTitles?: NewTitles;
 }
 
 export function detailsOf(
   chosen: readonly Chosen[],
   state: State,
-  { thisYear, ratingsOf, leftOut = { add: () => undefined } }: DetailOptions,
+  { thisYear, ratingsOf, leftOut = { add: () => undefined }, newTitles }: DetailOptions,
 ): Details[] {
   const series = new SeriesNames();
   // The names of the ratings first: the others follow them.
@@ -449,6 +452,7 @@ export function detailsOf(
     book.pages = pagesOf(book.pages, book.genre);
     book.year = YEARS.get(book.work.id) ?? book.year;
   }
+  if (newTitles) keepOldTitles(list, chosen, state, newTitles);
   // Mostly these are translations of the title. Somebody should have a look at them all the same.
   list.forEach(({ work, title }, at) => {
     const label = state.facts.get(work.id)?.labels.en ?? '';
@@ -457,7 +461,7 @@ export function detailsOf(
     if (!isSure && !sharesWord(work.title, title) && titleKey(work.title) !== titleKey(title))
       leftOut.add('titles: of one edition', `${work.title} → ${title}`);
   });
-  addTitles(list, chosen, state, leftOut);
+  addTitles(list, chosen, state, leftOut, newTitles);
   return list;
 }
 
@@ -519,12 +523,46 @@ const fitOnly = <Key extends string>(
     Object.entries(titles).filter(([, title]) => !unfit.has(title as string)),
   ) as Partial<Record<Key, string>>;
 
+/** Whether a source has this title, with or without what stands behind it. */
+const says = (source: string | undefined, title: string): boolean =>
+  source !== undefined &&
+  `${titleKey(plainTitle(splitSeries(source).title))} `.startsWith(`${titleKey(title)} `);
+
+/** The title of a book that is there already changes when two sources agree, or in the next catalogue. */
+function keepOldTitles(
+  list: readonly Details[],
+  chosen: readonly Chosen[],
+  state: State,
+  newTitles: NewTitles,
+): void {
+  const keysOf = ({ authors }: Details, title: string) =>
+    authors.map((author) => bookKey(title, author));
+  const taken = new Set(list.flatMap((book) => keysOf(book, book.title)));
+  list.forEach((book, at) => {
+    const { work, title } = book;
+    const { rated } = chosen[at]!;
+    if (!newTitles.had(work.id) || TITLES.has(work.id) || (rated && isInEnglish(rated.book)))
+      return;
+    const sources = [
+      [work.title],
+      titlesIn(state.facts.get(work.id)),
+      [state.editions.en.get(work.id)?.title],
+    ];
+    const sure = sources.filter((names) => names.some((name) => says(name, title))).length >= 2;
+    const old = newTitles.choose(work.id, 'en', title, sure) ?? title;
+    // Another book of the author may be called so by now.
+    if (old === title || keysOf(book, old).some((key) => taken.has(key))) return;
+    book.title = old;
+  });
+}
+
 /** Titles in the four languages and further names, none of them a title of another book. */
 function addTitles(
   list: readonly Details[],
   chosen: readonly Chosen[],
   state: State,
   leftOut: Pick<LeftOut, 'add'>,
+  newTitles?: NewTitles,
 ): void {
   /** Whose title it is, by the author: -1 when several claim it. */
   const owners = new Map<string, number>();
@@ -591,6 +629,19 @@ function addTitles(
       },
       ownerOf,
     );
+    for (const language of TITLE_LANGUAGES) {
+      const title = book.titles[language];
+      if (title === undefined || !newTitles) continue;
+      const isIt = (other: string | undefined) => says(other, title);
+      // Few change the title of an article, and it is seen at once. The ratings stay as they are.
+      const sure =
+        isIt(articles?.[language]) ||
+        isIt(original) ||
+        (isIt(labels[language]) && isIt(state.editions[language].get(work.id)?.title));
+      const chosenTitle = newTitles.choose(work.id, language, title, sure);
+      if (chosenTitle === undefined) delete book.titles[language];
+      else book.titles[language] = chosenTitle;
+    }
     for (const [language, title] of Object.entries(TRANSLATIONS.get(work.id) ?? {}))
       if (title === null) delete book.titles[language as TitleLanguage];
       else book.titles[language as TitleLanguage] = title;

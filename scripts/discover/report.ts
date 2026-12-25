@@ -143,6 +143,11 @@ export interface Findings {
   leftOut: LeftOut;
   /** Questions about so many books were put off to the next run. */
   open: number;
+  /** New titles that wait, and those that have waited and are shown, by work and language. */
+  titles?: {
+    waiting: ReadonlyMap<string, { title: string }>;
+    letIn: ReadonlyMap<string, string>;
+  };
 }
 
 const kB = (bytes: number) => `${Math.round(bytes / 1000)} kB`;
@@ -152,7 +157,7 @@ const plain = (text: string) => text.replace(/[\\`*_[\]<>|#]/g, ' ');
 /** Markdown for GitHub's page of the run. */
 export function describeCatalogue(
   catalogue: Catalogue,
-  { sources, how, leftOut, open }: Findings,
+  { sources, how, leftOut, open, titles }: Findings,
   before: Catalogue | null,
 ): string {
   const text = JSON.stringify(catalogue);
@@ -173,6 +178,13 @@ export function describeCatalogue(
       return `- ${reason}: ${count} (${titles})\n`;
     });
   const news = before === null ? null : newsOf(catalogue, before, sources);
+  const linesOf = (list: ReadonlyMap<string, string>) =>
+    [...list].map(([key, title]) => {
+      const [work, language] = key.split(' ');
+      const at = catalogue.work.indexOf(Number(work));
+      return `${catalogue.title[at]} (${authorsOf(catalogue, at)}), ${language}: ${title}`;
+    });
+  const waiting = [...(titles?.waiting ?? [])].map(([key, { title }]) => [key, title] as const);
   const listOf = (title: string, lines: readonly string[]) =>
     `\n**${title}: ${lines.length}**\n\n${lines
       .slice(0, MOST_LINES)
@@ -192,6 +204,11 @@ export function describeCatalogue(
     (news === null
       ? ''
       : listOf('New books that are not from the ratings', news.books) +
-        listOf('Titles that were different', news.titles))
+        listOf('Titles that were different', news.titles) +
+        listOf(
+          'New titles of one source that wait until the next catalogue',
+          linesOf(new Map(waiting)),
+        ) +
+        listOf('Titles that have waited and are shown now', linesOf(titles?.letIn ?? new Map())))
   );
 }

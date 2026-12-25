@@ -90,12 +90,18 @@ reader (`guard.ts`, `choose.ts`):
 - "Children" and "young adult" are only said of a book for its own subjects or shelves, never because of
   its author.
 
+- A translated title that only one source has, a label of Wikidata or a single edition, is not shown when
+  it is new or has changed (`new-titles.ts`). The state remembers it, and the old one stays. After 25 days
+  the source is asked again, and shown if it still says the same. The title of a Wikipedia article is
+  shown at once, and so is one that two sources have. The same holds for the title of a book that is in
+  the file already, unless the ratings have it. The first file shows everything: please read it.
+
 `by-hand.ts` is the list of what somebody has found all the same: works never to be shown, titles and
 names set right, translated titles, items of Wikidata that are about another book, and real books that
 nothing speaks for yet: those only while the work has the title and the author of the list. One line there, and a run by hand with "now".
 
-The report of every run names what these rules left out, the books that are new, and the titles that have
-changed. Please read it.
+The report of every run names what these rules left out, the books that are new, the titles that have
+changed, and those that wait. Please read it.
 
 ## When a source is in trouble
 

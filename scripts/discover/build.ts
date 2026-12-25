@@ -42,6 +42,7 @@ import {
   type LanguageCode,
 } from './open-library.ts';
 import { namedLikeSeries, namesShown, pensOf, withTwoNames } from './pen-names.ts';
+import { NewTitles, worksToConfirm, type WaitingTitles } from './new-titles.ts';
 import { learn, refreshes, type State } from './state.ts';
 import { factsOf, namesOfPeople, WIKIDATA_ASKED, writersOf } from './wikidata.ts';
 import { isTranslated, isLatin } from './titles.ts';
@@ -65,6 +66,8 @@ export interface BuildOptions {
   quotas?: Quotas;
   /** Works of rated books that need not be looked for: see rated-works.ts. */
   pairs?: ReadonlyMap<number, number>;
+  /** The last catalogue: new titles that only one source has wait until the next one. */
+  before?: Catalogue | null;
   log?: (line: string) => void;
 }
 
@@ -84,6 +87,8 @@ export interface Built {
   /** Where each book comes from, by its work. */
   sources: Map<number, 'rated' | More['kind']>;
   readers: TestReader[];
+  /** New titles that wait, and those that have waited and are shown, by work and language. */
+  titles: { waiting: WaitingTitles; letIn: Map<string, string> };
   /** Questions about so many books were put off to the next run. */
   open: number;
 }
@@ -113,6 +118,7 @@ export async function buildCatalogue(
     minutes = Infinity,
     quotas = QUOTAS,
     pairs = new Map(),
+    before = null,
     log = () => undefined,
   }: BuildOptions,
 ): Promise<Built> {
@@ -211,14 +217,30 @@ export async function buildCatalogue(
   ];
   const chosenWorks = chosen.map((one) => (one.rated ?? one.more).work);
   const ratedNumbers = rated.map(({ book }) => book.goodreadsWork).filter((id) => id > 0);
-  open += await learn(state.ratedFacts, ratedNumbers, fromWikidata, (ids) =>
-    factsOf(wikidata, ids, 'goodreads'),
+  const toConfirm = worksToConfirm(state.waiting, today);
+  const unanswered = new Set<number>();
+  const ofWorks = {
+    again: (work: number) => toConfirm.has(work),
+    missed: (works: readonly number[]) => works.forEach((work) => unanswered.add(work)),
+  };
+  const workOf = new Map(rated.map(({ book, work }) => [book.goodreadsWork, work.id]));
+  open += await learn(
+    state.ratedFacts,
+    ratedNumbers,
+    {
+      ...fromWikidata,
+      again: (id) => toConfirm.has(workOf.get(id)!),
+      missed: (ids) => ofWorks.missed(ids.map((id) => workOf.get(id)!)),
+    },
+    (ids) => factsOf(wikidata, ids, 'goodreads'),
   );
   enough(state.ratedFacts, ratedNumbers);
   const unknown = chosen
     .filter(({ rated: one }) => one === undefined || needsOwnFacts(one, state))
     .map((one) => (one.rated ?? one.more).work.id);
-  open += await learn(state.facts, unknown, fromWikidata, (ids) => factsOf(wikidata, ids));
+  open += await learn(state.facts, unknown, { ...fromWikidata, ...ofWorks }, (ids) =>
+    factsOf(wikidata, ids),
+  );
   enough(state.facts, unknown);
   // The editions learned from here on are in both.
   const told = withRatedFacts(rated, state);
@@ -246,7 +268,7 @@ export async function buildCatalogue(
     open += await learn(
       state.editions[language],
       wanted.map((one) => (one.rated ?? one.more).work.id),
-      { today, refresh, size: EDITIONS_ASKED, hasTime: until(1) },
+      { today, refresh, size: EDITIONS_ASKED, hasTime: until(1), ...ofWorks },
       (ids) => editionTitles(openLibrary, ids, language),
     );
     step(`${wanted.length} titles in "${language}"`);
@@ -265,7 +287,9 @@ export async function buildCatalogue(
   );
   const known = all.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
   const others = all.flatMap(({ more: one }) => (one === undefined ? [] : [one]));
+  const newTitles = new NewTitles({ before, waiting: state.waiting, today, unanswered });
   const details = detailsOf(all, factsInPlace(all, told), {
+    newTitles,
     thisYear,
     ratingsOf: learnRatings(known, thisYear),
     leftOut,
@@ -332,8 +356,11 @@ export async function buildCatalogue(
   }
   const sources: Built['sources'] = new Map(known.map(({ work }) => [work.id, 'rated']));
   for (const { kind, work } of others.slice(0, made.count)) sources.set(work.id, kind);
+  const titles = newTitles.result(new Set(made.catalogue.work));
+  state.waiting = titles.waiting;
   return {
     catalogue: made.catalogue,
+    titles,
     leftOut,
     how: found.how,
     sources,
