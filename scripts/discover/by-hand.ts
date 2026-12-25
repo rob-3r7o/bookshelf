@@ -17,6 +17,7 @@ export const NEVER_SHOWN: ReadonlyMap<number, string> = new Map([
   [16657315, 'the catalogue of an exhibition of 1922'],
   [7393846, 'papers of a politician'],
   [14949025, 'Dr. Seuss’s ABC: a second entry'],
+  [14852947, 'Umberto Eco, The Search for the Perfect Language: a second entry'],
   [441970, 'The Golden Ass: a second entry, by "Ovid"'],
   [15395994, 'Oliver Twist, told again for children'],
   [17648509, 'Anna and the French Kiss: a second entry'],
@@ -78,6 +79,12 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
   [41322, 'The Homework Machine'],
   [134639, 'Wild Mountain Thyme'],
   [15335450, 'The Analects of Confucius'],
+  [1932926, 'Good Work, Amelia Bedelia'],
+  [273646, "In Search of Our Mothers' Gardens"],
+  [818089, "Stacey's Mistake"],
+  [167279, "Temptation's Kiss"],
+  [675386, 'Six Thinking Hats'],
+  [277762, 'The Secret Circle: The Captive'],
   [1338196, 'El príncipe destronado'],
   [72398, 'Secret Admirer'],
   [19721157, 'Harry Potter: A History of Magic'],
@@ -128,6 +135,11 @@ export const TRANSLATIONS: ReadonlyMap<
 > = new Map<number, Partial<Record<TitleLanguage, string | null>>>([
   [32466, { es: 'Cuento de Navidad' }],
   [26873, { fr: 'Histoire de la sexualité' }],
+  [1330246, { de: 'Der Mann ohne Eigenschaften', it: "L'uomo senza qualità" }],
+  [8971526, { fr: 'Cronopes et fameux' }],
+  [279290, { de: 'Troilus und Criseyde' }],
+  [21424, { es: 'El guerrero' }],
+  [14853058, { it: 'La ricerca della lingua perfetta nella cultura europea' }],
   [66283, { es: 'Junie B. Jones y el horrible pastel de frutas' }],
   [1003017, { de: 'Die nachträglichen Memoiren des Bras Cubas' }],
   [893516, { de: 'Die Kinder des Wüstenplaneten' }],
@@ -286,6 +298,13 @@ export const WRONG_TITLES: ReadonlyMap<
   [496120, { de: 'Nur f"unf minuten ruh\'.' }], // Five Minutes' Peace
   [3384310, { de: 'Conan', fr: 'Conan' }], // The Treasure of Tranicos
   [468674, { fr: 'Mercy Watson' }], // Mercy Watson Goes for a Ride
+  [8070951, { es: 'Ejercicios de Averías en Cuadros Eléctricos' }], // The Sea-Hawk
+  // Only a series and a number.
+  [818064, { es: 'Club de Las Canguro 21' }], // Mallory and the Trouble with Twins
+  [5886940, { fr: "L'arc-en-ciel magique - Les fées du ciel, Tome 5" }], // Evie the Mist Fairy
+  [5887005, { fr: "L'Arc-en-Ciel magique, Tome 7" }], // Heather the Violet Fairy
+  [261865, { fr: 'La Cruxifiction en rose, tome 1' }], // Sexus
+  [466047, { fr: 'Les Naufragés du Hollandais-Volant, tome 2' }], // The Angel's Command
   [
     72260,
     { es: 'Goosebumps: Egg Monsters From Mars (escalofrios: Los Monstruos Oviparos De Marte)' },
@@ -407,7 +426,7 @@ export const NOT_THEIR_GENRES: ReadonlyMap<number, readonly Genre[]> = new Map<n
 /** Works whose cover at Open Library is an empty page or not theirs: the app draws one. */
 export const NO_COVER: ReadonlySet<number> = new Set([
   24685844, 27973653, 15236170, 18946626, 37838306, 19662996, 21351323, 629344, 13009717, 27279506,
-  1742390, 17334320, 510896, 1882553, 1364376, 848771,
+  1742390, 17334320, 510896, 1882553, 1364376, 848771, 510942, 1337108,
 ]);
 
 /** Works whose item at Wikidata is about another book that no other rule finds. */
