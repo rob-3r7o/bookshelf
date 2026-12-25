@@ -545,6 +545,25 @@ describe('the reader', () => {
     const answer = firstTitles(all);
     await settle();
     expect(await answer).not.toContain('Thornwood');
+    all.language.setState({ active: 'it-IT' });
+    const inItalian = firstTitles(all);
+    await settle();
+    expect(await inItalian).toContain('Una mappa di fiumi silenziosi');
+  });
+
+  it('is looked at once more after a change that was taken back, not with every question', async () => {
+    const all = await open();
+    all.prefs.getState().hide({ key: 'OL4W', title: 'Thornwood', author: 'Edwin Marsh' });
+    all.prefs.getState().unhide('OL4W');
+    await firstTitles(all);
+    expect(all.engines[0]!.readers).toHaveLength(1);
+    const looks = all.trashed.mock.calls.length;
+    // Whenever the reader is put together, that begins with the day.
+    const day = vi.spyOn(Date.prototype, 'getFullYear');
+    await firstTitles(all);
+    await firstTitles(all);
+    expect(day).not.toHaveBeenCalled();
+    expect(all.trashed).toHaveBeenCalledTimes(looks);
   });
 
   it('has a trash, which is read once for each load of the library', async () => {
