@@ -13,6 +13,7 @@ import {
   type GenreSource,
 } from './apple-genres.ts';
 import { movementOf, type ChartDays } from './history.ts';
+import { withoutAdvertising } from './shop-title.ts';
 
 /** Books kept of the chart of all books, and of each genre's. */
 const ALL_BOOKS = 100;
@@ -172,9 +173,10 @@ export function buildCharts(
 
   const books = all.books.map((book, at): ChartBook => {
     const ranked = at < chart.length;
+    const title = withoutAdvertising(book.title);
     return {
       id: book.id,
-      title: book.title,
+      title,
       author: book.author,
       genre: all.genres[at]! || maskOf(book.genre),
       cover: book.cover,
@@ -184,7 +186,7 @@ export function buildCharts(
       isbn: book.isbn,
       publisher: book.publisher,
       released: book.released,
-      work: workOf(book.title, book.author),
+      work: workOf(title, book.author),
     };
   });
   return {
