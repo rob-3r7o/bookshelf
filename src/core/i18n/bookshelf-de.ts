@@ -559,4 +559,6 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_undoing_import: 'Import wird rückgängig gemacht…',
   bookshelf_import_undone: 'Import rückgängig gemacht',
   bookshelf_import_undone_removed: 'Endgültig gelöschte Bücher: {}',
+  // Discover (the English ones are in discover.ts).
+  bookshelf_discover_about: 'Über diese Vorschläge',
 };

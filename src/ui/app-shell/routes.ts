@@ -2,6 +2,7 @@
 // Screens build every URL through these functions so encoding and query names live in one place.
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
+import type { ShelfId } from '../../logic/discover/contract';
 import type { CsvFormat } from '../settings-screen/csv-read';
 
 export type SimilarKind = 'tag' | 'author' | 'publisher' | 'series';
@@ -19,6 +20,14 @@ export const paths = {
   share: '/add/share',
   /** Editions of a work; the card passes `?title=&author=&year=&status=`, see `openLibraryEditionsPath`. */
   openLibraryEditions: (work: string) => `/add/work/${encodeURIComponent(work)}/editions`,
+  /** The suggestions; what they are filtered by is in the address (`?genre=&length=…`). */
+  discover: '/discover',
+  /** All of one shelf, with the same filters. */
+  discoverShelf: (shelf: ShelfId) => `/discover/shelf/${shelf}`,
+  /** `key` as in `DiscoverBook`: a work of Open Library or a number of Apple. */
+  discoverBook: (key: string) => `/discover/book/${encodeURIComponent(key)}`,
+  discoverHidden: '/discover/hidden',
+  discoverAbout: '/discover/about',
   series: '/series',
   quotes: '/quotes',
   trash: '/trash',
@@ -163,10 +172,11 @@ export function canGoBackInApp(historyState: unknown): boolean {
   return typeof idx === 'number' && idx > 0;
 }
 
-export type Section = 'books' | 'statistics' | 'trash' | 'settings';
+export type Section = 'books' | 'discover' | 'statistics' | 'trash' | 'settings';
 
 /** The navigation section a path belongs to (everything book related is "books"). */
 export function sectionOfPath(pathname: string): Section {
+  if (pathname === paths.discover || pathname.startsWith(`${paths.discover}/`)) return 'discover';
   if (pathname === paths.statistics || pathname.startsWith(`${paths.statistics}/`))
     return 'statistics';
   if (pathname === paths.trash || pathname.startsWith(`${paths.trash}/`)) return 'trash';
@@ -174,6 +184,6 @@ export function sectionOfPath(pathname: string): Section {
   return 'books';
 }
 
-/** Phones show the bottom bar only on the two top-level sections; other screens are full screen. */
+/** Phones show the bottom bar only on the top-level sections; other screens are full screen. */
 export const showsBottomNav = (pathname: string): boolean =>
-  pathname === paths.home || pathname === paths.statistics;
+  pathname === paths.home || pathname === paths.discover || pathname === paths.statistics;

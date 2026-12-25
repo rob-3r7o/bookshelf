@@ -545,4 +545,6 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_undoing_import: "Annulation de l'importation…",
   bookshelf_import_undone: 'Importation annulée',
   bookshelf_import_undone_removed: 'Livres supprimés définitivement\u00a0: {}',
+  // Discover (the English ones are in discover.ts).
+  bookshelf_discover_about: 'À propos de ces suggestions',
 };

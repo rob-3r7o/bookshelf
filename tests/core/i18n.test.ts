@@ -2,7 +2,8 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
-import { allStringKeys, en, plural, t, type StringKey } from '../../src/core/i18n/en';
+import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
+import { allStringKeys, en, plural, setTexts, t, type StringKey } from '../../src/core/i18n/en';
 import { DartDateTime } from '../../src/model/dart-date-time';
 
 const UPSTREAM = path.resolve(
@@ -31,8 +32,8 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
 
   it('never reuses an upstream name for a Bookshelf-only key', () => {
     const up = upstream();
-    for (const k of Object.keys(en).filter((k) => k.startsWith('bookshelf_')))
-      expect(k in up).toBe(false);
+    for (const k of [...Object.keys(en), ...Object.keys(discover)])
+      if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
   });
 });
 
@@ -149,11 +150,33 @@ describe('t', () => {
   // Keys that come from Openreads stay, used or not; our own do not.
   it('has no Bookshelf-only key that the app never names', () => {
     const source = readdirSync('src', { recursive: true, encoding: 'utf8' })
-      .filter((f) => /\.tsx?$/.test(f) && !f.endsWith('en.ts'))
+      // The files of texts name every key.
+      .filter((f) => /\.tsx?$/.test(f) && !f.startsWith(path.join('core', 'i18n')))
       .map((f) => readFileSync(path.join('src', f), 'utf8'))
       .join('\n');
     const named = new Set(source.match(/bookshelf_\w+/g));
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
+    const ours = [...Object.keys(en), ...Object.keys(discover)];
+    expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
+  });
+});
+
+describe('td, for the texts loaded with Discover', () => {
+  afterEach(() => setTexts('en', {}));
+  const key: DiscoverKey = 'bookshelf_discover_about';
+
+  it('names them all alike, and none that is in en.ts too', () => {
+    for (const k of Object.keys(discover)) {
+      expect(k).toMatch(/^bookshelf_discover_/);
+      expect(k in en, k).toBe(false);
+    }
+  });
+
+  it('gives the text of the language, else the English one', () => {
+    expect(td(key)).toBe(discover[key]);
+    setTexts('it-IT', { [key]: 'Informazioni su {}' });
+    expect(td(key, ['Dune'])).toBe('Informazioni su Dune');
+    setTexts('nl-NL', {});
+    expect(td(key)).toBe(discover[key]);
   });
 });
 

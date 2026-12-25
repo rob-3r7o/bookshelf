@@ -6,7 +6,9 @@
 // `set_custom_time_title` (Dart's generated `day_set_custom_time_title` is `day.set_custom_time_title`).
 // Keys that are not needed yet are added with their screens.
 //
-// Keys starting with `bookshelf_` exist only in Bookshelf (no upstream equivalent).
+// Keys starting with `bookshelf_` exist only in Bookshelf (no upstream equivalent). Those of the
+// Discover pages are in discover.ts, which is loaded with them.
+import type { DiscoverTexts } from './discover';
 
 export const en = {
   // Home shell
@@ -851,7 +853,7 @@ export type BookshelfTexts = {
   readonly [K in Extract<MessageKey, `bookshelf_${string}`>]: Dictionary[K] extends string
     ? string
     : never;
-} & Texts;
+} & { readonly [K in keyof DiscoverTexts]: string } & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;
@@ -890,6 +892,8 @@ export interface Translator {
    * `n` into the first `{}`. A key without plural forms (`read_x_times`) is used as it is.
    */
   plural(key: PluralKey | 'read_x_times', n: number): string;
+  /** A text whose English is not in this file, because it is loaded with the pages that show it. */
+  textOr(key: string, english: string, args?: readonly (string | number)[]): string;
 }
 
 /** Written right to left: Arabic and Hebrew (Dart `Bidi.isRtlLanguage`). */
@@ -923,6 +927,10 @@ export function translator(tag: string, texts: Texts): Translator {
       const form = value[pluralRules.select(n)] ?? value['other'];
       if (form === undefined) throw new Error(`String key ${key} has no plural forms`);
       return fill(form, own, [n]);
+    },
+    textOr(key, english, args = []) {
+      const text = texts[key];
+      return typeof text === 'string' ? fill(text, true, args) : fill(english, false, args);
     },
   };
 }
@@ -967,4 +975,9 @@ export function t(key: StringKey, args?: readonly (string | number)[]): string {
 /** The app's language; see `Translator.plural`. */
 export function plural(key: PluralKey | 'read_x_times', n: number): string {
   return current.plural(key, n);
+}
+
+/** The app's language; see `Translator.textOr`. */
+export function textOr(key: string, english: string, args?: readonly (string | number)[]): string {
+  return current.textOr(key, english, args);
 }
