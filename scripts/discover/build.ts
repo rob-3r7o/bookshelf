@@ -335,16 +335,21 @@ export async function buildCatalogue(
       vectorsOf(shelfList.slice(0, books.length)),
       subjects,
     );
-    const catalogue = assemble(
-      books.map((book, at) => ({
-        ...book,
-        work: book.work.id,
-        like: links[at]!.map(([to, strength]) => [books[to]!.work.id, strength]),
-      })),
-      today,
-      pens,
-    );
-    const bytes = gzipSync(JSON.stringify(catalogue), { level: 6 }).length;
+    const withTitles = (titlesOf: (book: Details) => Details['titles']) =>
+      assemble(
+        books.map((book, at) => ({
+          ...book,
+          titles: titlesOf(book),
+          work: book.work.id,
+          like: links[at]!.map(([to, strength]) => [books[to]!.work.id, strength]),
+        })),
+        today,
+        pens,
+      );
+    const catalogue = withTitles((book) => book.titles);
+    // With the titles that wait: else other books would take their room, and go when they come.
+    const whole = withTitles((book) => book.allTitles ?? book.titles);
+    const bytes = gzipSync(JSON.stringify(whole), { level: 6 }).length;
     step(`${books.length} books are ${bytes} bytes compressed`);
     return { count, catalogue, bytes };
   };

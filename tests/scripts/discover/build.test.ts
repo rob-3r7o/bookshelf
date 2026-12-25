@@ -471,6 +471,11 @@ describe('the catalogue', () => {
     for (const { work } of RATED) expect(catalogue.work).toContain(work);
     // New books were chosen for being new, so they stay longest.
     expect(catalogue.work).toContain(301);
+    // The next one has the same books: titles that wait leave no room for others.
+    const state = noState();
+    const mostBytes = bytes(whole.catalogue) - 60;
+    const { catalogue: before } = await build(state, { mostBytes });
+    expect((await build(state, { mostBytes, before })).catalogue).toEqual(before);
   });
 });
 

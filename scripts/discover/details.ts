@@ -43,6 +43,8 @@ export interface Details {
   /** `key` tells series of the same name apart. */
   series: { key: string; name: string; number: number } | null;
   titles: Partial<Record<TitleLanguage, string>>;
+  /** With those that wait to be shown; left out when none can wait. */
+  allTitles?: Partial<Record<TitleLanguage, string>>;
   also: string[];
 }
 
@@ -629,19 +631,6 @@ function addTitles(
       },
       ownerOf,
     );
-    for (const language of TITLE_LANGUAGES) {
-      const title = book.titles[language];
-      if (title === undefined || !newTitles) continue;
-      const isIt = (other: string | undefined) => says(other, title);
-      // Few change the title of an article, and it is seen at once. The ratings stay as they are.
-      const sure =
-        isIt(articles?.[language]) ||
-        isIt(original) ||
-        (isIt(labels[language]) && isIt(state.editions[language].get(work.id)?.title));
-      const chosenTitle = newTitles.choose(work.id, language, title, sure);
-      if (chosenTitle === undefined) delete book.titles[language];
-      else book.titles[language] = chosenTitle;
-    }
     for (const [language, title] of Object.entries(TRANSLATIONS.get(work.id) ?? {}))
       if (title === null) delete book.titles[language as TitleLanguage];
       else book.titles[language as TitleLanguage] = title;
@@ -679,6 +668,38 @@ function addTitles(
       });
   });
   keepOwnNames(list);
+  if (!newTitles) return;
+  holdNewTranslations(list, chosen, state, newTitles);
+  // One of the last catalogue may be that of another book now.
+  keepOwnNames(list);
+}
+
+/** Few change the title of an article, and it is seen at once. The ratings stay as they are. */
+function holdNewTranslations(
+  list: readonly Details[],
+  chosen: readonly Chosen[],
+  state: State,
+  newTitles: NewTitles,
+): void {
+  list.forEach((book, at) => {
+    const { work } = book;
+    const { labels = {}, articles } = state.facts.get(work.id) ?? {};
+    const byHand = TRANSLATIONS.get(work.id) ?? {};
+    book.allTitles = { ...book.titles };
+    for (const language of TITLE_LANGUAGES) {
+      const title = book.titles[language];
+      if (title === undefined) continue;
+      const isIt = (other: string | undefined) => says(other, title);
+      const sure =
+        language in byHand ||
+        isIt(articles?.[language]) ||
+        isIt(chosen[at]!.rated?.book.original) ||
+        (isIt(labels[language]) && isIt(state.editions[language].get(work.id)?.title));
+      const shown = newTitles.choose(work.id, language, title, sure);
+      if (shown === undefined) delete book.titles[language];
+      else book.titles[language] = shown;
+    }
+  });
 }
 
 /**
