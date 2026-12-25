@@ -47,7 +47,8 @@ export const noState = (): State => ({
 });
 
 type Saved = {
-  format: 1;
+  /** Version 1 has empty answers of a source in trouble among the covers. */
+  format: 1 | 2;
   made: string;
   open: number;
   works: [number, number][];
@@ -75,7 +76,7 @@ export const stateText = ({
   waiting,
 }: State): string =>
   JSON.stringify({
-    format: 1,
+    format: 2,
     made,
     open,
     works: [...works],
@@ -93,7 +94,7 @@ export function readState(text: string | null): State {
   const state = noState();
   try {
     const saved = JSON.parse(text ?? 'null') as Saved | null;
-    if (saved?.format !== 1) return state;
+    if (saved?.format !== 1 && saved?.format !== 2) return state;
     const { en, it, de, fr, es } = saved.editions;
     return {
       made: saved.made,
@@ -108,7 +109,9 @@ export function readState(text: string | null): State {
         fr: new Map(fr),
         es: new Map(es),
       },
-      covers: new Map(saved.covers),
+      covers: new Map(
+        saved.format === 1 ? saved.covers.filter(([, edition]) => edition !== null) : saved.covers,
+      ),
       writers: new Map(saved.writers),
       people: new Map(saved.people),
       waiting: new Map(saved.waiting),

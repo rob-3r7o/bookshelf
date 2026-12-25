@@ -2,13 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import {
   coverEditions,
+  COVERS_ASKED,
   editionTitles,
   mostRead,
   PAGE,
+  worksById,
   worksByIsbn,
   worksByTitle,
+  type CoverEdition,
 } from '../../../scripts/discover/open-library';
+import { learn } from '../../../scripts/discover/state';
 import { factsOf, namesOfPeople, writersOf } from '../../../scripts/discover/wikidata';
+import { WITNESS } from '../../../scripts/discover/witness';
 import { readWork } from '../../../scripts/discover/work-doc';
 
 /** A server that answers with what `answer` makes of the question. */
@@ -168,14 +173,66 @@ describe('Open Library', () => {
       [6, { title: '', languages: ['ger', 'eng'] }],
       [7, { title: '', languages: [] }],
     ]);
-    expect(asked[0]!.searchParams.get('bibkeys')).toBe('OLID:OL5M,OLID:OL6M,OLID:OL7M,OLID:OL8M');
+    expect(asked[0]!.searchParams.get('bibkeys')).toMatch(
+      /^OLID:OL5M,OLID:OL6M,OLID:OL7M,OLID:OL8M,/,
+    );
   });
 
-  it('takes an answer without any of the editions of the covers for a failure', async () => {
-    const { client } = server(() => ({}));
-    await expect(coverEditions(client, [5, 6])).rejects.toThrow(RequestFailed);
-    // One alone may be gone.
-    expect((await coverEditions(client, [5])).size).toBe(0);
+  it('asks again in halves when it has nothing to say of editions that it has', async () => {
+    const [ids, gone] = [Array.from({ length: COVERS_ASKED }, (_, at) => at + 1), 7];
+    const { client, asked } = server((_, url) => {
+      const keys = url.searchParams.get('bibkeys')!.split(',');
+      const there = keys.filter((key) => key !== `OLID:OL${gone}M`);
+      const details = { title: 'Low Tide', languages: [{ key: '/languages/eng' }] };
+      // In trouble, for as long as the question is a large one.
+      return keys.length > 60 ? {} : Object.fromEntries(there.map((key) => [key, { details }]));
+    });
+    const known = new Map<number, CoverEdition | null>();
+    const settings = { today: '2026-12-25', refresh: false, size: COVERS_ASKED };
+    const ask = (wanted: number[]) => coverEditions(client, wanted);
+    expect(await learn(known, ids, settings, ask)).toBe(0);
+    expect(asked).toHaveLength(3);
+    expect([...known].filter(([, edition]) => edition === null)).toEqual([[gone, null]]);
+    expect(known.size).toBe(COVERS_ASKED);
+    // One that it really does not know is settled, too, and not asked again.
+    known.delete(gone);
+    expect(await learn(known, [gone], settings, ask)).toBe(0);
+    expect(known.get(gone)).toBeNull();
+    expect(await learn(known, [gone], settings, ask)).toBe(0);
+    expect(asked).toHaveLength(4);
+  });
+
+  it('takes an answer without even the best known book for none', async () => {
+    const { client, asked } = server((_, __, { body }) =>
+      body === undefined ? { docs: [] } : { results: { bindings: [] } },
+    );
+    expect(await worksById(client, [11, 12])).toEqual({ works: [], open: [11, 12] });
+    for (const answer of [
+      editionTitles(client, [11], 'it'),
+      factsOf(client, [11]),
+      factsOf(client, [77], 'goodreads'),
+      writersOf(client, ['OL1A']),
+      namesOfPeople(client, ['OL1A']),
+      mostRead(client, 'sailing', PAGE),
+    ])
+      await expect(answer).rejects.toThrow(RequestFailed);
+    expect(asked[0]!.searchParams.get('q')).toContain(`/works/OL${WITNESS.work}W`);
+    // With it the others are really unknown.
+    const only = server(() => ({ docs: [doc(WITNESS.work)] }));
+    expect(await worksById(only.client, [11, 12])).toEqual({ works: [], open: [] });
+    expect((await editionTitles(only.client, [11], 'it')).size).toBe(0);
+  });
+
+  it('notices when a list ends before all of it was there', async () => {
+    let hollow = 1;
+    const { client } = server((_, url) => {
+      const from = Number(url.searchParams.get('offset'));
+      const length = from < 2 * PAGE ? PAGE : 3;
+      if (from === PAGE && hollow-- > 0) return { numFound: 0, docs: [] };
+      const docs = Array.from({ length }, (__, at) => doc(from + at + 1));
+      return { numFound: 2 * PAGE + 3, docs };
+    });
+    expect(await mostRead(client, 'sailing', 5 * PAGE)).toHaveLength(2 * PAGE + 3);
   });
 
   it('asks for a page of a list once more when it fails, and must have it in the end', async () => {
@@ -246,7 +303,7 @@ describe('Wikidata', () => {
   it("finds works by Goodreads' numbers as well", async () => {
     const { client } = server((_, __, ask) => {
       const query = new URLSearchParams(ask.body).get('query')!;
-      expect(query).toContain('VALUES ?id { "77" "78" }');
+      expect(query).toContain('VALUES ?id { "77" "78" ');
       expect(query).toContain('?item wdt:P8383 ?id');
       return query.includes('?date')
         ? answer([])

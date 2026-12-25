@@ -36,7 +36,7 @@ import {
   coverEditions,
   EDITIONS_ASKED,
   editionTitles,
-  KEYS,
+  COVERS_ASKED,
   LANGUAGE_CODES,
   mostRead,
   type LanguageCode,
@@ -257,14 +257,7 @@ export async function buildCatalogue(
   open += await learn(
     state.covers,
     chosenWorks.filter(mayHaveForeignCover).map(({ coverEdition }) => coverEdition),
-    {
-      today,
-      refresh,
-      size: KEYS,
-      hasTime: until(1),
-      // Open Library has the edition of every cover: an answer without it was none.
-      again: (edition) => state.covers.get(edition) === null,
-    },
+    { today, refresh, size: COVERS_ASKED, hasTime: until(1) },
     (editions) => coverEditions(openLibrary, editions),
   );
   step('editions of the covers');

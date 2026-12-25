@@ -2,6 +2,7 @@
 // is needed; the search gives up to 1,000 works an answer. No Dart counterpart.
 import { RequestFailed, type Polite } from './http.ts';
 import { askAll } from './ask-all.ts';
+import { heard, WITNESS, withWitness } from './witness.ts';
 import {
   editionNumber,
   editionOf,
@@ -16,6 +17,8 @@ const SEARCH = 'https://openlibrary.org/search.json';
 export const PAGE = 1000;
 /** Numbers in one question: more make the address too long. */
 export const KEYS = 100;
+/** Editions of covers in one question; the witness is the hundredth. */
+export const COVERS_ASKED = KEYS - 1;
 const TITLES = 12;
 /** Open Library gives up after ten seconds, and the titles of editions take most of them. */
 const TITLES_OF_EDITIONS = 4;
@@ -36,11 +39,28 @@ function searchUrl(q: string, limit: number, more: Readonly<Record<string, strin
   return `${SEARCH}?${query.toString()}`;
 }
 
-async function docsOf(client: Polite, url: string): Promise<unknown[]> {
+async function search(client: Polite, url: string): Promise<{ docs: unknown[]; all: number }> {
   const answer = await client.json(url);
   if (!isObject(answer) || !Array.isArray(answer.docs))
     throw new RequestFailed(`${url}: an answer without works`, 200);
-  return answer.docs as unknown[];
+  return { docs: answer.docs as unknown[], all: Number(answer.numFound) || 0 };
+}
+
+const docsOf = async (client: Polite, url: string) => (await search(client, url)).docs;
+
+/** What the search says of works, by their numbers. */
+async function docsOfWorks(
+  client: Polite,
+  ids: readonly number[],
+  { also = '', ...more }: Readonly<Record<string, string>>,
+): Promise<Map<number, unknown>> {
+  const asked = withWitness(ids, WITNESS.work);
+  const q = `key:(${asked.map((id) => `/works/OL${id}W`).join(' OR ')})${also}`;
+  const docs = await docsOf(client, searchUrl(q, asked.length, more));
+  const byWork = docs.flatMap((doc): [number, unknown][] =>
+    isObject(doc) ? [[workNumber(doc.key), doc]] : [],
+  );
+  return heard(new Map(byWork), ids, 'Open Library');
 }
 
 const FIELDS = WORK_FIELDS.join(',');
@@ -57,8 +77,12 @@ export const listUrl = (q: string, page: number): string =>
 export async function mostRead(client: Polite, q: string, most: number): Promise<Work[]> {
   const pages: Work[][] = [];
   const failed: number[] = [];
+  let promised = 1;
   const read = async (page: number) => {
-    const docs = await docsOf(client, listUrl(q, page));
+    const { docs, all } = await search(client, listUrl(q, page));
+    promised = Math.max(promised, all);
+    if (docs.length === 0 && page * PAGE < promised)
+      throw new RequestFailed(`${q}: page ${page} of the list is empty`, 200);
     pages[page] = worksOf(docs);
     return docs.length;
   };
@@ -81,8 +105,7 @@ export async function worksById(
 ): Promise<{ works: Work[]; open: number[] }> {
   const works: Work[] = [];
   const open = await askAll(ids, KEYS, async (part) => {
-    const q = `key:(${part.map((id) => `/works/OL${id}W`).join(' OR ')})`;
-    works.push(...worksOf(await docsOf(client, searchUrl(q, KEYS, { fields: FIELDS }))));
+    works.push(...worksOf([...(await docsOfWorks(client, part, { fields: FIELDS })).values()]));
   });
   return { works, open };
 }
@@ -162,13 +185,13 @@ export async function editionTitles(
 ): Promise<Map<number, EditionTitle>> {
   const code = LANGUAGE_CODES[language];
   const titles = new Map<number, EditionTitle>();
-  const q = `key:(${ids.map((id) => `/works/OL${id}W`).join(' OR ')}) language:${code}`;
   const fields = 'key,editions,editions.title,editions.subtitle,editions.language,editions.cover_i';
-  for (const doc of await docsOf(client, searchUrl(q, KEYS, { lang: language, fields }))) {
+  const also = ` language:${code}`;
+  for (const [id, doc] of await docsOfWorks(client, ids, { also, lang: language, fields })) {
     const { title, subtitle, languages, cover } = editionOf(doc);
     // Only editions in this language alone: those in two are for learners.
-    if (!isObject(doc) || title === '' || languages.length !== 1 || languages[0] !== code) continue;
-    titles.set(workNumber(doc.key), { title, subtitle, cover });
+    if (title === '' || languages.length !== 1 || languages[0] !== code) continue;
+    titles.set(id, { title, subtitle, cover });
   }
   return titles;
 }
@@ -180,12 +203,13 @@ export interface CoverEdition {
   languages: string[];
 }
 
-/** Editions by their numbers, at most `KEYS`. */
+/** Editions by their numbers, at most `COVERS_ASKED`. */
 export async function coverEditions(
   client: Polite,
   editions: readonly number[],
 ): Promise<Map<number, CoverEdition>> {
-  const keys = editions.map((id) => `OLID:OL${id}M`).join(',');
+  const asked = withWitness(editions, WITNESS.edition);
+  const keys = asked.map((id) => `OLID:OL${id}M`).join(',');
   const url = `https://openlibrary.org/api/books?bibkeys=${keys}&jscmd=details&format=json`;
   const answer = await client.json(url);
   if (!isObject(answer)) throw new RequestFailed(`${url}: an answer without editions`, 200);
@@ -201,8 +225,5 @@ export async function coverEditions(
       }),
     });
   }
-  // In trouble it says "{}" for a hundred editions that it has.
-  if (found.size === 0 && editions.length > 1)
-    throw new RequestFailed(`${url}: none of the editions`, 200);
-  return found;
+  return heard(found, editions, 'Open Library');
 }

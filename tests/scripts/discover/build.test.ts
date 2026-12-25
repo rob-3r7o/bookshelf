@@ -9,6 +9,7 @@ import {
 import { RequestFailed, type Ask, type Polite } from '../../../scripts/discover/http';
 import { numbersOf } from '../../../scripts/discover/report';
 import { noState, readState, stateText, type State } from '../../../scripts/discover/state';
+import { WITNESS } from '../../../scripts/discover/witness';
 import { parseCatalogue, type Catalogue } from '../../../src/model/discover/catalogue';
 import { authorsOf } from '../../../src/model/discover/finder';
 import { genreMask, genresOf } from '../../../src/model/discover/genres';
@@ -175,7 +176,7 @@ function world(
       return all.filter((book) => book.hidden === undefined && !isForeign(book)).map(doc);
     }
     if (q.startsWith('first_publish_year:')) return all.filter((b) => b.year === 2025).map(doc);
-    if (q.startsWith('subject:')) return [];
+    if (q.startsWith('subject:')) return [doc(OTHERS[0]!)];
     if (q.startsWith('language:')) return all.filter(isForeign).map(doc);
     if (q.startsWith('isbn:')) {
       count('isbn');
@@ -190,24 +191,27 @@ function world(
       count('title');
       return all.filter((b) => b.hidden === 'title' && q.includes(`"${b.title}"`)).map(doc);
     }
+    const witness = { key: `/works/OL${WITNESS.work}W` };
     if (url.searchParams.has('lang')) {
       count('editions');
       if (q.endsWith('language:eng'))
         return [
+          witness,
           {
             ...doc(RATED[0]!),
             editions: { docs: [{ title: 'X', language: ['eng'], cover_i: 7 }] },
           },
         ];
-      return all
+      const found = all
         .filter((b) => q.includes(`/OL${b.work}W`) && q.endsWith('language:ita') && b.work === 101)
         .map((book) => ({
           ...doc(book),
           editions: { docs: [{ title: 'Il fiume d’argento', language: ['ita'] }] },
         }));
+      return [witness, ...found];
     }
     count('works');
-    return all.filter((book) => q.includes(`/OL${book.work}W`)).map(doc);
+    return [witness, ...all.filter((book) => q.includes(`/OL${book.work}W`)).map(doc)];
   };
   const languages = () => {
     count('covers');
@@ -235,6 +239,11 @@ function world(
       { id: value('501'), item: value('Q1'), label: value('The Silver Crown', 'en') },
       { id: value('501'), item: value('Q1'), label: value('La corona d’argento', 'it') },
       { id: value('OL100W'), item: value('Q2'), label: value('Corona, il film', 'it') },
+      ...[`OL${WITNESS.work}W`, String(WITNESS.goodreads)].map((id) => ({
+        id: value(id),
+        item: value('Q4'),
+        label: value('1984', 'it'),
+      })),
       ...rows.map(([id, kind, title]) => ({
         id: value(id),
         item: value('Q3'),
@@ -383,8 +392,9 @@ describe('the catalogue', () => {
     const { catalogue } = await build(state);
     for (const edition of state.covers.keys()) state.covers.set(edition, null);
     state.editions.en.clear();
-    expect((await build(state)).catalogue).toEqual(catalogue);
-    expect(state.covers.get(100)).toMatchObject({ languages: ['fre'] });
+    const old = readState(stateText(state).replace('"format":2', '"format":1'));
+    expect((await build(old)).catalogue).toEqual(catalogue);
+    expect(old.covers.get(100)).toMatchObject({ languages: ['fre'] });
   });
 
   it('keeps the work of a book when Open Library does not say how it is today', async () => {
