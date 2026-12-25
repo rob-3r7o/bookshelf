@@ -546,4 +546,6 @@ export const bookshelfEs: BookshelfTexts = {
   // The Discover section and the choice of the page the app opens with.
   bookshelf_discover: 'Descubrir',
   bookshelf_start_page: 'Al abrir, mostrar',
+  // Phase 10: "Similar books" in the menu of a book.
+  bookshelf_similar_books: 'Libros similares',
 };
