@@ -47,7 +47,7 @@ What is loaded, and from where:
 - **The data site**, <https://data.bookshelf-1ep.pages.dev>: the catalogue of books, the charts of the
   country you chose and the list of the week, when you open Discover. These are the same files for
   everybody, and a daily job ([`scripts/discover`](scripts/discover/README.md)) refreshes them. The app
-  looks for newer ones after 3 hours at the earliest, and downloads the catalogue, about 1.4 MB, only
+  looks for newer ones after 3 hours at the earliest, and downloads the catalogue, about 1.5 MB, only
   when it has changed.
 - **Open Library and Apple**: the covers of the suggestions you see, and the description of one whose
   page you open. They learn which picture or book is asked for, as with every request, but not what is
