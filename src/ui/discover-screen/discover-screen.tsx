@@ -29,6 +29,7 @@ import { useDiscover, useDiscoverStore, useKeepDiscover } from './use-discover';
 import { useDismiss, type Dismiss } from './use-dismiss';
 import { useFeed, type FeedShelf } from './use-feed';
 import { useFilters } from './use-filters';
+import { useNews } from './use-news';
 import { useNotHidden } from './use-not-hidden';
 import { useSuggestionActions, type SuggestionActions } from './use-suggestion-actions';
 import { usePlace, useVisit, useVisitKey, type Visit } from './visits';
@@ -68,10 +69,7 @@ function DiscoverPage() {
   );
   const dismiss = useDismiss(actions);
 
-  // Not on opening the page: only what the reader has changed.
-  const [asked, setAsked] = useState<string | null>(null);
-  if (asked === null && shown !== null) setAsked(shown.question);
-  const hasChanged = asked !== null && shown !== null && shown.question !== asked;
+  const news = useNews(shown?.question ?? null);
 
   return (
     <Box sx={[pageSx, { paddingInlineEnd: `${panelWidth}px` }]}>
@@ -89,10 +87,7 @@ function DiscoverPage() {
       />
       <Box className="content" sx={{ pb: 6 }}>
         <ActiveFilters filters={filters} onChange={change} />
-        <Announcer
-          key={shown?.question}
-          message={hasChanged && !foundNothing ? td('bookshelf_discover_updated') : ''}
-        />
+        <Announcer message={foundNothing ? '' : news} />
         {isMissing ? <NoCatalogue onRetry={retry} /> : null}
         {!isLoading && !isMissing && !isPersonal ? <StartCard isEmpty={hasNoBooks} /> : null}
         {isLoading ? <BlankFeed /> : null}

@@ -21,7 +21,7 @@ export const discover = {
   bookshelf_discover_from_later: 'Books you saved for later, the best matches first',
   bookshelf_discover_from_authors: 'Books you do not have yet',
   bookshelf_discover_from_new: 'Out this year or in the two before',
-  bookshelf_discover_from_trending: 'What readers look up on Open Library',
+  bookshelf_discover_from_trending: 'Looked up on Open Library',
   bookshelf_discover_from_popular: 'The books most people have read',
   bookshelf_discover_how: 'How it works',
   bookshelf_discover_show_all: 'Show all',

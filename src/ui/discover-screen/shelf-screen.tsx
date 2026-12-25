@@ -30,6 +30,7 @@ import { isChart, isShelfId, placeText, shelfName, shelfSource } from './suggest
 import { useDiscover, useDiscoverStore, useKeepDiscover } from './use-discover';
 import { useDismiss } from './use-dismiss';
 import { useFilters } from './use-filters';
+import { useNews } from './use-news';
 import { useNotHidden } from './use-not-hidden';
 import { useShown, type AnswerKind } from './use-shown';
 import { useSuggestionActions } from './use-suggestion-actions';
@@ -121,9 +122,7 @@ function ShelfPage({ id }: { id: ShelfId }) {
   const isWithoutChart = isChart(id) && charts === 'failed';
   const foundNothing = isBlank && !isLoading && !isMissing && !isWithoutChart;
 
-  const [asked, setAsked] = useState<string | null>(null);
-  if (asked === null && shown !== null) setAsked(shown.question);
-  const hasChanged = asked !== null && shown !== null && shown.question !== asked;
+  const news = useNews(shown?.question ?? null);
 
   const isStart = id === 'foryou' && answer !== null && answer.basis.strongest.length === 0;
   const source = isStart ? [td('bookshelf_discover_from_popular')] : (answer?.shelf.source ?? []);
@@ -151,10 +150,7 @@ function ShelfPage({ id }: { id: ShelfId }) {
           </Box>
         ) : null}
         <ActiveFilters filters={filters} onChange={change} />
-        <Announcer
-          key={shown?.question}
-          message={hasChanged && !foundNothing ? td('bookshelf_discover_updated') : ''}
-        />
+        <Announcer message={foundNothing ? '' : news} />
         {isMissing ? <NoCatalogue onRetry={retry} /> : null}
         {isChart(id) ? <ChartsMissing onRetry={retry} /> : null}
         {isLoading ? (

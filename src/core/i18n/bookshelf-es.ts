@@ -561,7 +561,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_discover_from_later: 'Los libros que guardaste, primero los que más van contigo',
   bookshelf_discover_from_authors: 'Libros que aún no tienes',
   bookshelf_discover_from_new: 'Publicados este año o en los dos anteriores',
-  bookshelf_discover_from_trending: 'Lo que los lectores buscan en Open Library',
+  bookshelf_discover_from_trending: 'Buscados en Open Library',
   bookshelf_discover_from_popular: 'Los libros que más gente ha leído',
   bookshelf_discover_how: 'Cómo funciona',
   bookshelf_discover_show_all: 'Ver todos',

@@ -4,7 +4,7 @@
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
 import StarIcon from '@mui/icons-material/Star';
 import { Box, Button, Paper, Rating, Typography } from '@mui/material';
-import { useCallback, useId, useMemo, type ReactNode } from 'react';
+import { useCallback, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { RatingType } from '../../core/constants/enums/rating-type';
@@ -23,6 +23,7 @@ import { mirrorInRtl } from '../common/rtl';
 import { useLanguage } from '../language-context';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
 import { BookRow } from './book-row';
+import { focusAfterUndo } from './card-focus';
 import { cardsSx } from './cards-sx';
 import { CoverPicture } from './cover-picture';
 import { NoCatalogue } from './discover-states';
@@ -36,6 +37,7 @@ import { DescriptionSection } from './suggestion-description';
 import {
   APPLE_BOOKS,
   chartPlaceText,
+  dayText,
   factsOf,
   OPEN_LIBRARY,
   seriesPlace,
@@ -163,6 +165,11 @@ function BookView({
   const copy = lookup.copyOf(book);
   const description = useDescription(book, country, language);
   const facts = factsOf(book, language, 4);
+  // Of a book that only the chart knows, the year is not known: that of its e-book is.
+  const released = book.year === null ? (book.chart?.released ?? null) : null;
+  // Its place in the chart says more than "Read by many".
+  const reason = book.chart !== null && book.reason?.kind === 'popular' ? null : book.reason;
+  const box = useFocusAlong(copy !== undefined);
   const place =
     book.chart === null ? null : chartPlaceText(book.chart, country, chartDay, language);
   return (
@@ -194,28 +201,35 @@ function BookView({
               {facts.join(' · ')}
             </Typography>
           )}
+          {released === null ? null : (
+            <Typography color="text.secondary">
+              {td('bookshelf_discover_ebook_released', [dayText(released)])}
+            </Typography>
+          )}
           {place === null ? null : (
             <Typography sx={{ mt: 1, fontSize: '0.875rem' }} data-testid="chart-place">
               {place}
             </Typography>
           )}
-          {copy !== undefined || book.reason === null ? null : (
+          {copy !== undefined || reason === null ? null : (
             <Box sx={{ mt: 1.5, '& .reason': { fontSize: '0.9375rem' } }}>
               <ReasonLine
-                reason={book.reason}
-                because={book.reason.kind === 'because' ? lookup.byId(book.reason.id) : undefined}
+                reason={reason}
+                because={reason.kind === 'because' ? lookup.byId(reason.id) : undefined}
               />
             </Box>
           )}
-          {copy === undefined ? (
-            <Choices
-              book={book}
-              actions={actions}
-              description={description.result?.kind === 'found' ? description.result.text : null}
-            />
-          ) : (
-            <OwnCopy copy={copy} />
-          )}
+          <div ref={box}>
+            {copy === undefined ? (
+              <Choices
+                book={book}
+                actions={actions}
+                description={description.result?.kind === 'found' ? description.result.text : null}
+              />
+            ) : (
+              <OwnCopy copy={copy} />
+            )}
+          </div>
           <DescriptionSection description={description} />
           <Elsewhere book={book} country={country} hasCopy={copy !== undefined} />
         </Box>
@@ -232,6 +246,21 @@ function BookView({
   );
 }
 
+/**
+ * What can be done with the book and what the library says about it take each other's place, with
+ * "For later" and with Undo: the focus goes along.
+ */
+function useFocusAlong(has: boolean) {
+  const box = useRef<HTMLDivElement>(null);
+  const before = useRef(has);
+  useLayoutEffect(() => {
+    if (before.current === has) return;
+    before.current = has;
+    focusAfterUndo(() => box.current?.querySelector<HTMLElement>('a, button') ?? null);
+  }, [has]);
+  return box;
+}
+
 /** On its own picture, large and out of focus, as the library's page has it. */
 function Cover({ book, copy }: { book: DiscoverBook; copy: Book | undefined }) {
   const src = useCoverSrc(book.cover, copy, true);
@@ -245,7 +274,7 @@ function Cover({ book, copy }: { book: DiscoverBook; copy: Book | undefined }) {
         justifyContent: 'center',
         py: { xs: 2.5, md: 4 },
         overflow: 'hidden',
-        borderRadius: { xs: 0, md: 3 },
+        borderRadius: { xs: 0, md: 1 },
         bgcolor: 'action.hover',
       }}
     >
@@ -298,11 +327,11 @@ function Choices({
   return (
     <>
       {isHidden ? (
-        <Paper variant="outlined" role="status" sx={{ p: 2, mt: 2, borderRadius: 3 }}>
+        <Paper variant="outlined" sx={{ p: 2, mt: 2 }} data-testid="suggestion-hidden">
           <Typography>{td('bookshelf_discover_is_hidden')}</Typography>
         </Paper>
       ) : null}
-      <Box sx={{ ...actionsSx, '& .later': mainSx }} data-testid="suggestion-choices">
+      <Box sx={{ ...actionsSx, '& .later.wide-button': mainSx }} data-testid="suggestion-choices">
         <LaterControl
           book={book}
           copy={undefined}
@@ -363,11 +392,7 @@ function OwnRating({ stars }: { stars: number }) {
 /** What the library says about its own copy. */
 function OwnCopy({ copy }: { copy: Book }) {
   return (
-    <Paper
-      variant="outlined"
-      data-testid="own-copy"
-      sx={{ p: 2, mt: 2, borderRadius: 3, maxWidth: '44rem' }}
-    >
+    <Paper variant="outlined" data-testid="own-copy" sx={{ p: 2, mt: 2, maxWidth: '44rem' }}>
       <Typography sx={{ fontWeight: 700 }}>
         {td('bookshelf_discover_in_library')} · {statusName(copy.status)}
       </Typography>
