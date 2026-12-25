@@ -129,7 +129,10 @@ export function ChoiceDialog<T extends string | number | boolean | null>({
   const titleId = useId();
   return (
     <Dialog open={open} onClose={onClose} aria-labelledby={titleId} fullWidth maxWidth="xs">
-      <DialogTitle id={titleId}>{title}</DialogTitle>
+      {/* In large text a long word is broken rather than cut. */}
+      <DialogTitle id={titleId} sx={{ overflowWrap: 'anywhere' }}>
+        {title}
+      </DialogTitle>
       <List sx={{ pt: 0, overflowY: 'auto' }}>
         {choices.map((choice) => {
           const selected = choice.value === current;

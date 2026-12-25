@@ -79,6 +79,7 @@ export interface ChartFacts {
   rank: number | null;
   /** Its place about a week ago; null when it was not in the chart, or that is not known. */
   was: number | null;
+  /** For how many days it has been in the chart, today included; null when that is not known. */
   days: number | null;
   isbn: string | null;
   publisher: string | null;
@@ -176,11 +177,16 @@ export interface DiscoverEngine {
    * the engine had before stays.
    */
   load(file: DataFile, bytes: ArrayBuffer): Promise<boolean>;
+  /** Another country was chosen: until its chart is there, nothing is said about any chart. */
+  forgetCharts(): Promise<void>;
   setReader(reader: Reader): Promise<void>;
   dates(): Promise<DataDates>;
   feed(filters: DiscoverFilters, perShelf: number): Promise<Feed>;
   shelf(id: ShelfId, filters: DiscoverFilters, limit: number): Promise<Shelf>;
-  /** Null when none of the files has the book. */
+  /**
+   * Null when none of the files has the book. `own-12` finds every book of the library: as the book
+   * of the catalogue or the chart that it is, with that key, else made from the library alone.
+   */
   book(key: string): Promise<BookPage | null>;
   basis(): Promise<Basis>;
   /** Ends the worker. */

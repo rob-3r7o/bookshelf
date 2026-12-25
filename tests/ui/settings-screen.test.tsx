@@ -41,6 +41,7 @@ describe('Settings screen', () => {
       ['Backup and restore', '/settings/backup'],
       ['Appearance', '/settings/appearance'],
       ['Language', 'BUTTON'],
+      ['Open the app with', 'BUTTON'],
       ['Source code', 'https://github.com/rob-3r7o/bookshelf'],
       ['Licence', 'https://github.com/rob-3r7o/bookshelf/blob/main/LICENSE'],
       ['Third-party licences', '/settings/licences'],
@@ -69,6 +70,31 @@ describe('Settings screen', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(tile.textContent).toContain('E-book');
     expect(document.activeElement).toBe(tile);
+  });
+
+  it('stores the page the app opens with, chosen in the dialog, and shows it on the tile', async () => {
+    const { stores } = renderRoutes(['/settings']);
+    const tile = await screen.findByRole('button', { name: /Open the app with/ });
+    expect(tile.textContent).toContain('Books');
+    for (const [label, startPage] of [
+      ['Discover', true],
+      ['Books', false],
+    ] as const) {
+      tile.focus();
+      fireEvent.click(tile);
+      const dialog = await screen.findByRole('dialog', { name: 'Open the app with' });
+      expect(within(dialog).getAllByRole('button')).toHaveLength(2);
+      const current = within(dialog).getByRole('button', {
+        name: startPage ? 'Books' : 'Discover',
+      });
+      expect(current.getAttribute('aria-current')).toBe('true');
+      expect(document.activeElement).toBe(current);
+      fireEvent.click(within(dialog).getByRole('button', { name: label }));
+      expect(stores.discoverPrefs.getState().startPage).toBe(startPage);
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+      expect(tile.textContent).toContain(label);
+      expect(document.activeElement).toBe(tile);
+    }
   });
 
   it.each(SUBSCREENS)('%s: title, and Back on direct entry goes to the parent', async (...c) => {

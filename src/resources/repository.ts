@@ -60,18 +60,22 @@ export class Repository {
 
   /**
    * Locked write; afterwards (still locked) unreferenced cover files are collected, best effort.
-   * One 'books' event after it commits, none if it fails.
+   * One 'books' event after it commits, none if it fails or `ids` returns null: nothing was
+   * written. Not private for adding a suggestion (logic/discover/add-suggestion.ts).
    */
-  private async write<T>(
+  async write<T>(
     fn: (c: DatabaseController) => Promise<T>,
-    ids?: (result: T) => readonly number[],
+    ids?: (result: T) => readonly number[] | null,
   ): Promise<T> {
     const result = await withLibraryLock(async () => {
       const r = await fn(this.dbController);
       await collectCoverGarbageQuietly(this.lib);
       return r;
     });
-    this.lib.events.emit(ids ? { kind: 'books', ids: ids(result) } : { kind: 'books' });
+    const touched = ids?.(result);
+    if (touched !== null) {
+      this.lib.events.emit(touched ? { kind: 'books', ids: touched } : { kind: 'books' });
+    }
     return result;
   }
 

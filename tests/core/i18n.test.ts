@@ -144,7 +144,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(455);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(458);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
@@ -177,6 +177,14 @@ describe('td, for the texts loaded with Discover', () => {
     expect(td(key, ['Dune'])).toBe('Informazioni su Dune');
     setTexts('nl-NL', {});
     expect(td(key)).toBe(discover[key]);
+  });
+
+  it('keeps each value of an English text in its own direction among right-to-left ones', () => {
+    const date = '25 ديسمبر 2026';
+    setTexts('ar-SA', {});
+    expect(td('bookshelf_discover_about_date_catalogue', [date])).toContain(`\u2068${date}\u2069`);
+    setTexts('nl-NL', {});
+    expect(td('bookshelf_discover_about_date_catalogue', [date])).not.toContain('\u2068');
   });
 });
 

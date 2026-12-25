@@ -52,7 +52,7 @@ for (const vp of VIEWPORTS) {
         await expect(page.getByTestId('nav-bottom')).toBeVisible();
         await expect(page.getByTestId('nav-drawer')).toHaveCount(0);
         await expect(page.getByTestId('nav-rail')).toHaveCount(0);
-        await expect(nav.getByRole('link')).toHaveText(['Books', 'Statistics']);
+        await expect(nav.getByRole('link')).toHaveText(['Books', 'Discover', 'Statistics']);
         // Trash, Display and Settings live in the overflow menu on phones.
         await page.getByRole('button', { name: 'More actions' }).click();
         await expect(page.getByRole('menuitem')).toHaveText([
@@ -68,6 +68,7 @@ for (const vp of VIEWPORTS) {
         await expect(page.getByTestId('nav-bottom')).toHaveCount(0);
         await expect(nav.getByRole('link')).toHaveText([
           'Books',
+          'Discover',
           'Statistics',
           'Trash',
           'Settings',

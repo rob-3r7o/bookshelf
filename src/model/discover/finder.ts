@@ -22,6 +22,8 @@ export interface Finder {
    * book is also found by the other name of an author who has two.
    */
   byName(title: string, author: string): number;
+  /** All books of this whole title (a `titleKey`), whoever wrote them. */
+  called(key: string): readonly number[];
 }
 
 /** The names of the authors of the book at `at`, as shown. */
@@ -183,6 +185,9 @@ export function finderOf(catalogue: Catalogue): Finder {
     return shelf;
   }
 
+  /** All titles whoever wrote the book, for the few questions without an author. */
+  let whole: Map<string, number[]> | null = null;
+
   /** The other names of an author: "Richard Bachman" and "Stephen King". */
   const otherNames = new Map<number, number[]>();
   for (const [pen, main] of catalogue.pen ?? [])
@@ -333,6 +338,14 @@ export function finderOf(catalogue: Catalogue): Finder {
         plainText(name).includes(other[0]),
       );
       return isNamed ? at : -1;
+    },
+    called(key) {
+      if (whole === null) {
+        whole = new Map();
+        for (let at = 0; at < catalogue.title.length; at++)
+          for (const name of [catalogue.title[at]!, ...namesOf(at)]) add(whole, titleKey(name), at);
+      }
+      return whole.get(key) ?? [];
     },
   };
 }

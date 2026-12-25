@@ -12,7 +12,8 @@ import { useEffect, useState } from 'react';
 import { Link, useLocation, useParams } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
 import { duplicateDraftSource } from '../../logic/actions/book-actions';
-import { createEditBookDraft } from '../../logic/cubit/edit-book-cubit';
+import { createEditBookDraft, type PendingDownloads } from '../../logic/cubit/edit-book-cubit';
+import { readSuggestionParams } from '../../logic/discover/suggestion-prefill';
 import { createOpenLibraryDownloader } from '../../logic/open-library/downloader';
 import { fromPrefillParams } from '../../logic/open-library/prefill-params';
 import { useAppStores } from '../app-shell/app-stores';
@@ -27,7 +28,20 @@ import { ab } from './strings';
 import { useBookSnapshot, type BookSnapshot } from './use-book-snapshot';
 
 /**
- * `/book/new`, plain or prefilled from Open Library (`?title=&author=&coverId=&work=…`, decision 6).
+ * The description of a suggestion of Discover, as its page showed it (Open Library's or Apple's, as
+ * plain text); its code is loaded when a form needs it.
+ */
+const suggestedDescription =
+  (suggestion: { work: string | null; apple: string | null; country: string | null }) =>
+  (signal: AbortSignal) =>
+    import('../../logic/discover/describe-suggestion').then(
+      (m) => m.formDescription(suggestion, { signal }),
+      () => ({ kind: 'error' as const, reason: 'network' as const, offline: true }),
+    );
+
+/**
+ * `/book/new`, plain, prefilled from Open Library (`?title=&author=&coverId=&work=…`, decision 6)
+ * or with a suggestion of Discover (suggestion-prefill.ts).
  * Keyed by the query: another prefill replaces the form (and its draft) instead of being ignored.
  */
 export function NewBookScreen() {
@@ -43,12 +57,27 @@ function NewBookSession({ search }: { search: string }) {
     // and, for a new book (not a duplicate), the default tags (`_setDefaultTags`) are the
     // defaults the URL's values replace.
     const parsed = fromPrefillParams(search, newBookDefaults(stores, null));
-    const pending =
+    const suggestion = readSuggestionParams(search);
+    let book = parsed.book;
+    let pending: PendingDownloads | undefined =
       parsed.coverId !== null || parsed.work !== null
         ? { coverId: parsed.coverId, work: parsed.work }
         : undefined;
+    if (suggestion) {
+      const { series, seriesNumber, cover, apple } = suggestion;
+      book = book.copyWith({ series, seriesNumber });
+      const describe =
+        apple !== null || parsed.work !== null
+          ? suggestedDescription({
+              work: parsed.work,
+              apple,
+              country: stores.discoverPrefs.getState().country,
+            })
+          : undefined;
+      pending = { ...pending, appleCover: cover, describe };
+    }
     return createEditBookDraft(
-      { kind: 'new', book: parsed.book, pending },
+      { kind: 'new', book, pending },
       { downloader: createOpenLibraryDownloader() },
     );
   });

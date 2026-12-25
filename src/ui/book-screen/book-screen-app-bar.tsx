@@ -1,6 +1,6 @@
 // Port of lib/ui/book_screen/widgets/book_screen_app_bar.dart: back button and the overflow menu.
 // Dart built the menu from a mutable list and chose by INDEX; here every item has an id.
-// Edit and Duplicate are links, Delete / Restore / Delete permanently ask first (Yes / No).
+// Edit, Duplicate and Similar books are links, Delete / Restore / Delete permanently ask first.
 // From 600 px Edit is also a visible toolbar button.
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
@@ -22,7 +22,7 @@ import { useId, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
 import { mirrorInRtl } from '../common/rtl';
-import { bookMenuItems } from './book-menu';
+import { bookMenuItems, type BookMenuItemId } from './book-menu';
 import { paths } from '../app-shell/routes';
 import { useGoBack } from '../app-shell/use-go-back';
 import { useLayout } from '../app-shell/use-layout';
@@ -33,6 +33,13 @@ const CONFIRM_QUESTION: Record<Confirm, StringKey> = {
   delete: 'delete_book_question',
   restore: 'restore_book_question',
   'delete-permanently': 'delete_perm_question',
+};
+
+/** The entries that lead to another page. */
+const LINKS: Partial<Record<BookMenuItemId, (id: number) => string>> = {
+  edit: paths.bookEdit,
+  duplicate: paths.bookDuplicate,
+  similar: (id) => paths.discoverBook(`own-${id}`),
 };
 
 /** Delete asks about a book in the library; Restore and Delete permanently about one in the trash. */
@@ -115,12 +122,13 @@ export function BookScreenAppBar({
         >
           {items.map((item) => {
             const itemId = `book-menu-${item.id}`;
-            if (item.id === 'edit' || item.id === 'duplicate') {
+            const to = LINKS[item.id]?.(id);
+            if (to !== undefined) {
               return (
                 <MenuItem
                   key={item.id}
                   component={Link}
-                  to={item.id === 'edit' ? paths.bookEdit(id) : paths.bookDuplicate(id)}
+                  to={to}
                   data-testid={itemId}
                   onClick={close}
                 >

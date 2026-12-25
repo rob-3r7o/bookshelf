@@ -288,6 +288,7 @@ for (const viewport of [
       await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
+      await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Delete book', exact: true })).toBeFocused();
       await page.keyboard.press('Enter');
       const deleteDialog = page.getByRole('dialog', { name: 'Delete this book?' });

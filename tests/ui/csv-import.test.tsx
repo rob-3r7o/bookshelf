@@ -313,6 +313,7 @@ describe('the import report', () => {
         onCovers={() => {}}
         onNoCovers={() => {}}
         onUndo={null}
+        undoWaits={false}
         onClose={() => {}}
       />,
     );
