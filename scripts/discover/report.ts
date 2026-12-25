@@ -56,6 +56,44 @@ export function samplesOf(catalogue: Catalogue, count = 10, neighbours = 6): str
   });
 }
 
+/** So many lines of each kind: somebody has to be able to read them. */
+const MOST_LINES = 200;
+
+/**
+ * What nobody has seen yet: books that Open Library alone knows, and titles that were different in the
+ * last file. The rated books first, then the most read.
+ */
+export function newsOf(
+  catalogue: Catalogue,
+  before: Catalogue,
+  sources: ReadonlyMap<number, string>,
+): { books: string[]; titles: string[] } {
+  const places = new Map(before.work.map((work, at) => [work, at]));
+  const isRated = (work: number) => sources.get(work) === 'rated';
+  const books: string[] = [];
+  const titles: [rated: boolean, line: string][] = [];
+  catalogue.work.forEach((work, at) => {
+    const name = `${catalogue.title[at]} (${authorsOf(catalogue, at)})`;
+    const old = places.get(work);
+    if (old === undefined) {
+      if (!isRated(work)) books.push(name);
+      return;
+    }
+    const changes = [
+      ['', before.title[old]!, catalogue.title[at]!],
+      ...TITLE_LANGUAGES.map((code) => [
+        `${code}: `,
+        before.titles[code]?.[old] ?? '',
+        catalogue.titles[code]?.[at] ?? '',
+      ]),
+    ].filter(([, was, is]) => was !== is && is !== '');
+    for (const [code, was, is] of changes)
+      titles.push([isRated(work), `${name}, ${code}${was || 'nothing'} → ${is}`]);
+  });
+  titles.sort(([a], [b]) => Number(b) - Number(a));
+  return { books, titles: titles.map(([, line]) => line) };
+}
+
 export interface Findings {
   /** Where each book comes from, by its work. */
   sources: ReadonlyMap<number, string>;
@@ -93,6 +131,12 @@ export function describeCatalogue(
       const titles = leftOut.titles.get(reason)!.map(plain).join(' · ');
       return `- ${reason}: ${count} (${titles})\n`;
     });
+  const news = before === null ? null : newsOf(catalogue, before, sources);
+  const listOf = (title: string, lines: readonly string[]) =>
+    `\n**${title}: ${lines.length}**\n\n${lines
+      .slice(0, MOST_LINES)
+      .map((line) => `- ${plain(line)}\n`)
+      .join('')}`;
   return (
     `### Catalogue of ${catalogue.made}\n\n` +
     `- Size: ${kB(text.length)}, compressed ${kB(gzipSync(text, { level: 6 }).length)}\n` +
@@ -103,6 +147,10 @@ export function describeCatalogue(
     `**Left out**\n\n${reasons.join('')}\n` +
     `**Samples**\n\n${samplesOf(catalogue)
       .map((line) => `- ${plain(line)}\n`)
-      .join('')}`
+      .join('')}` +
+    (news === null
+      ? ''
+      : listOf('New books that are not from the ratings', news.books) +
+        listOf('Titles that were different', news.titles))
   );
 }

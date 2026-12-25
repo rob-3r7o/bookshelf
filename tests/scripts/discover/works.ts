@@ -31,6 +31,7 @@ export function work(id: number, title: string, author: string, more: Partial<Wo
     editions: 5,
     series: null,
     goodreads: [],
+    wikidata: false,
     others: [],
     ...more,
   };
@@ -46,6 +47,7 @@ export function rated(
   const { title, series } = splitSeries(full);
   return {
     id,
+    goodreadsWork: id * 7,
     goodreads: [id * 10],
     isbn: '',
     title,

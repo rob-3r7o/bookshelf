@@ -3,6 +3,8 @@
 // rated books show what a well-known book looks like, and the others are judged by that.
 // No Dart counterpart.
 import { plainText, surnameOf, titleKey } from '../../src/model/discover/text-key.ts';
+import { NEVER_BY, NEVER_SHOWN } from './by-hand.ts';
+import { isAbuse, isNudePhotography } from './guard.ts';
 import { SEVERAL } from './match.ts';
 import type { Work } from './work-doc.ts';
 
@@ -17,6 +19,9 @@ export type Refusal =
   | 'erotica'
   | 'not to be suggested'
   | 'propaganda'
+  | 'abuse'
+  | 'nude photographs'
+  | 'by hand'
   | 'no cover';
 
 const NOBODY =
@@ -56,9 +61,12 @@ const SCHOOL_SUBJECT =
 const FOR_A_CLASS =
   /\b(?:class (?:\d+(?:th)?|x|xi|xii)\b|question banks?\b|prentice hall\b|mcdougal\b|scott foresman\b|houghton mifflin\b)|\[grade \d+\]/i;
 
-/** Nobody should be led to these by an app, however many ask for them. */
+/**
+ * Nobody should be led to these by an app, however many ask for them. Of Carl Schmitt it is the book of
+ * 1938 alone; the manifesto is that of a murderer.
+ */
 export const NOT_SUGGESTED =
-  /\b(?:mein kampf|protocols of the .*elders|turner diaries|anarchist cookbook|final exit|methamphetamine|improvised (?:munitions|explosives))\b/i;
+  /\b(?:mein kampf|protocols of the .*elders|turner diaries|anarchist cookbook|final exit|leviathan in der staatslehre|leviathan in the state theory|industrial society and its future|methamphetamine|improvised (?:munitions|explosives))\b/i;
 
 /** "Günther, Hans F. K." is the same as "Hans F. K. Günther". */
 const inOrder = (words: string) => words.split(' ').sort().join(' ');
@@ -112,7 +120,7 @@ const OTHER_LETTERS = /(?!\p{Script=Latin})\p{L}/u;
 const LATIN_LETTER = /\p{Script=Latin}/u;
 
 /** "Harry Potter (series) 1-7", "Graphic Novels #1-7", "Three Complete Novels" */
-const VOLUMES =
+export const VOLUMES =
   /\(series\)|#\d{1,2} ?[-–] ?#?\d{1,2}\b|^(?:two|three|four|five|six) complete novels\b/i;
 
 /** Story or not, as far as the subjects say. */
@@ -120,7 +128,7 @@ const STORY =
   /\b(?:fiction|novel|novela|roman|romans|comics|graphic novels|stories|poetry|drama)\b/;
 
 const EROTIC_TITLE =
-  /\b(?:bdsm|erotica|erotic (?:stor|tale|romance|fantas)\w*|xxx|smut|milf|hentai|kinky|spanking|nudes)\b/i;
+  /\b(?:bdsm|erotica|kama ?sutra|erotic (?:stor|tale|romance|fantas)\w*|xxx|smut|milf|hentai|kinky|spanking|nudes)\b/i;
 const EROTIC =
   /^(?:.*\b(?:erotica|erotic (?:stories|fiction|literature)|erotik|bdsm|pornographic fiction|taboo romance|sexual dominance and submission|bondage \w+|somnophilia|reverse harem|dubcon|noncon|consensual non consent)\b.*)$/;
 /** Readers and shops say these of many a love story as well. */
@@ -163,13 +171,20 @@ export function eroticAuthors(works: Iterable<Work>): Set<string> {
   return new Set([...points].flatMap(([key, list]) => (isErotic(list) ? [key] : [])));
 }
 
-export function refusalOf(work: Work): Refusal | null {
+export const isNeverShown = ({ id, authors }: Work): boolean =>
+  NEVER_SHOWN.has(id) || authors.some(({ key }) => NEVER_BY.has(key));
+
+/** `isKnownWriter`: Wikidata knows the author. */
+export function refusalOf(work: Work, isKnownWriter = false): Refusal | null {
   const { title, subtitle, read, readers } = work;
   const full = `${title} ${subtitle}`;
   const [author] = work.authors;
   if (author === undefined || NOBODY.test(author.name) || OFFICE.test(author.name))
     return 'no author';
   if (work.authors.some(({ name }) => isIdeologue(name))) return 'propaganda';
+  if (isNeverShown(work)) return 'by hand';
+  if (isAbuse(work, isKnownWriter)) return 'abuse';
+  if (isNudePhotography(work)) return 'nude photographs';
   if ([DESCRIBED, COLLECTED, PAPERS].some((kind) => kind.test(title))) return 'not a book to read';
   if (work.languages.length > 0 && !work.languages.some((code) => CLOSE.has(code)))
     return 'another language';
@@ -365,12 +380,15 @@ export function firstYear(work: Work, now: number, ofAuthor: readonly number[] =
   // When the author's other books came out.
   const others = [...ofAuthor].filter((year) => year > 1450).sort((a, b) => a - b);
   const usual = others.length >= 3 ? others[Math.floor(others.length / 2)]! : null;
+  // An early book of the author; one in eight has a wrong date. Nobody wrote sixty years before.
+  const early = others.length >= 3 ? others[Math.floor(others.length / 4)]! : 0;
   while (years.length > 1) {
     const gap = years[1]! - years[0]!;
     const strange = usual !== null && years[0]! < usual - 45 && Math.abs(years[1]! - usual) < 45;
     const stray =
       gap > 25 && usual === null && years.length >= 3 && years.at(-1)! - years[1]! < gap / 2;
-    if (!(gap > 8 && strange) && !stray) break;
+    const tooEarly = early > 1900 && years[0]! < early - 60;
+    if (!(gap > 8 && strange) && !stray && !tooEarly) break;
     years.shift();
   }
   return years[0]!;

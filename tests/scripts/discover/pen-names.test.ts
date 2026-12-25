@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { More, Rated } from '../../../scripts/discover/choose';
-import { namedLikeSeries, namesShown } from '../../../scripts/discover/pen-names';
+import {
+  namedLikeSeries,
+  namesShown,
+  pensOf,
+  withTwoNames,
+} from '../../../scripts/discover/pen-names';
 import { noState } from '../../../scripts/discover/state';
 import { rated, work } from './works';
 
@@ -60,6 +65,55 @@ describe('the name on a book', () => {
     ];
     const names = namedLikeSeries(more, [], noState()).map((one) => one.author);
     expect(names).toEqual(['Franklin W. Dixon', 'Carolyn Keene']);
+  });
+
+  it('has a second one where Wikidata has a pseudonym of the person, or the list by hand', () => {
+    const book = (id: number, name: string, key: string, own: string): Rated => ({
+      book: rated(id, `Book ${id}`, name),
+      work: work(id, `Book ${id}`, own, { authors: [{ key, name: own }] }),
+      doubles: [],
+    });
+    const state = noState();
+    const person = (key: string, name: string, ...pens: string[]) =>
+      state.people.set(key, { name, pens });
+    const byHand = pensOf([], state, ({ name }) => name);
+    expect(byHand).toContainEqual(['Richard Bachman', 'Stephen King']);
+    expect(byHand).toContainEqual(['Madeleine Wickham', 'Sophie Kinsella']);
+
+    const list = [
+      book(1, 'Clara Voss', 'OL1A', 'Nora Lind'),
+      book(2, 'Nora Lind', 'OL1A', 'Nora Lind'),
+      book(3, 'Ada Bellamy', 'OL2A', 'A. Tide'),
+      // The other way round at Wikidata: the pair is there already.
+      book(4, 'Madeleine Wickham', 'OL39872A', 'Sophie Kinsella'),
+      // A co-author, an artist, a slip, and somebody whom Wikidata does not know.
+      book(5, 'Malcolm X', 'OL217730A', 'Alex Haley'),
+      book(6, 'Douglas Preston', 'OL1392769A', 'Lincoln Child'),
+      book(7, 'Robin Cook', 'OL3A', 'Lisa Jackson'),
+      book(8, 'Kristen Ashley', 'OL4A', 'Alexa Riley'),
+      // Nothing to ask about.
+      book(9, 'Ann Lee', 'OL5A', 'Lee, Ann'),
+    ];
+    expect(withTwoNames(list)).toEqual([
+      'OL1A',
+      'OL2A',
+      'OL39872A',
+      'OL217730A',
+      'OL1392769A',
+      'OL3A',
+      'OL4A',
+    ]);
+    person('OL1A', 'Nora Lind', 'Nora Lind', 'C. Voss', 'Jill March');
+    person('OL2A', 'Ada Bellamy', 'A. Tide');
+    person('OL39872A', 'Madeleine Wickham', 'Sophie Kinsella');
+    person('OL217730A', 'Alex Haley');
+    person('OL1392769A', 'Lincoln Child');
+    person('OL3A', 'Lisa Jackson', 'Susan Lynn Crose');
+    state.people.set('OL4A', null);
+    expect(pensOf(list, state, ({ name }) => name).slice(byHand.length)).toEqual([
+      ['Clara Voss', 'Nora Lind'],
+      ['A. Tide', 'Ada Bellamy'],
+    ]);
   });
 
   it('is that of the series', () => {

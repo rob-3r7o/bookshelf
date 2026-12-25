@@ -23,6 +23,12 @@ describe('what the builder remembers', () => {
       series: { name: 'Tides', number: 1 },
     });
     state.facts.set(12, null);
+    state.ratedFacts.set(77, {
+      labels: { en: 'Low Tide' },
+      articles: {},
+      year: null,
+      series: null,
+    });
     state.editions.de.set(11, { title: 'Nachtflut', subtitle: 'Roman', cover: 5 });
     state.covers.set(7, { title: 'La marée', languages: ['fre'] }).set(8, null);
     state.made = DAY;

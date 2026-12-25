@@ -51,6 +51,8 @@ export interface Work {
   editions: number;
   series: { name: string; number: number | null } | null;
   goodreads: number[];
+  /** Whether Open Library knows an item of Wikidata for it. */
+  wikidata: boolean;
   /** Titles of editions that the search has found it by, when they are others than its own. */
   others: string[];
 }
@@ -137,6 +139,7 @@ export function readWork(doc: unknown): Work | null {
         ),
       ),
     ].filter((number) => number > 0),
+    wikidata: texts(doc.id_wikidata).length > 0,
     others: edition === '' || edition === title ? [] : [edition],
   };
 }
