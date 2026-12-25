@@ -115,22 +115,31 @@ export async function findWorks(
     for (const work of byIsbn.found.get(isbn) ?? []) note(listed, id, work);
   match('by the ISBN');
 
-  const wanted = missing().map((book) => ({
-    book,
-    title: askedTitle(book.title),
-    surname: isUnknown(book.authors[0]) ? '' : surnameOf(book.authors[0]!),
-  }));
+  const wantedNow = () =>
+    missing().map((book) => ({
+      book,
+      title: askedTitle(book.title),
+      surname: isUnknown(book.authors[0]) ? '' : surnameOf(book.authors[0]!),
+    }));
+  type Wanted = ReturnType<typeof wantedNow>[number];
   const answered = new Set<number>();
-  const look = (asked: readonly (typeof wanted)[number][], works: readonly Work[]) => {
+  const look = (asked: readonly Wanted[], works: readonly Work[]) => {
     addWorks(index, works);
-    for (const { book } of asked) answered.add(book.id);
     for (const { book } of asked)
       for (const { id } of works)
         if (titlesAgree(namesOfBook(book), namesOfWork(index.works.get(id)!).all) > 0)
           note(seen, book.id, id);
   };
-  await worksByTitle(client, wanted, look, hasTime);
+  // Most are found by the title of the work; only for the others it takes those of the editions.
+  await worksByTitle(client, wantedNow(), look, { hasTime, editions: false });
   match('by title and author');
+  const wanted = wantedNow();
+  const lookAll = (asked: readonly Wanted[], works: readonly Work[]) => {
+    look(asked, works);
+    for (const { book } of asked) answered.add(book.id);
+  };
+  await worksByTitle(client, wanted, lookAll, { hasTime });
+  match('by the title of an edition');
 
   const works = new Map<number, Work>();
   for (const [book, { work }] of result.found) works.set(book, work);

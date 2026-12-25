@@ -190,6 +190,23 @@ describe('the lists of similar books', () => {
     expect(night).toEqual(['Alone']);
   });
 
+  it('have only the author where nothing else is known of a book', () => {
+    const subjects = [['sea'], ['sea'], ['sea'], ['sea'], ['land']];
+    const books = [
+      book('Night', 'Ann Lee'),
+      book('Low', 'Jon Reed'),
+      { ...book('Meer', 'Ann Lee'), vague: true },
+      book('Dawn', 'Ann Lee'),
+      book('Field', 'Tom Baker'),
+    ];
+    const readers = times(50, [0, 1]);
+    const [night, low, meer, dawn] = lists(books, readers, subjects);
+    expect(meer!.sort()).toEqual(['Dawn', 'Night']);
+    expect(dawn).toContain('Low');
+    expect(low).not.toContain('Meer');
+    expect(night).toContain('Low');
+  });
+
   it('do not consist of one author', () => {
     const books = [
       ...['A', 'B', 'C', 'D', 'E', 'F'].map((title) => book(title, 'Ann Lee')),

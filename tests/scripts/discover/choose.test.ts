@@ -122,6 +122,33 @@ describe('the others of Open Library', () => {
     expect(new Set(list.map(({ kind }) => kind))).toEqual(new Set(['new']));
   });
 
+  it('are no leaflets of people who have written nothing else', () => {
+    const recent = { year: 2024, pages: 9, editions: 1 };
+    const works = [
+      work(1, 'One Tide Chapter 2', 'Ann Lee', recent),
+      work(2, 'Little Tide', 'Jon Reed', {
+        ...recent,
+        subjects: ['Picture books', 'Juvenile fiction'],
+      }),
+      work(3, 'A Short Tide', 'Mira Holloway', recent),
+      work(4, 'A Long Tide', 'Mira Holloway', { year: 1999 }),
+      // Somebody counted wrongly.
+      work(5, 'Printed Often', 'Tom Baker', { ...recent, editions: 4 }),
+    ];
+    const found = titles(choose({ works }, { ...quotas, perYear: 9 }).list);
+    expect(found.sort()).toEqual(['A Long Tide', 'A Short Tide', 'Little Tide', 'Printed Often']);
+  });
+
+  it('have nothing by those who wrote for National Socialism, and the report names each', () => {
+    const works = Array.from({ length: 8 }, (_, n) =>
+      work(n + 1, `Rede ${n}`, 'Joseph Goebbels', { readers: 900 }),
+    );
+    const { list, leftOut } = choose({ works });
+    expect(titles(list).filter((title) => title.startsWith('Rede'))).toEqual([]);
+    expect(leftOut.titles.get('other: propaganda')).toHaveLength(8);
+    expect(leftOut.titles.get('other: propaganda')![0]).toBe('Joseph Goebbels: Rede 0');
+  });
+
   it('are neither there already, nor under the title of a better known book', () => {
     const { list, leftOut } = choose({
       works: [
@@ -197,6 +224,32 @@ describe('what is said about a book', () => {
     expect(kept[0]!.rated!.doubles.map(({ id }) => id)).toEqual([2]);
     expect(leftOut.count.get('other: a double')).toBe(1);
     expect(leftOut.count.get('other: no English title')).toBe(1);
+  });
+
+  it('has no volumes in one where the first of them is better known', () => {
+    const chosen = [
+      book(1, 'Night (Tides, #1)', 'Ann Lee'),
+      book(2, 'The Tides Trilogy', 'Ann Lee'),
+      book(3, 'The Harbour Trilogy (The Harbour Trilogy, #1-3)', 'Ann Lee'),
+      book(4, 'Dawn (The Harbour Trilogy, #1)', 'Ann Lee'),
+      other(5, 'Night Collection #1', 'Ann Lee'),
+      other(7, 'The Harbour Trilogy: Dawn, Noon, Dusk', 'Ann Lee'),
+      other(8, 'Untitled Harbour #7', 'Ann Lee'),
+      other(6, 'The Tides Trilogy', 'Jon Reed'),
+    ];
+    const kept = withoutDoubles(chosen, noState(), new LeftOut());
+    expect(kept.map((one) => (one.rated ?? one.more).work.id)).toEqual([1, 3, 4, 6]);
+  });
+
+  it('does not take a handful of pages for a book, unless it is for children', () => {
+    const shelf = (name: string) => ({ shelves: new Map([[name, 100]]) });
+    const list = details([
+      book(1, 'Night', 'Ann Lee', shelf('fantasy'), { pages: 8 }),
+      book(2, 'Low', 'Ann Lee', shelf('childrens'), { pages: 14 }),
+      book(3, 'High', 'Ann Lee', shelf('fantasy'), { pages: 20 }),
+      book(4, 'Spring', 'Ann Lee', shelf('fantasy'), { pages: 5001 }),
+    ]);
+    expect(list.map(({ pages }) => pages)).toEqual([0, 14, 20, 0]);
   });
 
   it('gives the English title, whatever language a library or the ratings have', () => {

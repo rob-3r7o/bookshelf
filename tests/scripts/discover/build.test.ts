@@ -333,6 +333,7 @@ describe('the catalogue', () => {
       'among the most read': 0,
       'by the ISBN': 0,
       'by title and author': 0,
+      'by the title of an edition': 0,
     });
     expect(second.catalogue).toEqual({ ...first.catalogue, made: '2026-12-26' });
   });

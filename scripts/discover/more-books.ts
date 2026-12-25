@@ -16,6 +16,7 @@ export type Refusal =
   | 'another language'
   | 'erotica'
   | 'not to be suggested'
+  | 'propaganda'
   | 'no cover';
 
 const NOBODY =
@@ -24,7 +25,7 @@ const NOBODY =
 /** Papers of a parliament have many readers there. */
 const OFFICE = /^(?:united states|great britain)\b|\b(?:congress|committee)\b/i;
 /** Not a title, but what a library calls something without one: "[Works]". */
-const DESCRIBED = /^\[[^\]]*\][\s.]*$/;
+const DESCRIBED = /^\[[^\]]*(?:\][\s.]*)?$/;
 
 const ABOUT_A_BOOK =
   /\b(?:summary|summaries|résumé|resumen|riassunto|zusammenfassung|study guide|sparknotes?|cliffs ?notes|workbook|cuaderno de trabajo|analysis of .+['’]s|conversation starters|companion (?:to|book|guide|edition)|teacher'?s? (?:guide|edition)|lesson plans?|trivia|unofficial|instaread|supersummary|litcharts|bookrags|en 50 minutes|key takeaways|penguin readers|oxford bookworms|movie (?:storybook|novelization)|official (?:guide|movie)|making of (?:a |an |the )?(?:movie|film|motion picture)|sampler|sneak peek|free preview|excerpt)\b/i;
@@ -59,13 +60,60 @@ const FOR_A_CLASS =
 export const NOT_SUGGESTED =
   /\b(?:mein kampf|protocols of the .*elders|turner diaries|anarchist cookbook|final exit|methamphetamine|improvised (?:munitions|explosives))\b/i;
 
+/** "Günther, Hans F. K." is the same as "Hans F. K. Günther". */
+const inOrder = (words: string) => words.split(' ').sort().join(' ');
+/**
+ * Ideologues of National Socialism and of racism: nothing that they wrote is in the catalogue. Books
+ * about them and their victims are. Whole names only: Marlen Haushofer and Marshall B. Rosenberg are
+ * other people.
+ */
+const IDEOLOGUES: ReadonlySet<string> = new Set(
+  [
+    'alfred rosenberg',
+    // A slip of Open Library.
+    'alfrzo rosenberg',
+    'arthur de gobineau',
+    'arthur comte de gobineau',
+    'joseph arthur de gobineau',
+    'baldur von schirach',
+    'dietrich eckart',
+    'edouard drumont',
+    'georges vacher de lapouge',
+    'hans f k gunther',
+    'hans friedrich karl gunther',
+    'heinrich himmler',
+    'houston stewart chamberlain',
+    'joseph goebbels',
+    'julius evola',
+    'julius streicher',
+    'karl haushofer',
+    'lothrop stoddard',
+    'madison grant',
+    'paul joseph goebbels',
+    'richard walther darre',
+    'rudolf hess',
+    'savitri devi',
+    'theodor fritsch',
+    'william luther pierce',
+  ].map(inOrder),
+);
+export const isIdeologue = (name: string): boolean =>
+  IDEOLOGUES.has(inOrder(plainText(name))) || /\bhitler$/i.test(name);
+
+/** All that somebody wrote, in the four other languages: nobody reads that from front to back. */
+const COLLECTED =
+  /^(?:(?:œ|oe)uvres?(?: (?:compl[eè]t+es|choisies|de|du)\b.*)?$|opere(?: complete)?$|tutte le opere\b|obras? (?:completas?|poéticas?|escogidas?|selectas?)\b|correspondance\b|briefe von und an\b|briefwechsel\b|epistolario\b|werke und briefe\b)|\b(?:gesammelte|sämtliche|ausgewählte) (?:werke|schriften)\b|\bwerke$/i;
+
+const PAPERS = /^(?:catalogue des|armorial|circulaire|dizionario storico)\b/i;
+
 const CLOSE: ReadonlySet<string> = new Set(['eng', 'ita', 'ger', 'fre', 'spa']);
 /** "1922" and "4 3 2 1" have no letters. */
 const OTHER_LETTERS = /(?!\p{Script=Latin})\p{L}/u;
 const LATIN_LETTER = /\p{Script=Latin}/u;
 
-/** "Harry Potter (series) 1-7", "Graphic Novels #1-7" */
-const VOLUMES = /\(series\)|#\d{1,2} ?[-–] ?#?\d{1,2}\b/i;
+/** "Harry Potter (series) 1-7", "Graphic Novels #1-7", "Three Complete Novels" */
+const VOLUMES =
+  /\(series\)|#\d{1,2} ?[-–] ?#?\d{1,2}\b|^(?:two|three|four|five|six) complete novels\b/i;
 
 /** Story or not, as far as the subjects say. */
 const STORY =
@@ -121,7 +169,8 @@ export function refusalOf(work: Work): Refusal | null {
   const [author] = work.authors;
   if (author === undefined || NOBODY.test(author.name) || OFFICE.test(author.name))
     return 'no author';
-  if (DESCRIBED.test(title)) return 'not a book to read';
+  if (work.authors.some(({ name }) => isIdeologue(name))) return 'propaganda';
+  if ([DESCRIBED, COLLECTED, PAPERS].some((kind) => kind.test(title))) return 'not a book to read';
   if (work.languages.length > 0 && !work.languages.some((code) => CLOSE.has(code)))
     return 'another language';
   if (!LATIN_LETTER.test(title) && OTHER_LETTERS.test(title)) return 'another language';
@@ -132,7 +181,7 @@ export function refusalOf(work: Work): Refusal | null {
     /\/ ?\p{Lu}.+\p{L}{3}/u.test(title)
   )
     return 'several books';
-  if (NOT_SUGGESTED.test(title) || /\bhitler$/i.test(author.name)) return 'not to be suggested';
+  if (NOT_SUGGESTED.test(title)) return 'not to be suggested';
   if (ABOUT_A_BOOK.test(full)) return 'about a book';
   if (NOT_TO_READ.test(title)) return 'not a book to read';
   const subjects = work.subjects.map(plainText);

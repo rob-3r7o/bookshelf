@@ -14,6 +14,8 @@ export interface Neighbour {
   readers: number;
   /** `key` tells series of the same name apart. */
   series: { key: string; name: string; number: number } | null;
+  /** Too little is known of it to say what is like it, apart from other books of its author. */
+  vague?: boolean;
 }
 
 export type Links = [place: number, strength: number][];
@@ -193,6 +195,7 @@ export function neighboursOf(
     for (let at = 0; at < count; at++) scores[at]! *= UNRATED;
     let others = 0;
     return chosen(books, volumes, own, rank(), most, ofAuthor, (at) => {
+      if (books[own]!.vague && books[at]!.author !== books[own]!.author) return false;
       if (isRated(at)) return true;
       return others++ < newInNew;
     });
