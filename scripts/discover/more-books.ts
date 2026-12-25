@@ -3,7 +3,6 @@
 // rated books show what a well-known book looks like, and the others are judged by that.
 // No Dart counterpart.
 import { plainText, surnameOf, titleKey } from '../../src/model/discover/text-key.ts';
-import { splitSeries } from './goodbooks.ts';
 import { SEVERAL } from './match.ts';
 import type { Work } from './work-doc.ts';
 
@@ -16,55 +15,136 @@ export type Refusal =
   | 'not a book to read'
   | 'another language'
   | 'erotica'
+  | 'not to be suggested'
   | 'no cover';
 
 const NOBODY =
   /^(?:undefined|unknown|n\/?a|null|none|various|author|anonim|sconosciuto|collectif)$/i;
 
 const ABOUT_A_BOOK =
-  /\b(?:summary|summaries|résumé|resumen|riassunto|zusammenfassung|study guide|sparknotes?|cliffs ?notes|workbook|cuaderno de trabajo|analysis of|conversation starters|companion|teacher'?s? (?:guide|edition)|lesson plans?|trivia|unofficial|instaread|supersummary|litcharts|bookrags|en 50 minutes|key takeaways|guide to .{3,40}'s|penguin readers|oxford bookworms|movie (?:storybook|novelization)|official (?:guide|movie)|making of|sampler|sneak peek|free preview|excerpt)\b/i;
+  /\b(?:summary|summaries|résumé|resumen|riassunto|zusammenfassung|study guide|sparknotes?|cliffs ?notes|workbook|cuaderno de trabajo|analysis of .+['’]s|conversation starters|companion (?:to|book|guide|edition)|teacher'?s? (?:guide|edition)|lesson plans?|trivia|unofficial|instaread|supersummary|litcharts|bookrags|en 50 minutes|key takeaways|penguin readers|oxford bookworms|movie (?:storybook|novelization)|official (?:guide|movie)|making of (?:a |an |the )?(?:movie|film|motion picture)|sampler|sneak peek|free preview|excerpt)\b/i;
 
 const NOT_TO_READ =
-  /\b(?:colou?ring|sticker|activity book|planner|journal|notebook|calendar|diary 20\d\d|log ?book|address book|encyclop(?:a?edia|édie)|enciclopedia|dictionary|dictionnaire|wörterbuch|thesaurus|atlas|yearbook|annual report|proceedings|catalogue?|price guide|blue book|sheet music|songbook|hymnal|user'?s guide|user manual|(?:service|repair|owner'?s) manual|test ?bank|solutions? manual|past papers|question papers?|word search|sudoku|crosswords?|flash ?cards|magazine|bulletin|report of|collection of articles|digest no)\b/i;
+  /\b(?:colou?ring|sticker|activity book|planner|diary 20\d\d|log ?book|address book|annual report|proceedings|price guide|blue book|sheet music|songbook|hymnal|user manual|(?:service|repair|owner'?s) manual|test ?bank|solutions? manual|(?:past|question) papers?|word search|sudoku|crosswords|flash ?cards|digest magazine|bulletin|report of|collection of articles|digest no)\b/i;
+
+/**
+ * "Black's Law Dictionary" and "The Miracle Morning Journal", but not "The Atlas Six", "Journal of a
+ * Solitude" or "Emily Wilde's Encyclopaedia of Faeries".
+ */
+const TO_LOOK_UP =
+  /\b(?:journal|notebook|calendar|encyclop(?:a?edia|édie)|enciclopedia|dictionary|dictionnaire|wörterbuch|diccionario|dizionario|thesaurus|atlas|yearbook|catalogue?)$/i;
 
 const SCHOOL_TITLE =
-  /\b(?:examinations?|exam|entrance|syllabus|textbook|grammar|aptitude|class(?:e)? (?:\d+|x|xi|xii)|grade \d+|gcse|sat|act|gre|gmat|ielts|toefl|toeic|jee|neet|upsc|mcqs?|comptia|cissp|certification|for engineers|engineering|calculus|algebra|trigonometry|mathematics for|principles of (?:economics|physics|accounting|marketing|biology|management|chemistry)|fundamentals of|introduction to|essentials of|handbook of|foundations of|elements of|manual of|theory of machines|mechanics of|organic chemistry|physical chemistry|anatomy|physiology|pharmacology|pathology|for students|student'?s book|course ?book|problems in|solved problems|objective|vol\. \d+ of|made easy|programming (?:in|with)|data structures|microprocessors?|circuits|differential equations|(?:\d+(?:st|nd|rd|th)|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) edition)\b/i;
+  /^(?:an? |the )?(?:introduction|introductory|fundamentals|principles|essentials?|foundations?|elements|handbook|manual) (?:to|of)\b|\b(?:examinations?|exam|entrance test|syllabus|textbook|grammar|aptitude|for engineers|(?:mechanical|civil|electrical|electronic|chemical|structural|control|industrial|highway|software|higher|bridge|foundation|environmental|biomedical|aerospace) engineering|engineering (?:mathematics|mechanics|drawing|physics|chemistry|materials|economics|thermodynamics)|calculus|algebra|trigonometry|mathematics for|theory of machines|mechanics of|(?:organic|physical|inorganic|general|analytical) chemistry|human anatomy|physiology|pharmacology|pathology|student'?s book|course ?book|problems in|solved problems|objective (?:mathematics|physics|chemistry|biology|general|ncert)|vol\. \d+ of|programming (?:in|with)|data structures|microprocessors?|circuits|differential equations|(?:\d+(?:st|nd|rd|th)|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth) edition)\b/i;
+/** Schoolbooks that have the name of the subject, whoever reads them. */
+const JUST_A_SUBJECT =
+  /^(?:(?:physical|human|mathematical|general|modern|college|introductory|elementary) )?(?:anatomy|algebra|archaeology|astronomy|biology|botany|chemistry|economics|geography|geology|mathematics|microbiology|physics|psychology|sociology|statistics|zoology)$|^diagnostic and statistical/i;
+/** Written so only when they are meant: "The Creative Act" is no preparation for a test. */
+const TESTS =
+  /\b(?:GCSE|SAT|ACT|GRE|GMAT|IELTS|TOEFL|TOEIC|JEE|NEET|UPSC|SSC|NCERT|CBSE|ICSE|MCQs?|CompTIA|CISSP|CCNA)\b/;
 
 const SCHOOL_SUBJECT =
   /^(?:.*\btextbooks?\b.*|problems and exercises|problems exercises(?: etc)?|examinations questions etc|examinations|study guides|competitive examinations|outlines syllabi(?: etc)?|lehrbuch|manuels d enseignement(?: superieur)?|leermiddelen vorm|laboratory manuals)$/;
 
-const EROTIC =
-  /^(?:.*\b(?:erotica|erotic (?:stories|fiction|literature)|erotic|erotik|erotico|erotica fiction|bdsm|pornograph\w*|kinky?|explicit|smut|taboo romance|sexual dominance and submission|bondage \w*|somnophilia|reverse harem|dubcon|noncon)\b.*)$/;
+/** Readers of the school: whatever the subjects say, "The Language of Literature" is no story. */
+const FOR_A_CLASS =
+  /\b(?:class (?:\d+(?:th)?|x|xi|xii)\b|question banks?\b|prentice hall\b|mcdougal\b|scott foresman\b|houghton mifflin\b)|\[grade \d+\]/i;
+
+/** Nobody should be led to these by an app, however many ask for them. */
+export const NOT_SUGGESTED =
+  /\b(?:mein kampf|protocols of the .*elders|turner diaries|anarchist cookbook|final exit|methamphetamine|improvised (?:munitions|explosives))\b/i;
 
 const CLOSE: ReadonlySet<string> = new Set(['eng', 'ita', 'ger', 'fre', 'spa']);
-const LATIN_NAME = /\p{Script=Latin}/u;
+/** "1922" and "4 3 2 1" have no letters. */
+const OTHER_LETTERS = /(?!\p{Script=Latin})\p{L}/u;
+const LATIN_LETTER = /\p{Script=Latin}/u;
+
+/** "Harry Potter (series) 1-7", "Graphic Novels #1-7" */
+const VOLUMES = /\(series\)|#\d{1,2} ?[-–] ?#?\d{1,2}\b/i;
 
 /** Story or not, as far as the subjects say. */
 const STORY =
   /\b(?:fiction|novel|novela|roman|romans|comics|graphic novels|stories|poetry|drama)\b/;
 
+const EROTIC_TITLE =
+  /\b(?:bdsm|erotica|erotic (?:stor|tale|romance|fantas)\w*|xxx|smut|milf|hentai|kinky|spanking|nudes)\b/i;
+const EROTIC =
+  /^(?:.*\b(?:erotica|erotic (?:stories|fiction|literature)|erotik|bdsm|pornographic fiction|taboo romance|sexual dominance and submission|bondage \w+|somnophilia|reverse harem|dubcon|noncon|consensual non consent)\b.*)$/;
+/** Readers and shops say these of many a love story as well. */
+const HOT =
+  /^(?:erotic romance|smut|praise kink|explicit|pornography|dark romance|mafia romance|stalkers?)$/;
+
+/** How much the subjects speak of erotica; ordinary love stories have some of the words as well. */
+function eroticPoints(subjects: readonly string[]): number {
+  let points = 0;
+  for (const subject of subjects) {
+    // Resellers file every old Harlequin there, and "Love & Erotica" is a shelf for poems.
+    if (/^fiction (?:romance )?erotica?\b/.test(subject)) points += 0.5;
+    else if (subject === 'love erotica') continue;
+    else if (HOT.test(subject)) points += 1;
+    else if (EROTIC.test(subject)) points += 2;
+    else if (/^(?:juvenile fiction|childrens fiction|new york times bestseller)$/.test(subject))
+      points -= 1;
+  }
+  // Many a love story has one of the two.
+  if (subjects.includes('smut') && subjects.includes('dark romance')) points += 1;
+  return Math.max(0, points);
+}
+
+/**
+ * Who writes little else: a book may have few signs of its own when the author's others have many.
+ */
+export function eroticAuthors(works: Iterable<Work>): Set<string> {
+  const points = new Map<string, number[]>();
+  for (const { authors, subjects } of works) {
+    const [author] = authors;
+    if (author === undefined || author.key === '' || /^anonym/i.test(author.name)) continue;
+    const list = points.get(author.key) ?? [];
+    points.set(author.key, list);
+    list.push(eroticPoints(subjects.map(plainText)));
+  }
+  const isErotic = (list: readonly number[]) =>
+    list.length >= 3 &&
+    list.reduce((sum, each) => sum + each, 0) / list.length >= 1.5 &&
+    list.filter((each) => each >= 1).length > list.length / 2;
+  return new Set([...points].flatMap(([key, list]) => (isErotic(list) ? [key] : [])));
+}
+
 export function refusalOf(work: Work): Refusal | null {
-  const title = work.title;
+  const { title, subtitle, read, readers } = work;
+  const full = `${title} ${subtitle}`;
   const [author] = work.authors;
   if (author === undefined || NOBODY.test(author.name)) return 'no author';
   if (work.languages.length > 0 && !work.languages.some((code) => CLOSE.has(code)))
     return 'another language';
-  if (!LATIN_NAME.test(title)) return 'another language';
+  if (!LATIN_LETTER.test(title) && OTHER_LETTERS.test(title)) return 'another language';
   if (
-    SEVERAL.test(`${title} ${work.subtitle}`) ||
+    SEVERAL.test(full) ||
+    VOLUMES.test(title) ||
     / \/ |; .+ ; /.test(title) ||
     /\/ ?\p{Lu}.+\p{L}{3}/u.test(title)
   )
     return 'several books';
-  const subjects = work.subjects.map(plainText);
-  if (subjects.some((subject) => subject === 'book set' || subject === 'box set'))
-    return 'several books';
-  if (ABOUT_A_BOOK.test(`${title} ${work.subtitle}`)) return 'about a book';
+  if (NOT_SUGGESTED.test(title)) return 'not to be suggested';
+  if (ABOUT_A_BOOK.test(full)) return 'about a book';
   if (NOT_TO_READ.test(title)) return 'not a book to read';
+  const subjects = work.subjects.map(plainText);
   const story = subjects.some((subject) => STORY.test(subject));
-  if (subjects.some((subject) => SCHOOL_SUBJECT.test(subject)) && !story) return 'school book';
-  if (SCHOOL_TITLE.test(`${title} ${work.subtitle}`) && !story) return 'school book';
-  if (subjects.some((subject) => EROTIC.test(subject))) return 'erotica';
+  // Many want a schoolbook or a dictionary, and hardly anybody has read one.
+  const share = read / (5 + readers);
+  if (TO_LOOK_UP.test(title) && !story && (read < 3 || share < 0.05)) return 'not a book to read';
+  if (FOR_A_CLASS.test(full) || (JUST_A_SUBJECT.test(title) && !story)) return 'school book';
+  const isRead = (read >= 10 && share >= 0.08) || (read >= 40 && share >= 0.06);
+  if (
+    !story &&
+    !isRead &&
+    (SCHOOL_TITLE.test(title) ||
+      TESTS.test(title) ||
+      subjects.some((subject) => SCHOOL_SUBJECT.test(subject)))
+  )
+    return 'school book';
+  const points = eroticPoints(subjects);
+  if (EROTIC_TITLE.test(title) || points >= 3 || points / subjects.length >= 0.13) return 'erotica';
   if (work.cover === 0) return 'no cover';
   return null;
 }
@@ -216,43 +296,6 @@ export function solve(matrix: readonly (readonly number[])[], right: readonly nu
   }
   return x;
 }
-
-const SMALL = new Set(
-  'a an the and but or nor for of in on at to by from with as into over vs via per'.split(' '),
-);
-
-/**
- * Titles as readers know them: without the series, and with capitals. Libraries write "The practice
- * of management", and some readers shout.
- */
-export function cleanTitle(raw: string, english: boolean): string {
-  let title = splitSeries(raw)
-    .title.replace(/\s*\[[^\]]*\]\s*/g, ' ')
-    .replace(/\s*[:;,/.-]\s*(?:a novel|roman|romanzo|novela|a memoir|a thriller)$/i, '')
-    .replace(/[\s:;,/]+$/, '')
-    .replace(/^[\s:;,/]+/, '')
-    .replace(/\s+/g, ' ')
-    .trim();
-  const letters = title.replace(/[^\p{L}]/gu, '');
-  if (letters.length > 6 && letters === letters.toUpperCase()) title = title.toLowerCase();
-  if (!english) return title === '' ? raw : capital(title);
-  const words = title.split(' ');
-  return words
-    .map((word, at) => {
-      const plain = word.toLowerCase().replace(/[^\p{L}']/gu, '');
-      const first = at === 0 || /[:!?–—-]$/.test(words[at - 1]!);
-      if (SMALL.has(plain) && !first && at < words.length - 1)
-        return /^\p{Lu}\p{Ll}*$/u.test(word) ? word.toLowerCase() : word;
-      return capital(word);
-    })
-    .join(' ');
-}
-
-const capital = (word: string) =>
-  word.replace(
-    /^([^\p{L}\p{N}]*)(\p{Ll})/u,
-    (_, before: string, letter: string) => before + letter.toUpperCase(),
-  );
 
 /** Two works are the same book when these agree. */
 export const bookKey = (title: string, author: string): string =>

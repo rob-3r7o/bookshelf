@@ -3,7 +3,15 @@
 import { titleKey } from '../../src/model/discover/text-key.ts';
 import { eroticShare } from './genre-table.ts';
 import type { RatedBook } from './goodbooks.ts';
-import { bookKey, firstYear, learnWorth, refusalOf } from './more-books.ts';
+import {
+  bookKey,
+  eroticAuthors,
+  firstYear,
+  learnWorth,
+  NOT_SUGGESTED,
+  refusalOf,
+  type Refusal,
+} from './more-books.ts';
 import { SEVERAL } from './match.ts';
 import { isLatin, plainTitle } from './titles.ts';
 import type { Work } from './work-doc.ts';
@@ -24,7 +32,7 @@ export class LeftOut {
 
 /** Books that belong to a film, a game or a school rather than to a reader. */
 const NOT_ITS_OWN =
-  /\b(?:movie|film) (?:companion|storybook|diary|scrapbook)|\bofficial (?:illustrated|movie|companion)|visual companion|making of|sparknotes|cliffs ?notes|bookrags|user'?s guide|director'?s notebook|pop-up book|for soprano|\bthe play\b|screenplay|script book|calendar|grimmerie|colou?ring book|study guide|teacher'?s? guide/i;
+  /\b(?:movie|film) (?:companion|storybook|diary|scrapbook)|\bofficial (?:illustrated|movie|companion)|visual companion|film diary|sparknotes|cliffs ?notes|bookrags|user'?s guide|director'?s notebook|pop-up book|for soprano|\bthe play\b|grimmerie|colou?ring book|study guide|teacher'?s? guide/i;
 
 /** From this share of shelves for erotica on a book is one: "Fifty Shades" and the like. */
 const EROTIC = 0.12;
@@ -34,6 +42,7 @@ export function faultOf({ title, series, shelves }: RatedBook): string | null {
   if (series?.partial === true) return 'part of a volume';
   if (SEVERAL.test(title)) return 'several books';
   if (NOT_ITS_OWN.test(title)) return 'about a book or a film';
+  if (NOT_SUGGESTED.test(title)) return 'not to be suggested';
   return eroticShare(shelves) >= EROTIC ? 'erotica' : null;
 }
 
@@ -179,11 +188,15 @@ export function chooseMore(
     );
   };
 
+  const erotic = eroticAuthors([...all.values(), ...foreign]);
+  const reasonOf = (work: Work): Refusal | null =>
+    refusalOf(work) ?? (erotic.has(work.authors[0]!.key) ? 'erotica' : null);
+
   const training: { work: Work; known: boolean }[] = [];
   const candidates: Work[] = [];
   for (const work of all.values()) {
     const known = mine.has(work.id) || refused.has(work.id);
-    const reason = known ? null : refusalOf(work);
+    const reason = known ? null : reasonOf(work);
     if (reason !== null) {
       leftOut.add(`other: ${reason}`, work.title);
       continue;
@@ -239,7 +252,7 @@ export function chooseMore(
       const writer = writers.get(work.authors[0]?.key ?? '');
       if (!writer || !work.languages.includes(code) || mine.has(work.id)) return [];
       if (writer.languages[0] !== language && !isOnly(writer.languages, language)) return [];
-      if (refusalOf(work) !== null) return [];
+      if (reasonOf(work) !== null) return [];
       const worth =
         Math.log10(1 + work.readers) +
         0.6 * Math.log10(1 + writer.known) +

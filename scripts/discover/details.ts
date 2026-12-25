@@ -5,9 +5,16 @@ import { surnameOf, titleKey, titleSegments } from '../../src/model/discover/tex
 import type { LeftOut, More, Rated } from './choose.ts';
 import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
 import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
-import { bookKey, cleanTitle } from './more-books.ts';
+import { bookKey } from './more-books.ts';
 import type { State } from './state.ts';
-import { isLatin, languagesOf, plainTitle, shortTitle, translatedTitles } from './titles.ts';
+import {
+  cleanTitle,
+  isLatin,
+  languagesOf,
+  plainTitle,
+  shortTitle,
+  translatedTitles,
+} from './titles.ts';
 import type { Work } from './work-doc.ts';
 
 export interface Details {
@@ -29,6 +36,9 @@ export interface Details {
 
 /** A rated book or one of the others: exactly one of the two is given. */
 export type Chosen = { rated: Rated; more?: undefined } | { more: More; rated?: undefined };
+
+export const authorOf = ({ rated, more }: Chosen): string =>
+  rated?.book.authors[0] ?? more?.author ?? '';
 
 /** 500 ratings on Goodreads are 0, five million are 99. */
 export const readersOf = (logRatings: number): number =>
@@ -52,30 +62,29 @@ export const isInEnglish = ({ language, title }: RatedBook): boolean =>
  * The title that the catalogue shows: the English one, or for books that were never translated the
  * one in one of the four other languages. Null when there is neither.
  */
-export function titleOf({ rated, more }: Chosen, state: State): string | null {
+export function titleOf(one: Chosen, state: State): string | null {
+  const { rated, more } = one;
+  const clean = (title: string, english: boolean) => cleanTitle(title, english, authorOf(one));
   if (rated !== undefined) {
     const { book, work } = rated;
     if (isInEnglish(book)) return plainTitle(book.title);
     const [first] = englishNames(work, state);
-    if (first !== undefined) return cleanTitle(plainTitle(first), true);
+    if (first !== undefined) return clean(first, true);
     return isLatin(book.title) && book.language in CODES ? plainTitle(book.title) : null;
   }
   const { work, kind } = more;
-  if (kind === 'foreign') return cleanTitle(plainTitle(work.title), false);
+  if (kind === 'foreign') return clean(work.title, false);
   // Open Library often files a work under a title in another language.
-  const own = cleanTitle(plainTitle(work.title), true);
+  const own = clean(work.title, true);
   const names = englishNames(work, state);
   const languages = languagesOf(work.title);
   const isPlain = !/[^ -~’–—…]/.test(work.title);
   if (names.some((title) => titleKey(title) === titleKey(own))) return own;
   if (isPlain && languages.join() === 'en') return own;
   const [first] = names;
-  if (first !== undefined) return cleanTitle(plainTitle(first), true);
+  if (first !== undefined) return clean(first, true);
   return isPlain && languages.includes('en') && work.languages.includes('eng') ? own : null;
 }
-
-export const authorOf = ({ rated, more }: Chosen): string =>
-  rated?.book.authors[0] ?? more?.author ?? '';
 
 /**
  * Without the books that have no title to show, and those that turn out to be the same now that

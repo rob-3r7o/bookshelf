@@ -59,27 +59,75 @@ function mayBeIn(title: string, language: Language): boolean {
 
 /** What stands behind a title because of the edition: "The Very Hungry Caterpillar Board Book". */
 const EDITION =
-  /\s*[-–:,(]*\s*(?:an? |the )?(?:(?:lap[- ])?board books?|(?:\d+(?:st|nd|rd|th)|\w+)[- ]anniversary(?: \w+)?(?: edition)?|(?:deluxe|illustrated|collector'?s|special|limited|revised|expanded|updated|complete|unabridged|annotated|enhanced|international|kindle|paperback|hardcover|movie tie-in|new|classic|(?:italian|spanish|french|german|english)(?: language)?|\w+ classics)(?: and \w+)? edition|movie tie-in|tie-in|unabridged|large print|with bonus \w+|paperback|hardcover)\)?\s*$/i;
+  /\s*[-–:;,/.(]*\s*(?:an? |the )?(?:(?:lap[- ])?board books?|(?:\d+(?:st|nd|rd|th)|\w+)[- ]anniversary(?: \w+)?(?: edition)?|(?:deluxe|illustrated|collector'?s|special|limited|revised|expanded|updated|complete|unabridged|annotated|enhanced|international|kindle|paperback|hardcover|movie tie-in|new|classic|(?:italian|spanish|french|german|english)(?: language)?|\w+ classics)(?: and \w+)? edition|movie tie-in|tie-in|unabridged|large print|with bonus \w+|paperback|hardcover)\)?\s*$/i;
 
 /** A kind of book, not a part of its title. */
 const KIND =
-  /\s*[-–:,(]\s*(?:an? |the )?(?:(?:\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|graphic novel|tome? unique)\)?\s*$/i;
+  /\s*[-–:;,/.(]\s*(?:an? |the )?(?:(?:\w+ )?novel(?: (?:in|of) .+)?|novella|roman|romanzo|novela|thriller|kriminalroman|krimi|memoir|a love story|stories|poems|graphic novel|tome? unique)\)?\s*$/i;
+
+const ARTICLE_LAST = /^(.+), ?(the|an?|der|die|das|il|lo|la|i|gli|le|el|los|las|les)$/i;
+
+const tidied = (title: string) =>
+  title
+    .replace(/\s*\[[^\]]*\]\s*/g, ' ')
+    // Cut off by somebody: "Rowan of Rin (Rowan of Rin".
+    .replace(/(?<=\S)\s*\([^()]*$/, '')
+    .replace(/\s*-{2,}\s*/g, ' – ')
+    .replace(/\s+([:;,]) /g, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 /** The title without what an edition adds to it. */
 export function plainTitle(raw: string): string {
-  let title = splitSeries(raw)
-    .title.replace(/\s*\[[^\]]*\]/g, '')
-    .replace(/\s+/g, ' ')
-    .trim();
+  let title = tidied(raw);
   for (;;) {
-    const shorter = title
-      .replace(EDITION, '')
+    const shorter = splitSeries(title)
+      .title.replace(EDITION, '')
       .replace(KIND, '')
       .replace(/[\s:;,/–-]+$/, '')
+      .replace(/^[\s:;,/]+/, '')
       .trim();
     if (shorter === title || shorter === '') return title;
     title = shorter;
   }
+}
+
+const SMALL: ReadonlySet<string> = words(
+  'a an the and but or nor for of in on at to by from with as into over vs via per',
+);
+
+const isShouted = (title: string) => {
+  const letters = title.replace(/[^\p{L}]/gu, '');
+  return letters.length > 6 && letters === letters.toUpperCase();
+};
+
+/**
+ * A title of Open Library as readers know it, with English capitals: libraries write "The practice of
+ * management", and some readers shout. "Gone. Michael Grant" has the author in it.
+ */
+export function cleanTitle(raw: string, english: boolean, author = ''): string {
+  let title = plainTitle(
+    raw
+      // The original behind it: "Celebrated Cases of Judge Dee = Dee goong an".
+      .replace(/(?<=\S) = .*$/, '')
+      // "The Beetle. A Mystery", but not "Mr. Mercedes" or "Life Sucks. Get Used to It."
+      .replace(/^([^.]*\p{L}{4})\. (?=[\p{L}\p{N}][^.]*$)/u, '$1: '),
+  ).replace(ARTICLE_LAST, (_, name: string, article: string) => `${capital(article)} ${name}`);
+  const behind = /^(.+?)(?:: | [-–] )([^:]+)$/.exec(title);
+  if (behind !== null && author !== '' && titleKey(behind[2]!) === titleKey(author))
+    title = behind[1]!;
+  if (isShouted(title)) title = title.toLowerCase();
+  if (!english) return capital(title);
+  const all = title.split(' ');
+  return all
+    .map((word, at) => {
+      const plain = word.toLowerCase().replace(/[^\p{L}']/gu, '');
+      const first = at === 0 || /[:!?–—-]$/.test(all[at - 1]!);
+      if (SMALL.has(plain) && !first && at < all.length - 1)
+        return /^\p{Lu}\p{Ll}*$/u.test(word) ? word.toLowerCase() : word;
+      return capital(word);
+    })
+    .join(' ');
 }
 
 const VOLUME = /\b(?:vol(?:ume)?|book|part|issue)\b\.?\s*#?\d|#\d/i;
@@ -164,16 +212,12 @@ export function translatedTitles(
     if (/ [/=+] |\bvol\.? \d+-\d+|\d+ (?:libri|bücher|livres|libros)\b/i.test(edition.title))
       continue;
     if (!mayBeIn(title, language)) continue;
-    titles[language] = capitalised(title);
+    titles[language] = capital(isShouted(title) ? title.toLowerCase() : title);
   }
   return titles;
 }
 
-/** Some libraries write everything small, others everything large. */
-function capitalised(title: string): string {
-  const letters = title.replace(/[^\p{L}]/gu, '');
-  const text =
-    letters.length > 5 && letters === letters.toUpperCase() ? title.toLowerCase() : title;
+function capital(text: string): string {
   return text.replace(
     /^([^\p{L}\p{N}]*)(\p{Ll})/u,
     (_, before: string, letter: string) => before + letter.toUpperCase(),

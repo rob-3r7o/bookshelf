@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  cleanTitle,
   languagesOf,
   plainTitle,
   shortTitle,
@@ -22,6 +23,29 @@ describe('titles', () => {
     ['A Graphic Novel', 'A Graphic Novel'],
     ['The Board Book of Tides', 'The Board Book of Tides'],
   ])('%s is plainly %s', (raw, plain) => expect(plainTitle(raw)).toBe(plain));
+
+  it.each([
+    ['The practice of sailing', 'The Practice of Sailing'],
+    ['NIGHT TIDE', 'Night Tide'],
+    ['Night tide : a novel', 'Night Tide'],
+    ['Night Tide [electronic resource]', 'Night Tide'],
+    ['Life on the tide: from dusk to dawn', 'Life on the Tide: From Dusk to Dawn'],
+    ['Harbour Lights, The', 'The Harbour Lights'],
+    ['Low Tide (Harbour Tales', 'Low Tide'],
+    ['Low Tide (Harbour Tales #2', 'Low Tide'],
+    ['Low Tide = Ebbe', 'Low Tide'],
+    ['Life on the tide--and how to live it', 'Life on the Tide – And How to Live It'],
+    ['The Harbour. a mystery', 'The Harbour: A Mystery'],
+    ['Mr. Harbour', 'Mr. Harbour'],
+    ['Tides Rise. Get Used to It.', 'Tides Rise. Get Used to It.'],
+    ['Low tide; a novel', 'Low Tide'],
+    ['Low Tide (Harbour Tales) (Penguin Classics)', 'Low Tide'],
+    ['Poems by Mira Holloway', 'Poems by Mira Holloway'],
+    ['The Harbour. Mira Holloway', 'The Harbour'],
+  ])('%s becomes %s', (raw, title) => expect(cleanTitle(raw, true, 'Mira Holloway')).toBe(title));
+
+  it('leaves the words of other languages as they are', () =>
+    expect(cleanTitle('il rumore del mare', false)).toBe('Il rumore del mare'));
 
   const long = 'The Lean Harbour: How Today’s Captains Use Small Boats to Reach Large Ships';
   const no = () => false;

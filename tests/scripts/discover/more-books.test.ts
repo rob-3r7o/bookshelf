@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   bookKey,
-  cleanTitle,
+  eroticAuthors,
   firstYear,
   learnRatings,
   learnWorth,
@@ -19,13 +19,58 @@ describe('works that are no books to suggest', () => {
     ['several books', work(1, 'Night Tide / Low Tide', 'Ann Lee')],
     ['about a book', work(1, 'Summary of Night Tide', 'Jon Reed')],
     ['not a book to read', work(1, 'Sailing Coloring Book', 'Ann Lee')],
-    ['school book', work(1, 'Fluid Mechanics', 'Ann Lee', { subjects: ['Textbooks'] })],
-    ['school book', work(1, 'Biology, 5th edition', 'Ann Lee', { subjects: ['Biology'] })],
+    ['school book', work(1, 'Fluid Mechanics', 'Ann Lee', { subjects: ['Textbooks'], read: 1 })],
+    ['school book', work(1, 'Biology, 5th edition', 'Ann Lee', { subjects: ['Biology'], read: 1 })],
     ['another language', work(1, 'Marea', 'Ann Lee', { languages: ['por'] })],
     ['another language', work(1, 'Прилив', 'Ann Lee')],
     ['erotica', work(1, 'Night Tide', 'Ann Lee', { subjects: ['Erotica', 'Fiction'] })],
+    [
+      'school book',
+      work(1, 'The Language of Tides [Grade 7]', 'Ann Lee', { subjects: ['Stories'] }),
+    ],
+    ['school book', work(1, 'SAT Preparation', 'Ann Lee', { subjects: ['Tests'], read: 1 })],
+    ['not a book to read', work(1, 'Lee’s Law Dictionary', 'Ann Lee', { subjects: [], read: 1 })],
+    ['school book', work(1, 'Human Geology', 'Ann Lee', { subjects: [], readers: 50, read: 20 })],
+    ['several books', work(1, 'Harbour Tales (series) 1-7', 'Ann Lee')],
+    ['erotica', work(1, 'Night Tide', 'Ann Lee', { subjects: ['Smut', 'Dark Romance', 'Love'] })],
+    ['erotica', work(1, 'BDSM Tales', 'Ann Lee')],
+    ['not to be suggested', work(1, 'Mein Kampf', 'Ann Lee')],
     ['no cover', work(1, 'Night Tide', 'Ann Lee', { cover: 0 })],
   ])('%s', (reason, found) => expect(refusalOf(found)).toBe(reason));
+
+  const many = (subject: string) => [
+    subject,
+    ...Array.from({ length: 20 }, (_, n) => `Topic ${n}`),
+  ];
+  it.each([
+    work(1, 'The Creative Act', 'Ann Lee', { subjects: ['Art'], read: 1 }),
+    work(1, 'The Making of a Harbour', 'Ann Lee'),
+    work(1, 'The Atlas of Tides', 'Ann Lee', { subjects: ['Sea'], read: 1 }),
+    work(1, 'The Sailor’s Dictionary', 'Ann Lee', { subjects: ['Humor'], readers: 200, read: 20 }),
+    work(1, 'The Tide Encyclopaedia', 'Ann Lee', { subjects: ['Fiction'], read: 1 }),
+    // A classic of the trade, read by many who are no students.
+    work(1, 'Harbour Engineering, 2nd edition', 'Ann Lee', { readers: 200, read: 40 }),
+    work(1, '1922', 'Ann Lee'),
+    work(1, 'Life with Children Ages 2-7', 'Ann Lee'),
+    // One reader's word among many.
+    work(1, 'Night Tide', 'Ann Lee', { subjects: many('Erotica') }),
+    work(1, 'Night Tide', 'Ann Lee', { subjects: many('Fiction, romance, erotica') }),
+  ])('but $title is one', (found) => expect(refusalOf(found)).toBeNull());
+
+  it('know who writes nothing but erotica', () => {
+    const of = (id: number, author: string, subjects: string[]) =>
+      work(id, `Book ${id}`, author, { subjects });
+    const works = [
+      of(1, 'Ann Lee', many('Smut')),
+      of(2, 'Ann Lee', ['BDSM', ...many('Dubcon')]),
+      of(5, 'Ann Lee', ['BDSM']),
+      of(3, 'Jon Reed', many('Smut')),
+      of(4, 'Jon Reed', many('Love')),
+      of(6, 'Jon Reed', many('BDSM')),
+      ...[7, 8, 9].map((id) => of(id, 'Anonymous', ['BDSM'])),
+    ];
+    expect([...eroticAuthors(works)]).toEqual([works[0]!.authors[0]!.key]);
+  });
 
   it('are not novels with a school in them', () => {
     expect(refusalOf(work(1, 'The Exam', 'Ann Lee', { subjects: ['Fiction', 'Schools'] }))).toBe(
@@ -84,17 +129,6 @@ describe('what a well-known book looks like', () => {
 });
 
 describe('titles, names and years of libraries', () => {
-  it.each([
-    ['The practice of sailing', 'The Practice of Sailing'],
-    ['NIGHT TIDE', 'Night Tide'],
-    ['Night tide : a novel', 'Night Tide'],
-    ['Night Tide [electronic resource]', 'Night Tide'],
-    ['Life on the tide: from dusk to dawn', 'Life on the Tide: From Dusk to Dawn'],
-  ])('%s becomes %s', (raw, title) => expect(cleanTitle(raw, true)).toBe(title));
-
-  it('leaves the words of other languages as they are', () =>
-    expect(cleanTitle('il rumore del mare', false)).toBe('Il rumore del mare'));
-
   it.each([
     ['Holloway, Mira K.', 'Mira K. Holloway'],
     ['MIRA HOLLOWAY', 'Mira Holloway'],
