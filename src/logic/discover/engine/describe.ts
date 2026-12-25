@@ -48,11 +48,13 @@ const SPOKEN: Readonly<Partial<Record<ChartCountry, readonly string[]>>> = {
 
 export const languageOf = (tag: string): string => tag.toLowerCase().split('-')[0]!;
 
-const factsOf = (book: ChartBook): ChartFacts => ({
+/** `known`: the days between this chart and the one it was compared with, 0 without one. */
+const factsOf = (book: ChartBook, known: number): ChartFacts => ({
   id: book.id,
   rank: book.rank ?? null,
   was: book.was ?? null,
-  days: book.days ?? null,
+  // On the first day of the data every book has been there for one day, which says nothing.
+  days: known === 0 ? null : (book.days ?? null),
   isbn: book.isbn ?? null,
   publisher: book.publisher ?? null,
   released: book.released ?? null,
@@ -102,7 +104,7 @@ export function describe(
     cover: coverOf(isKnown ? data.cover[id]! : 0, chart),
     series: series.nameOf(id),
     work,
-    chart: chart === null ? null : factsOf(chart),
+    chart: chart === null ? null : factsOf(chart, books.charts!.known),
     own: own === undefined ? null : { id: own.id, status: own.status },
     reason,
   };

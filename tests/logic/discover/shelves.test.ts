@@ -435,9 +435,17 @@ describe('the chart of the country', () => {
     expect(chart({}, [], { today: dayAfter(40) })).toHaveLength(6);
   });
 
-  it('shows nothing that climbs before there are days to compare', () => {
-    const charts = { ...testCharts(), known: 1 };
-    expect(shelf('climbing', [], { charts })).toEqual([]);
+  it('says nothing about climbing or new books on the first day of the data', () => {
+    const daysOf = (known: number) =>
+      shelf('charts', [], { charts: { ...testCharts(), known } }).map(({ chart }) => chart!.days);
+    const climbing = (known: number) =>
+      shelf('climbing', [], { charts: { ...testCharts(), known } });
+    // Each book has been there for one day then, as far as anybody knows.
+    expect(daysOf(0)).toEqual([null, null, null, null, null, null]);
+    expect(climbing(0)).toEqual([]);
+    // From the second day on, there is one to compare with.
+    expect(daysOf(1).every((days) => days !== null)).toBe(true);
+    expect(climbing(1)).toHaveLength(3);
   });
 
   it('is gone with the country', () => {

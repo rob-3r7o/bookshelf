@@ -79,6 +79,7 @@ export interface ChartFacts {
   rank: number | null;
   /** Its place about a week ago; null when it was not in the chart, or that is not known. */
   was: number | null;
+  /** For how many days it has been in the chart, today included; null when that is not known. */
   days: number | null;
   isbn: string | null;
   publisher: string | null;

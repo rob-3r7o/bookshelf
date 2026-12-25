@@ -162,7 +162,7 @@ export function shelfOf(world: World, shelf: ShelfId, filters: DiscoverFilters):
       });
     }
     case 'climbing':
-      if (charts === null || charts.known < 2 || !isLately(charts.updated, today)) return [];
+      if (charts === null || charts.known === 0 || !isLately(charts.updated, today)) return [];
       return ofChart(charts.climbing)
         .filter((id) => taken[id] === 0)
         .map((id) => ({ id, reason: personal(grounds(id)) }));

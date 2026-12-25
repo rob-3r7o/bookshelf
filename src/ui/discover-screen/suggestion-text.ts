@@ -137,7 +137,7 @@ export function placeText({ rank, was, days }: ChartFacts): string | null {
   if (rank === null) return null;
   if (was !== null && was > rank) return td('bookshelf_discover_rank_up', [rank, was - rank]);
   if (was !== null && was < rank) return td('bookshelf_discover_rank_down', [rank, rank - was]);
-  // It was not there a week ago, or nobody knows: only its first days are surely new.
+  // It was not there about a week ago: new, unless it is back after a while or nobody knows.
   if (was === null && days !== null && days <= 7) return td('bookshelf_discover_rank_new', [rank]);
   return td('bookshelf_discover_rank', [rank]);
 }
