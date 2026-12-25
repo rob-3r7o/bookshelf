@@ -70,10 +70,10 @@ export function markdownDescription(markdown: string): string {
     // Rules between parts.
     .replace(/^[ \t]*(?:(?:-[ \t]*){3,}|(?:\*[ \t]*){3,}|(?:_[ \t]*){3,})$/gm, '')
     // Escaped characters are kept aside while the marks of emphasis go.
-    .replace(/\\([\\`*_{}[\]()#+\-.!<>~|])/g, (_, c: string) => `\u0001${c.charCodeAt(0)}\u0001`)
+    .replace(/\\([\\`*_{}[\]()#+\-.!<>~|])/g, (_, c: string) => `\uE000${c.charCodeAt(0)}\uE000`)
     .replace(/\*\*([^\n]+?)\*\*|__([^\n]+?)__/g, '$1$2')
     .replace(/(?<![\p{L}\p{N}*])\*(?![\s*])([^*\n]+?)(?<![\s*])\*(?![\p{L}\p{N}*])/gu, '$1')
     .replace(/(?<![\p{L}\p{N}_])_(?![\s_])([^_\n]+?)(?<![\s_])_(?![\p{L}\p{N}_])/gu, '$1')
-    .replace(/\u0001(\d+)\u0001/g, (_, code: string) => String.fromCharCode(Number(code)));
+    .replace(/\uE000(\d+)\uE000/g, (_, code: string) => String.fromCharCode(Number(code)));
   return tidy(fromHtml(text));
 }
