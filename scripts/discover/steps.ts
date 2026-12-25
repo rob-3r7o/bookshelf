@@ -79,12 +79,12 @@ export async function run(step: string, folder: string, around: Surroundings): P
     case 'state': {
       const found = await readBack(client(50), folder);
       if (found) return log(`Read back from ${SITE}`);
-      // Somebody who starts the job for the first time is there and knows. Later it is a loss: the
-      // job makes a new site at once, but somebody should hear of it.
-      const problem = `${SITE} was empty: this run starts without a history and without a catalogue`;
-      tell(`### A first run\n\n${problem}.`);
-      if (env.GITHUB_EVENT_NAME === 'schedule') needsALook([problem]);
-      return;
+      // Somebody who starts the job for the first time is there and knows. On any other day the site
+      // only seems to be empty, and a new one would take the place of its history and catalogue.
+      if (env.GITHUB_EVENT_NAME === 'schedule')
+        throw new Error(`${SITE} seems to be empty. To make it anew, start the workflow by hand`);
+      const what = 'this run starts without a history and without a catalogue';
+      return tell(`### A first run\n\n${SITE} was empty: ${what}.`);
     }
     case 'charts': {
       // One day for all files, also when midnight comes in between.

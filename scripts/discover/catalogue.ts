@@ -60,6 +60,11 @@ function write(path: string, text: string): void {
   }
 }
 
+/** GitHub's page of the run. */
+function toSummary(text: string): void {
+  if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${text}\n`);
+}
+
 const client = (everyMs: number, timeoutMs: number) => {
   const polite = politeClient({ everyMs, timeoutMs, log: console.log });
   return values.kept === undefined ? polite : keeping(polite, values.kept);
@@ -94,8 +99,7 @@ try {
   });
   const report = describeCatalogue(built.catalogue, built, before);
   console.log(report);
-  if (process.env.GITHUB_STEP_SUMMARY)
-    appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${report}\n`);
+  toSummary(report);
   const text = JSON.stringify(built.catalogue);
   if (parseCatalogue(text) === null) throw new Error('The app would refuse the new catalogue');
   const losses = before === null || values.anyway ? [] : lossesOf(before, built.catalogue);
@@ -107,6 +111,9 @@ try {
   state.made = today;
   state.open = built.open;
   if (built.readers.length > 0) write(join(folder, 'readers.json'), JSON.stringify(built.readers));
+} catch (error) {
+  toSummary(`**No new catalogue**\n\n${error instanceof Error ? error.message : String(error)}`);
+  throw error;
 } finally {
   // What was learned is right even if something failed afterwards: the next run asks less.
   write(stateFile, stateText(state));

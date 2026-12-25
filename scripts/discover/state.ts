@@ -95,15 +95,21 @@ export function isDue(id: number | string, today: string): boolean {
 
 const monthOf = (day: string) => day.slice(0, 7);
 
-/** With so many answers missing the next day goes on, and does not wait for the next month. */
+/**
+ * With so many answers missing the next catalogue does not wait for the next month, but for a week:
+ * every new one is downloaded by every app.
+ */
 const TOO_MANY_OPEN = 1000;
+const PAUSE_DAYS = 7;
 
 /**
  * Whether it is time for a new catalogue. `made` is the day of the one there is, null without one. A
  * run that failed leaves the old one, so the next day tries again.
  */
 export const isCatalogueDue = (made: string | null, { open }: State, today: string): boolean =>
-  made === null || monthOf(made) !== monthOf(today) || open > TOO_MANY_OPEN;
+  made === null ||
+  monthOf(made) !== monthOf(today) ||
+  (open > TOO_MANY_OPEN && Date.parse(today) - Date.parse(made) >= PAUSE_DAYS * 86_400_000);
 
 /** Once a month a sixth of what is known is asked again, however often the builder runs. */
 export const refreshes = ({ made }: State, today: string): boolean =>

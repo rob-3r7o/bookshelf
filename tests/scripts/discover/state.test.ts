@@ -115,7 +115,8 @@ describe('what the builder remembers', () => {
     expect(isCatalogueDue('2026-12-01', state, DAY)).toBe(false);
     expect(isCatalogueDue('2026-11-30', state, DAY)).toBe(true);
     state.open = 5000;
-    expect(isCatalogueDue('2026-12-24', state, DAY)).toBe(true);
+    expect(isCatalogueDue('2026-12-19', state, DAY)).toBe(false);
+    expect(isCatalogueDue('2026-12-18', state, DAY)).toBe(true);
     // What is due this month was asked for with the first catalogue of the month.
     expect(refreshes(state, DAY)).toBe(true);
     state.made = '2026-12-24';
