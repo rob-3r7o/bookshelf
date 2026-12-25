@@ -178,6 +178,14 @@ describe('td, for the texts loaded with Discover', () => {
     setTexts('nl-NL', {});
     expect(td(key)).toBe(discover[key]);
   });
+
+  it('keeps each value of an English text in its own direction among right-to-left ones', () => {
+    const date = '25 ديسمبر 2026';
+    setTexts('ar-SA', {});
+    expect(td('bookshelf_discover_about_date_catalogue', [date])).toContain(`\u2068${date}\u2069`);
+    setTexts('nl-NL', {});
+    expect(td('bookshelf_discover_about_date_catalogue', [date])).not.toContain('\u2068');
+  });
 });
 
 describe('plural', () => {

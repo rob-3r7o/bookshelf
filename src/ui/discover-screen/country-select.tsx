@@ -18,6 +18,16 @@ function useCountries(language: string): { country: ChartCountry; name: string }
   }, [language]);
 }
 
+const labelSx = {
+  position: 'static',
+  transform: 'none',
+  maxWidth: '100%',
+  whiteSpace: 'normal',
+  fontSize: '0.875rem',
+  fontWeight: 'bold',
+  mb: 1,
+} as const;
+
 export function CountrySelect() {
   const country = useDiscover((s) => s.country);
   const { discoverPrefs } = useAppStores();
@@ -31,6 +41,20 @@ export function CountrySelect() {
       value={country}
       onChange={(event) => discoverPrefs.getState().setCountry(event.target.value)}
       data-testid="chart-country"
+      // The name of the field stands above it and not in its border, where large text would cut it;
+      // a long country goes on in a second line.
+      slotProps={{
+        inputLabel: { shrink: true, sx: labelSx },
+        input: { notched: false },
+        select: {
+          sx: {
+            '& .MuiSelect-select.MuiInputBase-input': {
+              whiteSpace: 'normal',
+              overflowWrap: 'anywhere',
+            },
+          },
+        },
+      }}
     >
       {countries.map((each) => (
         <MenuItem key={each.country} value={each.country}>

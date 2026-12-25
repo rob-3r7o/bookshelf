@@ -21,7 +21,8 @@ export function FilterButton({ count, onClick }: { count: number; onClick: () =>
         aria-label={count === 0 ? label : `${label}: ${count}`}
         onClick={onClick}
       >
-        <Badge color="primary" badgeContent={count}>
+        {/* Without a zero: the hidden figure would be text that the name of the button lacks. */}
+        <Badge color="primary" badgeContent={count || null}>
           <FilterListIcon />
         </Badge>
       </IconButton>
@@ -73,7 +74,7 @@ export function ActiveFilters({
               height: 'auto',
               minHeight: 32,
               maxWidth: '100%',
-              '& .MuiChip-label': { whiteSpace: 'normal', py: 0.5 },
+              '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', py: 0.5 },
             }}
           />
         );

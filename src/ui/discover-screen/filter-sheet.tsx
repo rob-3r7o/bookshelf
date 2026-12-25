@@ -17,7 +17,7 @@ const chipSx = {
   height: 'auto',
   minHeight: 32,
   maxWidth: '100%',
-  '& .MuiChip-label': { whiteSpace: 'normal', py: 0.5 },
+  '& .MuiChip-label': { whiteSpace: 'normal', overflowWrap: 'anywhere', py: 0.5 },
 } as const;
 
 function Choice({ label, isOn, onClick }: { label: string; isOn: boolean; onClick: () => void }) {

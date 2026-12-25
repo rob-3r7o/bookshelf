@@ -1,7 +1,7 @@
 // The two cards of a suggestion: the small one of a row, and the large one with the reason and with
 // what can be done about the book. Plain elements, dressed by the list around them (cards-sx.ts).
 // No Dart counterpart.
-import { memo } from 'react';
+import { memo, useId } from 'react';
 import { Link } from 'react-router';
 import { td } from '../../core/i18n/discover';
 import type { DiscoverBook, ShelfId } from '../../logic/discover/contract';
@@ -29,9 +29,20 @@ interface CardProps {
   tabIndex?: 0 | -1;
 }
 
-function CardLink({ book, shelf, tabIndex }: Pick<CardProps, 'book' | 'shelf' | 'tabIndex'>) {
+function CardLink({
+  book,
+  shelf,
+  tabIndex,
+  describedBy,
+}: Pick<CardProps, 'book' | 'shelf' | 'tabIndex'> & { describedBy?: string | undefined }) {
   return (
-    <Link className="card-link" to={target(shelf, book)} tabIndex={tabIndex} dir="auto">
+    <Link
+      className="card-link"
+      to={target(shelf, book)}
+      tabIndex={tabIndex}
+      dir="auto"
+      aria-describedby={describedBy}
+    >
       {book.title}
     </Link>
   );
@@ -88,18 +99,25 @@ export const LargeCard = memo(function LargeCard({
 }) {
   const facts = factsOf(book, language);
   const reason = hasReason ? book.reason : null;
+  // Whoever comes to the title with the Tab key hears why the book is there.
+  const reasonId = useId();
   // The reason says so already.
   const series = reason?.kind === 'series' ? null : book.series;
   return (
     <li className="card wide" data-book={book.key} data-testid="suggestion">
       <div className={reason === null ? 'large bare' : 'large'}>
-        {reason === null ? null : <ReasonLine reason={reason} because={because} />}
+        {reason === null ? null : <ReasonLine id={reasonId} reason={reason} because={because} />}
         <div className="cover">
           <CoverPicture title={book.title} author={book.author} cover={book.cover} copy={copy} />
         </div>
         <div className="about">
           {place === null ? null : <span className="place">{place}</span>}
-          <CardLink book={book} shelf={shelf} tabIndex={tabIndex} />
+          <CardLink
+            book={book}
+            shelf={shelf}
+            tabIndex={tabIndex}
+            describedBy={reason === null ? undefined : reasonId}
+          />
           <span className="author" dir="auto">
             {book.author}
           </span>

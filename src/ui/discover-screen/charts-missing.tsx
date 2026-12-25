@@ -4,6 +4,7 @@ import { Box, Button } from '@mui/material';
 import { td } from '../../core/i18n/discover';
 import { InlineBanner } from '../common/inline-banner';
 import { useLanguage } from '../language-context';
+import { focusOrTitle } from './card-focus';
 import { countryName } from './suggestion-text';
 import { useDiscover } from './use-discover';
 
@@ -23,7 +24,11 @@ export function ChartsMissing({
     <Box role="status" sx={{ px: 'var(--edge)', pt: 3, maxWidth: 720 }}>
       <InlineBanner
         severity="info"
-        onRetry={onRetry}
+        // The message goes while it is tried: the focus waits at the title of the page.
+        onRetry={() => {
+          focusOrTitle(null);
+          onRetry();
+        }}
         data-testid="charts-failed"
         actions={
           onOther === undefined ? undefined : (

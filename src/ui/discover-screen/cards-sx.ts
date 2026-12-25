@@ -115,6 +115,9 @@ export const cardsSx = {
     fontSize: '0.875rem',
     lineHeight: 1.3,
     textDecoration: 'none',
+    // In large text a long word ("bibliothèque") is broken before it sticks out of the card.
+    maxWidth: '100%',
+    overflowWrap: 'anywhere',
     WebkitTapHighlightColor: 'transparent',
     '&:focus-visible': { outline: `3px solid ${color.primary}`, outlineOffset: '2px' },
     '@media (forced-colors: active)': { border: '1px solid' },
@@ -134,7 +137,7 @@ export const cardsSx = {
   '& .later.wide-button': {
     width: 'auto',
     height: 'auto',
-    minHeight: '2.5rem',
+    minHeight: '2.75rem',
     padding: '4px 16px 4px 12px',
     borderRadius: '12px',
     fontSize: '1.125rem',
@@ -147,7 +150,7 @@ export const cardsSx = {
     '&.has': { color: color.onPrimary, backgroundColor: color.primary },
   },
   '& .dismiss': {
-    minHeight: '2.5rem',
+    minHeight: '2.75rem',
     padding: '4px 12px',
     borderRadius: '12px',
     backgroundColor: 'transparent',

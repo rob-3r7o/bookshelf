@@ -935,7 +935,10 @@ export function translator(tag: string, texts: Texts): Translator {
     },
     textOr(key, english, args = []) {
       const text = texts[key];
-      return typeof text === 'string' ? fill(text, true, args) : fill(english, false, args);
+      if (typeof text === 'string') return fill(text, true, args);
+      // Among right-to-left texts each value of the English one keeps its own direction (FSI … PDI):
+      // an Arabic date would else be read as "25 2026 ديسمبر".
+      return fill(english, false, rtl ? args.map((arg) => `\u2068${arg}\u2069`) : args);
     },
   };
 }

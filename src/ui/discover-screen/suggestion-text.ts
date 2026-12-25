@@ -7,10 +7,11 @@ import type {
   ChartFacts,
   DataDates,
   DiscoverBook,
+  DiscoverFilters,
   Reason,
   ShelfId,
 } from '../../logic/discover/contract';
-import type { ActiveFilter } from '../../logic/discover/filter-params';
+import { activeKinds, type ActiveFilter } from '../../logic/discover/filter-params';
 import type { ChartCountry } from '../../model/discover/countries';
 import type { Genre } from '../../model/discover/genres';
 import { DartDateTime } from '../../model/dart-date-time';
@@ -242,3 +243,9 @@ export function filterName(filter: ActiveFilter): string {
       return td('bookshelf_discover_new_authors');
   }
 }
+
+/** Why there is no book: what the page says, and what its live region says. */
+export const nothingText = (filters: DiscoverFilters): string =>
+  td(
+    activeKinds(filters).length > 0 ? 'bookshelf_discover_none' : 'bookshelf_discover_shelf_empty',
+  );
