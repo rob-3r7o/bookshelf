@@ -203,12 +203,12 @@ describe('Wikidata', () => {
     const { client } = server((_, __, ask) => {
       const query = new URLSearchParams(ask.body).get('query')!;
       expect(query).toContain('"OL11W" "OL12W"');
-      const ol = text('OL11W');
+      const id = text('OL11W');
       return query.includes('?date')
         ? answer([
-            { ol, item: text('Q1'), date: text('2003-05-01T00:00:00Z') },
+            { id, item: text('Q1'), date: text('2003-05-01T00:00:00Z') },
             {
-              ol,
+              id,
               item: text('Q1'),
               date: text('2001-01-01T00:00:00Z'),
               series: text('Tides (novels)', 'en'),
@@ -216,10 +216,10 @@ describe('Wikidata', () => {
             },
           ])
         : answer([
-            { ol, item: text('Q1'), label: text('Night Tide (novel)', 'en') },
-            { ol, item: text('Q1'), label: text('Marea notturna', 'it') },
-            { ol, item: text('Q1'), article: text('Marée de nuit (roman)', 'fr') },
-            { ol, item: text('Q2'), label: text('Night Tide and others', 'en') },
+            { id, item: text('Q1'), label: text('Night Tide (novel)', 'en') },
+            { id, item: text('Q1'), label: text('Marea notturna', 'it') },
+            { id, item: text('Q1'), article: text('Marée de nuit (roman)', 'fr') },
+            { id, item: text('Q2'), label: text('Night Tide and others', 'en') },
           ]);
     });
     const facts = await factsOf(client, [11, 12]);
@@ -233,6 +233,20 @@ describe('Wikidata', () => {
           series: { name: 'Tides', number: 2 },
         },
       ],
+    ]);
+  });
+
+  it("finds works by Goodreads' numbers as well", async () => {
+    const { client } = server((_, __, ask) => {
+      const query = new URLSearchParams(ask.body).get('query')!;
+      expect(query).toContain('VALUES ?id { "77" "78" }');
+      expect(query).toContain('?item wdt:P8383 ?id');
+      return query.includes('?date')
+        ? answer([])
+        : answer([{ id: text('77'), item: text('Q1'), label: text('Marea', 'it') }]);
+    });
+    expect([...(await factsOf(client, [77, 78], 'goodreads'))]).toEqual([
+      [77, { labels: { it: 'Marea' }, articles: {}, year: null, series: null }],
     ]);
   });
 

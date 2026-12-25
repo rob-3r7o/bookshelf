@@ -10,8 +10,10 @@ import {
 import {
   detailsOf,
   factsInPlace,
+  needsOwnFacts,
   titleOf,
   withoutDoubles,
+  withRatedFacts,
   type Chosen,
 } from '../../../scripts/discover/details';
 import type { RatedBook } from '../../../scripts/discover/goodbooks';
@@ -442,6 +444,42 @@ describe('what is said about a book', () => {
     expect(second!.series!.number).toBe(2);
     expect(others!.series!.key).not.toBe(first!.series!.key);
     expect(none!.series).toBeNull();
+  });
+
+  it("believes Goodreads' number of a rated book before Open Library's", () => {
+    const state = noState();
+    const facts = (de: string, en = 'Tide') => ({
+      labels: { de, en },
+      articles: {},
+      year: null,
+      series: null,
+    });
+    state.facts.set(1, facts('Der Film')).set(2, facts('Ebbe')).set(3, facts('Der Hafen'));
+    state.ratedFacts.set(7, facts('Nachtflut')).set(14, null);
+    const chosen = [
+      book(1, 'Night Tide', 'Ann Lee'),
+      book(2, 'Low Tide', 'Ann Lee'),
+      other(3, 'The Harbour', 'Ann Lee'),
+    ];
+    const told = withRatedFacts(
+      chosen.flatMap((one) => one.rated ?? []),
+      state,
+    );
+    expect(details(chosen, told).map(({ titles }) => titles.de)).toEqual([
+      'Nachtflut',
+      'Ebbe',
+      'Der Hafen',
+    ]);
+    // An item without any title of the book: the other one is better, if that has one.
+    state.ratedFacts.set(7, facts('Der Leuchtturm', 'The Lighthouse'));
+    const first = () => withRatedFacts([chosen[0]!.rated!], state).facts.get(1);
+    expect(first()).toEqual(facts('Der Film'));
+    expect(needsOwnFacts(chosen[0]!.rated!, state)).toBe(true);
+    state.facts.set(1, facts('Das Haus', 'The House'));
+    expect(first()).toEqual(facts('Der Leuchtturm', 'The Lighthouse'));
+    state.facts.set(1, facts('Der Film'));
+    // What has been learned stays as it was.
+    expect(state.facts.get(1)).toEqual(facts('Der Film'));
   });
 
   it('gives a book what Wikidata says of it at the number of another', () => {

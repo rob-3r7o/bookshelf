@@ -39,7 +39,10 @@ The file is under the licence of goodbooks-10k, CC BY-SA 4.0.
    The report names every title that this last list removes, since others may have the same name.
 3. **What is said about each** (`details.ts`, `titles.ts`, `genre-table.ts`): the English title, short
    where the short form is how the book is known; titles in the four languages from Wikidata, then from
-   the Wikipedia of that language, else from an edition; never one that belongs to another book of the author. The cover is the one that
+   the Wikipedia of that language, else from an edition; never one that belongs to another book of the
+   author. Wikidata finds a rated book by Goodreads' number of the work, which the ratings have. Open
+   Library's number is for the others: a well-known book often has several works there, and Wikidata the
+   number of only one. The cover is the one that
    Open Library shows for the work. Only when that is of a translation is it the one of the English
    edition: compared side by side, the covers of single editions are more often title pages, library
    bindings and photographs of a book on a table.
@@ -79,7 +82,7 @@ reader (`guard.ts`, `choose.ts`):
   its author.
 
 `by-hand.ts` is the list of what somebody has found all the same: works never to be shown, titles and
-names set right. One line there, and a run by hand with "now".
+names set right, items of Wikidata that are about another book. One line there, and a run by hand with "now".
 
 The report of every run names what these rules left out, the books that are new, and the titles that have
 changed. Please read it.

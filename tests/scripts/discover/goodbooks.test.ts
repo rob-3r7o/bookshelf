@@ -48,9 +48,9 @@ describe('the files of the public ratings', () => {
 
   it('puts the shelves to the books, by the number of the edition', () => {
     const books = readBooks(
-      'book_id,goodreads_book_id,best_book_id,isbn,authors,original_publication_year,' +
+      'book_id,goodreads_book_id,best_book_id,work_id,isbn,authors,original_publication_year,' +
         'original_title,title,language_code,work_ratings_count\n' +
-        '1,77,78,439023483,"Mira Holloway, Jon Reed",2008.0,The Salt Crown,' +
+        '1,77,78,79,439023483,"Mira Holloway, Jon Reed",2008.0,The Salt Crown,' +
         '"The Salt Crown (Salt, #1)",eng,4942365\n',
       'tag_id,tag_name\n5,fantasy\n6,to-read\n',
       'goodreads_book_id,tag_id,count\n77,5,300\n77,6,900\n99,5,1\n',
@@ -58,6 +58,7 @@ describe('the files of the public ratings', () => {
     expect(books).toEqual([
       {
         id: 1,
+        goodreadsWork: 79,
         goodreads: [77, 78],
         isbn: '9780439023481',
         title: 'The Salt Crown',

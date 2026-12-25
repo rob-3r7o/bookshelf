@@ -40,13 +40,23 @@ async function ask(client: Polite, query: string): Promise<Row[]> {
 
 const values = (ids: readonly string[]) => ids.map((id) => `"${id}"`).join(' ');
 
+/** Whose numbers of works a question has: Wikidata knows both. */
+export type WorkNumbers = 'openLibrary' | 'goodreads';
+const PROPERTIES: Readonly<Record<WorkNumbers, string>> = {
+  openLibrary: 'P648',
+  goodreads: 'P8383',
+};
+
 /**
  * Films and other things made from books carry the number of the book now and then; editions and
  * volumes that are part of a work do not speak for all of it.
  */
-const titlesQuery = (ids: readonly string[]) => `SELECT ?ol ?item ?label ?article WHERE {
-  VALUES ?ol { ${values(ids)} }
-  ?item wdt:P648 ?ol .
+const titlesQuery = (
+  by: WorkNumbers,
+  ids: readonly string[],
+) => `SELECT ?id ?item ?label ?article WHERE {
+  VALUES ?id { ${values(ids)} }
+  ?item wdt:${PROPERTIES[by]} ?id .
   {
     ?item rdfs:label ?label .
     FILTER(LANG(?label) IN (${LANGUAGES.map((language) => `"${language}"`).join(', ')}))
@@ -57,9 +67,12 @@ const titlesQuery = (ids: readonly string[]) => `SELECT ?ol ?item ?label ?articl
   FILTER NOT EXISTS { ?item wdt:P31 ?kind . VALUES ?kind { wd:Q11424 wd:Q5398426 wd:Q3331189 wd:Q24856 } }
 }`;
 
-const factsQuery = (ids: readonly string[]) => `SELECT ?ol ?item ?date ?series ?ordinal WHERE {
-  VALUES ?ol { ${values(ids)} }
-  ?item wdt:P648 ?ol .
+const factsQuery = (
+  by: WorkNumbers,
+  ids: readonly string[],
+) => `SELECT ?id ?item ?date ?series ?ordinal WHERE {
+  VALUES ?id { ${values(ids)} }
+  ?item wdt:${PROPERTIES[by]} ?id .
   FILTER NOT EXISTS { ?item wdt:P31 ?kind . VALUES ?kind { wd:Q11424 wd:Q5398426 wd:Q3331189 wd:Q24856 } }
   OPTIONAL { ?item wdt:P577 ?date . }
   OPTIONAL {
@@ -81,28 +94,29 @@ const label = (text: string) => text.replace(/\s*\([^()]*\)$/, '').trim() || tex
 export async function factsOf(
   client: Polite,
   works: readonly number[],
+  by: WorkNumbers = 'openLibrary',
 ): Promise<Map<number, Facts>> {
   // Of several items for one work the one that is known in most languages speaks for it.
   const items = new Map<string, Map<string, Facts>>();
-  const itemOf = (ol: string, item: string) => {
-    const known = items.get(ol) ?? new Map<string, Facts>();
-    items.set(ol, known);
+  const itemOf = (id: string, item: string) => {
+    const known = items.get(id) ?? new Map<string, Facts>();
+    items.set(id, known);
     const entry = known.get(item) ?? { labels: {}, articles: {}, year: null, series: null };
     known.set(item, entry);
     return entry;
   };
-  const ids = works.map((id) => `OL${id}W`);
-  for (const row of await ask(client, titlesQuery(ids))) {
-    if (!row.ol || !row.item) continue;
-    const entry = itemOf(row.ol.value, row.item.value);
+  const ids = works.map((work) => (by === 'goodreads' ? String(work) : `OL${work}W`));
+  for (const row of await ask(client, titlesQuery(by, ids))) {
+    if (!row.id || !row.item) continue;
+    const entry = itemOf(row.id.value, row.item.value);
     const said = row.label?.['xml:lang'] as (typeof LANGUAGES)[number] | undefined;
     if (row.label && said !== undefined) entry.labels[said] ??= label(row.label.value);
     const wiki = row.article?.['xml:lang'] as TitleLanguage | undefined;
     if (row.article && wiki !== undefined) entry.articles![wiki] ??= label(row.article.value);
   }
-  for (const row of await ask(client, factsQuery(ids))) {
-    if (!row.ol || !row.item) continue;
-    const entry = itemOf(row.ol.value, row.item.value);
+  for (const row of await ask(client, factsQuery(by, ids))) {
+    if (!row.id || !row.item) continue;
+    const entry = itemOf(row.id.value, row.item.value);
     const year = yearOf(row.date?.value);
     if (year !== null && (entry.year === null || year < entry.year)) entry.year = year;
     const number = Number(row.ordinal?.value ?? NaN);
@@ -110,11 +124,11 @@ export async function factsOf(
       entry.series = { name: label(row.series.value), number };
   }
   const facts = new Map<number, Facts>();
-  for (const [ol, known] of items) {
+  for (const [id, known] of items) {
     const [best] = [...known.values()].sort(
       (a, b) => Object.keys(b.labels).length - Object.keys(a.labels).length,
     );
-    if (best !== undefined) facts.set(workNumber(ol), best);
+    if (best !== undefined) facts.set(by === 'goodreads' ? Number(id) : workNumber(id), best);
   }
   return facts;
 }

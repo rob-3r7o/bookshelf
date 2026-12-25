@@ -31,6 +31,17 @@ export const TITLES: ReadonlyMap<number, string> = new Map([
   [24386834, 'American Marxism'],
   [9104082, 'The Stonecutter'],
   [16502577, 'Dell’unità della lingua'],
+  [17106654, 'Submission'],
+  [15619778, 'HHhH'],
+]);
+
+/** Works whose item at Wikidata is about another book that no other rule finds. */
+export const NOT_THEIR_FACTS: ReadonlyMap<number, string> = new Map([
+  [860483, 'Life As We Knew It: "Truesight"'],
+  [5714171, 'The Book of Luke: a book about Tobago'],
+  [1214190, 'Relativity: "The Evolution of Physics"'],
+  [1151518, 'Discourse on Method: "Rules for the Direction of the Mind"'],
+  [73344, 'The Dragonriders of Pern: its second volume alone'],
 ]);
 
 /** Names of authors that Open Library has the wrong way round. */

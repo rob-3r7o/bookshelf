@@ -47,6 +47,7 @@ export function rated(
   const { title, series } = splitSeries(full);
   return {
     id,
+    goodreadsWork: id * 7,
     goodreads: [id * 10],
     isbn: '',
     title,

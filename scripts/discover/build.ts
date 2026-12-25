@@ -15,7 +15,9 @@ import {
   withoutDoubles,
   type Chosen,
   type Details,
+  needsOwnFacts,
   titleOf,
+  withRatedFacts,
 } from './details.ts';
 import { findWorks } from './find-works.ts';
 import {
@@ -204,15 +206,24 @@ export async function buildCatalogue(
     ...more.map((one) => ({ more: one })),
   ];
   const chosenWorks = chosen.map((one) => (one.rated ?? one.more).work);
-  const chosenIds = chosenWorks.map(({ id }) => id);
-  open += await learn(state.facts, chosenIds, fromWikidata, (ids) => factsOf(wikidata, ids));
-  enough(state.facts, chosenIds);
+  const ratedNumbers = rated.map(({ book }) => book.goodreadsWork).filter((id) => id > 0);
+  open += await learn(state.ratedFacts, ratedNumbers, fromWikidata, (ids) =>
+    factsOf(wikidata, ids, 'goodreads'),
+  );
+  enough(state.ratedFacts, ratedNumbers);
+  const unknown = chosen
+    .filter(({ rated: one }) => one === undefined || needsOwnFacts(one, state))
+    .map((one) => (one.rated ?? one.more).work.id);
+  open += await learn(state.facts, unknown, fromWikidata, (ids) => factsOf(wikidata, ids));
+  enough(state.facts, unknown);
+  // The editions learned from here on are in both.
+  const told = withRatedFacts(rated, state);
   step('facts of Wikidata');
-  more = namedLikeSeries(more, rated, state);
+  more = namedLikeSeries(more, rated, told);
   open += await learn(state.people, withTwoNames(rated), fromWikidata, (keys) =>
     namesOfPeople(wikidata, keys),
   );
-  const pens = pensOf(rated, state, nameOf);
+  const pens = pensOf(rated, told, nameOf);
   step(`${pens.length} pen names: ${pens.map((pair) => pair.join(' = ')).join(' · ')}`);
   open += await learn(
     state.covers,
@@ -225,8 +236,8 @@ export async function buildCatalogue(
     const wanted = chosen.filter((one) => {
       const { work } = one.rated ?? one.more;
       if (!work.languages.includes(LANGUAGE_CODES[language])) return false;
-      if (language === 'en') return needsEnglishTitle(one, state) || hasForeignCover(work, state);
-      return !isTranslated(titleOf(one, state) ?? work.title, state.facts.get(work.id), language);
+      if (language === 'en') return needsEnglishTitle(one, told) || hasForeignCover(work, told);
+      return !isTranslated(titleOf(one, told) ?? work.title, told.facts.get(work.id), language);
     });
     open += await learn(
       state.editions[language],
@@ -245,12 +256,12 @@ export async function buildCatalogue(
         .sort((a, b) => rankOf(b) - rankOf(a) || a.work.id - b.work.id)
         .map((one) => ({ more: one })),
     ],
-    state,
+    told,
     leftOut,
   );
   const known = all.flatMap(({ rated: one }) => (one === undefined ? [] : [one]));
   const others = all.flatMap(({ more: one }) => (one === undefined ? [] : [one]));
-  const details = detailsOf(all, factsInPlace(all, state), {
+  const details = detailsOf(all, factsInPlace(all, told), {
     thisYear,
     ratingsOf: learnRatings(known, thisYear),
     leftOut,

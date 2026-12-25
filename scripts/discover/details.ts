@@ -22,7 +22,7 @@ import {
   shortTitle,
   translatedTitles,
 } from './titles.ts';
-import { TITLES } from './by-hand.ts';
+import { NOT_THEIR_FACTS, TITLES } from './by-hand.ts';
 import { isCrude, isFit } from './guard.ts';
 import type { Facts } from './wikidata.ts';
 import type { Work } from './work-doc.ts';
@@ -261,6 +261,38 @@ export function withoutDoubles(
       if (name !== undefined) called.add(bookKey(plainTitle(name), author));
   }
   return kept;
+}
+
+/** Whether one of the titles that Wikidata has for a rated book is like one that the book has. */
+function isAbout({ book, work }: Rated, facts: Facts): boolean {
+  const own = [book.title, book.original, work.title, ...work.others].filter(Boolean);
+  return titlesIn(facts).some((said) =>
+    own.some((title) => titleKey(title) === titleKey(said) || sharesWord(title, said)),
+  );
+}
+
+/** Whether Wikidata has to be asked by Open Library's number as well. */
+export function needsOwnFacts(one: Rated, state: State): boolean {
+  const said = state.ratedFacts.get(one.book.goodreadsWork);
+  return !said || !isAbout(one, said);
+}
+
+/**
+ * What Wikidata says of a rated book by Goodreads' number goes before what it says by the one of Open
+ * Library: there many a well-known book has several works, and the item has the number of another.
+ * Only where no title is the book's ("The Pillars of the Earth" had those of a Spanish novel) and the
+ * other item has one, that is taken. "The Bat" for "Flaggermusmannen" is right, and stays.
+ */
+export function withRatedFacts(rated: readonly Rated[], state: State): State {
+  const facts = new Map(state.facts);
+  for (const one of rated) {
+    const { id } = one.work;
+    const said = state.ratedFacts.get(one.book.goodreadsWork);
+    const other = state.facts.get(id);
+    if (said && (isAbout(one, said) || !other || !isAbout(one, other))) facts.set(id, said);
+  }
+  for (const id of NOT_THEIR_FACTS.keys()) facts.set(id, null);
+  return { ...state, facts };
 }
 
 /**
