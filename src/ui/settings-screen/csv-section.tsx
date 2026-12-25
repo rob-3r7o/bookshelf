@@ -106,13 +106,12 @@ export function CsvSection({
   const csvReport = done && done.kind !== 'backup' && done.kind !== 'restore' ? done : failed;
   const shown =
     problem ?? (reading ? 'reading' : null) ?? (exporting || importing ? job : null) ?? csvReport;
-  const seen = useRef({ shown, here: false });
+  const seen = useRef(shown);
   useEffect(() => {
-    // The button to undo comes a moment after its report.
-    if (seen.current.shown === shown && !(seen.current.here && undoInReport)) return;
-    seen.current = { shown, here: true };
+    if (seen.current === shown) return;
+    seen.current = shown;
     if (shown) status.current?.scrollIntoView?.({ block: 'nearest' });
-  }, [shown, undoInReport]);
+  }, [shown]);
 
   const exportCsv = () => {
     exportTile.current?.focus(); // "Create again" goes away with its report
@@ -298,7 +297,9 @@ export function CsvSection({
                 jobs.getState().dismissReport();
                 void navigate(paths.home);
               }}
-              onUndo={undoInReport ? askUndo : null}
+              // There from the start, so that nothing moves under the finger when the library is read.
+              onUndo={reported ? askUndo : null}
+              undoWaits={!undoInReport}
               onClose={() => dismiss(importTile())}
             />
           )}

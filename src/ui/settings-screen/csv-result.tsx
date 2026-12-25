@@ -55,14 +55,17 @@ export function ImportDone({
   onCovers,
   onNoCovers,
   onUndo,
+  undoWaits,
   onClose,
 }: {
   report: Done<'csv-import'>;
   busy: boolean;
   onCovers: () => void;
   onNoCovers: () => void;
-  /** Null when this import cannot be undone (any more). */
+  /** Null for an import that added no book. */
   onUndo: ((e: MouseEvent<HTMLElement>) => void) | null;
+  /** It is not yet known that the import can be undone, or it cannot be any more. */
+  undoWaits: boolean;
   onClose: () => void;
 }) {
   const questionId = useId();
@@ -113,10 +116,10 @@ export function ImportDone({
           variant="outlined"
           color="inherit"
           aria-haspopup="dialog"
-          aria-disabled={busy || undefined}
+          aria-disabled={busy || undoWaits || undefined}
           sx={[waitingSx, { mt: 2 }]}
           onClick={(e) => {
-            if (busy) return;
+            if (busy || undoWaits) return;
             e.currentTarget.focus();
             onUndo(e);
           }}
