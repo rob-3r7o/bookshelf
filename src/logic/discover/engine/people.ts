@@ -9,15 +9,21 @@ export interface People {
 }
 
 /**
- * For each of two names of one person, such as Richard Bachman and Stephen King, the one that stands
- * for both: the main name, unless no book of the catalogue has it. Such a name is never shown.
+ * For each name of an author who has several, the one that stands for all: that of most of their
+ * books. It is Stephen King for Richard Bachman, but Lemony Snicket and not Daniel Handler, and never
+ * a name that no book has.
  */
 export function onePerson({ author, pen = [] }: Catalogue): ReadonlyMap<number, number> {
-  const used = new Set(author.flat());
   const person = new Map<number, number>();
-  for (const [name, main] of pen) {
-    if (!used.has(main) && !person.has(main)) person.set(main, name);
-    person.set(name, person.get(main) ?? main);
+  if (pen.length === 0) return person;
+  const books = new Map<number, number>();
+  for (const name of author.flat()) books.set(name, (books.get(name) ?? 0) + 1);
+  const all = new Map<number, number[]>();
+  for (const [name, main] of pen) all.set(main, [...(all.get(main) ?? [main]), name]);
+  const booksOf = (name: number) => books.get(name) ?? 0;
+  for (const group of all.values()) {
+    const best = group.reduce((one, other) => (booksOf(other) > booksOf(one) ? other : one));
+    for (const name of group) person.set(name, best);
   }
   return person;
 }

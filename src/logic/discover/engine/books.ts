@@ -16,6 +16,8 @@ export interface CatalogueIndex {
   readonly people: People;
   /** The numbers of the authors of a book, each person once. */
   readonly authorsAt: (at: number) => readonly number[];
+  /** Of authors with several names only: the number that stands for each. */
+  readonly person: ReadonlyMap<number, number>;
   readonly links: Links;
   /** Place in the list of series, or -1, and the number in it. */
   readonly seriesOf: Int32Array;
@@ -102,6 +104,7 @@ export function indexCatalogue(catalogue: Catalogue, turned: number): CatalogueI
     finder,
     people: peopleOf(data.authors, undefined, person),
     authorsAt,
+    person,
     links,
     seriesOf,
     numberOf,

@@ -92,6 +92,35 @@ describe('an author with a pen name', () => {
     ]);
   });
 
+  it('is named in the reason as on the book the reader likes best', () => {
+    const namesOf = (...own: OwnBook[]) =>
+      new Set(
+        byAuthors(withPen, ...own).map(({ reason }) => reason?.kind === 'author' && reason.name),
+      );
+    expect(namesOf(LIKES_KING)).toEqual(new Set([KING]));
+    expect(namesOf(LIKES_BACHMAN)).toEqual(new Set([BACHMAN]));
+    expect(namesOf(ownBook('Thinner', BACHMAN), LIKES_KING)).toEqual(new Set([KING]));
+  });
+
+  it('is else named as on most of their books, not always by the real name', () => {
+    const snicket = 'Lemony Snicket';
+    const handler = 'Daniel Handler';
+    const catalogue = catalogueOf([
+      { work: 1, title: 'The Bad Beginning', author: snicket, readers: 60 },
+      { work: 2, title: 'The Reptile Room', author: snicket, readers: 50 },
+      { work: 3, title: 'Why We Broke Up', author: handler, readers: 70 },
+    ]);
+    const pen: [number, number][] = [
+      [catalogue.authors.indexOf(snicket), catalogue.authors.indexOf(handler)],
+    ];
+    const books = byAuthors(
+      { ...catalogue, pen },
+      ownBook('Not in the Catalogue', handler, { rating: 50 }),
+    );
+    expect(books).toHaveLength(3);
+    for (const { reason } of books) expect(reason).toEqual({ kind: 'author', name: snicket });
+  });
+
   it('is never shown under a main name that no book has', () => {
     const catalogue = catalogueOf([
       { work: 1, title: 'The Wave', author: 'Morton Rhue', readers: 90 },

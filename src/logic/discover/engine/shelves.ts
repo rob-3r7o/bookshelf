@@ -1,6 +1,5 @@
 // What is on each shelf, in order. Every shelf is worked out whole: the pages show its beginning.
 import { BookStatus } from '../../../core/constants/enums/book-status.ts';
-import { authorsOf } from '../../../model/discover/finder.ts';
 import { GENRES, genreMask } from '../../../model/discover/genres.ts';
 import type { Trending } from '../../../model/discover/trending.ts';
 import type { DiscoverFilters, OwnBook, ShelfId } from '../contract.ts';
@@ -37,13 +36,14 @@ const isLately = (day: string | undefined, today: string): boolean =>
   day !== undefined && daysBetween(day, today) <= LATELY_DAYS;
 
 /** The reasons for a book, by weight: "also liked", then its author, its genres, its readers. */
-export function groundsFor({ books, library, taste }: World, id: number): Ground[] {
+export function groundsFor(world: World, id: number): Ground[] {
+  const { books, library, taste } = world;
   const parts = taste.partsOf(id);
   const grounds: Ground[] = [];
   const authors = books.authorsAt(id);
   const liked = authors.filter((author) => library.authorValue[author]! >= LIKED_AUTHOR);
   const byAuthor: Ground[] = liked.slice(0, 1).map((author) => ({
-    reason: { kind: 'author', name: nameOfAuthor(books, id, author) },
+    reason: { kind: 'author', name: nameOfAuthor(world, id, author) },
     key: `author ${author}`,
     weight: parts.author,
   }));
@@ -97,10 +97,19 @@ function howOf(own: OwnBook): 'liked' | 'read' | 'reading' | 'later' {
   return own.status === BookStatus.forLater ? 'later' : 'read';
 }
 
-function nameOfAuthor(books: Books, id: number, author: number): string {
-  const { data } = books.index;
-  if (author < data.authors.length) return data.authors[author]!;
-  return id < books.known ? authorsOf(data, id) : books.chartAt(id)!.author;
+/** Of an author with several names, the one on the book of the reader that says most. */
+function nameOfAuthor({ books, library }: World, id: number, author: number): string {
+  const { data, person } = books.index;
+  if (author >= data.authors.length) return books.chartAt(id)!.author;
+  if (!person.has(author)) return data.authors[author]!;
+  let [name, most] = [author, 0];
+  for (const sign of library.signs) {
+    if (sign.value <= most || sign.id >= books.known) continue;
+    if (!books.authorsAt(sign.id).includes(author)) continue;
+    name = [data.author[sign.id]!].flat().find((each) => person.get(each) === author)!;
+    most = sign.value;
+  }
+  return data.authors[name]!;
 }
 
 /**
@@ -231,10 +240,11 @@ function inTurns<T>(lists: readonly (readonly T[])[]): T[] {
 
 /** One book of every author in turn, so that one with many does not fill the shelf. */
 function authorsShelf(
-  { books, library, taste }: World,
+  world: World,
   isOpen: (id: number) => boolean,
   isMain: (id: number) => boolean,
 ): Choice[] {
+  const { books, library, taste } = world;
   const byAuthor = new Map<number, number[]>();
   for (let id = 0; id < books.count; id++)
     for (const author of books.authorsAt(id))
@@ -252,7 +262,7 @@ function authorsShelf(
       .sort((a, b) => taste.score[b]! - taste.score[a]! || a - b)
       .map(
         (id) =>
-          ({ id, reason: { kind: 'author', name: nameOfAuthor(books, id, author) } }) as const,
+          ({ id, reason: { kind: 'author', name: nameOfAuthor(world, id, author) } }) as const,
       ),
   );
   const seen = new Set<number>();
