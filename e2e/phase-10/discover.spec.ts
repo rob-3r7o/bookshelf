@@ -324,6 +324,36 @@ test.describe('with a library', () => {
     await expect(page.getByTestId('description')).toHaveCount(0);
   });
 
+  test('nor on any other page, however the book came there, also under another name', async ({
+    page,
+  }) => {
+    await restoreLibrary(page, [
+      { id: 1, title: 'Die Salzkrone', author: 'Mira Holloway', status: 0, extra: { rating: 50 } },
+      { id: 2, title: 'Paper Boats', author: 'Lucia Ferri', status: 2 },
+      { id: 3, title: 'The Ninth Witness', author: 'Nadia Brandt', status: 1 },
+    ]);
+    const { asked } = worldOf(page);
+    const pages = [
+      ...['OL1W', '9004', 'OL14W', 'own-1', 'own-2', 'own-3'].map(paths.discoverBook),
+      paths.discover,
+      ...['charts', 'climbing', 'later', 'popular', 'trending'].map(
+        (id) => `${paths.discover}/shelf/${id}`,
+      ),
+    ];
+    for (const path of pages) {
+      await page.goto(path);
+      await expect(page.getByTestId('cover-picture').first()).toBeVisible();
+      // Covers are asked for when they come near the screen.
+      for (const picture of await page.getByTestId('cover-picture').all())
+        await picture.scrollIntoViewIfNeeded();
+      await page.waitForLoadState('networkidle');
+    }
+    expect(asked.filter((url) => url.includes('covers.openlibrary.org')).length).toBeGreaterThan(3);
+    // The works, the pictures and Apple's numbers of the three books.
+    const own = /\/works\/OL(?:1|14)W|\/id\/(?:101|114)-|\/(?:9003|9004|9005)\/|id=900[345]/;
+    expect(asked.filter((url) => own.test(url))).toEqual([]);
+  });
+
   test('the charts of another country are remembered', async ({ page }) => {
     await page.goto(paths.discoverShelf('charts'));
     const list = page.getByTestId('shelf-books');
