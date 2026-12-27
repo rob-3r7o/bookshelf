@@ -5,7 +5,7 @@ import { readClipboardCover } from '../../../src/logic/covers/clipboard-cover';
 import { createCoverSearchPrefs } from '../../../src/logic/covers/cover-search-prefs';
 import { webSearchUrl } from '../../../src/logic/covers/web-search';
 import { prefKey, SettingsBackup, type PrefStorage } from '../../../src/logic/persist';
-import { decode, fakeFetch, MARK, picture, settle, status } from './helpers';
+import { decode, digest, fakeFetch, MARK, picture, settle, status } from './helpers';
 
 function storage(initial?: string): PrefStorage & { values: Map<string, string> } {
   const values = new Map(initial === undefined ? [] : [[prefKey('CoverSearch'), initial]]);
@@ -121,15 +121,12 @@ describe('readClipboardCover', () => {
     ['it is a page', () => new Response('<html>'.repeat(200))],
     ['the picture is too small', () => picture(1, 50, 80)],
     ['it is a placeholder', () => picture(MARK.penguinPlaceholder)],
-  ])('says "address" when %s', async (name, route) => {
+  ])('says "address" when %s', async (_, route) => {
     const net = fakeFetch({ [ADDRESS]: route });
     const fake = clipboard({ 'text/plain': ADDRESS });
-    // A real hash: the placeholder's is not ours to make, see checked-cover.test.ts.
-    if (name === 'it is a placeholder') return;
-    expect(await readClipboardCover({ clipboard: fake, fetch: net.fetch, decode })).toEqual({
-      kind: 'none',
-      why: 'address',
-    });
+    const result = await readClipboardCover({ clipboard: fake, fetch: net.fetch, decode, digest });
+    expect(result).toEqual({ kind: 'none', why: 'address' });
+    expect(net.urls()).toEqual([ADDRESS]);
   });
 
   it('asks nothing for an address that is not https, or for other text', async () => {
