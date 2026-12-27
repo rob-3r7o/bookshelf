@@ -214,6 +214,25 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_cover_search_unusable: 'Esta imagen no se puede usar como portada. Elige otra.',
   bookshelf_cover_search_download_failed:
     'No se ha podido descargar la portada. Comprueba tu conexión a internet e inténtalo de nuevo.',
+  bookshelf_share_cover_title: '¿De qué libro es esta portada?',
+  bookshelf_share_cover_picture: 'Imagen compartida',
+  bookshelf_share_cover_open_form: 'El formulario que tienes abierto',
+  bookshelf_share_cover_unfinished: 'El libro que no terminaste de introducir',
+  bookshelf_share_cover_no_title: 'Aún sin título',
+  bookshelf_share_cover_missing: 'Libros sin portada',
+  bookshelf_share_cover_more: 'Mostrar más libros',
+  bookshelf_share_cover_has_one: 'Ya tiene portada',
+  bookshelf_share_cover_new: 'Un libro nuevo',
+  bookshelf_share_cover_gone: 'Esta imagen ya no está aquí. Compártela otra vez con Bookshelf.',
+  bookshelf_share_cover_too_big:
+    'Esta imagen es demasiado grande para una portada: el máximo son {} MB. Comparte una más pequeña.',
+  bookshelf_share_cover_not_stored:
+    'Bookshelf no ha podido guardar esta imagen. Puede que tu dispositivo esté lleno. Libera algo de espacio y compártela otra vez.',
+  bookshelf_share_cover_missed:
+    'Bookshelf aún no estaba listo y lo que has compartido no ha llegado. Compártelo otra vez.',
+  bookshelf_share_cover_elsewhere_title: 'Continúa en la otra ventana',
+  bookshelf_share_cover_elsewhere:
+    'Bookshelf ya está abierto en otra ventana o pestaña. Tu imagen está allí: elige el libro al que pertenece. Puedes cerrar esta página.',
   bookshelf_stats_loading: 'Cargando estadísticas',
   bookshelf_stats_updating: 'Actualizando estadísticas…',
   bookshelf_stats_retry: 'Volver a cargar las estadísticas',

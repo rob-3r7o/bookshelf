@@ -5,6 +5,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../core/helpers/backup/backup-general';
 import { browserFormStorage, type FormStorage } from '../../resources/form-storage';
+import type { EditBookState } from '../cubit/edit-book-cubit';
 import type { UnfinishedForm } from './form-snapshot';
 
 /** The form that is being continued; its `id` is in the state of the form's history entry. */
@@ -31,6 +32,8 @@ export interface UnfinishedState {
   /** Resolves once the start has been looked into, for whoever needs a definite answer. */
   looked: Promise<void>;
   continued: Continued | null;
+  /** The draft of the form on screen. */
+  openForm: StoreApi<EditBookState> | null;
   /** Looks, once, and follows the library. */
   start(): () => void;
   /** An open form was saved or left. */
@@ -68,6 +71,7 @@ export function createUnfinishedStore(
       storage,
       offer: null,
       continued: null,
+      openForm: null,
       looked: Promise.resolve(),
       start() {
         if (!hasLooked) {

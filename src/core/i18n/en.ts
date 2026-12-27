@@ -10,6 +10,7 @@
 // Discover pages are in discover.ts, which is loaded with them.
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
+import type { ShareCoverTexts } from './share-cover';
 
 export const en = {
   // Home shell
@@ -877,7 +878,7 @@ export type BookshelfTexts = {
     : never;
 } & { readonly [K in keyof DiscoverTexts]: string } & {
   readonly [K in keyof CoverSearchTexts]: string;
-} & Texts;
+} & { readonly [K in keyof ShareCoverTexts]: string } & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

@@ -2,7 +2,6 @@
 // placeholders; their routes and URL shapes are final.
 import type { ComponentType } from 'react';
 import { createBrowserRouter, replace, type RouteObject } from 'react-router';
-import { sharedSearch } from '../../logic/open-library/shared-text';
 import { DisplayScreen } from '../display-screen/display-screen';
 import { HomeRoute } from '../welcome-screen/home-route';
 import { AppShell } from './app-shell';
@@ -12,7 +11,7 @@ import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-scre
 import { TrashScreen } from '../trash-screen/trash-screen';
 import { LoadingText } from './loading-text';
 import { ScreenError } from './screen-error';
-import { openLibrarySearchPath } from './routes';
+import { openLibrarySearchPath, paths } from './routes';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
 
@@ -32,6 +31,9 @@ const loadSettings = () => import('../settings-screen/settings-screen');
 /** So are the searches in Open Library, with all that reads its answers. */
 const loadOlSearch = () => import('../search-ol-screen/search-ol-screen');
 const loadOlEditions = () => import('../search-ol-editions-screen/search-ol-editions-screen');
+
+/** And what looks for a book in the words that another app shares. */
+const loadSharedText = () => import('../../logic/open-library/shared-text');
 
 /** Discover brings its own texts and most of what is known about books. */
 const loadDiscover = () => import('../discover-screen/discover-pages');
@@ -69,8 +71,30 @@ export const appRoutes: RouteObject[] = [
           },
           {
             path: 'add/share',
-            loader: ({ request }) =>
-              replace(openLibrarySearchPath(sharedSearch(new URL(request.url).searchParams) ?? {})),
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            loader: async ({ request }) => {
+              const { sharedSearch } = await loadScreen(loadSharedText);
+              const { searchParams } = new URL(request.url);
+              return replace(openLibrarySearchPath(sharedSearch(searchParams) ?? {}));
+            },
+          },
+          // Where the host sends what no service worker took (public/_redirects): words that came by
+          // GET are still in the address, a picture is lost.
+          {
+            path: 'add/shared',
+            loader: ({ request }) => {
+              const { search } = new URL(request.url);
+              return replace(search ? paths.share + search : `${paths.shareCover}?error=missed`);
+            },
+          },
+          {
+            path: 'add/share-cover',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({
+              Component: (
+                await loadScreen(() => import('../share-cover-screen/share-cover-screen'))
+              ).ShareCoverScreen,
+            }),
           },
           {
             path: 'add/work/:work/editions',

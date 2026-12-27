@@ -1,7 +1,7 @@
 // Layout route: navigation chrome around every screen. Phones get a bottom bar on the two
 // top-level screens; tablets a navigation rail; desktops a permanent drawer.
 import { Box } from '@mui/material';
-import { useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAppStores } from './app-stores';
 import { GlobalShortcuts } from './global-shortcuts';
@@ -11,6 +11,11 @@ import { BOTTOM_NAV_HEIGHT, BottomNav, SideNav } from './navigation';
 import { sectionOfPath, showsBottomNav } from './routes';
 import { useFocusOnNavigation } from './use-focus-on-navigation';
 import { useLayout } from './use-layout';
+
+/** Not in the first script; without it, only what other windows share is not taken over. */
+const SharedPictures = lazy(() =>
+  import('./shared-pictures').catch(() => ({ default: () => null })),
+);
 
 export function AppShell() {
   const layout = useLayout();
@@ -30,6 +35,9 @@ export function AppShell() {
       <GlobalShortcuts />
       <InterruptedRestoreNotice />
       <RestoreResultNotice />
+      <Suspense>
+        <SharedPictures />
+      </Suspense>
       {layout !== 'phone' ? <SideNav section={section} wide={layout === 'desktop'} /> : null}
       <Box
         component="main"

@@ -1,10 +1,12 @@
 // Ties the snapshot of the unfinished form (logic/unfinished/keep-form.ts) to its page.
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand';
 import type { EditBookState } from '../../logic/cubit/edit-book-cubit';
 import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
-import { keepForm } from '../../logic/unfinished/keep-form';
+import { hasUnsaved, keepForm } from '../../logic/unfinished/keep-form';
+import type { FormStorage } from '../../resources/form-storage';
 import { useAppLibrary, useAppStores } from '../app-shell/app-stores';
+import { useSharedToken } from './use-shared-cover';
 
 export function useKeptForm(options: {
   store: StoreApi<EditBookState>;
@@ -14,9 +16,32 @@ export function useKeptForm(options: {
 }) {
   const lib = useAppLibrary();
   const { unfinished } = useAppStores();
-  const [kept] = useState(() =>
-    keepForm({ ...options, lib, storage: unfinished.getState().storage }),
-  );
+  const { store } = options;
+  /** Whether the form that is still offered keeps its place in the storage. */
+  const givesWay = useRef(false);
+  const [kept] = useState(() => {
+    const { storage } = unfinished.getState();
+    const politely: FormStorage = {
+      ...storage,
+      write: (form, cover) =>
+        givesWay.current && unfinished.getState().offer !== null
+          ? Promise.reject(new Error('Another unfinished book is still offered'))
+          : storage.write(form, cover),
+    };
+    return keepForm({ ...options, lib, storage: politely });
+  });
+  // There is room for one unfinished form. The reader's own work takes the place of the one before,
+  // but a picture that was shared must not: that one stays until it is continued or discarded.
+  const sharedToken = useSharedToken();
+  useEffect(() => {
+    if (sharedToken !== null && !hasUnsaved(store.getState())) givesWay.current = true;
+  }, [sharedToken, store]);
+  useEffect(() => {
+    unfinished.setState({ openForm: store });
+    return () => {
+      if (unfinished.getState().openForm === store) unfinished.setState({ openForm: null });
+    };
+  }, [unfinished, store]);
 
   useEffect(() => {
     const stop = kept.start();

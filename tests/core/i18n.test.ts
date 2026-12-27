@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
+import { shareCover } from '../../src/core/i18n/share-cover';
 import { allStringKeys, en, plural, setTexts, t, type StringKey } from '../../src/core/i18n/en';
 import { DartDateTime } from '../../src/model/dart-date-time';
 
@@ -33,7 +34,12 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
 
   it('never reuses an upstream name for a Bookshelf-only key', () => {
     const up = upstream();
-    for (const k of [...Object.keys(en), ...Object.keys(discover), ...Object.keys(coverSearch)])
+    for (const k of [
+      ...Object.keys(en),
+      ...Object.keys(discover),
+      ...Object.keys(coverSearch),
+      ...Object.keys(shareCover),
+    ])
       if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
   });
 });
@@ -156,7 +162,12 @@ describe('t', () => {
       .map((f) => readFileSync(path.join('src', f), 'utf8'))
       .join('\n');
     const named = new Set(source.match(/bookshelf_\w+/g));
-    const ours = [...Object.keys(en), ...Object.keys(discover), ...Object.keys(coverSearch)];
+    const ours = [
+      ...Object.keys(en),
+      ...Object.keys(discover),
+      ...Object.keys(coverSearch),
+      ...Object.keys(shareCover),
+    ];
     expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
   });
 });

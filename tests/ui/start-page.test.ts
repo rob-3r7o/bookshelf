@@ -52,10 +52,14 @@ describe('openStartPage', () => {
     expect(opened({}, false)).toBeNull();
   });
 
-  it.each(['/book/3', '/statistics', '/add/share', '/?list=for-later', '/?x=1'])(
-    'does not move %s',
-    (address) => expect(opened({ address })).toBeNull(),
-  );
+  it.each([
+    '/book/3',
+    '/statistics',
+    '/add/share',
+    '/add/share-cover',
+    '/?list=for-later',
+    '/?x=1',
+  ])('does not move %s', (address) => expect(opened({ address })).toBeNull());
 
   it.each(['reload', 'back_forward'] as const)('is not for a %s', (type) =>
     expect(opened({ type })).toBeNull(),

@@ -1,0 +1,4 @@
+# Android shares a picture by POST, which the service worker answers. Without a worker (the browser has
+# deleted it, or it is not there yet) it gets here, where only GET is served: this leads into the app,
+# which asks to share again. Words shared by GET keep their query.
+/add/share /add/shared 303

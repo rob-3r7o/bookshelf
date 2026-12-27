@@ -219,6 +219,25 @@ export const bookshelfFr: BookshelfTexts = {
     'Cette image ne peut pas être utilisée comme couverture. Veuillez en choisir une autre.',
   bookshelf_cover_search_download_failed:
     'Impossible de télécharger la couverture. Vérifiez votre connexion à Internet et réessayez.',
+  bookshelf_share_cover_title: 'De quel livre est-ce la couverture\u00a0?',
+  bookshelf_share_cover_picture: 'Image partagée',
+  bookshelf_share_cover_open_form: 'Le formulaire que vous avez ouvert',
+  bookshelf_share_cover_unfinished: "Le livre que vous n'avez pas fini de saisir",
+  bookshelf_share_cover_no_title: 'Pas encore de titre',
+  bookshelf_share_cover_missing: 'Livres sans couverture',
+  bookshelf_share_cover_more: 'Afficher plus de livres',
+  bookshelf_share_cover_has_one: 'A déjà une couverture',
+  bookshelf_share_cover_new: 'Un nouveau livre',
+  bookshelf_share_cover_gone: "Cette image n'est plus là. Partagez-la de nouveau avec Bookshelf.",
+  bookshelf_share_cover_too_big:
+    'Cette image est trop grande pour une couverture\u00a0: {} Mo au maximum. Partagez-en une plus petite.',
+  bookshelf_share_cover_not_stored:
+    "Bookshelf n'a pas pu conserver cette image. Votre appareil est peut-être plein. Libérez un peu de place et partagez-la de nouveau.",
+  bookshelf_share_cover_missed:
+    "Bookshelf n'était pas encore prêt, et ce que vous avez partagé n'est pas arrivé. Partagez-le de nouveau.",
+  bookshelf_share_cover_elsewhere_title: "Continuez dans l'autre fenêtre",
+  bookshelf_share_cover_elsewhere:
+    "Bookshelf est déjà ouvert dans une autre fenêtre ou un autre onglet. Votre image s'y trouve\u00a0: choisissez le livre auquel elle appartient. Vous pouvez fermer cette page.",
   bookshelf_stats_loading: 'Chargement des statistiques',
   bookshelf_stats_updating: 'Mise à jour des statistiques…',
   bookshelf_stats_retry: 'Recharger les statistiques',
