@@ -102,8 +102,9 @@ describe('AppStoresProvider statistics streams', () => {
       const view = mount(source.lib);
       await flush();
       expect(source.reads).toEqual({ books: 1, goals: 1 });
-      // Statistics, books, goals, the cover cache and the backup reminder each own one subscription.
-      expect(source.live()).toBe(5);
+      // Statistics, books, goals, the cover cache, the backup reminder and the unfinished book each
+      // own one subscription.
+      expect(source.live()).toBe(6);
       view.unmount();
       const stopped = states(view.stores);
       expect(source.live()).toBe(0);
@@ -118,7 +119,7 @@ describe('AppStoresProvider statistics streams', () => {
     const view = mount(source.lib, true);
     await flush();
     expect(source.reads).toEqual({ books: 2, goals: 2 });
-    expect(source.live()).toBe(5);
+    expect(source.live()).toBe(6);
     const ready = states(view.stores);
     expect(ready[2].status).toBe('ready-empty');
     source.release();
@@ -141,7 +142,7 @@ describe('AppStoresProvider statistics streams', () => {
     const replacement = view.replace(next.lib);
     const stopped = states(view.stores);
     expect(old.live()).toBe(0);
-    expect(next.live()).toBe(5);
+    expect(next.live()).toBe(6);
     next.release();
     await flush();
     const ready = states(replacement);

@@ -22,10 +22,12 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
 
   // True from the moment a message is taken from the queue until its exit transition ends.
   const showing = useRef(false);
+  const shown = useRef<Entry | null>(null);
 
   const showNext = useCallback(() => {
     const next = queue.current.shift() ?? null;
     showing.current = next !== null;
+    shown.current = next;
     setCurrent(next);
     setOpen(next !== null);
   }, []);
@@ -33,16 +35,22 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
   const notify = useCallback<Notifier['notify']>(
     (message, { replace = false, ...options } = {}) => {
       const entry: Entry = { id: nextId.current++, message, ...options };
+      const takeBack = () => {
+        queue.current = queue.current.filter((e) => e !== entry);
+        if (shown.current === entry) setOpen(false);
+      };
       if (replace) {
         // A new key remounts the snackbar, so the old message goes away without waiting for its
         // exit transition; what was queued before still follows.
         showing.current = true;
+        shown.current = entry;
         setCurrent(entry);
         setOpen(true);
-        return;
+        return takeBack;
       }
       queue.current.push(entry);
       if (!showing.current) showNext();
+      return takeBack;
     },
     [showNext],
   );
@@ -67,19 +75,22 @@ export function SnackbarProvider({ children }: { children: ReactNode }) {
         sx={{ bottom: { xs: ABOVE_BOTTOM_NAV, sm: 24 } }}
         action={
           <>
-            {current?.action ? (
-              <Button
-                color="inherit"
-                size="small"
-                onClick={() => {
-                  if (!open) return; // a second click, while the message fades away
-                  current.action?.onClick();
-                  setOpen(false);
-                }}
-              >
-                {current.action.label}
-              </Button>
-            ) : null}
+            {[current?.secondAction, current?.action].map((action) =>
+              action ? (
+                <Button
+                  key={action.label}
+                  color="inherit"
+                  size="small"
+                  onClick={() => {
+                    if (!open) return; // a second click, while the message fades away
+                    setOpen(false); // first: the action may show a message of its own
+                    action.onClick();
+                  }}
+                >
+                  {action.label}
+                </Button>
+              ) : null,
+            )}
             <IconButton
               color="inherit"
               size="small"
