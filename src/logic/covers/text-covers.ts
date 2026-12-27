@@ -2,6 +2,7 @@
 // answers is checked: an id or a path that reaches an address is, and texts are cut.
 import { appleCoverUrl, isCoverPath } from '../../model/discover/charts';
 import { chartCountryFor, isChartCountry } from '../../model/discover/countries';
+import { plainText } from '../../model/discover/text-key';
 import {
   OPEN_LIBRARY_BASE_URL,
   OPEN_LIBRARY_COVERS_BASE_URL,
@@ -41,18 +42,46 @@ function applePath(artwork: unknown): string | null {
   return isCoverPath(path) ? path : null;
 }
 
-function appleHits(body: string): TextHit[] {
+/** Chinese, Japanese and Thai are written without spaces: no word can be cut out of them. */
+const UNSPACED = /[\p{sc=Han}\p{sc=Hiragana}\p{sc=Katakana}\p{sc=Thai}]/u;
+
+/**
+ * Apple fills its answer with books that have nothing to do with the words: whether a book's title
+ * or author has one of them, without case and accents. Short words say too little, and words that
+ * are all short leave nothing to judge by.
+ */
+function namedBy(words: string): (title: string, author: string) => boolean {
+  const searched = plainText(words)
+    .split(' ')
+    .filter((word) => word.length >= (UNSPACED.test(word) ? 2 : 3));
+  if (searched.length === 0) return () => true;
+  return (title, author) => {
+    const names = [plainText(title), plainText(author)];
+    const whole = new Set(names.flatMap((name) => name.split(' ')));
+    const joined = names.map((name) => name.replaceAll(' ', ''));
+    return searched.some((word) =>
+      UNSPACED.test(word)
+        ? // Either inside the other: the words may be typed as one.
+          joined.some((name) => name.includes(word) || (name.length > 1 && word.includes(name)))
+        : whole.has(word),
+    );
+  };
+}
+
+function appleHits(body: string, words: string): TextHit[] {
+  const named = namedBy(words);
   const hits = new Map<string, TextHit>();
   for (const book of listOf(body, 'results')) {
     const path = applePath(book.artworkUrl100);
     const title = text(book.trackName);
-    if (path === null || title === '') continue;
+    const author = text(book.artistName);
+    if (path === null || title === '' || !named(title, author)) continue;
     hits.set(path, {
       kind: 'text',
       key: `apple:${path}`,
       source: 'apple',
       title,
-      author: text(book.artistName),
+      author,
       target: { apple: path },
       thumb: appleCoverUrl(path, 200, 300),
     });
@@ -102,7 +131,12 @@ export function appleCovers(
     media: 'ebook',
     limit: String(TEXT_LIMIT),
   });
-  return search(`${APPLE_SEARCH}/search?${params.toString()}`, APPLE_SEARCH, appleHits, deps);
+  return search(
+    `${APPLE_SEARCH}/search?${params.toString()}`,
+    APPLE_SEARCH,
+    (body) => appleHits(body, words),
+    deps,
+  );
 }
 
 export function openLibraryCovers(words: string, deps: OlDeps = {}): Promise<TextAnswer> {

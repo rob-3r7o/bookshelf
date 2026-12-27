@@ -35,6 +35,8 @@ const apple = (...names: string[]) =>
   json({
     results: names.map((name) => ({
       trackName: name,
+      // Every word searched here: a book that has none of them is left out.
+      artistName: 'Dune first second',
       artworkUrl100: `https://is1-ssl.mzstatic.com/image/thumb/a/b/${name}.jpg/100x100bb.jpg`,
     })),
   });

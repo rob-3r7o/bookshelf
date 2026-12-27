@@ -76,6 +76,64 @@ describe('Apple Books', () => {
   });
 });
 
+describe("Apple's books that have nothing to do with the words", () => {
+  /** The titles kept of an answer with these books. */
+  async function kept(words: string, ...books: [title: string, author: string][]) {
+    const net = answering({
+      [APPLE]: () =>
+        json({
+          results: books.map(([trackName, artistName], i) => ({
+            trackName,
+            artistName,
+            artworkUrl100: art(`a/b/${i}.jpg`),
+          })),
+        }),
+    });
+    const answer = await appleCovers(words, 'it', net);
+    return answer.kind === 'found' ? answer.hits.map((hit) => hit.title) : answer;
+  }
+
+  it('are left out: those with no word of theirs in title or author', async () => {
+    expect(
+      await kept(
+        'Vieni, torniamo a casa Fabio Volo',
+        ['Vieni, torniamo a casa', 'Fabio Volo'],
+        ['¡Vamos a pensar!', 'Ana Ruiz'],
+        ['Cartas a Dios', 'Juan Pérez'],
+        ['La strada', 'Fabio Volo'],
+        ['Volontari', 'Carla Fabiani'],
+      ),
+    ).toEqual(['Vieni, torniamo a casa', 'La strada']);
+  });
+
+  it('are compared without case and accents', async () => {
+    const books: [string, string][] = [
+      ['PERCHÉ NO', 'x'],
+      ['Sì', 'y'],
+    ];
+    expect(await kept('perche', ...books)).toEqual(['PERCHÉ NO']);
+    expect(await kept('Citta', ['La città vecchia', 'x'])).toEqual(['La città vecchia']);
+  });
+
+  it('are looked for inside, where words are written without spaces', async () => {
+    const books: [string, string][] = [
+      ['ノルウェイの森（上）', '村上 春樹'],
+      ['こころ', '夏目漱石'],
+      ['Cartas a Dios', 'Juan Pérez'],
+    ];
+    expect(await kept('ノルウェイの森', ...books)).toEqual(['ノルウェイの森（上）']);
+    // Title and author typed as one.
+    expect(await kept('村上春樹ノルウェイの森', ...books)).toEqual(['ノルウェイの森（上）']);
+  });
+
+  it('all stay when no word is long enough to judge by', async () => {
+    expect(await kept('it 22', ['Misery', 'Stephen King'], ['Emma', 'Jane Austen'])).toEqual([
+      'Misery',
+      'Emma',
+    ]);
+  });
+});
+
 describe('Open Library', () => {
   it('asks by the words and keeps books with a cover, one for each cover', async () => {
     const net = answering({
