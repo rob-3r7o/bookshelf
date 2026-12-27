@@ -7,9 +7,6 @@ import type { Library } from '../../core/helpers/backup/backup-general';
 import { browserFormStorage, type FormStorage } from '../../resources/form-storage';
 import type { UnfinishedForm } from './form-snapshot';
 
-/** Longer than this no page waits for the answer; a later one is still shown. */
-const PATIENCE_MS = 2000;
-
 /** The form that is being continued; its `id` is in the state of the form's history entry. */
 export interface Continued {
   id: string;
@@ -29,15 +26,27 @@ export interface Offer {
 export interface UnfinishedState {
   /** Where the open forms are kept too. */
   storage: FormStorage;
-  /** The start is still being looked into: pages wait, so that the offer never moves them. */
-  looking: boolean;
+  /** Comes when it comes: the pages never wait for it. */
   offer: Offer | null;
+  /** Resolves once the start has been looked into, for whoever needs a definite answer. */
+  looked: Promise<void>;
   continued: Continued | null;
   /** Looks, once, and follows the library. */
   start(): () => void;
   /** An open form was saved or left. */
   formEnded(): void;
 }
+
+/**
+ * To be called while the database opens, which takes longer: the browser has the storage open then,
+ * and the code for an offer is there if there will be one. The answer itself is only good once this
+ * window owns the database; until then another one can write.
+ */
+export const warmUp = (): Promise<unknown> =>
+  browserFormStorage.read().then(
+    (stored) => stored && import('./offer'),
+    () => undefined,
+  );
 
 export function createUnfinishedStore(
   lib: Pick<Library, 'db' | 'covers' | 'events'>,
@@ -57,21 +66,16 @@ export function createUnfinishedStore(
     }
     return {
       storage,
-      looking: false,
       offer: null,
       continued: null,
+      looked: Promise.resolve(),
       start() {
         if (!hasLooked) {
           hasLooked = true;
-          set({ looking: true });
-          const done = () => set({ looking: false });
-          const patience = setTimeout(done, PATIENCE_MS);
-          look()
-            .catch((error: unknown) => console.warn('No unfinished book was looked for', error))
-            .finally(() => {
-              clearTimeout(patience);
-              done();
-            });
+          const looked = look().catch((error: unknown) =>
+            console.warn('No unfinished book was looked for', error),
+          );
+          set({ looked });
         }
         return lib.events.subscribe(({ kind }) => {
           if (kind !== 'all') return;

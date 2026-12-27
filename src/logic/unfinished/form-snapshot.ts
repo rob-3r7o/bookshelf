@@ -74,8 +74,7 @@ export function readSnapshot(
 
     const book = draftFrom(record.book as unknown as Record<string, unknown>);
     if (record.book.status !== book.status) return null;
-    // A new book has no id, but knows by which `uuid` it will be found once it is saved.
-    if (isEdit ? book.id !== bookId : book.id !== null || book.uuid === null) return null;
+    if (book.id !== (isEdit ? bookId : null)) return null;
     const coverAction = coverFrom({ form: record, cover: stored.cover });
     if (coverAction === null) return null;
     const hasCover = coverAction.kind === 'keep' ? isEdit && book.hasCover : undefined;
@@ -104,10 +103,4 @@ export function readSnapshot(
 export function withCleanSeries(book: Book): Book {
   const series = book.series === null ? null : normalizeSeries(book.series);
   return book.copyWith({ series, seriesNumber: series === null ? null : book.seriesNumber });
-}
-
-/** Whether the stored book is what saving this draft makes of it (the time of saving aside). */
-export function isSavedAs(draft: Book, stored: Book): boolean {
-  const text = (book: Book) => JSON.stringify({ ...book.toJSON(), date_modified: null });
-  return text(Book.fromJSON({ ...withCleanSeries(draft).toJSON() })) === text(stored);
 }

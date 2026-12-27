@@ -76,6 +76,8 @@ export type SaveResult =
 export interface SaveOptions {
   /** The user chose "save without the cover": the running cover job is dropped. */
   withoutPendingCover?: boolean;
+  /** Names the form (keep-form.ts): the save leaves a receipt for its snapshot. */
+  formToken?: string;
 }
 
 export interface EditBookState {
@@ -190,13 +192,6 @@ const textsOf = (book: Book): FormTexts => ({
   seriesNumber: numberText(book.seriesNumber),
 });
 
-/**
- * A new book gets its identity with the form, not when it is stored: after the app was closed in the
- * middle of a save, that tells whether the book is in the library.
- */
-const withUuid = (book: Book) =>
-  book.uuid === null ? book.copyWith({ uuid: crypto.randomUUID() }) : book;
-
 type Initial = Pick<
   EditBookState,
   'mode' | 'draft' | 'texts' | 'baseRev' | 'coverAction' | 'coverBytes' | 'dirty'
@@ -214,7 +209,7 @@ function initialState(source: DraftSource): Initial {
     case 'new':
       return {
         ...start(
-          withUuid(source.book),
+          source.book,
           source.cover ? { kind: 'set', bytes: source.cover } : { kind: 'keep' },
         ),
         mode: 'new',
@@ -492,13 +487,13 @@ export function createEditBookDraft(
           const { mode, baseRev, coverAction } = get();
           const draft = withCleanSeries(get().draft);
           if (mode === 'new') {
-            const id = await repo.addBook(draft, coverAction);
+            const id = await repo.addBook(draft, coverAction, opts.formToken);
             set({ dirty: false });
             return { kind: 'saved', id };
           }
           // Only the edit screen's Save sets date_modified (add_book_screen.dart:175).
           const book = draft.copyWith({ dateModified: DartDateTime.now(clock) });
-          const res = await repo.updateBookIfUnchanged(book, baseRev!, coverAction);
+          const res = await repo.updateBookIfUnchanged(book, baseRev!, coverAction, opts.formToken);
           if (res.kind === 'saved') {
             set({ draft: book, baseRev: res.rev, coverAction: { kind: 'keep' }, dirty: false });
             return { kind: 'saved', id: book.id! };
@@ -512,7 +507,7 @@ export function createEditBookDraft(
             dateModified: DartDateTime.now(clock),
           });
           // The revision comes from the same locked write, so it always matches this content.
-          const res = await repo.overwriteBook(book, coverAction);
+          const res = await repo.overwriteBook(book, coverAction, opts.formToken);
           if (res.kind === 'missing') return { kind: 'missing' };
           set({ draft: res.book, baseRev: res.rev, coverAction: { kind: 'keep' }, dirty: false });
           return { kind: 'saved', id: book.id! };

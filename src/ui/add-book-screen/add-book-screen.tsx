@@ -12,7 +12,6 @@
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams } from 'react-router';
-import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
 import { duplicateDraftSource } from '../../logic/actions/book-actions';
 import { createEditBookDraft, type PendingDownloads } from '../../logic/cubit/edit-book-cubit';
@@ -24,7 +23,7 @@ import { useAppStores } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useSnackbar } from '../app-shell/snackbar-context';
-import { UnfinishedBook, type ContinuedArrival } from '../app-shell/unfinished-book';
+import { useUnfinishedBook, type ContinuedArrival } from '../app-shell/use-unfinished-book';
 import { useRepository } from '../app-shell/use-repository';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
 import { parseBookId } from '../book-screen/parse-book-id';
@@ -52,20 +51,15 @@ const suggestedDescription =
 export function NewBookScreen() {
   const { search } = useLocation();
   return (
-    <FormPage mode="new">
+    <FormPage>
       <NewBookSession key={search} search={search} />
     </FormPage>
   );
 }
 
 /** The form that is continued, if this visit is for one; else `children`. */
-function FormPage({ mode, children }: { mode: FormMode; children: React.ReactNode }) {
-  const { unfinished } = useAppStores();
-  const looking = useStore(unfinished, (s) => s.looking);
-  const state = useLocation().state as Partial<ContinuedArrival> | null;
-  // Until it is known whether there is one to offer, or the offer would push the fields down.
-  if (looking) return <Loading mode={mode} />;
-  const id = state?.continued;
+function FormPage({ children }: { children: React.ReactNode }) {
+  const id = (useLocation().state as Partial<ContinuedArrival> | null)?.continued;
   return (
     <ContinuedOr key={id ?? ''} id={id}>
       {children}
@@ -177,7 +171,7 @@ function FormShell({
 
 function NotFound({ mode }: { mode: FormMode }) {
   return (
-    <FormShell mode={mode} notice={<UnfinishedBook inForm />}>
+    <FormShell mode={mode} notice={useUnfinishedBook({ inForm: true })}>
       <Box data-testid="book-not-found" sx={{ textAlign: 'center' }}>
         <Typography sx={{ mb: 2 }}>{t('bookshelf_not_found')}</Typography>
         <Button component={Link} to={paths.home} variant="contained">
@@ -190,7 +184,7 @@ function NotFound({ mode }: { mode: FormMode }) {
 
 function LoadFailed({ mode }: { mode: FormMode }) {
   return (
-    <FormShell mode={mode} notice={<UnfinishedBook inForm />}>
+    <FormShell mode={mode} notice={useUnfinishedBook({ inForm: true })}>
       <Box data-testid="book-load-error" sx={{ textAlign: 'center' }}>
         <Typography sx={{ mb: 2 }}>{t('bookshelf_load_failed')}</Typography>
         <Button component={Link} to={paths.home} variant="contained">
@@ -215,7 +209,7 @@ export function EditBookScreen() {
   const id = parseBookId(param);
   if (id === null) return <NotFound mode="edit" />;
   return (
-    <FormPage mode="edit">
+    <FormPage>
       <EditLoader key={id} id={id} />
     </FormPage>
   );
@@ -267,7 +261,7 @@ export function DuplicateBookScreen() {
   const id = parseBookId(param);
   if (id === null) return <NotFound mode="duplicate" />;
   return (
-    <FormPage mode="duplicate">
+    <FormPage>
       <DuplicateLoader key={id} id={id} />
     </FormPage>
   );

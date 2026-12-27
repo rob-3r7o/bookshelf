@@ -18,6 +18,7 @@ import type { Book } from '../model/book';
 import { currentCoverGeneration } from '../core/helpers/backup/backup-general';
 import { DEFAULT_COVER_GENERATION, newCoverFileName } from './cover-store';
 import { normalizeIsbn } from './open-library-ids';
+import { savedFormReceipt } from './saved-forms';
 import {
   collectCoverGarbageQuietly,
   readCoverOf,
@@ -44,6 +45,10 @@ export interface CoverToken {
 
 /** Blurhash follows the cover (Phase 3 contract 1): only `set` and `remove` change it. */
 const keepsHash = (cover: CoverAction) => ({ keepBlurHash: cover.kind === 'keep' });
+
+/** Written with the save of a form, so that its snapshot is known to be saved (saved-forms.ts). */
+const receiptOf = (formToken: string | undefined) =>
+  formToken === undefined ? [] : savedFormReceipt(formToken);
 
 /** The id a write touched; a book without id touches nothing (the write itself will fail). */
 const idOf = (book: Book): number[] => (book.id === null ? [] : [book.id]);
@@ -225,7 +230,7 @@ export class Repository {
   // Composite writes with covers (book_cubit.dart / edit_book_cubit.dart; contract 3).
 
   /** `BookCubit.addBook(book, cover:)`. Returns the new id. */
-  addBook = (book: Book, cover: CoverAction): Promise<number> =>
+  addBook = (book: Book, cover: CoverAction, formToken?: string): Promise<number> =>
     this.write(
       async (c) => {
         const [ready] = await c.withInsertableUuids([
@@ -240,6 +245,7 @@ export class Repository {
         const statements = [
           insertBookStatement(ready!),
           ...(await this.coverStatements('lastInsert', cover)),
+          ...receiptOf(formToken),
         ];
         return (await this.lib.db.batch(statements)).lastInsertRowids[0]!;
       },
@@ -277,6 +283,7 @@ export class Repository {
     input: Book,
     expectedRev: number,
     cover: CoverAction,
+    formToken?: string,
   ): Promise<GuardedSave> => {
     const book = input.copyWith({});
     if (book.id === null) throw new Error('updateBookIfUnchanged needs a book id');
@@ -292,6 +299,7 @@ export class Repository {
       const statements = [
         updateBookStatement(book, keepsHash(cover)),
         ...(await this.coverStatements(id, cover)),
+        ...receiptOf(formToken),
       ];
       await this.lib.db.batch(statements);
       result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))! };
@@ -372,6 +380,7 @@ export class Repository {
   overwriteBook = async (
     input: Book,
     cover: CoverAction,
+    formToken?: string,
   ): Promise<{ kind: 'saved'; rev: number; book: Book } | { kind: 'missing' }> => {
     const draft = input.copyWith({});
     if (draft.id === null) throw new Error('overwriteBook needs a book id');
@@ -385,6 +394,7 @@ export class Repository {
       await this.lib.db.batch([
         updateBookStatement(book, keepsHash(cover)),
         ...(await this.coverStatements(id, cover)),
+        ...receiptOf(formToken),
       ]);
       result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))!, book };
       await collectCoverGarbageQuietly(this.lib);

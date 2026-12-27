@@ -54,10 +54,10 @@ import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useSnackbar } from '../app-shell/snackbar-context';
-import { UnfinishedBook } from '../app-shell/unfinished-book';
 import { DiscardChangesDialog, UnsavedChangesDialog } from '../app-shell/unsaved-changes-dialog';
 import { useGoBack } from '../app-shell/use-go-back';
 import { useRepository } from '../app-shell/use-repository';
+import { useUnfinishedBook } from '../app-shell/use-unfinished-book';
 import { useUnsavedChangesGuard } from '../app-shell/use-unsaved-changes';
 import { ConflictDialog, type ConflictKind } from './conflict-dialog';
 import { PendingCoverDialog } from './pending-cover-dialog';
@@ -160,7 +160,12 @@ export function BookForm({
   const unsaved = useStore(store, hasUnsaved);
   const texts = useStore(store, (s) => s.texts);
   const actions = store.getState();
-  const { flushDraft, endDraft } = useKeptForm({ store, mode, bookId: sourceId, continued });
+  const { formToken, flushDraft, endDraft } = useKeptForm({
+    store,
+    mode,
+    bookId: sourceId,
+    continued,
+  });
 
   const [Scanner, setScanner] = useState<typeof ScannerDialog | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
@@ -245,6 +250,16 @@ export function BookForm({
   const authorRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
 
+  const unfinishedBook = useUnfinishedBook({
+    inForm: true,
+    onDiscarded: (event) => event && focusAfter(event, titleRef.current),
+    onContinue: (open) => {
+      if (locked) return;
+      if (unsaved || coverPreparing) setReplacing(() => open);
+      else void replaceWith(open);
+    },
+  });
+
   function finish(result: Extract<SaveResult, { kind: 'saved' }>) {
     void endDraft();
     if (unmounted.current) return;
@@ -296,8 +311,8 @@ export function BookForm({
     }
     const result =
       kind === 'save'
-        ? await store.getState().save(repo, Date.now, opts)
-        : await store.getState().overwrite(repo, Date.now, opts);
+        ? await store.getState().save(repo, Date.now, { ...opts, formToken })
+        : await store.getState().overwrite(repo, Date.now, { ...opts, formToken });
     if (kind === 'overwrite') setOverwriting(false);
     switch (result.kind) {
       case 'saved':
@@ -356,15 +371,7 @@ export function BookForm({
           />
         }
       />
-      <UnfinishedBook
-        inForm
-        onDiscarded={() => titleRef.current?.focus()}
-        onContinue={(open) => {
-          if (locked) return;
-          if (unsaved || coverPreparing) setReplacing(() => open);
-          else void replaceWith(open);
-        }}
-      />
+      {unfinishedBook}
       {continued?.wasDeleted ? (
         <Alert severity="info" sx={{ maxWidth: 944, mx: 'auto', mt: 1.5 }}>
           {t('bookshelf_unfinished_deleted')}

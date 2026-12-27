@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useSnackbar } from '../../src/ui/app-shell/snackbar-context';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
@@ -111,5 +111,38 @@ describe('snackbar queue', () => {
     const spy = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     expect(() => render(<Trigger />)).toThrow(/SnackbarProvider/);
     spy.mockRestore();
+  });
+
+  it('takes a message back, on screen or still waiting, and an action can show the next one', async () => {
+    const back: (() => void)[] = [];
+    const chosen = vi.fn();
+    function Asking() {
+      const { notify } = useSnackbar();
+      const ask = (text: string) =>
+        notify(text, {
+          secondAction: { label: 'No', onClick: () => notify('no', { replace: true }) },
+          action: { label: 'Yes', onClick: chosen },
+        });
+      return <button onClick={() => back.push(ask('one'), ask('two'), ask('three'))}>ask</button>;
+    }
+    render(
+      <SnackbarProvider>
+        <Asking />
+      </SnackbarProvider>,
+    );
+    fireEvent.click(screen.getByText('ask'));
+    await screen.findByText('one');
+    act(() => {
+      back[1]!();
+      back[0]!();
+    });
+    await screen.findByText('three');
+    expect(screen.queryByText('two')).toBeNull();
+    fireEvent.click(screen.getByText('No'));
+    await screen.findByText('no');
+    act(() => back[2]!()); // gone already: nothing happens to the one after it
+    await new Promise((resolve) => setTimeout(resolve, 400));
+    expect(screen.getByText('no')).toBeTruthy();
+    expect(chosen).not.toHaveBeenCalled();
   });
 });

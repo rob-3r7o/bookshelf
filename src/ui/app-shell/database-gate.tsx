@@ -12,6 +12,7 @@ import {
   type DbClient,
 } from '../../database/db-client';
 import { openDatabase } from '../../database/open-database';
+import { warmUp } from '../../logic/unfinished/unfinished-store';
 
 type State =
   | { kind: 'loading' }
@@ -30,6 +31,7 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
 
   // Settles the state once the database open finishes; never sets state synchronously.
   const start = useCallback(() => {
+    warmUp().catch(() => undefined);
     void openDatabase().then(
       (db) => setState({ kind: 'ready', db }),
       (e: unknown) => {

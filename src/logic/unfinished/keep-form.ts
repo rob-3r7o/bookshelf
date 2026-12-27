@@ -13,6 +13,8 @@ export const hasUnsaved = ({ dirty, texts }: Pick<EditBookState, 'dirty' | 'text
   dirty || texts.tag.trim() !== '';
 
 export interface KeptForm extends Pick<FormSaver, 'flush' | 'end'> {
+  /** For the save: `SaveOptions.formToken`. */
+  token: string;
   /** Follows the draft until the returned function is called; can be started again. */
   start(): () => void;
 }
@@ -79,6 +81,7 @@ export function keepForm({
   });
 
   return {
+    token: form.token,
     flush: () => saver.flush(),
     end: () => saver.end(),
     start() {
@@ -90,7 +93,7 @@ export function keepForm({
           state.dirty !== before.dirty
         )
           saver.changed();
-        // So that the snapshot is what is being saved, should the app be closed in the middle.
+        // Should the app be closed before the book is stored, the last words are there too.
         if (state.saving && !before.saving) void saver.flush();
       });
       const stopEvents = lib.events.subscribe(({ kind }) => {

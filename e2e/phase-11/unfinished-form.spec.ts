@@ -12,7 +12,10 @@ const BOOKS: BookSpec[] = [
 ];
 const COVER = { name: 'cover.jpg', mimeType: 'image/jpeg', buffer: sampleCover(2) };
 
-const banner = (page: Page) => page.getByTestId('unfinished-book');
+const TEXT = "You didn't finish entering a book";
+/** Part of the page when it was known in time, else a message above it: both are right. */
+const banner = (page: Page) =>
+  page.getByTestId('unfinished-book').or(page.locator('.MuiSnackbar-root', { hasText: TEXT }));
 const button = (page: Page, name: string) =>
   banner(page).getByRole('button', { name, exact: true });
 const field = (page: Page, name: string) =>
@@ -53,7 +56,7 @@ test.describe('the browser is closed with an open form', () => {
     await stored(app.page, '"tag":"doors"');
 
     let page = await app.restart();
-    await expect(banner(page)).toContainText('You have an unfinished book');
+    await expect(banner(page)).toContainText(TEXT);
     await expect(banner(page)).toContainText('Nine Small Doors');
     await button(page, 'Continue').click();
     await form(page);
@@ -208,6 +211,7 @@ test.describe('what ends an unfinished book', () => {
     await button(page, 'Discard').click();
     await expect(banner(page)).toHaveCount(0);
     await expect(page.getByRole('tab', { selected: true })).toBeFocused();
+    await expect(page.getByText('Unsaved book discarded')).toBeVisible();
     await nothingStored(page);
     await page.getByRole('button', { name: 'Undo' }).click();
     await expect(banner(page)).toContainText('Kept');
@@ -301,6 +305,26 @@ test('closed between the saving of a book and the removal of its snapshot', asyn
   await nothingStored(page);
 });
 
+test('saved, although the last snapshots could not be written', async ({ app }) => {
+  await restoreLibrary(app.page, BOOKS);
+  await app.page.goto('/book/2/edit');
+  await field(app.page, 'notes').fill('first');
+  await stored(app.page, 'first');
+  await app.page.evaluate(() => {
+    IDBDatabase.prototype.transaction = () => {
+      throw new DOMException('Full', 'QuotaExceededError');
+    };
+  });
+  await field(app.page, 'notes').fill('second');
+  await save(app.page);
+  await expect(app.page).not.toHaveURL(/edit/);
+  const page = await app.restart();
+  await ready(page);
+  await nothingStored(page);
+  await expect(banner(page)).toHaveCount(0);
+  expect((await bookOf(page, 'The Slow Kettle'))!.notes).toBe('second');
+});
+
 test('a page that crashes is no different', async ({ app, browserName }) => {
   test.skip(browserName !== 'chromium', 'only Chromium has an address that crashes the page');
   await app.page.goto('/book/new');
@@ -365,41 +389,72 @@ for (const vp of [
 ]) {
   test.describe(vp.name, () => {
     test.use({ viewport: { width: vp.width, height: vp.height } });
-    test('the banner fits and moves nothing', async ({ app }) => {
+    test('the banner is there from the start or not at all, and fits', async ({ app }) => {
       await restoreLibrary(app.page, BOOKS);
       await app.page.goto('/book/new');
       await field(app.page, 'title').fill('A Title that Goes On ' + 'and On '.repeat(12));
       await stored(app.page, 'Goes On');
-      /** Whether the banner was there when what stands below it was first drawn. */
-      const watch = () => {
-        const seen = { list: null as boolean | null, form: null as boolean | null };
-        Object.assign(window, { seen });
-        new MutationObserver(() => {
-          const has = (id: string) => document.querySelector(`[data-testid="${id}"]`) !== null;
-          if (has('book-count')) seen.list ??= has('unfinished-book');
-          if (has('book-form')) seen.form ??= has('unfinished-book');
-        }).observe(document, { childList: true, subtree: true });
-      };
-      const seen = (page: Page) =>
-        page.evaluate(() => (window as unknown as { seen: unknown }).seen);
-
-      let page = await app.restart('/book/new');
-      await page.addInitScript(watch);
-      await page.goto('/');
-      await expect(banner(page)).toBeVisible();
+      const page = await app.restart();
+      const inPage = page.getByTestId('unfinished-book');
       await ready(page);
-      expect(await seen(page)).toEqual({ list: true, form: null });
+      await expect(banner(page)).toBeVisible();
       await expect.poll(() => layoutProblems(page)).toEqual([]);
-      await page.goto('/book/new');
+
+      // By now it is known, so every page has the banner when it is drawn.
+      await page.getByRole('link', { name: 'Discover' }).first().click();
+      await expect(page).toHaveURL(/discover/);
+      await expect(inPage).toBeVisible();
+      await expect.poll(() => layoutProblems(page)).toEqual([]);
+      await page.goBack();
+      await ready(page);
+      await expect(inPage).toBeVisible();
+      await expect(banner(page)).toHaveCount(1); // the message has gone with its page
+      await expect.poll(() => layoutProblems(page)).toEqual([]);
+      await page.goForward();
+      await page.evaluate(() => {
+        history.pushState({ idx: 9 }, '', '/book/new');
+        dispatchEvent(new PopStateEvent('popstate', { state: { idx: 9 } }));
+      });
       await form(page);
-      await expect(banner(page)).toBeVisible();
-      expect(await seen(page)).toEqual({ list: null, form: true });
+      await expect(inPage).toBeVisible();
       await expect.poll(() => layoutProblems(page)).toEqual([]);
-      // Discover can be the page the app opens with.
-      page = app.page;
-      await page.goto('/discover');
-      await expect(banner(page)).toBeVisible();
+    });
+
+    test('Home does not wait for the storage, and a late offer moves nothing', async ({ app }) => {
+      await restoreLibrary(app.page, BOOKS);
+      await app.page.goto('/book/new');
+      await field(app.page, 'title').fill('Late');
+      await stored(app.page, 'Late');
+      const page = await app.restart('/statistics');
+      await page.addInitScript(() => {
+        const open = IDBFactory.prototype.open;
+        const held = new Promise<void>((resolve) => Object.assign(window, { answer: resolve }));
+        // An open request that says nothing until it is let go.
+        IDBFactory.prototype.open = function (...args) {
+          const request = open.apply(this, args);
+          const success = Object.getOwnPropertyDescriptor(IDBRequest.prototype, 'onsuccess')!;
+          Object.defineProperty(request, 'onsuccess', {
+            set(this: IDBRequest, tell: (event: Event) => void) {
+              success.set!.call(this, (event: Event) => void held.then(() => tell(event)));
+            },
+          });
+          return request;
+        };
+      });
+      await page.goto('/');
+      await ready(page);
+      const card = page.getByText('Paper Harbour').first();
+      await expect(card).toBeVisible();
+      await page.waitForTimeout(2500);
+      await expect(banner(page)).toHaveCount(0);
+      const place = await card.boundingBox();
+      await page.evaluate(() => (window as unknown as { answer: () => void }).answer());
+      await expect(banner(page)).toContainText('Late');
+      expect(await card.boundingBox()).toEqual(place);
+      await expect(page.getByTestId('unfinished-book')).toHaveCount(0);
       await expect.poll(() => layoutProblems(page)).toEqual([]);
+      await button(page, 'Continue').click();
+      await expect(field(page, 'title')).toHaveValue('Late');
     });
   });
 }

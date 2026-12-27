@@ -4,21 +4,11 @@ import type { Library } from '../../core/helpers/backup/backup-general';
 import { currentCoverGeneration } from '../../core/helpers/backup/backup-general';
 import type { FormRecord, FormStorage, StoredForm } from '../../resources/form-storage';
 import { Repository } from '../../resources/repository';
-import { FORM_LIFETIME_MS, isSavedAs, readSnapshot, type UnfinishedForm } from './form-snapshot';
-
+import { wasFormSaved } from '../../resources/saved-forms';
+import { FORM_LIFETIME_MS, readSnapshot, type UnfinishedForm } from './form-snapshot';
 import type { Offer, UnfinishedState } from './unfinished-store';
 
 type Books = Pick<Library, 'db' | 'covers' | 'events'>;
-
-/** The page can be closed between saving a book and removing its snapshot. */
-async function wasSaved({ mode, book, baseRev }: UnfinishedForm, lib: Books): Promise<boolean> {
-  if (mode !== 'edit') {
-    const sql = 'SELECT 1 FROM booksTable WHERE lower(uuid) = lower(?)';
-    return (await lib.db.select(sql, [book.uuid])).length > 0;
-  }
-  const stored = await new Repository(lib).getBookSnapshot(book.id!);
-  return stored !== null && stored.rev !== baseRev && isSavedAs(book, stored.book);
-}
 
 /** The form to offer; null when the snapshot is of no use (any more). */
 async function unfinishedForm(
@@ -31,7 +21,9 @@ async function unfinishedForm(
   if (!found || Math.abs(now - found.savedAt) >= FORM_LIFETIME_MS) return null;
   // A restore that ended together with the page: these are other books.
   if (found.library !== (await currentCoverGeneration(lib.db))) return null;
-  return (await wasSaved(found.form, lib)) ? null : found.form;
+  // The page can be closed between a save and the removal of the snapshot, which can then be older
+  // than what was saved. Only the save's own receipt counts, never what the book looks like.
+  return (await wasFormSaved(lib.db, found.form.token)) ? null : found.form;
 }
 
 /** The form as it can be continued now: one of a book that was deleted meanwhile adds it anew. */
@@ -56,7 +48,7 @@ async function continuable(form: UnfinishedForm, lib: Books): Promise<Unfinished
     baseRev: null,
     book: book.copyWith({
       id: null,
-      uuid: crypto.randomUUID(),
+      uuid: null,
       deleted: false,
       hasCover: cover !== null,
       blurHash: cover !== null ? book.blurHash : null,

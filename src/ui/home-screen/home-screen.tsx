@@ -4,7 +4,6 @@
 import { Box, Button, Tab, Tabs, Typography } from '@mui/material';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
-import { useStore } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import { activeFilterCount } from '../../logic/sort/active-filters';
@@ -19,8 +18,8 @@ import {
 } from '../app-shell/app-stores';
 import { LIST_PARAM, listSlug, resolveActiveList } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
-import { UnfinishedBook } from '../app-shell/unfinished-book';
 import { useLayout, useLowWindow } from '../app-shell/use-layout';
+import { useUnfinishedBook } from '../app-shell/use-unfinished-book';
 import { BookCollection } from '../books-screen/book-collection';
 import { BackupReminderBanner } from './backup-reminder-banner';
 import { useBackupReminderBanner } from './use-backup-reminder-banner';
@@ -51,13 +50,7 @@ export function HomeScreen() {
   const location = useLocation();
   const order = useBookListsOrder((s) => s.order);
   const tabIndex = useBooksTabIndex((s) => s.index);
-  const {
-    tabIndex: tabStore,
-    selected: selectedStore,
-    sort,
-    backupReminder,
-    unfinished,
-  } = useAppStores();
+  const { tabIndex: tabStore, selected: selectedStore, sort, backupReminder } = useAppStores();
   const lists = useLibrary((s) => s.lists);
   const total = useLibrary((s) => s.books.length);
   const status = useLibrary((s) => s.status);
@@ -99,14 +92,13 @@ export function HomeScreen() {
 
   const activeTabId = `list-tab-${listSlug(active)}`;
 
-  // The list waits for the answers of both banners, so that none ever pushes it down.
-  const lookingForForm = useStore(unfinished, (s) => s.looking);
-  const hasUnfinished = useStore(unfinished, (s) => s.offer !== null);
-  const banner = useBackupReminderBanner(status === 'ready' && !lookingForForm, total);
-  // One at a time: the unfinished book is more urgent.
-  const showsReminder = banner.show && !hasUnfinished;
+  // The list waits for the backup reminder's answer, so that its banner never pushes it down.
+  const banner = useBackupReminderBanner(status === 'ready', total);
   // A banner goes away with its button: the focus goes to the list's tab.
   const focusTab = () => document.getElementById(activeTabId)?.focus();
+  const unfinishedBook = useUnfinishedBook({ drawn: banner.listReady, onDiscarded: focusTab });
+  // One at a time: the unfinished book is more urgent.
+  const showsReminder = banner.show && !unfinishedBook;
   const laterBackup = () => {
     focusTab();
     backupReminder.getState().snooze();
@@ -170,7 +162,7 @@ export function HomeScreen() {
           ))}
         </Tabs>
       </Box>
-      <UnfinishedBook onDiscarded={focusTab} />
+      {unfinishedBook}
       {showsReminder ? <BackupReminderBanner onLater={laterBackup} /> : null}
       {filterCount > 0 ? (
         <Box
@@ -214,7 +206,7 @@ export function HomeScreen() {
             totalCount={listBooks.length}
             selectable
             focusKey={`home:${active}`}
-            above={`${hasUnfinished} ${showsReminder} ${filterCount > 0}`}
+            above={`${unfinishedBook !== null} ${showsReminder} ${filterCount > 0}`}
             empty={
               listBooks.length === 0 ? (
                 <ThisListIsEmpty />

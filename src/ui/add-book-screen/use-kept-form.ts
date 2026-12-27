@@ -39,7 +39,7 @@ export function useKeptForm(options: {
     await kept.end();
     unfinished.getState().formEnded();
   }, [kept, unfinished]);
-  return { flushDraft, endDraft };
+  return { formToken: kept.token, flushDraft, endDraft };
 }
 
 export const FlushDraftContext = createContext<() => void>(() => undefined);

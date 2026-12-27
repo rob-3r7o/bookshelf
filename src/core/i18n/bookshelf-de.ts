@@ -56,7 +56,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_unfinished_not_saved: 'Noch nicht gespeichert: {}',
   bookshelf_unfinished_continue: 'Weiter',
   bookshelf_unfinished_discard: 'Verwerfen',
-  bookshelf_unfinished_discarded: 'Angefangenes Buch verworfen',
+  bookshelf_unfinished_discarded: 'Nicht gespeichertes Buch verworfen',
   bookshelf_unfinished_deleted:
     'Dieses Buch wurde gelöscht. Wenn du speicherst, wird es als neues Buch hinzugefügt.',
   bookshelf_remove_cover: 'Titelbild entfernen',

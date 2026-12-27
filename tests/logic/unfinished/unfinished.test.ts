@@ -1,6 +1,9 @@
 // From an open form to the next start: what is written, how it is checked, and when it is offered,
 // over a real in-memory library (plans/phase-11.md decision 8).
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { strFromU8, unzipSync } from 'fflate';
+import { createBackup } from '../../../src/core/helpers/backup/backup-export';
+import { contentRevision } from '../../../src/resources/content-revision';
 import { setCoverGenerationStatement } from '../../../src/core/helpers/backup/backup-general';
 import {
   createEditBookDraft,
@@ -43,7 +46,7 @@ async function openEdit(id = 1) {
 async function start() {
   const store = createUnfinishedStore(lib, storage);
   store.getState().start();
-  await vi.waitFor(() => expect(store.getState().looking).toBe(false));
+  await store.getState().looked;
   return store;
 }
 async function resumed(store: Awaited<ReturnType<typeof start>>) {
@@ -103,31 +106,102 @@ describe('a form that was open when the app was closed', () => {
     expect((await start()).getState().offer?.form.texts.tag).toBe('poetry');
   });
 
-  it('is not offered any more once it is saved, although the page was closed right then', async () => {
-    const { form, kept } = openNew();
-    form().setTitle('T');
-    form().setAuthor('A');
+  it.each(['fails', 'comes too late'])(
+    'is not offered again once it is saved, although its last write %s and the app is closed',
+    async (how) => {
+      await repo.insertBook(makeBook(0, { id: null }));
+      for (const mode of ['new', 'edit'] as const) {
+        const { form, kept } = mode === 'new' ? openNew() : await openEdit();
+        form().setTitle('A');
+        form().setAuthor('A');
+        await kept.flush();
+        form().setTitle('B');
+        const write = storage.write;
+        storage.write =
+          how === 'fails'
+            ? () => Promise.reject(new Error('full'))
+            : () => new Promise<void>(() => undefined);
+        void kept.flush();
+        const result = await form().save(repo, Date.now, { formToken: kept.token });
+        expect(result.kind).toBe('saved');
+        expect(storage.form?.book.title).toBe('A');
+        storage.write = write;
+        expect((await start()).getState().offer).toBeNull();
+        await vi.waitFor(() => expect(storage.stored).toBeNull());
+      }
+    },
+  );
+
+  it('is known to be saved when it was written over a conflict, also after other saves', async () => {
+    await repo.insertBook(makeBook(0, { id: null }));
+    const { form, kept } = await openEdit();
+    form().setNotes('mine');
     await kept.flush();
-    expect((await form().save(repo, Date.now)).kind).toBe('saved');
-    expect(storage.form?.book.title).toBe('T');
+    await form().overwrite(repo, Date.now, { formToken: kept.token });
+    const other = openNew();
+    other.form().setTitle('T');
+    other.form().setAuthor('A');
+    await other.form().save(repo, Date.now, { formToken: other.kept.token });
     expect((await start()).getState().offer).toBeNull();
-    expect(storage.stored).toBeNull();
   });
 
-  it('nor an edit, and an edit that was not saved keeps its old revision', async () => {
+  it('is offered when only another write made the book what the form says', async () => {
+    const id = await repo.addBook(makeBook(0, { id: null }), { kind: 'set', bytes: COVER });
+    const changes: ((form: () => EditBookState) => void)[] = [
+      (form) => form().setTexts({ tag: 'waiting' }),
+      (form) => form().setCover(new Uint8Array([4, 5]), null),
+      (form) => form().setNotes('the same'),
+    ];
+    for (const change of changes) {
+      const { form, kept, stop } = await openEdit(id);
+      change(form);
+      await kept.flush();
+      stop();
+      const { rev, book } = (await repo.getBookSnapshot(id))!;
+      await repo.updateBookIfUnchanged(book.copyWith({ notes: 'the same' }), rev, { kind: 'keep' });
+      const store = await start();
+      expect(store.getState().offer).not.toBeNull();
+      expect(storage.stored).not.toBeNull();
+    }
+  });
+
+  it('that was not saved keeps its old revision: today\u2019s conflict dialog', async () => {
     await repo.insertBook(makeBook(0, { id: null, tags: 'a' }));
     const { form, kept } = await openEdit();
     form().setSeries('Saga ');
-    form().setTexts({ tag: 'b' });
     await kept.flush();
     await repo.updateBook((await repo.getBook(1))!.copyWith({ notes: 'from elsewhere' }));
-    const store = await start();
-    const back = open({ kind: 'unfinished', form: await resumed(store) }, 'edit', 1);
-    expect(await back.form().save(repo, Date.now)).toEqual({ kind: 'conflict' });
-
+    const back = open({ kind: 'unfinished', form: await resumed(await start()) }, 'edit', 1);
+    expect(await back.form().save(repo, Date.now, { formToken: back.kept.token })).toEqual({
+      kind: 'conflict',
+    });
     await back.kept.flush();
-    expect((await back.form().overwrite(repo, Date.now)).kind).toBe('saved');
-    expect((await start()).getState().offer).toBeNull();
+    expect((await start()).getState().offer).not.toBeNull(); // a refused save leaves no receipt
+  });
+
+  it('leaves its receipts out of a backup, and only those of the last days in the library', async () => {
+    const receipts = async () =>
+      (await lib.db.select("SELECT key FROM web_meta WHERE key GLOB 'saved_form:*'")).map(
+        (r) => r.key,
+      );
+    const day = 24 * 60 * 60 * 1000;
+    const saveAs = (formToken: string) =>
+      createEditBookDraft({ kind: 'new', book: makeBook(0, { id: null }) })
+        .getState()
+        .save(repo, Date.now, { formToken });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() - 3 * day);
+    await saveAs('old');
+    now.mockRestore();
+    const before = await contentRevision(lib.db);
+    await repo.addBook(makeBook(0, { id: null }), { kind: 'keep' });
+    const oneBook = (await contentRevision(lib.db)) - before;
+    await saveAs('one');
+    await saveAs('two');
+    // Only the books count as a change of the library.
+    expect(await contentRevision(lib.db)).toBe(before + 3 * oneBook);
+    expect(await receipts()).toEqual(['saved_form:one', 'saved_form:two']);
+    const files = Object.entries(unzipSync((await createBackup(lib)).bytes));
+    expect(files.filter(([, bytes]) => strFromU8(bytes).includes('saved_form'))).toEqual([]);
   });
 
   it('of a book deleted meanwhile becomes a new one, with its cover from the trash', async () => {
@@ -190,8 +264,7 @@ describe('what was stored', () => {
     ['nothing of ours', () => (storage.stored = { form: 'hello', cover: 1 })],
   ])('is dropped: %s', async (_name, change) => {
     await snapshot(change);
-    const { offer, looking } = (await start()).getState();
-    expect({ offer, looking }).toEqual({ offer: null, looking: false });
+    expect((await start()).getState().offer).toBeNull();
     await vi.waitFor(() => expect(storage.stored).toBeNull());
   });
 
@@ -200,7 +273,7 @@ describe('what was stored', () => {
     expect((await start()).getState().offer).not.toBeNull();
   });
 
-  it('keeps nobody waiting when the storage fails', async () => {
+  it('is no trouble when the storage fails', async () => {
     storage.read = () => Promise.reject(new Error('no storage here'));
     expect((await start()).getState().offer).toBeNull();
   });

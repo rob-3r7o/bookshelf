@@ -12,9 +12,9 @@ import {
 } from '../../src/ui/app-shell/app-stores';
 import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
-import { UnfinishedBook } from '../../src/ui/app-shell/unfinished-book';
 import { EditBookScreen, NewBookScreen } from '../../src/ui/add-book-screen/add-book-screen';
 import { useFlushDraft } from '../../src/ui/add-book-screen/use-kept-form';
+import { HomeScreen } from '../../src/ui/home-screen/home-screen';
 import { MemoryFormStorage } from '../helpers/form-storage';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
 import { makeBook } from './helpers/books';
@@ -36,14 +36,14 @@ beforeEach(async () => {
 afterEach(cleanup);
 
 /** The app starts: nothing but the storage and the books is left of the time before. */
-async function start(path: string) {
+async function start(path: string, { waits = true } = {}) {
   cleanup();
   const memory = { storage: null, warn: () => undefined };
   const stores = createAppStores(lib, memory, undefined, undefined, storage);
   await stores.library.getState().load();
   const router = createMemoryRouter(
     [
-      { path: '/', element: <UnfinishedBook /> },
+      { path: '/', element: <HomeScreen /> },
       { path: '/book/new', element: <NewBookScreen /> },
       { path: '/book/:id', Component: () => <p data-testid="book-page">{useParams().id}</p> },
       { path: '/book/:id/edit', element: <EditBookScreen /> },
@@ -51,6 +51,8 @@ async function start(path: string) {
     { initialEntries: [...new Set(['/', path])] },
   );
   stores.unfinished.getState().start();
+  // As a rule the answer is there before the first page is drawn.
+  if (waits) await stores.unfinished.getState().looked;
   render(
     <StrictMode>
       <SnackbarProvider>
@@ -135,6 +137,7 @@ describe('at the next start', () => {
     await waitFor(() => expect(router.state.location.pathname).toBe('/'));
     await waitFor(() => expect(storage.stored).toBeNull());
     expect(banner()).toBeNull();
+    await screen.findByTestId('book-count');
     await act(() => router.navigate(1));
     expect((await title()).value).toBe('');
   });
@@ -169,5 +172,59 @@ describe('at the next start', () => {
     await click('Undo');
     expect(banner()).not.toBeNull();
     await isStored('Before');
+  });
+
+  describe('when the storage is slow', () => {
+    /** Holds the answer back until it is let go. */
+    function slowly() {
+      const read = storage.read;
+      let answer!: () => void;
+      const held = new Promise<void>((resolve) => (answer = resolve));
+      storage.read = () => held.then(read);
+      return answer;
+    }
+    const message = () => screen.findByText(/^You didn't finish entering a book\. /);
+
+    it('the books are there without it, and a late offer is a message that moves nothing', async () => {
+      await before();
+      const answer = slowly();
+      await start('/', { waits: false });
+      await screen.findByTestId('book-count');
+      expect(screen.queryByRole('alert')).toBeNull();
+      await act(async () => {
+        answer();
+        await Promise.resolve();
+      });
+      expect((await message()).textContent).toContain('Not saved yet: Before');
+      expect(banner()).toBeNull();
+
+      await click('Discard');
+      await waitFor(() => expect(storage.stored).toBeNull());
+      await click('Undo');
+      await message();
+      await isStored('Before');
+      expect(banner()).toBeNull();
+      await click('Continue');
+      await waitFor(async () => expect((await title()).value).toBe('Before'));
+      await waitFor(() => expect(screen.queryByText(/didn't finish/)).toBeNull());
+    });
+
+    it('so is the form, and it asks before what was typed gives way', async () => {
+      await before();
+      const answer = slowly();
+      const router = await start('/book/new', { waits: false });
+      await type('After');
+      answer();
+      await message();
+      await click('Continue');
+      await click('Keep editing');
+      expect((await title()).value).toBe('After');
+
+      // The message goes with its page; the next one has the banner from the start.
+      await act(() => router.navigate('/'));
+      await click('Discard');
+      await screen.findByTestId('unfinished-book');
+      await waitFor(() => expect(screen.queryByText(/entering a book\. /)).toBeNull());
+    });
   });
 });

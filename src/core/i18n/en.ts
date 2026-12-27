@@ -219,11 +219,11 @@ export const en = {
   bookshelf_unsaved_discard: 'Discard',
   bookshelf_unsaved_keep: 'Keep editing',
   // The book form that was open when the app was closed.
-  bookshelf_unfinished_form: 'You have an unfinished book',
+  bookshelf_unfinished_form: "You didn't finish entering a book",
   bookshelf_unfinished_not_saved: 'Not saved yet: {}',
   bookshelf_unfinished_continue: 'Continue',
   bookshelf_unfinished_discard: 'Discard',
-  bookshelf_unfinished_discarded: 'Unfinished book discarded',
+  bookshelf_unfinished_discarded: 'Unsaved book discarded',
   bookshelf_unfinished_deleted:
     'This book has been deleted. If you save, it is added as a new book.',
   bookshelf_remove_cover: 'Remove cover',
