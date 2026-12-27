@@ -10,9 +10,30 @@ Search Open Library by text, title, author or ISBN, then choose an edition to pr
 form. Open Library search, edition details and ISBN cover lookup require an internet connection;
 manual book entry and the rest of the library work offline. The barcode scanner can look up an ISBN
 or let you add it manually. Cover options include loading an image from your device, cropping and
-rotating it, editing the current cover, or loading a cover from Open Library by ISBN. Books with
-covers but no blurhash are backfilled in the background. Covers missing from books with an ISBN
-can be downloaded from Settings.
+rotating it, editing the current cover, loading a cover from Open Library by ISBN, or searching for
+one online. Books with covers but no blurhash are backfilled in the background. Covers missing from
+books with an ISBN can be downloaded from Settings.
+
+A form you have not saved is kept on the device for a day: if the app is closed meanwhile, as phones
+do with apps in the background, it offers to continue where you were.
+
+### Searching for a cover online
+
+Openreads shows DuckDuckGo's pictures, which a web page is not allowed to read. "Search online for the
+cover" asks these instead:
+
+- **By the book's ISBN**: Amazon, Penguin Random House and Casa del Libro.
+- **By title and author, or the words you type**: Apple Books and Open Library. These covers are often
+  of another edition.
+
+If none fits, "Search the web" opens the picture search of DuckDuckGo, Google or Bing in a new tab;
+copy a picture there and press "Paste cover".
+
+Nothing is asked before you have agreed to a notice. The shops learn the ISBN or the words, and your
+IP address as with every request; no cookies are sent, and the page you come from is not told. The
+search engine gets your words only when you press its button. There is no server of ours in between.
+The addresses used at Amazon, Penguin Random House and Casa del Libro are not official services and may
+stop working.
 
 ## Progress, series and quotes
 
@@ -117,7 +138,9 @@ licences are in Settings.
   rating as stars or a number. A font is downloaded when you choose it, then works offline.
 - **Missing covers.** Downloaded from Open Library, by edition when the book has one, else by ISBN.
   Open Library allows about 100 requests by ISBN every 5 minutes, so a large library takes a while:
-  the app waits and continues by itself while it is open.
+  the app waits and continues by itself while it is open. A switch, off by default, also asks Amazon,
+  Penguin Random House and Casa del Libro for what Open Library does not have; they then learn those
+  books' ISBNs.
 - **Languages.** English and 35 more, with Openreads' translations; the app follows the browser
   until you choose one. What a language lacks is shown in English. Bookshelf's own texts are
   translated into Italian, German, French and Spanish; the last three have not been read by a native
