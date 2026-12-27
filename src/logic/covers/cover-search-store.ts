@@ -2,7 +2,7 @@
 // (plans/phase-11.md, decision 2). No React.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { canonicalIsbn } from '../../resources/open-library-ids';
-import type { OpenLibraryService } from '../../resources/open-library-service';
+import { OpenLibraryService } from '../../resources/open-library-service';
 import type { DecodeImage } from '../open-library/decode-image';
 import type { OlFailure } from '../open-library/types';
 import type { Digest } from './checked-cover';
@@ -28,7 +28,6 @@ export interface CoverSearchDeps {
   fetch?: typeof fetch;
   decode?: DecodeImage;
   digest?: Digest;
-  service?: OpenLibraryService;
 }
 
 const SOURCES: readonly CoverSource[] = [...SHOPS, ...TEXT_SOURCES];
@@ -42,6 +41,7 @@ export function createCoverSearchStore(
   deps: CoverSearchDeps = {},
 ): StoreApi<CoverSearchState> {
   const bookIsbn = canonicalIsbn(options.isbn);
+  const service = deps.fetch ? new OpenLibraryService({ fetch: deps.fetch }) : undefined;
   const sources = { ...IDLE };
   const failures: Partial<Record<CoverSource, OlFailure>> = {};
   let shopHits: Partial<Record<Shop, ShopHit>> = {};
@@ -68,8 +68,9 @@ export function createCoverSearchStore(
       // Offline only when every one of them could not be reached.
       return all.find((failure) => !failure.offline) ?? all[0]!;
     };
-    const publish = () =>
+    const publish = (changes: { query?: string } = {}) =>
       set({
+        ...changes,
         sources: { ...sources },
         hits: inOrder(),
         searching: SOURCES.some((s) => sources[s] === 'loading'),
@@ -108,11 +109,7 @@ export function createCoverSearchStore(
 
     const askText = async (source: TextSource, words: string) => {
       const { signal } = textAbort;
-      const request = {
-        signal,
-        ...(deps.fetch ? { fetch: deps.fetch } : {}),
-        ...(deps.service ? { service: deps.service } : {}),
-      };
+      const request = { signal, ...(service ? { service } : {}) };
       const answer: TextAnswer =
         source === 'apple'
           ? await appleCovers(words, options.country, request)
@@ -153,8 +150,7 @@ export function createCoverSearchStore(
       const byWords = typedIsbn === null && words !== '';
       for (const source of TEXT_SOURCES) sources[source] = byWords ? 'loading' : 'skipped';
 
-      set({ query: words });
-      publish();
+      publish({ query: words });
       if (isbn !== null && shops.length > 0) void askShops(isbn, shops);
       if (byWords) for (const source of TEXT_SOURCES) void askText(source, words);
     };
