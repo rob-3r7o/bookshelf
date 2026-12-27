@@ -67,10 +67,11 @@ describe('coverJobFor', () => {
   });
 
   const at = DartDateTime.parse('2026-12-18T10:00:00.000');
-  const draft = () =>
+  const draft = (prefill?: Promise<Answer>) =>
     createEditBookDraft(
       {
         kind: 'new',
+        ...(prefill ? { pending: { coverId: 9 } } : {}),
         book: new Book({
           title: 'Dune',
           author: 'F',
@@ -80,7 +81,23 @@ describe('coverJobFor', () => {
           dateModified: at,
         }),
       },
-      { prepareDownloaded: (c) => Promise.resolve({ bytes: c.bytes, blurHash: 'x' }) },
+      {
+        prepareDownloaded: (c) => Promise.resolve({ bytes: c.bytes, blurHash: 'x' }),
+        // The form's own download for a book from Open Library.
+        downloader: {
+          downloadCover: async () => {
+            await prefill;
+            return {
+              kind: 'found',
+              bytes: bytesOf(9),
+              contentType: 'image/jpeg',
+              width: 400,
+              height: 600,
+            };
+          },
+          fetchDescription: () => new Promise(() => {}),
+        },
+      },
     );
 
   it('A then B chosen, A answering last: B stays', async () => {
@@ -96,5 +113,27 @@ describe('coverJobFor', () => {
     expect(form.getState().coverBytes![2]).toBe(2);
     // A's request was given up.
     expect(net.asked[0]!.signal.aborted).toBe(true);
+  });
+
+  it("the prefill's cover arriving after a choice does not replace it", async () => {
+    const prefill = deferred<Answer>();
+    const net = deps({ [address(2)]: () => picture(2) });
+    const form = draft(prefill.promise);
+    form.getState().start();
+    await form.getState().runCoverJob(coverJobFor(hit(2), net), { userAction: true });
+    prefill.resolve(picture(9));
+    await settle();
+    expect(form.getState().coverBytes![2]).toBe(2);
+  });
+
+  it('Save while the chosen cover is on its way asks what to do', async () => {
+    const answer = deferred<Answer>();
+    const net = deps({ [address(1)]: () => answer.promise });
+    const form = draft();
+    const job = form.getState().runCoverJob(coverJobFor(hit(1), net), { userAction: true });
+    const repo = {} as never;
+    expect(await form.getState().save(repo, () => 0)).toEqual({ kind: 'cover-downloading' });
+    answer.resolve(picture(1));
+    expect(await job).toEqual({ kind: 'applied' });
   });
 });
