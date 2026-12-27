@@ -465,6 +465,9 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_covers_remaining: 'Restants\u00a0: {}',
   bookshelf_covers_continue_now: 'Continuer maintenant',
   bookshelf_covers_go_to_books: 'Voir les livres',
+  bookshelf_covers_shops: 'Demander aussi à Amazon, Penguin Random House et Casa del Libro',
+  bookshelf_covers_shops_hint:
+    "Pour les livres dont Open Library n'a pas la couverture. Leurs ISBN sont envoyés à ces librairies, qui voient aussi votre adresse IP.",
   bookshelf_covers_expected_time: 'Cela prendra au moins {}.',
   bookshelf_covers_nothing:
     "Aucun livre sans couverture n'a d'ISBN ni d'édition Open Library permettant d'en chercher une.",

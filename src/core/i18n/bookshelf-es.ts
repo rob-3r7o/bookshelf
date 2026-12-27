@@ -459,6 +459,9 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_covers_remaining: 'Pendientes: {}',
   bookshelf_covers_continue_now: 'Continuar ahora',
   bookshelf_covers_go_to_books: 'Ir a los libros',
+  bookshelf_covers_shops: 'Preguntar también a Amazon, Penguin Random House y Casa del Libro',
+  bookshelf_covers_shops_hint:
+    'Para los libros sin portada en Open Library. Sus ISBN se envían a estas librerías, que también ven tu dirección IP.',
   bookshelf_covers_expected_time: 'Esto tardará al menos {}.',
   bookshelf_covers_nothing:
     'Ningún libro sin portada tiene un ISBN o una edición de Open Library con los que buscarla.',

@@ -7,6 +7,8 @@
 // Open Library's limit (100 covers by ISBN every 5 minutes) pauses the run instead of failing the
 // rest of the books. A book added from Open Library is asked for by its edition id first, which the
 // limit does not count, and by ISBN only when that has no cover. Like Dart, `date_modified` is unchanged.
+// With the reader's switch on, shops are asked by ISBN too (covers/missing-shop-download.ts).
+import { withShops, type ShopSwitch } from './covers/missing-shop-download';
 import {
   downloadCover,
   type CoverDownloadResult,
@@ -376,16 +378,17 @@ export function startMissingCovers(
   };
 }
 
-/** The browser's dependencies: Open Library, storage format and blurhash. */
+/** The browser's dependencies: Open Library (and the shops), storage format and blurhash. */
 export function browserMissingCoversDeps(
   repo: MissingCoversDeps['repo'],
   events: MissingCoversDeps['events'],
+  shops: ShopSwitch,
 ): MissingCoversDeps {
   return {
     repo,
     events,
     connectivity: new ConnectivityService(),
-    download: (target, signal) => downloadCover(target, { signal }),
+    download: withShops((target, signal) => downloadCover(target, { signal }), shops),
     prepare: prepareDownloadedCover,
   };
 }

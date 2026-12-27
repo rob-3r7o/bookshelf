@@ -36,6 +36,7 @@ import {
 } from '../model/ol-work-editions-page';
 import { dartUriRequestUrl } from './dart-uri';
 import { authorIdFromKey, editionIdFromKey, workIdFromKey } from './open-library-ids';
+import { MAX_COVER_BYTES, readLimited } from './read-limited';
 
 export const OPEN_LIBRARY_BASE_URL = 'https://openlibrary.org';
 export const OPEN_LIBRARY_COVERS_BASE_URL = 'https://covers.openlibrary.org';
@@ -44,6 +45,9 @@ export const DEFAULT_TIMEOUT_MS = 30_000;
 
 /** Below this many bytes a cover response is taken to be "no cover" (Dart: `< 500`). */
 const MIN_COVER_BYTES = 500;
+
+/** A host learns nothing of the reader but the address asked for. */
+const QUIET_REQUEST = { credentials: 'omit', referrerPolicy: 'no-referrer' } as const;
 
 const SEARCH_FIELDS =
   'key,title,subtitle,author_key,author_name,editions,number_of_pages_median,first_publish_year,isbn,edition_key,cover_edition_key,cover_i';
@@ -73,6 +77,8 @@ export interface OpenLibraryServiceOptions {
 export interface RequestOptions {
   /** Aborts the request; the call then rejects with an `AbortError` (`getCover`: resolves null). */
   signal?: AbortSignal;
+  /** No cookies and no referrer. Always so for every host but openlibrary.org. */
+  quiet?: boolean;
 }
 
 export interface GetResultsParams {
@@ -224,9 +230,9 @@ export class OpenLibraryService {
         buildCoverUrl(isbn),
         OPEN_LIBRARY_COVERS_BASE_URL,
         options,
-        async (r) => new Uint8Array(await r.arrayBuffer()),
+        (r, signal) => readLimited(r, MAX_COVER_BYTES, signal),
       );
-      if (bytes.length < MIN_COVER_BYTES) return null;
+      if (bytes === null || bytes.length < MIN_COVER_BYTES) return null;
       return bytes;
     } catch {
       return null;
@@ -319,25 +325,27 @@ export class OpenLibraryService {
 
   /**
    * Cover bytes from a covers URL (`buildCoverByIdUrl`, `buildCoverUrl`); status 200 only.
-   * `origin` is another cover host, for Apple's pictures.
+   * `origin` is another cover host: Apple's pictures and the shops'. A picture over 15 MB is
+   * `bad-data`.
    */
   async tryGetCoverImage(
     url: string,
     options?: RequestOptions,
     origin = OPEN_LIBRARY_COVERS_BASE_URL,
   ): Promise<ServiceResult<CoverImageResponse>> {
-    let res: { status: number; contentType: string | null; bytes: Uint8Array };
+    let res: { status: number; contentType: string | null; bytes: Uint8Array | null };
     try {
-      res = await this.request(url, origin, options, async (r) => ({
+      res = await this.request(url, origin, options, async (r, signal) => ({
         status: r.status,
         contentType: r.headers.get('content-type'),
-        bytes: r.status === 200 ? new Uint8Array(await r.arrayBuffer()) : new Uint8Array(0),
+        bytes: r.status === 200 ? await readLimited(r, MAX_COVER_BYTES, signal) : new Uint8Array(0),
       }));
     } catch (e) {
       return { ok: false, reason: thrownFailure(e) };
     }
     const failure = statusFailure(res.status);
     if (failure !== null) return { ok: false, reason: failure };
+    if (res.bytes === null) return { ok: false, reason: 'bad-data' };
     return { ok: true, value: { bytes: res.bytes, contentType: res.contentType } };
   }
 
@@ -382,7 +390,7 @@ export class OpenLibraryService {
     url: string,
     allowedOrigin: string,
     options: RequestOptions | undefined,
-    read: (response: Response) => Promise<T>,
+    read: (response: Response, signal: AbortSignal) => Promise<T>,
   ): Promise<T> {
     if (new URL(url).origin !== new URL(allowedOrigin).origin) {
       throw new RefusedUrlError(`Refusing to request ${url}: not on ${allowedOrigin}`);
@@ -411,7 +419,12 @@ export class OpenLibraryService {
     const onExternalAbort = () => abort('The request was aborted');
     external?.addEventListener('abort', onExternalAbort, { once: true });
 
-    const work = (async () => read(await this.fetchFn(url, { signal: controller.signal })))();
+    const quiet = options?.quiet === true || allowedOrigin !== OPEN_LIBRARY_BASE_URL;
+    const init = { signal: controller.signal, ...(quiet ? QUIET_REQUEST : {}) };
+    const work = (async () => {
+      const response = await this.fetchFn(url, init);
+      return read(response, controller.signal);
+    })();
     // Avoid an unhandled rejection when `aborted` wins the race and `work` fails later.
     work.catch(() => {});
     try {
