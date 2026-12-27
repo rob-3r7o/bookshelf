@@ -220,6 +220,7 @@ describe('at the next start', () => {
       await click('Continue');
       await click('Keep editing');
       expect((await title()).value).toBe('After');
+      expect(banner()).not.toBeNull(); // still a way to continue
 
       // The message goes with its page; the next one has the banner from the start.
       await act(() => router.navigate('/'));

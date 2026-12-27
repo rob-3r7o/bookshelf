@@ -91,10 +91,14 @@ export function useUnfinishedBook({
       },
       action: {
         label: t('bookshelf_unfinished_continue'),
-        onClick: () => latest.current.goOn(late),
+        onClick: () => {
+          // The form can ask first, and the message has gone by then: the banner stays instead.
+          if (inForm) setInPage(true);
+          latest.current.goOn(late);
+        },
       },
     });
-  }, [late, notify]);
+  }, [late, notify, inForm]);
 
   if (!offer || late) return null;
   const title = offer.form.book.title.trim();
