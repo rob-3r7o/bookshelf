@@ -5,7 +5,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { BookFormat } from '../../core/constants/enums/book-format';
 import type { BookStatus } from '../../core/constants/enums/book-status';
 import { dartIntTryParse } from '../../core/helpers/csv/dart-number';
-import { normalizeSeries, seriesNumberOrNull, type Book } from '../../model/book';
+import { seriesNumberOrNull, type Book } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
 import { Reading } from '../../model/reading';
 import type { ReadingTime } from '../../model/reading-time';
@@ -15,6 +15,7 @@ import type { CoverTarget, DownloadedCover } from '../open-library/download-cove
 import type { OpenLibraryDownloader } from '../open-library/downloader';
 import type { DescriptionResult } from '../open-library/fetch-description';
 import { prepareDownloadedCover, type PreparedCover } from '../open-library/prepare-cover';
+import { withCleanSeries, type FormTexts, type UnfinishedForm } from '../unfinished/form-snapshot';
 
 /**
  * Jobs a form prefilled from Open Library runs after it opens (plans/phase-3.md contract 4,
@@ -37,7 +38,9 @@ function pendingCover(pending: PendingDownloads | undefined): CoverTarget | null
 
 export type DraftSource =
   | { kind: 'new'; book: Book; cover?: Uint8Array | null; pending?: PendingDownloads }
-  | { kind: 'edit'; snapshot: { book: Book; rev: number } };
+  | { kind: 'edit'; snapshot: { book: Book; rev: number } }
+  /** A form that was open when the app was closed; it has unsaved changes from the start. */
+  | { kind: 'unfinished'; form: UnfinishedForm };
 
 /** What the store needs from outside to run download jobs (injected; tests pass fakes). */
 export interface EditBookDeps {
@@ -78,6 +81,11 @@ export interface SaveOptions {
 export interface EditBookState {
   mode: 'new' | 'edit';
   draft: Book;
+  /**
+   * The text in fields whose text is not the draft's value: "-" is a year being typed, "007" pages
+   * shown as typed, and a tag is not added yet.
+   */
+  texts: FormTexts;
   /** Revision the draft was loaded at (edit mode); null for new books. */
   baseRev: number | null;
   coverAction: CoverAction;
@@ -116,6 +124,7 @@ export interface EditBookState {
   currentCoverBytes(repo: Pick<Repository, 'readCover'>): Promise<Uint8Array | null>;
   /** Claim a user crop action without changing the cover, so Cancel preserves its bytes. */
   beginUserCoverAction(): void;
+  setTexts(changes: Partial<FormTexts>): void;
   setTitle(v: string): void;
   setSubtitle(v: string): void;
   setAuthor(v: string): void;
@@ -155,12 +164,6 @@ export interface EditBookState {
 const emptyToNull = (v: string) => (v.length > 0 ? v : null);
 const TAG_SEPARATOR = '|||||';
 
-/** The series without spaces around it; no number without a series. */
-function withCleanSeries(book: Book): Book {
-  const series = book.series === null ? null : normalizeSeries(book.series);
-  return book.copyWith({ series, seriesNumber: series === null ? null : book.seriesNumber });
-}
-
 /** Tag normalisation (decision 5): no '|' (Dart removes it), trimmed, never empty. */
 export function normalizeTag(tag: string): string | null {
   const t = tag.replaceAll('|', '').trim();
@@ -179,28 +182,68 @@ export function validateDraft(book: Book): ValidationError | null {
   return null;
 }
 
+const numberText = (n: number | null) => (n === null ? '' : String(n));
+const textsOf = (book: Book): FormTexts => ({
+  tag: '',
+  pages: numberText(book.pages),
+  year: numberText(book.publicationYear),
+  seriesNumber: numberText(book.seriesNumber),
+});
+
+/**
+ * A new book gets its identity with the form, not when it is stored: after the app was closed in the
+ * middle of a save, that tells whether the book is in the library.
+ */
+const withUuid = (book: Book) =>
+  book.uuid === null ? book.copyWith({ uuid: crypto.randomUUID() }) : book;
+
+type Initial = Pick<
+  EditBookState,
+  'mode' | 'draft' | 'texts' | 'baseRev' | 'coverAction' | 'coverBytes' | 'dirty'
+>;
+
+function initialState(source: DraftSource): Initial {
+  const start = (book: Book, coverAction: CoverAction) => ({
+    draft: book,
+    texts: textsOf(book),
+    coverAction,
+    coverBytes: coverAction.kind === 'set' ? coverAction.bytes : null,
+    dirty: false,
+  });
+  switch (source.kind) {
+    case 'new':
+      return {
+        ...start(
+          withUuid(source.book),
+          source.cover ? { kind: 'set', bytes: source.cover } : { kind: 'keep' },
+        ),
+        mode: 'new',
+        baseRev: null,
+      };
+    case 'edit':
+      return {
+        ...start(source.snapshot.book, { kind: 'keep' }),
+        mode: 'edit',
+        baseRev: source.snapshot.rev,
+      };
+    case 'unfinished': {
+      const { book, coverAction, mode, baseRev, texts } = source.form;
+      return {
+        ...start(book, coverAction),
+        mode: mode === 'edit' ? 'edit' : 'new',
+        baseRev,
+        texts,
+        dirty: true,
+      };
+    }
+  }
+}
+
 export function createEditBookDraft(
   source: DraftSource,
   deps: EditBookDeps = {},
 ): StoreApi<EditBookState> {
-  const initial =
-    source.kind === 'new'
-      ? {
-          mode: 'new' as const,
-          draft: source.book,
-          baseRev: null,
-          coverAction: source.cover
-            ? ({ kind: 'set', bytes: source.cover } as CoverAction)
-            : ({ kind: 'keep' } as CoverAction),
-          coverBytes: source.cover ?? null,
-        }
-      : {
-          mode: 'edit' as const,
-          draft: source.snapshot.book,
-          baseRev: source.snapshot.rev,
-          coverAction: { kind: 'keep' } as CoverAction,
-          coverBytes: null,
-        };
+  const initial = initialState(source);
 
   return createStore<EditBookState>((set, get) => {
     // Cover supersession (contract 4): every cover action takes a new token; a job's result
@@ -271,8 +314,8 @@ export function createEditBookDraft(
 
     return {
       ...initial,
-      dirty: false,
       saving: false,
+      setTexts: (changes) => set({ texts: { ...get().texts, ...changes } }),
       setTitle: (v) => edit((b) => b.copyWith({ title: v })),
       setSubtitle: (v) => edit((b) => b.copyWith({ subtitle: emptyToNull(v) })),
       setAuthor: (v) => edit((b) => b.copyWith({ author: v })),
