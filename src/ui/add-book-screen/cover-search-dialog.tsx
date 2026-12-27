@@ -409,13 +409,15 @@ export default function CoverSearchDialog({
     else if (empty) target = emptyRef.current;
     if (!target) return;
     const active = document.activeElement;
+    // Still in the field after a search, but writing the next one.
+    const writes = active === fieldRef.current && words.trim() !== search.query;
     const free =
       active === null ||
       active === document.body ||
       active === want.from ||
       active.contains(bodyRef.current);
     wish.current = null;
-    if (free) target.focus();
+    if (free && !writes) target.focus();
   });
   const wishFocus = () => {
     wish.current = { from: document.activeElement };

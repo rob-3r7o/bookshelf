@@ -376,6 +376,23 @@ test('closing while the sources are still answering leaves the form as it was', 
   await expect(page.getByTestId('cover-add')).toBeFocused();
 });
 
+test('results do not take the focus from who already writes the next search', async ({ page }) => {
+  const mock = await mockCoverSources(page);
+  await openForm(page);
+  await openAndAgree(page);
+  await expect(cards(page).first()).toBeFocused();
+  const release = mock.hold(/media-amazon|itunes|search\.json/);
+  await field(page).fill('Emma');
+  await field(page).press('Enter');
+  await expect(status(page)).toHaveText('Searching for covers');
+  await field(page).pressSequentially(' Au');
+  release();
+  await expect(status(page)).toHaveText(/^Covers found/);
+  await expect(field(page)).toBeFocused();
+  await field(page).pressSequentially('sten');
+  await expect(field(page)).toHaveValue('Emma Austen');
+});
+
 test('covers by words come 8 at first; "Search the web" is near', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const mock = await mockCoverSources(page);
@@ -588,7 +605,10 @@ test('"Search the web" opens the chosen engine in a new tab, with the words of t
   });
   await openForm(page);
   await openAndAgree(page);
+  // As a reader would: not before the window is drawn (WebKit then drops the text now and then).
+  await expect(cards(page).first()).toBeVisible();
   await field(page).fill('Emma');
+  await expect(field(page)).toHaveValue('Emma');
   await page.getByRole('combobox', { name: 'Search engine' }).selectOption('bing');
   const [tab] = await Promise.all([
     page.waitForEvent('popup'),

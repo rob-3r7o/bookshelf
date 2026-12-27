@@ -386,10 +386,12 @@ export function CoverViewEdit({
           event.target.value = ''; // choosing the same file again must fire a change
         }}
       />
-      <LinearProgress
-        sx={{ height: 3, visibility: preparing ? 'visible' : 'hidden', mb: 1 }}
-        aria-label={ab('bookshelf_cover_preparing')}
-      />
+      {/* Its place stays; a hidden bar would go on moving as long as the form is open. */}
+      <Box sx={{ height: 3, mb: 1 }}>
+        {preparing ? (
+          <LinearProgress sx={{ height: 3 }} aria-label={ab('bookshelf_cover_preparing')} />
+        ) : null}
+      </Box>
       {hasCover ? (
         <>
           <ButtonBase
