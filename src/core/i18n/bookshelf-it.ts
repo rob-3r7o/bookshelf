@@ -37,6 +37,14 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_unsaved_changes_body: 'Le modifiche non sono salvate e andranno perse.',
   bookshelf_unsaved_discard: 'Esci senza salvare',
   bookshelf_unsaved_keep: 'Continua a modificare',
+  // The book form that was open when the app was closed.
+  bookshelf_unfinished_form: 'Hai un libro non completato',
+  bookshelf_unfinished_not_saved: 'Non ancora salvato: {}',
+  bookshelf_unfinished_continue: 'Continua',
+  bookshelf_unfinished_discard: 'Scarta',
+  bookshelf_unfinished_discarded: 'Libro non completato scartato',
+  bookshelf_unfinished_deleted:
+    'Questo libro è stato eliminato. Se salvi, viene aggiunto come libro nuovo.',
   bookshelf_remove_cover: 'Rimuovi la copertina',
   bookshelf_not_found: 'Questo libro non esiste (forse è stato eliminato).',
   bookshelf_go_home: 'Torna ai tuoi libri',

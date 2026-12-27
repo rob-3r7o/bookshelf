@@ -13,6 +13,7 @@ import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { useShortcut } from '../app-shell/shortcuts-context';
+import { UnfinishedBook } from '../app-shell/unfinished-book';
 import { useLayout } from '../app-shell/use-layout';
 import { useLanguage } from '../language-context';
 import { Announcer } from '../settings-screen/announcer';
@@ -85,6 +86,8 @@ function DiscoverPage() {
           </>
         }
       />
+      {/* The app may open with this page. */}
+      <UnfinishedBook />
       <Box className="content" sx={{ pb: 6 }}>
         <ActiveFilters filters={filters} onChange={change} />
         <Announcer message={foundNothing ? nothingText(filters) : news} />
