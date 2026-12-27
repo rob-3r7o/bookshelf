@@ -139,6 +139,16 @@ for (const vp of [
       await page.keyboard.press('Tab');
       await page.keyboard.press('Tab');
       await expect(dialog(page).getByRole('button', { name: AGREE, exact: true })).toBeFocused();
+      // What a screen reader is told, in order.
+      await status(page).evaluate((node) => {
+        const said: string[] = [];
+        (window as { __said?: string[] }).__said = said;
+        new MutationObserver(() => said.push(node.textContent ?? '')).observe(node, {
+          subtree: true,
+          childList: true,
+          characterData: true,
+        });
+      });
       await page.keyboard.press('Enter');
 
       // The shops by ISBN first, then Apple and Open Library in turn. Casa del Libro has none.
@@ -160,6 +170,11 @@ for (const vp of [
       ]);
       await expect(cards(page).first()).toBeFocused();
       await expect(page.getByTestId('cover-search-silent')).toHaveCount(0);
+      // The number of covers is told once for the search, not as each source answers.
+      expect(await page.evaluate(() => (window as { __said?: string[] }).__said)).toEqual([
+        'Searching for covers',
+        'Covers found: 10',
+      ]);
 
       // Nobody gets a cookie or the address of the page.
       for (const request of mock.asked) {
@@ -243,6 +258,21 @@ for (const vp of [
     });
   });
 }
+
+test('a cover chosen and then given up leaves the stored book as it was', async ({ page }) => {
+  await mockCoverSources(page);
+  await openForm(page);
+  await page.getByTestId('save-button').click();
+  await expect(page).toHaveURL(/\/book\/\d+$/);
+  await page.goto('/book/1/edit');
+  await openAndAgree(page);
+  await cards(page).first().click();
+  await expect(page.getByTestId('cover-image')).toBeVisible();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.getByRole('button', { name: 'Discard' }).click();
+  await expect(page).not.toHaveURL(/edit/);
+  expect(await page.evaluate(() => window.__bookshelf!.readCoverBase64(1))).toBeNull();
+});
 
 test('A then B: B stays when A arrives last, and is the one saved', async ({ page }) => {
   const mock = await mockCoverSources(page);
