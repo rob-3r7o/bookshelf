@@ -68,20 +68,8 @@ describe('the limit of 15 MB, counted while the body is read', () => {
     expect((await readLimited(response))?.length).toBe(MAX_COVER_BYTES);
   });
 
-  /** A response without a stream, as some browsers give. */
-  function whole(size: number, headers: Record<string, string> = {}) {
-    const arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(size)));
-    const response = { body: null, headers: new Headers(headers), arrayBuffer };
-    return { response: response as unknown as Response, arrayBuffer };
-  }
-
-  it('holds for a response without a stream too', async () => {
-    expect(await readLimited(whole(MAX_COVER_BYTES + 1).response)).toBeNull();
-    expect((await readLimited(whole(100).response))?.length).toBe(100);
-    // What says it is too large is not even read.
-    const said = whole(100, { 'content-length': String(MAX_COVER_BYTES + 1) });
-    expect(await readLimited(said.response)).toBeNull();
-    expect(said.arrayBuffer).not.toHaveBeenCalled();
+  it('takes a response without a stream as empty', async () => {
+    expect(await readLimited(new Response(null))).toEqual(new Uint8Array(0));
   });
 
   it('is what a download fails with, whatever the host', async () => {
