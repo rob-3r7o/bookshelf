@@ -46,6 +46,19 @@ async function openAndAgree(page: Page) {
   if (await notice.isVisible()) await agree.click();
 }
 
+/** At how many places the list was in 30 frames. */
+const scrollPlaces = (page: Page) =>
+  page.evaluate(async () => {
+    let area = document.querySelector('[data-testid="cover-search-web"]')!.parentElement!;
+    while (!/auto|scroll/.test(getComputedStyle(area).overflowY)) area = area.parentElement!;
+    const places = new Set<number>();
+    for (let i = 0; i < 30; i++) {
+      await new Promise(requestAnimationFrame);
+      places.add(area.scrollTop);
+    }
+    return places.size;
+  });
+
 async function noSidewaysScroll(page: Page) {
   const overflow = await page.evaluate(() => {
     const paper = document.querySelector<HTMLElement>(
@@ -644,6 +657,8 @@ test.describe('360 px', () => {
         await noSidewaysScroll(page);
         expect(await problems()).toEqual([]);
         expect(await cutLabels()).toBe(0);
+        // The list stands still: WebKit once moved it by a pixel in every frame.
+        expect(await scrollPlaces(page)).toBe(1);
         await page.getByTestId('cover-search-web').scrollIntoViewIfNeeded();
         await noSidewaysScroll(page);
       }

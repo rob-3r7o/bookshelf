@@ -543,6 +543,9 @@ export default function CoverSearchDialog({
         sx={{
           flex: 1,
           overflowY: 'auto',
+          // WebKit's anchoring moves the page up and down by a pixel while the bar runs, and no
+          // card is ever put in above another.
+          overflowAnchor: 'none',
           overflowX: 'hidden',
           px: { xs: 1.5, sm: 3 },
           pb: 3,
@@ -585,10 +588,12 @@ export default function CoverSearchDialog({
                 }}
               />
             </Box>
-            <LinearProgress
-              aria-label={tc('bookshelf_cover_search_searching')}
-              sx={{ my: 1, visibility: searching ? 'visible' : 'hidden' }}
-            />
+            {/* Its place stays. A hidden bar would go on moving, and be laid out, in every frame. */}
+            <Box sx={{ my: 1, height: 4 }}>
+              {searching ? (
+                <LinearProgress aria-label={tc('bookshelf_cover_search_searching')} />
+              ) : null}
+            </Box>
 
             {!online ? (
               <InlineBanner ref={offlineRef} severity="info" data-testid="cover-search-offline">
