@@ -176,6 +176,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_cover_search_searching: 'Buscando portadas',
   bookshelf_cover_search_count: 'Portadas encontradas: {}',
   bookshelf_cover_search_results: 'Resultados de la búsqueda',
+  bookshelf_cover_search_more: 'Mostrar más portadas',
   bookshelf_cover_search_same_isbn: 'Mismo ISBN',
   bookshelf_cover_search_some_failed: 'Sin respuesta de: {}.',
   bookshelf_cover_search_failed:

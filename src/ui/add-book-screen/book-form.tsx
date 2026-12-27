@@ -75,6 +75,12 @@ const digitsOnly = (text: string) => text.replace(/\D/g, '');
 /** Dart `FilteringTextInputFormatter.allow(RegExp(r'^-?\d{0,4}'))`: an optional minus and 4 digits. */
 const yearOnly = (text: string) => /^-?\d{0,4}/.exec(text)?.[0] ?? '';
 
+/**
+ * The reader is about to leave for a search engine, from the cover search. Nothing to do yet: the
+ * unfinished form is not written down until plans/phase-11.md, decision 8, is joined in.
+ */
+const beforeLeaving = () => undefined;
+
 /** As wide as the form, also with a long word in large text: that one breaks. */
 function Section({ children }: { children: ReactNode }) {
   const sx = { gridTemplateColumns: 'minmax(0, 1fr)', overflowWrap: 'anywhere' };
@@ -361,7 +367,13 @@ export function BookForm({
         }}
       >
         <Box sx={{ position: { md: 'sticky' }, top: { md: 80 }, minWidth: 0 }}>
-          <CoverViewEdit store={store} bookId={bookId} onPrepare={prepareCover} locked={locked} />
+          <CoverViewEdit
+            store={store}
+            bookId={bookId}
+            onPrepare={prepareCover}
+            locked={locked}
+            onLeaving={beforeLeaving}
+          />
         </Box>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>

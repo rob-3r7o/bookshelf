@@ -179,6 +179,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_cover_search_searching: 'Recherche de couvertures',
   bookshelf_cover_search_count: 'Couvertures trouvées\u00a0: {}',
   bookshelf_cover_search_results: 'Résultats de la recherche',
+  bookshelf_cover_search_more: 'Afficher plus de couvertures',
   bookshelf_cover_search_same_isbn: 'Même ISBN',
   bookshelf_cover_search_some_failed: 'Aucune réponse de\u00a0: {}.',
   bookshelf_cover_search_failed:

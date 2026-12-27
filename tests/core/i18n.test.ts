@@ -144,7 +144,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(487);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(488);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.

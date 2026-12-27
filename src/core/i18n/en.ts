@@ -371,6 +371,7 @@ export const en = {
   bookshelf_cover_search_searching: 'Searching for covers',
   bookshelf_cover_search_count: 'Covers found: {}',
   bookshelf_cover_search_results: 'Search results',
+  bookshelf_cover_search_more: 'Show more covers',
   bookshelf_cover_search_same_isbn: 'Same ISBN',
   bookshelf_cover_search_some_failed: 'No answer from: {}.',
   bookshelf_cover_search_failed:

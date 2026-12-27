@@ -23,6 +23,11 @@ import {
 
 beforeEach(forgetPenguinAnswer);
 
+/** A wait for the covers by words that a test outlasts, or does not. */
+const SHORT = 100;
+const LONG = 60_000;
+const past = () => new Promise((resolve) => setTimeout(resolve, SHORT + 50));
+
 const APPLE = 'https://itunes.apple.com/search';
 const OL = 'https://openlibrary.org/search.json';
 
@@ -38,7 +43,7 @@ const openLibrary = (...ids: number[]) =>
 
 type Routes = Record<string, () => Answer | Promise<Answer>>;
 
-function search(routes: Routes = {}, isbn: string | null = DUNE) {
+function search(routes: Routes = {}, isbn: string | null = DUNE, holdMs = LONG) {
   const net = fakeFetch({
     [AMAZON]: () => picture(1),
     [PENGUIN]: () => status(404),
@@ -49,7 +54,7 @@ function search(routes: Routes = {}, isbn: string | null = DUNE) {
   });
   const store = createCoverSearchStore(
     { isbn, country: 'it' },
-    { fetch: net.fetch, decode, digest },
+    { fetch: net.fetch, decode, digest, holdMs },
   );
   const state = () => store.getState();
   const keys = () => state().hits.map((hit) => hit.key);
@@ -86,6 +91,55 @@ describe('a search', () => {
       failure: null,
       sources: { penguin: 'done', casadellibro: 'done', apple: 'done', openlibrary: 'done' },
     });
+  });
+
+  it('holds the covers by words until the shops have answered: those come in front', async () => {
+    const casa = deferred<Answer>();
+    const { state, keys } = search({ [CASA]: () => casa.promise });
+    state().search('Dune');
+    await settle();
+    expect(keys()).toEqual([`amazon:${DUNE}`]);
+    casa.resolve(picture(2));
+    await settle();
+    expect(keys().slice(0, 3)).toEqual([
+      `amazon:${DUNE}`,
+      `casadellibro:${DUNE}`,
+      'apple:a/b/a.jpg',
+    ]);
+  });
+
+  it('after its wait, shows them, and a shop that comes later goes after them', async () => {
+    const casa = deferred<Answer>();
+    const { state, keys } = search({ [CASA]: () => casa.promise }, DUNE, SHORT);
+    state().search('Dune');
+    await past();
+    const before = keys();
+    expect(before).toEqual([
+      `amazon:${DUNE}`,
+      'apple:a/b/a.jpg',
+      'openlibrary:1',
+      'apple:a/b/b.jpg',
+      'apple:a/b/c.jpg',
+    ]);
+    casa.resolve(picture(2));
+    await settle();
+    expect(keys()).toEqual([...before, `casadellibro:${DUNE}`]);
+    // In a new search the shops' covers, which stay, are in front again.
+    state().search('Dune Messiah');
+    expect(keys()).toEqual([`amazon:${DUNE}`, `casadellibro:${DUNE}`]);
+  });
+
+  it('waits for the other catalogue too, so that the two come in turn, but not for ever', async () => {
+    const slow = deferred<Answer>();
+    const { state, keys } = search({ [OL]: () => slow.promise }, null, SHORT);
+    state().search('Dune');
+    await settle();
+    expect(keys()).toEqual([]);
+    await past();
+    expect(keys()).toEqual(['apple:a/b/a.jpg', 'apple:a/b/b.jpg', 'apple:a/b/c.jpg']);
+    slow.resolve(openLibrary(1));
+    await settle();
+    expect(keys().at(-1)).toBe('openlibrary:1');
   });
 
   it('lets each source fail alone', async () => {
@@ -165,15 +219,19 @@ describe('a search', () => {
       state,
       asked: requests,
       keys,
-    } = search({
-      [APPLE]: () => (asked++ === 0 ? first.promise : apple('second')),
-      [CASA]: () => 'hang',
-    });
+    } = search(
+      {
+        [APPLE]: () => (asked++ === 0 ? first.promise : apple('second')),
+        [CASA]: () => 'hang',
+      },
+      DUNE,
+      SHORT,
+    );
     state().search('first');
     await settle();
     state().search('second');
     first.resolve(apple('first'));
-    await settle();
+    await past();
     const of = (start: string) => requests.filter((r) => r.url.startsWith(start));
     expect(of(APPLE).map((r) => r.signal.aborted)).toEqual([true, false]);
     expect(of(CASA).map((r) => r.signal.aborted)).toEqual([false]);

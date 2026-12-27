@@ -177,6 +177,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_cover_search_searching: 'Ricerca delle copertine',
   bookshelf_cover_search_count: 'Copertine trovate: {}',
   bookshelf_cover_search_results: 'Risultati della ricerca',
+  bookshelf_cover_search_more: 'Mostra altre copertine',
   bookshelf_cover_search_same_isbn: 'Stesso ISBN',
   bookshelf_cover_search_some_failed: 'Nessuna risposta da: {}.',
   bookshelf_cover_search_failed:

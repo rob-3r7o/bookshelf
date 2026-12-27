@@ -196,6 +196,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_cover_search_searching: 'Titelbilder werden gesucht',
   bookshelf_cover_search_count: 'Gefundene Titelbilder: {}',
   bookshelf_cover_search_results: 'Suchergebnisse',
+  bookshelf_cover_search_more: 'Weitere Titelbilder anzeigen',
   bookshelf_cover_search_same_isbn: 'Gleiche ISBN',
   bookshelf_cover_search_some_failed: 'Keine Antwort von: {}.',
   bookshelf_cover_search_failed:

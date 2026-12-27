@@ -30,7 +30,6 @@ import { coverJobFor, type CoverJobAnswer } from '../../logic/covers/cover-job';
 import { createCoverSearchStore } from '../../logic/covers/cover-search-store';
 import { coverCountry } from '../../logic/covers/text-covers';
 import {
-  SHOPS,
   WEB_ENGINES,
   type ClipboardCover,
   type CoverHit,
@@ -54,7 +53,7 @@ export interface CoverSearchDialogProps {
   /** A pasted or dropped picture, for the crop editor. */
   onPicture: (picture: Blob) => void;
   /** The reader is about to leave for the search engine. */
-  onLeaving?: (() => void) | undefined;
+  onLeaving: () => void;
 }
 
 /** Names of companies: the same in every language. */
@@ -72,6 +71,8 @@ const ENGINE_NAMES: Record<WebEngine, string> = {
   bing: 'Bing',
 };
 const MAX_WORDS = 256;
+/** Covers by words shown before "Show more": the web search below stays within reach. */
+const BY_WORDS_SHOWN = 12;
 
 type PasteProblem = Extract<ClipboardCover, { kind: 'none' }>['why'];
 
@@ -363,11 +364,27 @@ export default function CoverSearchDialog({
   const errorRef = useRef<HTMLDivElement>(null);
   const emptyRef = useRef<HTMLDivElement>(null);
   const fieldRef = useRef<HTMLInputElement>(null);
-  // Not before the shops have answered: their covers go in front, and would move the card.
-  const settled =
-    !searching ||
-    (hits.some((hit) => hit.kind === 'text') &&
-      SHOPS.every((shop) => search.sources[shop] !== 'loading'));
+  // Every shop's cover, the first covers by words; the rest on request, from the next search on
+  // again none.
+  const [all, setAll] = useState(false);
+  let byWords = 0;
+  const visible = all
+    ? hits
+    : hits.filter((hit) => hit.kind !== 'text' || ++byWords <= BY_WORDS_SHOWN);
+  const more = hits.length - visible.length;
+  /** Where the first of the covers shown by "Show more" is. */
+  const firstNew = useRef<number | null>(null);
+  useEffect(() => {
+    if (!all || firstNew.current === null) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-hit-index="${firstNew.current}"]`)?.focus();
+    firstNew.current = null;
+  }, [all]);
+  const showMore = () => {
+    firstNew.current = hits.findIndex((hit, i) => visible[i] !== hit);
+    setAll(true);
+  };
+  // Not before the covers by words are there: after a new search, the old cards of the shops are.
+  const settled = !searching || hits.some((hit) => hit.kind === 'text');
   useEffect(() => {
     const want = wish.current;
     if (!want || !agreed) return;
@@ -404,10 +421,12 @@ export default function CoverSearchDialog({
     event.stopPropagation(); // not the book's form, which this is inside for React
     if (!online) return;
     wishFocus();
+    setAll(false);
     store.getState().search(words.trim());
   };
   const retry = () => {
     wishFocus();
+    setAll(false);
     store.getState().retry();
   };
 
@@ -573,7 +592,7 @@ export default function CoverSearchDialog({
                   gridTemplateColumns: 'repeat(auto-fill, minmax(min(140px, 100%), 1fr))',
                 }}
               >
-                {hits.map((hit, index) => (
+                {visible.map((hit, index) => (
                   <li key={hit.key} style={{ minWidth: 0 }}>
                     <HitCard
                       hit={hit}
@@ -583,6 +602,18 @@ export default function CoverSearchDialog({
                   </li>
                 ))}
               </Box>
+            ) : null}
+
+            {more > 0 ? (
+              <Button
+                fullWidth
+                variant="outlined"
+                onClick={showMore}
+                data-testid="cover-search-more"
+                sx={{ ...action, mt: 1.5 }}
+              >
+                {t('bookshelf_cover_search_more')}
+              </Button>
             ) : null}
 
             {online && empty ? (

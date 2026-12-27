@@ -74,6 +74,35 @@ async function noSidewaysScroll(page: Page) {
   expect(overflow).toEqual({ page: 0, content: 0, outside: [] });
 }
 
+/** Every card's picture has been asked for and has come. */
+async function thumbnailsIn(page: Page) {
+  for (const picture of await cards(page).locator('img').all()) {
+    await picture.scrollIntoViewIfNeeded();
+    await expect
+      .poll(() => picture.evaluate((img: HTMLImageElement) => img.complete && img.naturalWidth))
+      .toBeGreaterThan(0);
+  }
+  await page.waitForTimeout(300);
+}
+
+/** Holds every decoding of a picture by the page until `window.__decode()`. */
+const holdDecoding = (page: Page) =>
+  page.evaluate(() => {
+    const real = window.createImageBitmap.bind(window);
+    const held = window as { __decode?: () => void; __decoding?: number };
+    const gate = new Promise<void>((resolve) => (held.__decode = resolve));
+    held.__decoding = 0;
+    window.createImageBitmap = (async (...args: Parameters<typeof real>) => {
+      held.__decoding!++;
+      await gate;
+      return real(...args);
+    }) as typeof createImageBitmap;
+  });
+const decoding = (page: Page) =>
+  page.evaluate(() => (window as { __decoding?: number }).__decoding);
+const decode = (page: Page) =>
+  page.evaluate(() => (window as { __decode?: () => void }).__decode!());
+
 /** The colour in the middle of the stored cover of a book. */
 const storedColour = (page: Page, id: number) =>
   page.evaluate(async (book) => {
@@ -100,6 +129,23 @@ const solid = async (page: Page, colour: string) =>
     }, colour),
     'base64',
   );
+
+/** "Paste cover" finds what `window.__clipboard` gives: a picture, or a refusal. */
+const fakeClipboard = (page: Page) =>
+  page.addInitScript(() => {
+    const items = async () => {
+      if ((window as { __refuse?: boolean }).__refuse) {
+        throw new DOMException('denied', 'NotAllowedError');
+      }
+      const canvas = new OffscreenCanvas(300, 450);
+      const context = canvas.getContext('2d')!;
+      context.fillStyle = '#2060c0';
+      context.fillRect(0, 0, 300, 450);
+      const blob = await canvas.convertToBlob({ type: 'image/png' });
+      return [{ types: ['image/png'], getType: () => Promise.resolve(blob) }];
+    };
+    Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: items });
+  });
 
 for (const vp of [
   { name: 'phone 360x740', width: 360, height: 740 },
@@ -154,11 +200,12 @@ for (const vp of [
       // The shops by ISBN first, then Apple and Open Library in turn. Casa del Libro has none.
       await expect(status(page)).toHaveText('Covers found: 10');
       await expect(field(page)).toHaveValue('Dune Herbert');
-      expect(
-        await cards(page).evaluateAll((all) => all.map((c) => c.getAttribute('data-source'))),
-      ).toEqual([
-        'amazon',
-        'penguin',
+      const sources = await cards(page).evaluateAll((all) =>
+        all.map((c) => c.getAttribute('data-source')),
+      );
+      // The two shops in the order they answered in.
+      expect(sources.slice(0, 2).sort()).toEqual(['amazon', 'penguin']);
+      expect(sources.slice(2)).toEqual([
         'apple',
         'openlibrary',
         'apple',
@@ -191,19 +238,15 @@ for (const vp of [
         await expect.poll(() => mock.asked.at(-1)?.cookie).toBe('reader=me');
       }
 
-      // Typing asks nothing; Enter does. (Thumbnails may still be on their way: WebKit starts
-      // them late.)
-      const notThumbnails = () =>
-        mock.asked.filter(
-          (r) => !['is1-ssl.mzstatic.com', 'covers.openlibrary.org'].includes(r.host),
-        ).length;
-      const searches = notThumbnails();
+      // Typing asks nothing, of no host; Enter does. The thumbnails below the fold are fetched
+      // when they come near: each is brought into view first.
+      await thumbnailsIn(page);
       const before = mock.asked.length;
       await field(page).focus();
       await page.keyboard.press('End');
       await page.keyboard.type(' Messiah', { delay: 30 });
       await page.waitForTimeout(500);
-      expect(notThumbnails()).toBe(searches);
+      expect(mock.asked.slice(before)).toEqual([]);
       await page.keyboard.press('Enter');
       await expect
         .poll(() => mock.asked.slice(before).map((r) => r.host))
@@ -320,6 +363,108 @@ test('closing while the sources are still answering leaves the form as it was', 
   await expect(page.getByTestId('cover-add')).toBeFocused();
 });
 
+test('covers by words come 12 at first; "Search the web" is near', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  const mock = await mockCoverSources(page);
+  mock.count = 24;
+  await openForm(page);
+  await openAndAgree(page);
+  await expect(status(page)).toHaveText('Covers found: 50');
+  await expect(cards(page)).toHaveCount(14);
+  // From the top of the results to the web search: a few screens, not a dozen.
+  const screens = await page.evaluate(() => {
+    const web = document.querySelector<HTMLElement>('[data-testid="cover-search-web"]')!;
+    const scroller = web.parentElement!;
+    const top = web.getBoundingClientRect().top - scroller.getBoundingClientRect().top;
+    return (top + scroller.scrollTop) / scroller.clientHeight;
+  });
+  expect(screens).toBeLessThan(4);
+  const more = page.getByRole('button', { name: 'Show more covers' });
+  await more.focus();
+  await page.keyboard.press('Enter');
+  await expect(cards(page)).toHaveCount(50);
+  await expect(cards(page).nth(14)).toBeFocused();
+  await field(page).press('Enter');
+  await expect(status(page)).toHaveText('Covers found: 50');
+  await expect(cards(page)).toHaveCount(14);
+});
+
+test('a shop that answers late goes after the cards shown, which do not move', async ({ page }) => {
+  const mock = await mockCoverSources(page);
+  const release = mock.hold(/media-amazon/);
+  await openForm(page);
+  await openAndAgree(page);
+  // The covers by words wait for the shops, but not for long.
+  const first = apple(page, 1);
+  await expect(first).toBeVisible();
+  const places = () =>
+    cards(page).evaluateAll((all) =>
+      all.map((card) => {
+        const box = card.getBoundingClientRect();
+        return `${card.getAttribute('data-source')} ${Math.round(box.x)} ${Math.round(box.y)}`;
+      }),
+    );
+  await expect(cards(page)).toHaveCount(9);
+  const before = await places();
+  release();
+  await expect(cards(page)).toHaveCount(10);
+  const after = await places();
+  expect(after.slice(0, 9)).toEqual(before);
+  expect(after[9]).toContain('amazon');
+});
+
+test("closing while a shop's picture is decoded, and a choice decoded after it closed", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on('pageerror', (error) => errors.push(error.message));
+  await mockCoverSources(page);
+  await openForm(page);
+  await open(page);
+  await holdDecoding(page);
+  await page.getByRole('button', { name: AGREE, exact: true }).click();
+  await expect.poll(() => decoding(page)).toBeGreaterThan(0);
+  await page.getByTestId('cover-search-close').click();
+  await expect(page.getByTestId('cover-search')).toHaveCount(0);
+  await decode(page);
+  await page.waitForTimeout(400);
+  await expect(page.getByTestId('cover-add')).toBeVisible();
+  await expect(page.getByTestId('cover-downloading')).toHaveCount(0);
+
+  // Chosen, so the dialog is closed while the cover is decoded: it lands all the same.
+  await openAndAgree(page);
+  await expect(status(page)).toHaveText('Covers found: 10');
+  await holdDecoding(page);
+  await apple(page, 1).click();
+  await expect(page.getByTestId('cover-search')).toHaveCount(0);
+  await expect.poll(() => decoding(page)).toBeGreaterThan(0);
+  await expect(page.getByTestId('cover-downloading')).toBeVisible();
+  await decode(page);
+  await expect(page.getByTestId('cover-image')).toBeVisible();
+  await expect(page.getByTestId('cover-downloading')).toHaveCount(0);
+  expect(errors).toEqual([]);
+});
+
+test('Save while a pasted cover is prepared waits for it', async ({ page }) => {
+  await fakeClipboard(page);
+  await mockCoverSources(page);
+  await openForm(page);
+  await openAndAgree(page);
+  await page.getByTestId('cover-search-paste').click();
+  const apply = page.getByTestId('crop-apply');
+  await expect(apply).toHaveAttribute('aria-disabled', 'false');
+  await holdDecoding(page);
+  await apply.click();
+  await expect(page.getByTestId('crop-dialog')).toHaveCount(0);
+  await expect.poll(() => decoding(page)).toBeGreaterThan(0);
+  await page.getByTestId('save-button').click();
+  await page.waitForTimeout(400);
+  await expect(page).toHaveURL(/\/book\/new/);
+  await decode(page);
+  await expect(page).toHaveURL(/\/book\/\d+$/);
+  expect(await page.evaluate(() => window.__bookshelf!.readCoverBase64(1))).not.toBeNull();
+});
+
 test('some sources failing are named; all failing give an error with Retry', async ({ page }) => {
   const mock = await mockCoverSources(page);
   mock.failing.add('itunes.apple.com');
@@ -344,23 +489,6 @@ test('some sources failing are named; all failing give an error with Retry', asy
   await expect(cards(page).first()).toBeVisible();
   await expect(error).toHaveCount(0);
 });
-
-/** "Paste cover" finds what `window.__clipboard` gives: a picture, or a refusal. */
-const fakeClipboard = (page: Page) =>
-  page.addInitScript(() => {
-    const items = async () => {
-      if ((window as { __refuse?: boolean }).__refuse) {
-        throw new DOMException('denied', 'NotAllowedError');
-      }
-      const canvas = new OffscreenCanvas(300, 450);
-      const context = canvas.getContext('2d')!;
-      context.fillStyle = '#2060c0';
-      context.fillRect(0, 0, 300, 450);
-      const blob = await canvas.convertToBlob({ type: 'image/png' });
-      return [{ types: ['image/png'], getType: () => Promise.resolve(blob) }];
-    };
-    Object.defineProperty(navigator.clipboard, 'read', { configurable: true, value: items });
-  });
 
 test('a pasted picture is cropped and asks nothing of anyone; a refusal says what to do', async ({
   page,

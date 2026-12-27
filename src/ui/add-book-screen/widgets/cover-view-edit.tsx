@@ -137,7 +137,7 @@ export function CoverViewEdit({
   /** The id of the stored book (edit mode); null for new and duplicated books. */
   bookId: number | null;
   /** The reader is about to leave for a search engine, from the online search. */
-  onLeaving?: (() => void) | undefined;
+  onLeaving: () => void;
 }) {
   const repo = useRepository();
   const hasCover = useStore(store, (s) => s.draft.hasCover);

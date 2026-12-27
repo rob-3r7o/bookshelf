@@ -417,6 +417,43 @@ describe('the search', () => {
   });
 });
 
+describe('more covers', () => {
+  const many = () => [
+    shopHit(),
+    ...Array.from({ length: 30 }, (_, i) => textHit(i + 1)),
+    shopHit('penguin'),
+  ];
+  const more = () => screen.queryByRole('button', { name: 'Show more covers' });
+
+  it("shows the shops' and 12 by words, then all, the focus on the first new one", async () => {
+    await setup();
+    typeBook();
+    await openAndAgree();
+    answer(many());
+    // A shop's cover that came late is after the cards by words, and is shown all the same.
+    expect(cards()).toHaveLength(14);
+    expect(cards().at(-1)!.textContent).toContain('Penguin');
+    expect(status()).toBe('Covers found: 32');
+    fireEvent.click(more()!);
+    expect(cards()).toHaveLength(32);
+    expect(more()).toBeNull();
+    await waitFor(() => expect(document.activeElement).toBe(cards()[13]));
+    expect(cards()[13]!.textContent).toContain('Title 13');
+  });
+
+  it('a new search starts with 12 again', async () => {
+    await setup();
+    typeBook();
+    await openAndAgree();
+    answer(many());
+    fireEvent.click(more()!);
+    fireEvent.submit(field());
+    answer(many());
+    expect(cards()).toHaveLength(14);
+    expect(more()).not.toBeNull();
+  });
+});
+
 describe('choosing', () => {
   it('closes, downloads through the form, shows the cover and saves it', async () => {
     let finish: (v: CoverJobAnswer) => void = () => undefined;
