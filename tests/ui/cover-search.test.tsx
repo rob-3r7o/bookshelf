@@ -253,9 +253,10 @@ describe('the notice', () => {
     expect(notice.textContent).toContain('IP address');
     expect(screen.queryByRole('searchbox')).toBeNull();
     expect(screen.queryByTestId('cover-search-web')).toBeNull();
+    expect(current().searches).toEqual([]);
     agree('Take me back');
     await gone();
-    expect(stores).toEqual([]);
+    expect(current().searches).toEqual([]);
     expect(document.activeElement).toBe(screen.getByTestId('cover-add'));
   });
 
@@ -308,7 +309,8 @@ describe('the search', () => {
     expect(current().options).toMatchObject({ isbn: '9780441172719' });
     expect(field().value).toBe('Dune Herbert');
     expect(field().maxLength).toBe(256);
-    for (const value of ['D', 'Du', 'Dune Messiah']) fireEvent.change(field(), { target: { value } });
+    for (const value of ['D', 'Du', 'Dune Messiah'])
+      fireEvent.change(field(), { target: { value } });
     expect(current().searches).toEqual(['Dune Herbert']);
     fireEvent.submit(field());
     fireEvent.change(field(), { target: { value: '  Emma  ' } });
@@ -404,7 +406,8 @@ describe('the search', () => {
     setViewportWidth(390);
     await setup();
     await openSearch();
-    const full = () => screen.getByTestId('cover-search').querySelector('.MuiDialog-paperFullScreen');
+    const full = () =>
+      screen.getByTestId('cover-search').querySelector('.MuiDialog-paperFullScreen');
     expect(full()).not.toBeNull();
     cleanup();
     setViewportWidth(1440);

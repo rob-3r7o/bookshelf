@@ -22,17 +22,8 @@ import {
   TextField,
   Typography,
 } from '@mui/material';
-import {
-  useCallback,
-  useEffect,
-  useId,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type CSSProperties,
-  type Ref,
-} from 'react';
-import type { StoreApi } from 'zustand/vanilla';
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
+import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
 import { readClipboardCover } from '../../logic/covers/clipboard-cover';
 import { coverJobFor, type CoverJobAnswer } from '../../logic/covers/cover-job';
@@ -43,12 +34,11 @@ import {
   WEB_ENGINES,
   type ClipboardCover,
   type CoverHit,
-  type CoverSearchState,
   type CoverSource,
   type WebEngine,
 } from '../../logic/covers/types';
 import { webSearchUrl } from '../../logic/covers/web-search';
-import { useCoverSearchPrefs, useDiscoverPrefs } from '../app-shell/app-stores';
+import { useAppStores, useCoverSearchPrefs, useDiscoverPrefs } from '../app-shell/app-stores';
 import { useLayout } from '../app-shell/use-layout';
 import { InlineBanner } from '../common/inline-banner';
 import { useOnline } from '../common/use-online';
@@ -100,14 +90,6 @@ const clampLines = (lines: number) => ({
   WebkitLineClamp: lines,
   overflow: 'hidden',
 });
-
-const noSubscription = () => () => undefined;
-
-/** The dialog's own search store: none before the reader has agreed to the notice. */
-function useSearchState(store: StoreApi<CoverSearchState> | null): CoverSearchState | null {
-  const snapshot = () => store?.getState() ?? null;
-  return useSyncExternalStore(store?.subscribe ?? noSubscription, snapshot);
-}
 
 function imageOf(list: DataTransfer | null): File | undefined {
   return Array.from(list?.files ?? []).find((file) => file.type.startsWith('image/'));
@@ -229,15 +211,16 @@ function HitCard({ hit, index, onChoose }: { hit: CoverHit; index: number; onCho
   );
 }
 
+/** The notice takes the focus when it is there: the dialog's content comes after its opening. */
+const focusOnMount = (node: HTMLElement | null) => node?.focus();
+
 function Notice({
   textId,
-  ref,
   onAgree,
   onAgreeForGood,
   onBack,
 }: {
   textId: string;
-  ref: Ref<HTMLDivElement>;
   onAgree: () => void;
   onAgreeForGood: () => void;
   onBack: () => void;
@@ -245,7 +228,7 @@ function Notice({
   const button = { minHeight: 44 };
   return (
     <Box
-      ref={ref}
+      ref={focusOnMount}
       tabIndex={-1}
       data-testid="cover-search-notice"
       sx={{ maxWidth: 520, mx: 'auto', py: 1, outline: 'none', overflowWrap: 'anywhere' }}
@@ -310,10 +293,9 @@ export default function CoverSearchDialog({
   const layout = useLayout();
   const online = useOnline();
 
+  const prefs = useAppStores().coverSearchPrefs;
   const noticeSeen = useCoverSearchPrefs((s) => s.noticeSeen);
-  const setNoticeSeen = useCoverSearchPrefs((s) => s.setNoticeSeen);
   const engine = useCoverSearchPrefs((s) => s.engine);
-  const setEngine = useCoverSearchPrefs((s) => s.setEngine);
   const chosenCountry = useDiscoverPrefs((s) => s.country);
   const [agreedOnce, setAgreedOnce] = useState(false);
   const agreed = noticeSeen || agreedOnce;
@@ -330,28 +312,36 @@ export default function CoverSearchDialog({
     wordsNow.current = words;
   });
 
-  // One store per opening; closing it aborts whatever it still asks.
-  const [store, setStore] = useState<StoreApi<CoverSearchState> | null>(null);
+  // One store per opening; it asks nothing until `search`.
+  const [store] = useState(() =>
+    createCoverSearchStore({ isbn, country: coverCountry(chosenCountry) }),
+  );
+  // Closing the dialog aborts whatever is still asked. A microtask later, so that React's
+  // development check, which takes effects down and up again at once, does not close it.
+  const open = useRef(false);
   useEffect(() => {
-    if (!agreed) return;
-    const next = createCoverSearchStore({ isbn, country: coverCountry(chosenCountry) });
-    setStore(next);
-    return () => next.getState().close();
-  }, [agreed, isbn, chosenCountry]);
+    open.current = true;
+    return () => {
+      open.current = false;
+      queueMicrotask(() => {
+        if (!open.current) store.getState().close();
+      });
+    };
+  }, [store]);
   // The first search: once agreed, and online (opened offline, when the connection is back).
   useEffect(() => {
-    if (store && online && store.getState().query === null) {
+    if (agreed && online && store.getState().query === null) {
       store.getState().search(wordsNow.current);
     }
-  }, [store, online]);
-  const search = useSearchState(store);
+  }, [store, agreed, online]);
+  const search = useStore(store);
 
-  const hits = search?.hits ?? [];
-  const searched = search !== null && search.query !== null;
-  const searching = search?.searching ?? false;
+  const hits = search.hits;
+  const searched = search.query !== null;
+  const searching = search.searching;
   const failed = searched && search.failure !== null;
   const states = searched ? (Object.keys(search.sources) as CoverSource[]) : [];
-  const silent = states.filter((source) => search!.sources[source] === 'failed');
+  const silent = states.filter((source) => search.sources[source] === 'failed');
   const nothingAsked =
     searched && states.every((s) => ['idle', 'skipped'].includes(search.sources[s]));
   const empty = searched && !searching && !failed && hits.length === 0;
@@ -361,11 +351,10 @@ export default function CoverSearchDialog({
     spoken = t('bookshelf_cover_search_words_needed', [t('search')]);
   } else if (searched && !failed) spoken = t('bookshelf_cover_search_count', [hits.length]);
 
-  // ---- focus: the notice, then the first result (or what says why there is none). Not taken
-  // from the reader, who may be typing or in the web part by then.
+  // ---- focus: the first result (or what says why there is none). Not taken from the reader,
+  // who may be typing or in the web part by then.
   const wish = useRef<{ from: Element | null } | null>({ from: null });
   const bodyRef = useRef<HTMLDivElement>(null);
-  const noticeRef = useRef<HTMLDivElement>(null);
   const listRef = useRef<HTMLUListElement>(null);
   const offlineRef = useRef<HTMLDivElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
@@ -375,13 +364,12 @@ export default function CoverSearchDialog({
   const settled =
     !searching ||
     (hits.some((hit) => hit.kind === 'text') &&
-      SHOPS.every((shop) => search!.sources[shop] !== 'loading'));
+      SHOPS.every((shop) => search.sources[shop] !== 'loading'));
   useEffect(() => {
     const want = wish.current;
-    if (!want) return;
+    if (!want || !agreed) return;
     let target: HTMLElement | null | undefined;
-    if (!agreed) target = noticeRef.current;
-    else if (!online) target = offlineRef.current;
+    if (!online) target = offlineRef.current;
     else if (hits.length > 0 && settled) {
       target = listRef.current?.querySelector<HTMLElement>('[data-hit-index="0"]');
     } else if (failed) target = errorRef.current;
@@ -401,21 +389,23 @@ export default function CoverSearchDialog({
   };
 
   const agree = (forGood: boolean) => {
-    if (forGood) setNoticeSeen(true);
-    else setAgreedOnce(true);
+    // The button goes: the focus stays in the dialog, or Escape would not reach it.
+    bodyRef.current?.focus();
     wishFocus();
+    if (forGood) prefs.getState().setNoticeSeen(true);
+    else setAgreedOnce(true);
   };
 
   const submit = (event: React.FormEvent) => {
     event.preventDefault();
     event.stopPropagation(); // not the book's form, which this is inside for React
-    if (!store || !online) return;
+    if (!online) return;
     wishFocus();
     store.getState().search(words.trim());
   };
   const retry = () => {
     wishFocus();
-    store?.getState().retry();
+    store.getState().retry();
   };
 
   // ---- paste
@@ -499,8 +489,16 @@ export default function CoverSearchDialog({
       </Stack>
       <Box
         ref={bodyRef}
+        tabIndex={-1}
         aria-busy={searching}
-        sx={{ flex: 1, overflowY: 'auto', overflowX: 'hidden', px: { xs: 1.5, sm: 3 }, pb: 3 }}
+        sx={{
+          flex: 1,
+          overflowY: 'auto',
+          overflowX: 'hidden',
+          px: { xs: 1.5, sm: 3 },
+          pb: 3,
+          outline: 'none',
+        }}
       >
         <span role="status" style={visuallyHidden} data-testid="cover-search-status">
           {spoken}
@@ -508,7 +506,6 @@ export default function CoverSearchDialog({
         {!agreed ? (
           <Notice
             textId={noticeId}
-            ref={noticeRef}
             onAgree={() => agree(false)}
             onAgreeForGood={() => agree(true)}
             onBack={onClose}
@@ -640,7 +637,7 @@ export default function CoverSearchDialog({
                   select
                   label={t('bookshelf_cover_search_engine')}
                   value={engine}
-                  onChange={(event) => setEngine(event.target.value as WebEngine)}
+                  onChange={(event) => prefs.getState().setEngine(event.target.value as WebEngine)}
                   slotProps={{ select: { native: true } }}
                   sx={{ flex: '1 1 160px', maxWidth: { sm: 220 }, '& select': { minHeight: 24 } }}
                 >

@@ -98,7 +98,8 @@ export async function mockCoverSources(page: Page): Promise<SourcesMock> {
             ? json(route, {
                 docs: numbers().map((n) => ({
                   key: `/works/OL${n}W`,
-                  title: n === 1 ? 'Dune, the first book of a very long saga of the desert' : 'Dune',
+                  title:
+                    n === 1 ? 'Dune, the first book of a very long saga of the desert' : 'Dune',
                   author_name: ['Frank Herbert'],
                   cover_i: 100 + n,
                 })),

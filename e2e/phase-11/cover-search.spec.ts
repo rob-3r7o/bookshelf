@@ -189,9 +189,9 @@ for (const vp of [
       expect(mock.asked.slice(before).filter((r) => SHOP_HOSTS.includes(r.host as never))).toEqual(
         [],
       );
-      expect(mock.asked.find((r, i) => i >= before && r.host === 'itunes.apple.com')!.url).toContain(
-        'term=Dune+Herbert+Messiah',
-      );
+      expect(
+        mock.asked.find((r, i) => i >= before && r.host === 'itunes.apple.com')!.url,
+      ).toContain('term=Dune+Herbert+Messiah');
       await expect(cards(page).first()).toBeFocused();
 
       // Through the grid, and the third cover (Apple's first) is chosen.
@@ -417,7 +417,7 @@ test('"Search the web" opens the chosen engine in a new tab, with the words of t
     page.getByTestId('cover-search-link').click(),
   ]);
   await expect(tab).toHaveURL('https://www.bing.com/images/search?q=Emma+book+cover');
-  expect(await tab.evaluate(() => window.opener)).toBeNull();
+  expect(await tab.evaluate(() => window.opener === null)).toBe(true);
   expect(referer).toBeUndefined();
   await tab.close();
   await expect(dialog(page)).toBeVisible();
@@ -434,15 +434,12 @@ test.describe('360 px', () => {
       await fakeClipboard(page);
       const mock = await mockCoverSources(page);
       mock.failing.add('itunes.apple.com');
-      await page.goto('/book/new');
-      await page.waitForFunction(() => window.__bookshelf !== undefined);
-      await page.getByTestId('field-isbn').locator('input').fill(ISBN);
+      await openForm(page);
       await page.getByTestId('cover-add').click();
       await page.getByTestId('cover-option-search').click();
       const notice = page.getByTestId('cover-search-notice');
       await expect(notice).toBeVisible();
-      const larger = () =>
-        page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+      const larger = () => page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
       // Every button is large enough to hit.
       const smallButtons = () =>
         dialog(page)
