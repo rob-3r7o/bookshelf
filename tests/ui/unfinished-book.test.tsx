@@ -13,7 +13,6 @@ import {
 import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { EditBookScreen, NewBookScreen } from '../../src/ui/add-book-screen/add-book-screen';
-import { useFlushDraft } from '../../src/ui/add-book-screen/use-kept-form';
 import { HomeScreen } from '../../src/ui/home-screen/home-screen';
 import { MemoryFormStorage } from '../helpers/form-storage';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
@@ -21,7 +20,9 @@ import { makeBook } from './helpers/books';
 import { setViewportWidth } from './helpers/viewport';
 
 vi.mock('../../src/ui/add-book-screen/widgets/cover-view-edit', () => ({
-  CoverViewEdit: () => <button onClick={useFlushDraft()}>to another site</button>,
+  CoverViewEdit: ({ onLeaving }: { onLeaving: () => void }) => (
+    <button onClick={onLeaving}>to another site</button>
+  ),
 }));
 
 let lib: TestLibrary;
