@@ -361,6 +361,8 @@ test.describe('the flow and the history', () => {
     await page.goForward();
     await expect(page).toHaveURL(formUrl);
     await expect(title(page)).toHaveValue('Edition 3 of the work');
+    // While the cover is on its way, Save asks whether to wait for it.
+    await expect(coverImage(page)).toBeVisible();
     await page.getByTestId('save-button').click();
     await expect(page).toHaveURL(/\/book\/1$/);
     await page.goBack();

@@ -1,9 +1,16 @@
 // Snackbar notifier hook (provider: snackbar-provider.tsx).
 import { createContext, useContext } from 'react';
 
+export interface SnackbarAction {
+  label: string;
+  onClick: () => void;
+}
+
 export interface SnackbarOptions {
   /** Optional action button, e.g. "Undo". */
-  action?: { label: string; onClick: () => void };
+  action?: SnackbarAction;
+  /** Another one, before it: a message that asks. */
+  secondAction?: SnackbarAction;
   /** Milliseconds before it closes by itself (default 5000). */
   durationMs?: number;
 }
@@ -18,8 +25,11 @@ export interface NotifyOptions extends SnackbarOptions {
 }
 
 export interface Notifier {
-  /** Shows the message now, or after the ones queued before it (or at once with `replace`). */
-  notify: (message: string, options?: NotifyOptions) => void;
+  /**
+   * Shows the message now, or after the ones queued before it (or at once with `replace`). Returns
+   * what takes it back.
+   */
+  notify: (message: string, options?: NotifyOptions) => () => void;
 }
 
 export const SnackbarContext = createContext<Notifier | null>(null);

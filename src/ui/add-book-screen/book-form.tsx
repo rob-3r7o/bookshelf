@@ -10,10 +10,20 @@
 //  - The draft is read-only while a save runs; the buttons stay focusable (aria-disabled), so
 //    focus is not lost.
 //  - Unsaved edits ask before leaving (decision 7); Ctrl/Cmd+Enter saves from anywhere in the form.
+//  - They also survive the app being closed (plans/phase-11.md decision 8, use-kept-form.ts), until
+//    they are saved or discarded.
 // Layout: one column on phones; from 900 px the cover is a sticky left column.
 // Deviations (see also the widgets): the screen title for a duplicate is "Duplicate book"; a tag
 // that was typed but not added is added when saving (Dart lost it); the Enter key never submits.
-import { Box, Button, CircularProgress, IconButton, InputAdornment, Stack } from '@mui/material';
+import {
+  Alert,
+  Box,
+  Button,
+  CircularProgress,
+  IconButton,
+  InputAdornment,
+  Stack,
+} from '@mui/material';
 import AddIcon from '@mui/icons-material/Add';
 import BookIcon from '@mui/icons-material/Book';
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
@@ -33,8 +43,10 @@ import { useEffect, useMemo, useRef, useState, type ReactNode, type Ref } from '
 import { useNavigate } from 'react-router';
 import { useStore, type StoreApi } from 'zustand';
 import { BookStatus } from '../../core/constants/enums/book-status';
-import { t, type StringKey } from '../../core/i18n/en';
+import { t } from '../../core/i18n/en';
 import type { EditBookState, SaveOptions, SaveResult } from '../../logic/cubit/edit-book-cubit';
+import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
+import { hasUnsaved } from '../../logic/unfinished/keep-form';
 import { seriesNames } from '../../logic/series';
 import { useLibrary } from '../app-shell/app-stores';
 import { focusAfter } from '../common/focus-after';
@@ -42,14 +54,16 @@ import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useSnackbar } from '../app-shell/snackbar-context';
-import { UnsavedChangesDialog } from '../app-shell/unsaved-changes-dialog';
+import { DiscardChangesDialog, UnsavedChangesDialog } from '../app-shell/unsaved-changes-dialog';
 import { useGoBack } from '../app-shell/use-go-back';
 import { useRepository } from '../app-shell/use-repository';
+import { useUnfinishedBook } from '../app-shell/use-unfinished-book';
 import { useUnsavedChangesGuard } from '../app-shell/use-unsaved-changes';
 import { ConflictDialog, type ConflictKind } from './conflict-dialog';
 import { PendingCoverDialog } from './pending-cover-dialog';
 import type { ScannerDialog } from '../barcode-scanner-screen/scanner-dialog';
-import { ab } from './strings';
+import { ab, FORM_TITLE } from './strings';
+import { useKeptForm } from './use-kept-form';
 import { BookRatingBar } from './widgets/book-rating-bar';
 import { BookStatusRow } from './widgets/book-status-row';
 import { BookTextField } from './widgets/book-text-field';
@@ -57,14 +71,6 @@ import { BookTypeDropdown } from './widgets/book-type-dropdown';
 import { CoverViewEdit } from './widgets/cover-view-edit';
 import { ReadingRow } from './widgets/reading-row';
 import { TagsTextField } from './widgets/tags-text-field';
-
-export type FormMode = 'new' | 'edit' | 'duplicate';
-
-const TITLE: Record<FormMode, StringKey> = {
-  new: 'add_new_book',
-  edit: 'edit_book',
-  duplicate: 'duplicate_book',
-};
 
 /** Dart `Constants.maxLongTextLength`. */
 const MAX_LONG_TEXT = 50000;
@@ -122,6 +128,8 @@ export function BookForm({
   mode,
   bookId,
   backFallback,
+  sourceId = bookId,
+  continued = null,
   onReload,
 }: {
   store: StoreApi<EditBookState>;
@@ -130,6 +138,10 @@ export function BookForm({
   bookId: number | null;
   /** Where Back goes when the page was opened directly. */
   backFallback: string;
+  /** The book in the address: also the one a duplicate is made of. */
+  sourceId?: number | null;
+  /** The form was open when the app was closed, and goes on. */
+  continued?: UnfinishedForm | null;
   /** Edit mode: discard the draft and open the stored book again. */
   onReload?: () => Promise<void>;
 }) {
@@ -145,10 +157,16 @@ export function BookForm({
 
   const draft = useStore(store, (s) => s.draft);
   const saving = useStore(store, (s) => s.saving);
-  const dirty = useStore(store, (s) => s.dirty);
+  const unsaved = useStore(store, hasUnsaved);
+  const texts = useStore(store, (s) => s.texts);
   const actions = store.getState();
+  const { formToken, flushDraft, endDraft } = useKeptForm({
+    store,
+    mode,
+    bookId: sourceId,
+    continued,
+  });
 
-  const [tagText, setTagText] = useState('');
   const [Scanner, setScanner] = useState<typeof ScannerDialog | null>(null);
   const [scannerOpen, setScannerOpen] = useState(false);
   const scanButton = useRef<HTMLButtonElement>(null);
@@ -206,7 +224,7 @@ export function BookForm({
   // Text typed in the tag field and not added yet is an unsaved change too.
   // A running save or reload counts too: even a clean form (e.g. a duplicate saved unchanged)
   // must not be left while its write is under way.
-  const guard = useUnsavedChangesGuard(dirty || tagText.trim() !== '' || coverPreparing || locked);
+  const guard = useUnsavedChangesGuard(unsaved || coverPreparing || locked);
   // Once Save (or a reload) has started there is no "Discard": the save cannot be taken back
   // once it writes, so leaving is simply refused until it ends (a successful save then leaves
   // by itself; a failed one keeps the form).
@@ -215,14 +233,14 @@ export function BookForm({
     if (locked && blockerState === 'blocked') guard.blocker.reset?.();
   }, [locked, blockerState, guard.blocker]);
 
-  // Typed but not parsed yet: "-" is a year being typed, "007" pages shown as typed.
-  const [pagesText, setPagesText] = useState(draft.pages === null ? '' : String(draft.pages));
-  const [yearText, setYearText] = useState(
-    draft.publicationYear === null ? '' : String(draft.publicationYear),
-  );
-  const [seriesNumberText, setSeriesNumberText] = useState(
-    draft.seriesNumber === null ? '' : String(draft.seriesNumber),
-  );
+  /** Asks before another unfinished book takes the place of what was typed here. */
+  const [replacing, setReplacing] = useState<(() => void) | null>(null);
+  const replaceWith = async (open: () => void) => {
+    setReplacing(null);
+    await endDraft();
+    guard.allowLeaving();
+    open();
+  };
   const [invalid, setInvalid] = useState<'title' | 'author' | null>(null);
   const [conflict, setConflict] = useState<ConflictKind | null>(null);
   const [overwriting, setOverwriting] = useState(false);
@@ -232,7 +250,18 @@ export function BookForm({
   const authorRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
 
+  const unfinishedBook = useUnfinishedBook({
+    inForm: true,
+    onDiscarded: (event) => event && focusAfter(event, titleRef.current),
+    onContinue: (open) => {
+      if (locked) return;
+      if (unsaved || coverPreparing) setReplacing(() => open);
+      else void replaceWith(open);
+    },
+  });
+
   function finish(result: Extract<SaveResult, { kind: 'saved' }>) {
+    void endDraft();
     if (unmounted.current) return;
     guard.allowLeaving();
     if (mode === 'edit') goBack();
@@ -275,14 +304,15 @@ export function BookForm({
       if (unmounted.current) return;
     }
     // A tag that was typed but not added (Enter) would be lost: add it now.
-    if (tagText.trim() !== '') {
-      store.getState().addTag(tagText);
-      setTagText('');
+    const { tag } = store.getState().texts;
+    if (tag.trim() !== '') {
+      store.getState().addTag(tag);
+      store.getState().setTexts({ tag: '' });
     }
     const result =
       kind === 'save'
-        ? await store.getState().save(repo, Date.now, opts)
-        : await store.getState().overwrite(repo, Date.now, opts);
+        ? await store.getState().save(repo, Date.now, { ...opts, formToken })
+        : await store.getState().overwrite(repo, Date.now, { ...opts, formToken });
     if (kind === 'overwrite') setOverwriting(false);
     switch (result.kind) {
       case 'saved':
@@ -327,7 +357,7 @@ export function BookForm({
   return (
     <>
       <ScreenAppBar
-        title={t(TITLE[mode])}
+        title={t(FORM_TITLE[mode])}
         back="always"
         backFallback={backFallback}
         actions={
@@ -341,6 +371,12 @@ export function BookForm({
           />
         }
       />
+      {unfinishedBook}
+      {continued?.wasDeleted ? (
+        <Alert severity="info" sx={{ maxWidth: 944, mx: 'auto', mt: 1.5 }}>
+          {t('bookshelf_unfinished_deleted')}
+        </Alert>
+      ) : null}
       <Box
         component="form"
         noValidate
@@ -361,7 +397,13 @@ export function BookForm({
         }}
       >
         <Box sx={{ position: { md: 'sticky' }, top: { md: 80 }, minWidth: 0 }}>
-          <CoverViewEdit store={store} bookId={bookId} onPrepare={prepareCover} locked={locked} />
+          <CoverViewEdit
+            store={store}
+            bookId={bookId}
+            onPrepare={prepareCover}
+            locked={locked}
+            onLeaving={flushDraft}
+          />
         </Box>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>
@@ -377,7 +419,7 @@ export function BookForm({
               maxLength={255}
               lines="wrap"
               autoCapitalize="sentences"
-              autoFocus={mode !== 'edit'}
+              autoFocus={mode !== 'edit' || continued !== null}
               readOnly={locked}
               error={invalid === 'title'}
               inputRef={titleRef}
@@ -434,9 +476,9 @@ export function BookForm({
                 <BookTextField
                   label={t('bookshelf_series_number')}
                   icon={<FormatListNumberedIcon color="primary" />}
-                  value={seriesNumberText}
+                  value={texts.seriesNumber}
                   onChange={(v) => {
-                    setSeriesNumberText(v);
+                    actions.setTexts({ seriesNumber: v });
                     actions.setSeriesNumber(v);
                   }}
                   maxLength={7}
@@ -525,9 +567,9 @@ export function BookForm({
               <BookTextField
                 label={t('enter_pages')}
                 icon={<DescriptionIcon color="primary" />}
-                value={pagesText}
+                value={texts.pages}
                 onChange={(v) => {
-                  setPagesText(v);
+                  actions.setTexts({ pages: v });
                   actions.setPages(v);
                 }}
                 maxLength={10}
@@ -540,9 +582,9 @@ export function BookForm({
               <BookTextField
                 label={t('enter_publication_year')}
                 icon={<CalendarMonthIcon color="primary" />}
-                value={yearText}
+                value={texts.year}
                 onChange={(v) => {
-                  setYearText(v);
+                  actions.setTexts({ year: v });
                   actions.setPublicationYear(v);
                 }}
                 maxLength={5}
@@ -612,8 +654,8 @@ export function BookForm({
             <TagsTextField
               tags={draft.tags}
               allTags={allTags}
-              text={tagText}
-              onTextChange={setTagText}
+              text={texts.tag}
+              onTextChange={(tag) => actions.setTexts({ tag })}
               onAdd={(v) => actions.addTag(v)}
               onRemove={(v) => actions.removeTag(v)}
               readOnly={locked}
@@ -667,7 +709,14 @@ export function BookForm({
         </Stack>
       </Box>
 
-      {!locked && <UnsavedChangesDialog blocker={guard.blocker} />}
+      {!locked && (
+        <UnsavedChangesDialog blocker={guard.blocker} onDiscard={() => void endDraft()} />
+      )}
+      <DiscardChangesDialog
+        open={replacing !== null && !locked}
+        onKeep={() => setReplacing(null)}
+        onDiscard={() => replacing && void replaceWith(replacing)}
+      />
       <PendingCoverDialog
         open={coverChoice !== null}
         onClose={() => {
@@ -696,6 +745,7 @@ export function BookForm({
           // until the reload ends, so nothing typed meanwhile is silently replaced.
           setReloading(true);
           (onReload?.() ?? Promise.resolve())
+            .then(endDraft)
             .catch((error: unknown) => {
               console.error('Reloading the book failed', error);
               notifier.notify(t('bookshelf_load_failed'));
@@ -710,6 +760,7 @@ export function BookForm({
         }}
         onLeave={() => {
           // The book is gone: its page and the edit page both are dead ends.
+          void endDraft();
           guard.allowLeaving();
           void navigate(paths.home, { replace: true });
         }}

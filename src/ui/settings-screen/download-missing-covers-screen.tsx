@@ -2,8 +2,17 @@
 // logic/missing-covers-store.ts and goes on while this screen is left; here is only what it shows.
 // Deviations (plans/phase-5a.md contract 9): it never navigates by itself, a finished run offers
 // "Go to books"; a run can be cancelled, pauses at Open Library's limit and while offline, and
-// says how long a large one takes; Start is also offered when the run came from an import.
-import { Box, Button, LinearProgress, Stack, Typography } from '@mui/material';
+// says how long a large one takes; Start is also offered when the run came from an import. A
+// switch lets the run ask online bookshops too (plans/phase-11.md, decision 4).
+import {
+  Box,
+  Button,
+  FormControlLabel,
+  LinearProgress,
+  Stack,
+  Switch,
+  Typography,
+} from '@mui/material';
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { plural, t } from '../../core/i18n/en';
@@ -17,6 +26,7 @@ import { Repository } from '../../resources/repository';
 import {
   useAppLibrary,
   useAppStores,
+  useCoverSearchPrefs,
   useLibrary,
   useLibraryJobs,
   useMissingCovers,
@@ -169,7 +179,9 @@ function DownloadedCovers({ ids }: { ids: readonly number[] }) {
 }
 
 export function DownloadMissingCoversScreen() {
-  const { missingCovers } = useAppStores();
+  const { missingCovers, coverSearchPrefs } = useAppStores();
+  const askShops = useCoverSearchPrefs((s) => s.shopsForMissing);
+  const shopsHintId = useId();
   const phase = useMissingCovers((s) => s.phase);
   const progress = useMissingCovers((s) => s.progress);
   /** Contract 9: a restore ends a run when it commits, so none is started meanwhile. */
@@ -240,6 +252,21 @@ export function DownloadMissingCoversScreen() {
         sx={{ maxWidth: 640, p: 2, overflowWrap: 'anywhere' }}
       >
         <Typography>{t('download_missing_covers_explanation')}</Typography>
+        {/* Turning it on is the agreement to what the text says; it may be turned off at any time. */}
+        <FormControlLabel
+          sx={{ mt: 1, mx: 0, minHeight: 48, maxWidth: '100%' }}
+          control={
+            <Switch
+              checked={askShops}
+              onChange={(_, on) => coverSearchPrefs.getState().setShopsForMissing(on)}
+              slotProps={{ input: { role: 'switch', 'aria-describedby': shopsHintId } }}
+            />
+          }
+          label={t('bookshelf_covers_shops')}
+        />
+        <Typography id={shopsHintId} variant="body2" color="text.secondary">
+          {t('bookshelf_covers_shops_hint')}
+        </Typography>
         {many > 100 && (
           <Typography sx={{ mt: 1 }} data-testid="covers-expected">
             {t('bookshelf_covers_expected_time', [plural('minute', expectedMinutes(many))])}

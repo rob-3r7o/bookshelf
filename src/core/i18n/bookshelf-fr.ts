@@ -36,6 +36,14 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_unsaved_changes_body: 'Vos modifications ne sont pas enregistrées et seront perdues.',
   bookshelf_unsaved_discard: 'Abandonner',
   bookshelf_unsaved_keep: 'Continuer à modifier',
+  // The book form that was open when the app was closed.
+  bookshelf_unfinished_form: "Vous n'avez pas fini de saisir un livre",
+  bookshelf_unfinished_not_saved: 'Pas encore enregistré\u00a0: {}',
+  bookshelf_unfinished_continue: 'Continuer',
+  bookshelf_unfinished_discard: 'Abandonner',
+  bookshelf_unfinished_discarded: 'Livre non enregistré abandonné',
+  bookshelf_unfinished_deleted:
+    'Ce livre a été supprimé. Si vous enregistrez, il est ajouté comme nouveau livre.',
   bookshelf_remove_cover: 'Retirer la couverture',
   bookshelf_not_found: "Ce livre n'existe pas (il a peut-être été supprimé).",
   bookshelf_go_home: 'Retour à vos livres',
@@ -167,6 +175,50 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_cover_editions_no_id:
     "Pour trouver d'autres éditions, saisissez d'abord un ISBN ou un ID Open Library pour ce livre.",
   bookshelf_cover_editions_finding: 'Recherche du livre',
+  // Search online for the cover (P11-2)
+  bookshelf_cover_search_notice_title: 'Avant de chercher',
+  bookshelf_cover_search_notice_sent:
+    "Pour trouver des couvertures, Bookshelf envoie l'ISBN du livre, et son titre et son auteur ou les mots que vous saisissez, à\u00a0:",
+  bookshelf_cover_search_notice_web:
+    'Un moteur de recherche (DuckDuckGo, Google ou Bing) ne reçoit vos mots que lorsque vous appuyez sur son bouton.',
+  bookshelf_cover_search_notice_ip:
+    'Comme tout site web, ils peuvent aussi voir votre adresse Internet (adresse IP).',
+  bookshelf_cover_search_field: 'Titre, auteur ou ISBN',
+  bookshelf_cover_search_searching: 'Recherche de couvertures',
+  bookshelf_cover_search_count: 'Couvertures trouvées\u00a0: {}',
+  bookshelf_cover_search_results: 'Résultats de la recherche',
+  bookshelf_cover_search_more: 'Afficher plus de couvertures',
+  bookshelf_cover_search_same_isbn: 'Même ISBN',
+  bookshelf_cover_search_some_failed: 'Aucune réponse de\u00a0: {}.',
+  bookshelf_cover_search_failed:
+    "La recherche n'a pas fonctionné. Vérifiez votre connexion à Internet et réessayez.",
+  bookshelf_cover_search_offline:
+    'Vous êtes hors ligne. La recherche nécessite une connexion à Internet. Vous pouvez quand même coller une image.',
+  bookshelf_cover_search_none:
+    "Aucune couverture trouvée. Essayez d'autres mots ou cherchez sur le web ci-dessous.",
+  bookshelf_cover_search_words_needed:
+    'Saisissez un titre, un auteur ou un ISBN, puis appuyez sur «\u00a0{}\u00a0».',
+  bookshelf_cover_search_web_title: 'Introuvable\u00a0? Cherchez sur le web',
+  bookshelf_cover_search_web_how:
+    "Cherchez des images dans un nouvel onglet. Copiez l'image voulue (l'image, pas son adresse), revenez ici et appuyez sur «\u00a0{}\u00a0».",
+  bookshelf_cover_search_engine: 'Moteur de recherche',
+  bookshelf_cover_search_web_open: 'Chercher avec {}',
+  bookshelf_cover_search_new_tab: 'ouvre un nouvel onglet',
+  bookshelf_cover_search_paste: 'Coller la couverture',
+  bookshelf_cover_search_drop_hint:
+    'Vous pouvez aussi coller avec le clavier ou déposer une image ici.',
+  bookshelf_cover_search_paste_empty:
+    "Il n'y a aucune image à coller. Copiez d'abord une image, puis appuyez sur «\u00a0{}\u00a0».",
+  bookshelf_cover_search_paste_refused:
+    "Le navigateur n'a pas permis à Bookshelf de voir ce que vous avez copié. Appuyez de nouveau sur «\u00a0{}\u00a0» et autorisez-le.",
+  bookshelf_cover_search_paste_unsupported:
+    "Ce navigateur ne peut pas coller avec ce bouton. Enregistrez l'image sur votre appareil, puis choisissez «\u00a0{}\u00a0» dans les options de couverture. Sur un ordinateur, vous pouvez appuyer sur Ctrl+V ici.",
+  bookshelf_cover_search_paste_address:
+    "Vous avez copié une adresse web et ce site ne permet pas à Bookshelf de prendre l'image. Copiez l'image elle-même, pas son adresse.",
+  bookshelf_cover_search_unusable:
+    'Cette image ne peut pas être utilisée comme couverture. Veuillez en choisir une autre.',
+  bookshelf_cover_search_download_failed:
+    'Impossible de télécharger la couverture. Vérifiez votre connexion à Internet et réessayez.',
   bookshelf_stats_loading: 'Chargement des statistiques',
   bookshelf_stats_updating: 'Mise à jour des statistiques…',
   bookshelf_stats_retry: 'Recharger les statistiques',
@@ -422,6 +474,9 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_covers_remaining: 'Restants\u00a0: {}',
   bookshelf_covers_continue_now: 'Continuer maintenant',
   bookshelf_covers_go_to_books: 'Voir les livres',
+  bookshelf_covers_shops: 'Demander aussi à Amazon, Penguin Random House et Casa del Libro',
+  bookshelf_covers_shops_hint:
+    "Pour les livres dont Open Library n'a pas la couverture. Leurs ISBN sont envoyés à ces librairies, qui voient aussi votre adresse IP.",
   bookshelf_covers_expected_time: 'Cela prendra au moins {}.',
   bookshelf_covers_nothing:
     "Aucun livre sans couverture n'a d'ISBN ni d'édition Open Library permettant d'en chercher une.",

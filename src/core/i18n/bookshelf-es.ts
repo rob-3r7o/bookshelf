@@ -36,6 +36,14 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_unsaved_changes_body: 'Tus cambios no están guardados y se perderán.',
   bookshelf_unsaved_discard: 'Descartar',
   bookshelf_unsaved_keep: 'Seguir editando',
+  // The book form that was open when the app was closed.
+  bookshelf_unfinished_form: 'No terminaste de introducir un libro',
+  bookshelf_unfinished_not_saved: 'Aún sin guardar: {}',
+  bookshelf_unfinished_continue: 'Continuar',
+  bookshelf_unfinished_discard: 'Descartar',
+  bookshelf_unfinished_discarded: 'Libro sin guardar descartado',
+  bookshelf_unfinished_deleted:
+    'Este libro se ha eliminado. Si guardas, se añade como libro nuevo.',
   bookshelf_remove_cover: 'Quitar portada',
   bookshelf_not_found: 'Este libro no existe (puede que se haya eliminado).',
   bookshelf_go_home: 'Volver a tus libros',
@@ -164,6 +172,48 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_cover_editions_no_id:
     'Para buscar otras ediciones, introduce antes un ISBN o un ID de Open Library para este libro.',
   bookshelf_cover_editions_finding: 'Buscando el libro',
+  // Search online for the cover (P11-2)
+  bookshelf_cover_search_notice_title: 'Antes de buscar',
+  bookshelf_cover_search_notice_sent:
+    'Para encontrar portadas, Bookshelf envía el ISBN del libro y su título y autor, o las palabras que escribas, a:',
+  bookshelf_cover_search_notice_web:
+    'Un buscador web (DuckDuckGo, Google o Bing) recibe tus palabras solo cuando pulsas su botón.',
+  bookshelf_cover_search_notice_ip:
+    'Como cualquier sitio web, también pueden ver tu dirección de internet (dirección IP).',
+  bookshelf_cover_search_field: 'Título, autor o ISBN',
+  bookshelf_cover_search_searching: 'Buscando portadas',
+  bookshelf_cover_search_count: 'Portadas encontradas: {}',
+  bookshelf_cover_search_results: 'Resultados de la búsqueda',
+  bookshelf_cover_search_more: 'Mostrar más portadas',
+  bookshelf_cover_search_same_isbn: 'Mismo ISBN',
+  bookshelf_cover_search_some_failed: 'Sin respuesta de: {}.',
+  bookshelf_cover_search_failed:
+    'La búsqueda no ha funcionado. Comprueba tu conexión a internet e inténtalo de nuevo.',
+  bookshelf_cover_search_offline:
+    'Estás sin conexión. Para buscar se necesita internet. Aun así puedes pegar una imagen.',
+  bookshelf_cover_search_none:
+    'No se han encontrado portadas. Prueba con otras palabras o busca en la web más abajo.',
+  bookshelf_cover_search_words_needed: 'Escribe un título, un autor o un ISBN y pulsa «{}».',
+  bookshelf_cover_search_web_title: '¿No la encuentras? Busca en la web',
+  bookshelf_cover_search_web_how:
+    'Busca imágenes en una pestaña nueva. Copia la imagen que quieras (la imagen, no su dirección), vuelve aquí y pulsa «{}».',
+  bookshelf_cover_search_engine: 'Buscador',
+  bookshelf_cover_search_web_open: 'Buscar con {}',
+  bookshelf_cover_search_new_tab: 'se abre en una pestaña nueva',
+  bookshelf_cover_search_paste: 'Pegar portada',
+  bookshelf_cover_search_drop_hint:
+    'También puedes pegar con el teclado o arrastrar aquí una imagen.',
+  bookshelf_cover_search_paste_empty:
+    'No hay ninguna imagen que pegar. Copia primero una imagen y pulsa «{}».',
+  bookshelf_cover_search_paste_refused:
+    'El navegador no ha dejado a Bookshelf ver lo que has copiado. Pulsa «{}» otra vez y permítelo.',
+  bookshelf_cover_search_paste_unsupported:
+    'Este navegador no puede pegar con este botón. Guarda la imagen en tu dispositivo y elige «{}» en las opciones de portada. En un ordenador puedes pulsar Ctrl+V aquí.',
+  bookshelf_cover_search_paste_address:
+    'Has copiado una dirección web y ese sitio no deja que Bookshelf tome la imagen. Copia la imagen, no su dirección.',
+  bookshelf_cover_search_unusable: 'Esta imagen no se puede usar como portada. Elige otra.',
+  bookshelf_cover_search_download_failed:
+    'No se ha podido descargar la portada. Comprueba tu conexión a internet e inténtalo de nuevo.',
   bookshelf_stats_loading: 'Cargando estadísticas',
   bookshelf_stats_updating: 'Actualizando estadísticas…',
   bookshelf_stats_retry: 'Volver a cargar las estadísticas',
@@ -418,6 +468,9 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_covers_remaining: 'Pendientes: {}',
   bookshelf_covers_continue_now: 'Continuar ahora',
   bookshelf_covers_go_to_books: 'Ir a los libros',
+  bookshelf_covers_shops: 'Preguntar también a Amazon, Penguin Random House y Casa del Libro',
+  bookshelf_covers_shops_hint:
+    'Para los libros sin portada en Open Library. Sus ISBN se envían a estas librerías, que también ven tu dirección IP.',
   bookshelf_covers_expected_time: 'Esto tardará al menos {}.',
   bookshelf_covers_nothing:
     'Ningún libro sin portada tiene un ISBN o una edición de Open Library con los que buscarla.',

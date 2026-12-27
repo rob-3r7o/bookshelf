@@ -61,6 +61,10 @@ import {
   createBackupReminderStore,
   type BackupReminderState,
 } from '../../logic/backup-reminder-store';
+import {
+  createCoverSearchPrefs,
+  type CoverSearchPrefsState,
+} from '../../logic/covers/cover-search-prefs';
 import { createDiscoverPrefs, type DiscoverPrefsState } from '../../logic/discover/discover-prefs';
 import { createLibraryJobStore, type LibraryJobState } from '../../logic/library-job-store';
 import {
@@ -68,6 +72,11 @@ import {
   type MissingCoversState,
 } from '../../logic/missing-covers-store';
 import type { PrefOptions } from '../../logic/persist';
+import {
+  createUnfinishedStore,
+  type UnfinishedState,
+} from '../../logic/unfinished/unfinished-store';
+import type { FormStorage } from '../../resources/form-storage';
 import { Repository } from '../../resources/repository';
 import { createCoverCache, type CoverCache } from '../common/cover-cache';
 import type { ListKind } from '../../logic/sort/sort-state';
@@ -97,23 +106,32 @@ export interface AppStores {
   backupReminder: StoreApi<BackupReminderState>;
   /** The reader's choices for Discover; its pages have a store of their own, made when they open. */
   discoverPrefs: StoreApi<DiscoverPrefsState>;
+  /** The book form that was open when the app was closed. */
+  unfinished: StoreApi<UnfinishedState>;
+  /** The reader's choices for the cover search, device only. */
+  coverSearchPrefs: StoreApi<CoverSearchPrefsState>;
   /** Whether the welcome screen may still be shown. */
   welcome: StoreApi<WelcomeState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
   sort: Readonly<Record<ListKind, StoreApi<SortBlocState>>>;
 }
 
-/** `olSearchFetch` / `olEditionsFetch` replace the network requests of the Open Library screens (tests). */
+/**
+ * `olSearchFetch` / `olEditionsFetch` replace the network requests of the Open Library screens, and
+ * `formStorage` the browser's storage for the unfinished form (tests).
+ */
 export function createAppStores(
   lib: Library,
   prefOptions?: PrefOptions,
   olSearchFetch?: SearchFetch,
   olEditionsFetch?: EditionsFetch,
+  formStorage?: FormStorage,
 ): AppStores {
   const prefs: PrefOptions = { backup: lib.settings, ...prefOptions };
   const library = createLibraryStore(lib);
   const challenges = createChallengeStore(lib);
   const backupReminder = createBackupReminderStore(lib, prefs);
+  const coverSearchPrefs = createCoverSearchPrefs(prefs);
   return {
     library,
     challenges,
@@ -132,10 +150,15 @@ export function createAppStores(
     jobs: createLibraryJobStore(lib, backupReminder),
     missingCovers: createMissingCoversStore(lib.events, async () => {
       const { browserMissingCoversDeps } = await import('../../logic/download-missing-covers');
-      return browserMissingCoversDeps(new Repository(lib), lib.events);
+      return browserMissingCoversDeps(new Repository(lib), lib.events, {
+        on: () => coverSearchPrefs.getState().shopsForMissing,
+        subscribe: (listener) => coverSearchPrefs.subscribe(listener),
+      });
     }),
     backupReminder,
     discoverPrefs: createDiscoverPrefs(prefs),
+    unfinished: createUnfinishedStore(lib, formStorage),
+    coverSearchPrefs,
     welcome: createWelcomeBloc(prefs),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
@@ -204,5 +227,7 @@ export const useMissingCovers = <T>(selector: (state: MissingCoversState) => T):
   useStore(useAppStores().missingCovers, selector);
 export const useDiscoverPrefs = <T>(selector: (state: DiscoverPrefsState) => T): T =>
   useStore(useAppStores().discoverPrefs, selector);
+export const useCoverSearchPrefs = <T>(selector: (state: CoverSearchPrefsState) => T): T =>
+  useStore(useAppStores().coverSearchPrefs, selector);
 export const useBackupReminder = <T>(selector: (state: BackupReminderState) => T): T =>
   useStore(useAppStores().backupReminder, selector);

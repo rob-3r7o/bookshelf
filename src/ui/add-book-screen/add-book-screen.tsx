@@ -7,24 +7,28 @@
 // until saved, and the draft remembers the revision it started from so a stale save is caught
 // (contract 3). /book/new also opens prefilled from Open Library (P3-7): the mapped fields are in
 // the URL, the cover and the description download after the form opens (contract 4).
+// A form that was open when the app was closed goes on at the same addresses (plans/phase-11.md
+// decision 8): the entry in the history then names it, and nothing is read again for it.
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
 import { useEffect, useState } from 'react';
-import { Link, useLocation, useParams } from 'react-router';
-import { t, type StringKey } from '../../core/i18n/en';
+import { Link, useLocation, useNavigate, useParams } from 'react-router';
+import { t } from '../../core/i18n/en';
 import { duplicateDraftSource } from '../../logic/actions/book-actions';
 import { createEditBookDraft, type PendingDownloads } from '../../logic/cubit/edit-book-cubit';
 import { readSuggestionParams } from '../../logic/discover/suggestion-prefill';
 import { createOpenLibraryDownloader } from '../../logic/open-library/downloader';
 import { fromPrefillParams } from '../../logic/open-library/prefill-params';
+import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import { useAppStores } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useSnackbar } from '../app-shell/snackbar-context';
+import { useUnfinishedBook, type ContinuedArrival } from '../app-shell/use-unfinished-book';
 import { useRepository } from '../app-shell/use-repository';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
 import { parseBookId } from '../book-screen/parse-book-id';
-import { BookForm, type FormMode } from './book-form';
-import { ab } from './strings';
+import { BookForm } from './book-form';
+import { ab, FORM_TITLE } from './strings';
 import { useBookSnapshot, type BookSnapshot } from './use-book-snapshot';
 
 /**
@@ -46,7 +50,53 @@ const suggestedDescription =
  */
 export function NewBookScreen() {
   const { search } = useLocation();
-  return <NewBookSession key={search} search={search} />;
+  return (
+    <FormPage>
+      <NewBookSession key={search} search={search} />
+    </FormPage>
+  );
+}
+
+/** The form that is continued, if this visit is for one; else `children`. */
+function FormPage({ children }: { children: React.ReactNode }) {
+  const id = (useLocation().state as Partial<ContinuedArrival> | null)?.continued;
+  return (
+    <ContinuedOr key={id ?? ''} id={id}>
+      {children}
+    </ContinuedOr>
+  );
+}
+
+function ContinuedOr({ id, children }: { id: string | undefined; children: React.ReactNode }) {
+  const { unfinished } = useAppStores();
+  // Kept, as the store forgets it when the form ends, which is before the page is left.
+  const [form] = useState(() => {
+    const { continued } = unfinished.getState();
+    return continued !== null && continued.id === id ? continued.form : null;
+  });
+  return form ? <ContinuedSession form={form} /> : children;
+}
+
+function ContinuedSession({ form }: { form: UnfinishedForm }) {
+  const repo = useRepository();
+  const navigate = useNavigate();
+  const [store] = useState(() => createEditBookDraft({ kind: 'unfinished', form }));
+  const { mode, bookId } = form;
+  useEffect(() => store.getState().start(), [store]);
+  return (
+    <BookForm
+      store={store}
+      mode={mode}
+      bookId={mode === 'edit' ? bookId : null}
+      sourceId={bookId}
+      continued={form}
+      backFallback={bookId === null ? paths.home : paths.book(bookId)}
+      onReload={async () => {
+        await repo.getBookSnapshot(bookId!); // when this fails, the form stays
+        await navigate(paths.bookEdit(bookId!), { replace: true });
+      }}
+    />
+  );
 }
 
 function NewBookSession({ search }: { search: string }) {
@@ -100,11 +150,20 @@ function NewBookSession({ search }: { search: string }) {
 }
 
 /** Shell shown while a book loads or when it cannot be opened. */
-function FormShell({ mode, children }: { mode: FormMode; children: React.ReactNode }) {
-  const title: StringKey = mode === 'edit' ? 'edit_book' : 'duplicate_book';
+function FormShell({
+  mode,
+  notice,
+  children,
+}: {
+  mode: FormMode;
+  notice?: React.ReactNode;
+  children: React.ReactNode;
+}) {
+  const title = FORM_TITLE[mode];
   return (
     <>
       <ScreenAppBar title={t(title)} back="always" />
+      {notice}
       <Box sx={{ p: 3, display: 'flex', justifyContent: 'center' }}>{children}</Box>
     </>
   );
@@ -112,7 +171,7 @@ function FormShell({ mode, children }: { mode: FormMode; children: React.ReactNo
 
 function NotFound({ mode }: { mode: FormMode }) {
   return (
-    <FormShell mode={mode}>
+    <FormShell mode={mode} notice={useUnfinishedBook({ inForm: true })}>
       <Box data-testid="book-not-found" sx={{ textAlign: 'center' }}>
         <Typography sx={{ mb: 2 }}>{t('bookshelf_not_found')}</Typography>
         <Button component={Link} to={paths.home} variant="contained">
@@ -125,7 +184,7 @@ function NotFound({ mode }: { mode: FormMode }) {
 
 function LoadFailed({ mode }: { mode: FormMode }) {
   return (
-    <FormShell mode={mode}>
+    <FormShell mode={mode} notice={useUnfinishedBook({ inForm: true })}>
       <Box data-testid="book-load-error" sx={{ textAlign: 'center' }}>
         <Typography sx={{ mb: 2 }}>{t('bookshelf_load_failed')}</Typography>
         <Button component={Link} to={paths.home} variant="contained">
@@ -149,7 +208,11 @@ export function EditBookScreen() {
   const { id: param } = useParams();
   const id = parseBookId(param);
   if (id === null) return <NotFound mode="edit" />;
-  return <EditLoader key={id} id={id} />;
+  return (
+    <FormPage>
+      <EditLoader key={id} id={id} />
+    </FormPage>
+  );
 }
 
 function EditLoader({ id }: { id: number }) {
@@ -197,7 +260,11 @@ export function DuplicateBookScreen() {
   const { id: param } = useParams();
   const id = parseBookId(param);
   if (id === null) return <NotFound mode="duplicate" />;
-  return <DuplicateLoader key={id} id={id} />;
+  return (
+    <FormPage>
+      <DuplicateLoader key={id} id={id} />
+    </FormPage>
+  );
 }
 
 function DuplicateLoader({ id }: { id: number }) {
@@ -254,6 +321,7 @@ function DuplicateSession({
       store={store}
       mode="duplicate"
       bookId={null}
+      sourceId={snapshot.book.id}
       backFallback={paths.book(snapshot.book.id!)}
     />
   );

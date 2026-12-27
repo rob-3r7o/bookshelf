@@ -18,11 +18,33 @@ export function UnsavedChangesDialog({
   /** Called when the user confirms leaving, before the navigation proceeds. */
   onDiscard?: () => void;
 }) {
-  const open = blocker.state === 'blocked';
+  return (
+    <DiscardChangesDialog
+      open={blocker.state === 'blocked'}
+      onKeep={() => blocker.state === 'blocked' && blocker.reset()}
+      onDiscard={() => {
+        if (blocker.state !== 'blocked') return;
+        onDiscard?.();
+        blocker.proceed();
+      }}
+    />
+  );
+}
+
+/** The same question where the page is not left. */
+export function DiscardChangesDialog({
+  open,
+  onKeep,
+  onDiscard,
+}: {
+  open: boolean;
+  onKeep: () => void;
+  onDiscard: () => void;
+}) {
   return (
     <Dialog
       open={open}
-      onClose={() => blocker.state === 'blocked' && blocker.reset()}
+      onClose={onKeep}
       aria-labelledby="unsaved-title"
       aria-describedby="unsaved-body"
     >
@@ -33,17 +55,10 @@ export function UnsavedChangesDialog({
         </DialogContentText>
       </DialogContent>
       <DialogActions>
-        <Button autoFocus onClick={() => blocker.state === 'blocked' && blocker.reset()}>
+        <Button autoFocus onClick={onKeep}>
           {t('bookshelf_unsaved_keep')}
         </Button>
-        <Button
-          color="error"
-          onClick={() => {
-            if (blocker.state !== 'blocked') return;
-            onDiscard?.();
-            blocker.proceed();
-          }}
-        >
+        <Button color="error" onClick={onDiscard}>
           {t('bookshelf_unsaved_discard')}
         </Button>
       </DialogActions>

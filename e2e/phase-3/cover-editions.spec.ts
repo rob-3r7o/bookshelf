@@ -120,8 +120,7 @@ for (const vp of VIEWPORTS) {
       await expect(
         page.getByRole('menuitem', { name: 'Load cover from your device' }),
       ).toBeFocused();
-      await page.keyboard.press('ArrowDown');
-      await page.keyboard.press('ArrowDown');
+      for (let i = 0; i < 3; i++) await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: ITEM })).toBeFocused();
       await page.keyboard.press('Enter');
 

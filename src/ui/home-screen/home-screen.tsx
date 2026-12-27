@@ -19,6 +19,7 @@ import {
 import { LIST_PARAM, listSlug, resolveActiveList } from '../app-shell/routes';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout, useLowWindow } from '../app-shell/use-layout';
+import { useUnfinishedBook } from '../app-shell/use-unfinished-book';
 import { BookCollection } from '../books-screen/book-collection';
 import { BackupReminderBanner } from './backup-reminder-banner';
 import { useBackupReminderBanner } from './use-backup-reminder-banner';
@@ -93,9 +94,13 @@ export function HomeScreen() {
 
   // The list waits for the backup reminder's answer, so that its banner never pushes it down.
   const banner = useBackupReminderBanner(status === 'ready', total);
+  // A banner goes away with its button: the focus goes to the list's tab.
+  const focusTab = () => document.getElementById(activeTabId)?.focus();
+  const unfinishedBook = useUnfinishedBook({ drawn: banner.listReady, onDiscarded: focusTab });
+  // One at a time: the unfinished book is more urgent.
+  const showsReminder = banner.show && !unfinishedBook;
   const laterBackup = () => {
-    // The banner goes away with its button: the focus goes to the list's tab.
-    document.getElementById(activeTabId)?.focus();
+    focusTab();
     backupReminder.getState().snooze();
   };
 
@@ -157,7 +162,8 @@ export function HomeScreen() {
           ))}
         </Tabs>
       </Box>
-      {banner.show ? <BackupReminderBanner onLater={laterBackup} /> : null}
+      {unfinishedBook}
+      {showsReminder ? <BackupReminderBanner onLater={laterBackup} /> : null}
       {filterCount > 0 ? (
         <Box
           data-testid="filters-active"
@@ -200,7 +206,7 @@ export function HomeScreen() {
             totalCount={listBooks.length}
             selectable
             focusKey={`home:${active}`}
-            above={`${banner.show} ${filterCount > 0}`}
+            above={`${unfinishedBook !== null} ${showsReminder} ${filterCount > 0}`}
             empty={
               listBooks.length === 0 ? (
                 <ThisListIsEmpty />
