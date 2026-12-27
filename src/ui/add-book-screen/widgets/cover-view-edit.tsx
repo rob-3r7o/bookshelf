@@ -45,7 +45,7 @@ import { useStore, type StoreApi } from 'zustand';
 import { t } from '../../../core/i18n/en';
 import { encodeBlurHash } from '../../../core/helpers/blur-hash-encode';
 import type { CoverJobAnswer } from '../../../logic/covers/cover-job';
-import type { CoverSource } from '../../../logic/covers/types';
+import type { CoverProblems } from '../cover-search-dialog';
 import type { EditBookState } from '../../../logic/cubit/edit-book-cubit';
 import { downloadCover, type CoverTarget } from '../../../logic/open-library/download-cover';
 import { hasCoverWorkLead } from '../../../logic/open-library/resolve-cover-work';
@@ -241,29 +241,22 @@ export function CoverViewEdit({
     }
   }
 
-  /** Runs a user's cover action and reports what went wrong. */
+  /** Runs a user's cover action and reports what went wrong, in Open Library's words if none. */
   async function runCover(
     job: (signal: AbortSignal) => Promise<CoverJobAnswer>,
-    source: CoverSource = 'openlibrary',
+    problems?: CoverProblems,
   ) {
     // A user's cover action: it supersedes the prefill's download and any earlier request.
     const result = await store.getState().runCoverJob(job, { userAction: true });
     if (!alive.current) return;
-    const openLibrary = source === 'openlibrary';
     if (result.kind === 'not-found') {
-      notifier.notify(
-        t(openLibrary ? 'cover_not_found_in_ol' : 'bookshelf_cover_search_unusable'),
-        { replace: true },
-      );
+      notifier.notify(problems?.unusable ?? t('cover_not_found_in_ol'), { replace: true });
     } else if (result.kind === 'failed') {
       const failure = {
         reason: (result.reason ?? 'bad-data') as ServiceFailure,
         offline: result.offline,
       };
-      notifier.notify(
-        t(openLibrary ? olFailureKey(failure) : 'bookshelf_cover_search_download_failed'),
-        { replace: true },
-      );
+      notifier.notify(problems?.downloadFailed ?? t(olFailureKey(failure)), { replace: true });
     }
   }
 
@@ -583,9 +576,9 @@ export function CoverViewEdit({
             <CoverSearchDialog
               {...search}
               onClose={closeSearch}
-              onChoose={(job, source) => {
+              onChoose={(job, problems) => {
                 closeSearch();
-                void runCover(job, source);
+                void runCover(job, problems);
               }}
               onPicture={(picture) => {
                 setSearch(null); // the crop editor takes the focus, and gives it back

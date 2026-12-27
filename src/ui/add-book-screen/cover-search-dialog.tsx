@@ -24,6 +24,7 @@ import {
 } from '@mui/material';
 import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from 'react';
 import { useStore } from 'zustand';
+import { tc } from '../../core/i18n/cover-search';
 import { t } from '../../core/i18n/en';
 import { readClipboardCover } from '../../logic/covers/clipboard-cover';
 import { coverJobFor, type CoverJobAnswer } from '../../logic/covers/cover-job';
@@ -42,14 +43,26 @@ import { useLayout } from '../app-shell/use-layout';
 import { InlineBanner } from '../common/inline-banner';
 import { useOnline } from '../common/use-online';
 
+/** What to say when the chosen picture brings no cover: the form's own texts speak of Open Library. */
+export interface CoverProblems {
+  unusable: string;
+  downloadFailed: string;
+}
+
 export interface CoverSearchDialogProps {
   /** The draft's, as they were when the dialog was opened. */
   isbn: string | null;
   title: string;
   author: string;
   onClose: () => void;
-  /** The chosen cover, for the form's `runCoverJob`. */
-  onChoose: (job: (signal: AbortSignal) => Promise<CoverJobAnswer>, source: CoverSource) => void;
+  /**
+   * The chosen cover, for the form's `runCoverJob`. The problems are given for any source but Open
+   * Library: the form has no room for their texts, which are this dialog's.
+   */
+  onChoose: (
+    job: (signal: AbortSignal) => Promise<CoverJobAnswer>,
+    problems?: CoverProblems,
+  ) => void;
   /** A pasted or dropped picture, for the crop editor. */
   onPicture: (picture: Blob) => void;
   /** The reader is about to leave for the search engine. */
@@ -72,7 +85,7 @@ const ENGINE_NAMES: Record<WebEngine, string> = {
 };
 const MAX_WORDS = 256;
 /** Covers by words shown before "Show more": the web search below stays within reach. */
-const BY_WORDS_SHOWN = 12;
+const BY_WORDS_SHOWN = 8;
 
 type PasteProblem = Extract<ClipboardCover, { kind: 'none' }>['why'];
 
@@ -187,7 +200,7 @@ function HitCard({ hit, index, onChoose }: { hit: CoverHit; index: number; onCho
       </Typography>
       {hit.kind === 'shop' ? (
         <Typography component="span" color="text.secondary" sx={{ px: 0.5, fontSize: '0.8125rem' }}>
-          {t('bookshelf_cover_search_same_isbn')}
+          {tc('bookshelf_cover_search_same_isbn')}
         </Typography>
       ) : (
         <>
@@ -239,9 +252,9 @@ function Notice({
     >
       <Box id={textId}>
         <Typography component="h3" variant="subtitle1" sx={{ fontWeight: 'bold', mb: 1 }}>
-          {t('bookshelf_cover_search_notice_title')}
+          {tc('bookshelf_cover_search_notice_title')}
         </Typography>
-        <Typography>{t('bookshelf_cover_search_notice_sent')}</Typography>
+        <Typography>{tc('bookshelf_cover_search_notice_sent')}</Typography>
         <Box component="ul" sx={{ my: 1, ps: 3 }}>
           {NOTICE_NAMES.map((name) => (
             <Typography component="li" key={name}>
@@ -249,8 +262,8 @@ function Notice({
             </Typography>
           ))}
         </Box>
-        <Typography sx={{ mb: 1 }}>{t('bookshelf_cover_search_notice_web')}</Typography>
-        <Typography>{t('bookshelf_cover_search_notice_ip')}</Typography>
+        <Typography sx={{ mb: 1 }}>{tc('bookshelf_cover_search_notice_web')}</Typography>
+        <Typography>{tc('bookshelf_cover_search_notice_ip')}</Typography>
       </Box>
       <Stack spacing={1} sx={{ mt: 3 }}>
         <Button variant="contained" onClick={onAgreeForGood} sx={button}>
@@ -269,16 +282,16 @@ function Notice({
 
 /** What "Paste cover" could not do, in words that say what to do instead. */
 function pasteProblemText(why: PasteProblem): string {
-  const button = t('bookshelf_cover_search_paste');
+  const button = tc('bookshelf_cover_search_paste');
   switch (why) {
     case 'empty':
-      return t('bookshelf_cover_search_paste_empty', [button]);
+      return tc('bookshelf_cover_search_paste_empty', [button]);
     case 'refused':
-      return t('bookshelf_cover_search_paste_refused', [button]);
+      return tc('bookshelf_cover_search_paste_refused', [button]);
     case 'unsupported':
-      return t('bookshelf_cover_search_paste_unsupported', [t('load_cover_from_phone')]);
+      return tc('bookshelf_cover_search_paste_unsupported', [t('load_cover_from_phone')]);
     case 'address':
-      return t('bookshelf_cover_search_paste_address');
+      return tc('bookshelf_cover_search_paste_address');
   }
 }
 
@@ -350,10 +363,10 @@ export default function CoverSearchDialog({
     searched && states.every((s) => ['idle', 'skipped'].includes(search.sources[s]));
   const empty = searched && !searching && !failed && hits.length === 0;
   let spoken = '';
-  if (searching) spoken = t('bookshelf_cover_search_searching');
+  if (searching) spoken = tc('bookshelf_cover_search_searching');
   else if (empty && nothingAsked) {
-    spoken = t('bookshelf_cover_search_words_needed', [t('search')]);
-  } else if (searched && !failed) spoken = t('bookshelf_cover_search_count', [hits.length]);
+    spoken = tc('bookshelf_cover_search_words_needed', [t('search')]);
+  } else if (searched && !failed) spoken = tc('bookshelf_cover_search_count', [hits.length]);
 
   // ---- focus: the first result (or what says why there is none). Not taken from the reader,
   // who may be typing or in the web part by then.
@@ -429,6 +442,16 @@ export default function CoverSearchDialog({
     setAll(false);
     store.getState().retry();
   };
+  const choose = (hit: CoverHit) =>
+    onChoose(
+      coverJobFor(hit),
+      hit.source === 'openlibrary'
+        ? undefined
+        : {
+            unusable: tc('bookshelf_cover_search_unusable'),
+            downloadFailed: tc('bookshelf_cover_search_download_failed'),
+          },
+    );
 
   // ---- paste
   const [reading, setReading] = useState(false);
@@ -539,7 +562,7 @@ export default function CoverSearchDialog({
               <TextField
                 fullWidth
                 type="search"
-                label={t('bookshelf_cover_search_field')}
+                label={tc('bookshelf_cover_search_field')}
                 value={words}
                 onChange={(event) => setWords(event.target.value)}
                 inputRef={fieldRef}
@@ -563,17 +586,17 @@ export default function CoverSearchDialog({
               />
             </Box>
             <LinearProgress
-              aria-label={t('bookshelf_cover_search_searching')}
+              aria-label={tc('bookshelf_cover_search_searching')}
               sx={{ my: 1, visibility: searching ? 'visible' : 'hidden' }}
             />
 
             {!online ? (
               <InlineBanner ref={offlineRef} severity="info" data-testid="cover-search-offline">
-                {t('bookshelf_cover_search_offline')}
+                {tc('bookshelf_cover_search_offline')}
               </InlineBanner>
             ) : failed ? (
               <InlineBanner ref={errorRef} data-testid="cover-search-error" onRetry={retry}>
-                {t('bookshelf_cover_search_failed')}
+                {tc('bookshelf_cover_search_failed')}
               </InlineBanner>
             ) : null}
 
@@ -581,7 +604,7 @@ export default function CoverSearchDialog({
               <Box
                 component="ul"
                 ref={listRef}
-                aria-label={t('bookshelf_cover_search_results')}
+                aria-label={tc('bookshelf_cover_search_results')}
                 sx={{
                   listStyle: 'none',
                   m: 0,
@@ -594,11 +617,7 @@ export default function CoverSearchDialog({
               >
                 {visible.map((hit, index) => (
                   <li key={hit.key} style={{ minWidth: 0 }}>
-                    <HitCard
-                      hit={hit}
-                      index={index}
-                      onChoose={() => onChoose(coverJobFor(hit), hit.source)}
-                    />
+                    <HitCard hit={hit} index={index} onChoose={() => choose(hit)} />
                   </li>
                 ))}
               </Box>
@@ -612,7 +631,7 @@ export default function CoverSearchDialog({
                 data-testid="cover-search-more"
                 sx={{ ...action, mt: 1.5 }}
               >
-                {t('bookshelf_cover_search_more')}
+                {tc('bookshelf_cover_search_more')}
               </Button>
             ) : null}
 
@@ -625,8 +644,8 @@ export default function CoverSearchDialog({
               >
                 <Typography sx={{ fontWeight: 'bold' }}>
                   {nothingAsked
-                    ? t('bookshelf_cover_search_words_needed', [t('search')])
-                    : t('bookshelf_cover_search_none')}
+                    ? tc('bookshelf_cover_search_words_needed', [t('search')])
+                    : tc('bookshelf_cover_search_none')}
                 </Typography>
               </Box>
             ) : null}
@@ -638,7 +657,7 @@ export default function CoverSearchDialog({
                 data-testid="cover-search-silent"
                 sx={{ mt: 1.5 }}
               >
-                {t('bookshelf_cover_search_some_failed', [
+                {tc('bookshelf_cover_search_some_failed', [
                   silent.map((source) => SOURCE_NAMES[source]).join(', '),
                 ])}
               </Typography>
@@ -662,15 +681,15 @@ export default function CoverSearchDialog({
                 variant="subtitle1"
                 sx={{ fontWeight: 'bold' }}
               >
-                {t('bookshelf_cover_search_web_title')}
+                {tc('bookshelf_cover_search_web_title')}
               </Typography>
               <Typography variant="body2" color="text.secondary" sx={{ mb: 2, maxWidth: '65ch' }}>
-                {t('bookshelf_cover_search_web_how', [t('bookshelf_cover_search_paste')])}
+                {tc('bookshelf_cover_search_web_how', [tc('bookshelf_cover_search_paste')])}
               </Typography>
               <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1.5, alignItems: 'stretch' }}>
                 <TextField
                   select
-                  label={t('bookshelf_cover_search_engine')}
+                  label={tc('bookshelf_cover_search_engine')}
                   value={engine}
                   onChange={(event) => prefs.getState().setEngine(event.target.value as WebEngine)}
                   slotProps={{ select: { native: true } }}
@@ -693,8 +712,8 @@ export default function CoverSearchDialog({
                   data-testid="cover-search-link"
                   sx={{ ...action, flex: '1 1 200px', textAlign: 'center' }}
                 >
-                  {t('bookshelf_cover_search_web_open', [ENGINE_NAMES[engine]])}
-                  <span style={visuallyHidden}> ({t('bookshelf_cover_search_new_tab')})</span>
+                  {tc('bookshelf_cover_search_web_open', [ENGINE_NAMES[engine]])}
+                  <span style={visuallyHidden}> ({tc('bookshelf_cover_search_new_tab')})</span>
                 </Button>
                 <Button
                   variant="contained"
@@ -704,7 +723,7 @@ export default function CoverSearchDialog({
                   data-testid="cover-search-paste"
                   sx={{ ...action, flex: '1 1 160px' }}
                 >
-                  {t('bookshelf_cover_search_paste')}
+                  {tc('bookshelf_cover_search_paste')}
                 </Button>
               </Box>
               {reading ? <LinearProgress sx={{ mt: 1 }} /> : null}
@@ -717,7 +736,7 @@ export default function CoverSearchDialog({
               ) : null}
               {layout !== 'phone' ? (
                 <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
-                  {t('bookshelf_cover_search_drop_hint')}
+                  {tc('bookshelf_cover_search_drop_hint')}
                 </Typography>
               ) : null}
             </Box>

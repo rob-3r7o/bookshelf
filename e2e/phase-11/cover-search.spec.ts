@@ -363,14 +363,14 @@ test('closing while the sources are still answering leaves the form as it was', 
   await expect(page.getByTestId('cover-add')).toBeFocused();
 });
 
-test('covers by words come 12 at first; "Search the web" is near', async ({ page }) => {
+test('covers by words come 8 at first; "Search the web" is near', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });
   const mock = await mockCoverSources(page);
   mock.count = 24;
   await openForm(page);
   await openAndAgree(page);
   await expect(status(page)).toHaveText('Covers found: 50');
-  await expect(cards(page)).toHaveCount(14);
+  await expect(cards(page)).toHaveCount(10);
   // From the top of the results to the web search: a few screens, not a dozen.
   const screens = await page.evaluate(() => {
     const web = document.querySelector<HTMLElement>('[data-testid="cover-search-web"]')!;
@@ -383,10 +383,10 @@ test('covers by words come 12 at first; "Search the web" is near', async ({ page
   await more.focus();
   await page.keyboard.press('Enter');
   await expect(cards(page)).toHaveCount(50);
-  await expect(cards(page).nth(14)).toBeFocused();
+  await expect(cards(page).nth(10)).toBeFocused();
   await field(page).press('Enter');
   await expect(status(page)).toHaveText('Covers found: 50');
-  await expect(cards(page)).toHaveCount(14);
+  await expect(cards(page)).toHaveCount(10);
 });
 
 test('a shop that answers late goes after the cards shown, which do not move', async ({ page }) => {
