@@ -88,6 +88,7 @@ const clipboard = (...items: Record<string, string>[]) => ({
   ),
 });
 const ADDRESS = 'https://pictures.example/cover.jpg';
+const OWN = 'https://openlibrary.org/images/cover.jpg';
 
 describe('readClipboardCover', () => {
   it('reads in the very first step, inside the click', () => {
@@ -104,9 +105,9 @@ describe('readClipboardCover', () => {
     expect(net.urls()).toEqual([]);
   });
 
-  it('fetches the picture of one https address, without referrer and cookies', async () => {
-    const net = fakeFetch({ [ADDRESS]: () => picture(1) });
-    const fake = clipboard({ 'text/plain': `  ${ADDRESS}\n` });
+  it.each([ADDRESS, OWN])('fetches %s without referrer and cookies', async (address) => {
+    const net = fakeFetch({ [address]: () => picture(1) });
+    const fake = clipboard({ 'text/plain': `  ${address}\n` });
     const result = await readClipboardCover({ clipboard: fake, fetch: net.fetch, decode });
     expect(result.kind === 'image' && result.blob.size).toBe(1000);
     expect(net.asked[0]!.init).toMatchObject({

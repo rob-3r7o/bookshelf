@@ -1,8 +1,9 @@
 // The shops asked by ISBN (plans/phase-11.md, decisions 2 to 4), with made-up answers.
-import { beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   firstShopCover,
   forgetPenguinAnswer,
+  PENGUIN_RETRY_MS,
   shopCovers,
   shopsFor,
   type ShopDeps,
@@ -26,6 +27,7 @@ import {
 } from './helpers';
 
 beforeEach(forgetPenguinAnswer);
+afterEach(() => vi.restoreAllMocks());
 
 function shops(routes: Record<string, () => Answer | Promise<Answer>>) {
   const net = fakeFetch(routes);
@@ -124,11 +126,33 @@ describe("Penguin's picture for no book", () => {
     ['fails', () => status(500)],
     ['has no connection', () => 'offline' as const],
     ['answers with a page', () => new Response('<html>'.repeat(200))],
-  ])('when the question %s the picture is shown, but not sure, and asked again', async (_, no) => {
-    const { deps, urls } = shops({ [PENGUIN]: () => picture(1), [NO_BOOK]: no });
+  ])('when the question %s the picture is shown, but not sure, for 5 minutes', async (_, no) => {
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1000);
+    let down = true;
+    const { deps, urls } = shops({
+      [PENGUIN]: () => picture(1),
+      [NO_BOOK]: () => (down ? no() : picture(9)),
+    });
+    const questions = () => urls().filter((url) => url === NO_BOOK).length;
     expect(await penguin(deps)).toMatchObject({ kind: 'found', sure: false });
-    await penguin(deps);
-    expect(urls().filter((url) => url === NO_BOOK)).toHaveLength(2);
+    down = false;
+    now.mockReturnValue(1000 + PENGUIN_RETRY_MS - 1);
+    expect(await penguin(deps)).toMatchObject({ kind: 'found', sure: false });
+    expect(questions()).toBe(1);
+    now.mockReturnValue(1000 + PENGUIN_RETRY_MS);
+    expect(await penguin(deps)).toMatchObject({ kind: 'found', sure: true });
+    expect(questions()).toBe(2);
+  });
+
+  it('a failed question is not repeated for the next books of an automatic run', async () => {
+    // The first route that matches answers: the question's own comes first.
+    const run = shops({
+      [NO_BOOK]: () => status(500),
+      'https://images.penguinrandomhouse.com/cover/': () => picture(1),
+    });
+    for (const isbn of [DUNE, '9780306406157', '9780547928227'])
+      expect(await firstShopCover(isbn, run.deps)).toEqual({ kind: 'not-found' });
+    expect(run.urls().filter((url) => url === NO_BOOK)).toHaveLength(1);
   });
 
   it('one question for searches at the same time', async () => {
