@@ -759,6 +759,9 @@ export const en = {
   bookshelf_covers_remaining: 'Remaining: {}',
   bookshelf_covers_continue_now: 'Continue now',
   bookshelf_covers_go_to_books: 'Go to books',
+  bookshelf_covers_shops: 'Also ask Amazon, Penguin Random House and Casa del Libro',
+  bookshelf_covers_shops_hint:
+    'For books Open Library has no cover for. Their ISBNs are sent to these shops, which also see your IP address.',
   bookshelf_covers_expected_time: 'This will take at least {}.',
   bookshelf_covers_nothing:
     'No book without a cover has an ISBN or an Open Library edition to look it up by.',

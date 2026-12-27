@@ -410,6 +410,9 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_covers_remaining: 'Rimanenti: {}',
   bookshelf_covers_continue_now: 'Continua adesso',
   bookshelf_covers_go_to_books: 'Vai ai libri',
+  bookshelf_covers_shops: 'Chiedi anche ad Amazon, Penguin Random House e Casa del Libro',
+  bookshelf_covers_shops_hint:
+    'Per i libri di cui Open Library non ha la copertina. I loro ISBN vengono inviati a queste librerie, che vedono anche il tuo indirizzo IP.',
   bookshelf_covers_expected_time: 'Ci vorranno almeno {}.',
   bookshelf_covers_nothing:
     "Nessun libro senza copertina ha un ISBN o un'edizione di Open Library con cui cercarla.",

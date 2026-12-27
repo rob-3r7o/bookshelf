@@ -437,6 +437,9 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_covers_remaining: 'Verbleibend: {}',
   bookshelf_covers_continue_now: 'Jetzt fortsetzen',
   bookshelf_covers_go_to_books: 'Zu den Büchern',
+  bookshelf_covers_shops: 'Auch Amazon, Penguin Random House und Casa del Libro fragen',
+  bookshelf_covers_shops_hint:
+    'Für Bücher, zu denen Open Library kein Titelbild hat. Ihre ISBNs werden an diese Shops gesendet, die auch deine IP-Adresse sehen.',
   bookshelf_covers_expected_time: 'Das dauert mindestens {}.',
   bookshelf_covers_nothing:
     'Kein Buch ohne Titelbild hat eine ISBN oder eine Open-Library-Ausgabe, über die man eines finden könnte.',
