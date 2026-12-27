@@ -68,6 +68,22 @@ describe('the limit of 15 MB, counted while the body is read', () => {
     expect((await readLimited(response))?.length).toBe(MAX_COVER_BYTES);
   });
 
+  /** A response without a stream, as some browsers give. */
+  function whole(size: number, headers: Record<string, string> = {}) {
+    const arrayBuffer = vi.fn(() => Promise.resolve(new ArrayBuffer(size)));
+    const response = { body: null, headers: new Headers(headers), arrayBuffer };
+    return { response: response as unknown as Response, arrayBuffer };
+  }
+
+  it('holds for a response without a stream too', async () => {
+    expect(await readLimited(whole(MAX_COVER_BYTES + 1).response)).toBeNull();
+    expect((await readLimited(whole(100).response))?.length).toBe(100);
+    // What says it is too large is not even read.
+    const said = whole(100, { 'content-length': String(MAX_COVER_BYTES + 1) });
+    expect(await readLimited(said.response)).toBeNull();
+    expect(said.arrayBuffer).not.toHaveBeenCalled();
+  });
+
   it('is what a download fails with, whatever the host', async () => {
     const { response } = pieces(16, { 'content-type': 'image/jpeg' });
     const { fetch } = fakeFetch({ 'https://covers.openlibrary.org': () => response });
@@ -115,6 +131,14 @@ describe('what goes with a request', () => {
         service.tryJson('https://itunes.apple.com/x', {}, JSON.parse, 'https://itunes.apple.com'),
       ),
     ).toMatchObject(quiet);
+  });
+
+  it('no cookie and no referrer for a picture on openlibrary.org itself', async () => {
+    const address = 'https://openlibrary.org/images/cover.jpg';
+    expect(
+      await sent((service) => service.tryGetCoverImage(address, {}, 'https://openlibrary.org')),
+    ).toMatchObject(quiet);
+    expect(await sent((service) => service.getCover('9780441013593'))).toMatchObject(quiet);
   });
 
   it("Open Library's own JSON is asked as before", async () => {

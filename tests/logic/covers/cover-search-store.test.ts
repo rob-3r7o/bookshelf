@@ -3,7 +3,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { createCoverSearchStore } from '../../../src/logic/covers/cover-search-store';
 import { forgetPenguinAnswer } from '../../../src/logic/covers/shop-covers';
-import { OpenLibraryService } from '../../../src/resources/open-library-service';
 import {
   AMAZON,
   CASA,
@@ -50,7 +49,7 @@ function search(routes: Routes = {}, isbn: string | null = DUNE) {
   });
   const store = createCoverSearchStore(
     { isbn, country: 'it' },
-    { fetch: net.fetch, decode, digest, service: new OpenLibraryService({ fetch: net.fetch }) },
+    { fetch: net.fetch, decode, digest },
   );
   const state = () => store.getState();
   const keys = () => state().hits.map((hit) => hit.key);

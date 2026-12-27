@@ -208,6 +208,24 @@ describe('the switch on', () => {
     expect(t.toShops()).toHaveLength(1);
   });
 
+  it("pauses at Open Library's limit as before, and goes on to the shops", async () => {
+    let limited = true;
+    const t = await setup(
+      {
+        [OL_ISBN]: () => status(limited ? 403 : 404),
+        [CASA]: () => picture(1),
+      },
+      { books: 2 },
+    );
+    const run = t.run();
+    await settle();
+    // Nothing is asked of a shop for a book Open Library has not answered about.
+    expect(t.toShops()).toEqual([]);
+    limited = false;
+    run.continueNow();
+    expect(await run.done).toMatchObject({ found: 2, notFound: 0 });
+  });
+
   it('books imported during a shop request join the run and are asked the same way', async () => {
     let answer: (a: Answer) => void = () => {};
     let held = false;

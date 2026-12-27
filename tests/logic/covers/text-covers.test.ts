@@ -6,9 +6,15 @@ import {
   coverCountry,
   openLibraryCovers,
 } from '../../../src/logic/covers/text-covers';
-import { fakeFetch, json, status } from './helpers';
+import { OpenLibraryService } from '../../../src/resources/open-library-service';
+import { fakeFetch, json, status, type Answer } from './helpers';
 
 afterEach(() => vi.unstubAllGlobals());
+
+function answering(routes: Record<string, () => Answer>) {
+  const net = fakeFetch(routes);
+  return { ...net, service: new OpenLibraryService({ fetch: net.fetch }) };
+}
 
 const APPLE = 'https://itunes.apple.com/search';
 const OL = 'https://openlibrary.org/search.json';
@@ -16,7 +22,7 @@ const art = (path: string) => `https://is1-ssl.mzstatic.com/image/thumb/${path}/
 
 describe('Apple Books', () => {
   it('asks for e-books of the country, and takes the picture apart', async () => {
-    const net = fakeFetch({
+    const net = answering({
       [APPLE]: () =>
         json({
           results: [
@@ -55,7 +61,7 @@ describe('Apple Books', () => {
       42,
       undefined,
     ];
-    const net = fakeFetch({
+    const net = answering({
       [APPLE]: () =>
         json({
           results: [
@@ -72,7 +78,7 @@ describe('Apple Books', () => {
 
 describe('Open Library', () => {
   it('asks by the words and keeps books with a cover, one for each cover', async () => {
-    const net = fakeFetch({
+    const net = answering({
       [OL]: () =>
         json({
           docs: [
@@ -104,7 +110,7 @@ describe('Open Library', () => {
   });
 
   it('cuts long texts', async () => {
-    const net = fakeFetch({
+    const net = answering({
       [OL]: () => json({ docs: [{ title: 'x'.repeat(5000), cover_i: 1 }] }),
     });
     const answer = await openLibraryCovers('x', net);
@@ -117,7 +123,7 @@ describe('Open Library', () => {
     ['refused', () => status(429), 'throttled'],
     ['unreachable', () => 'offline' as const, 'network'],
   ])('is a failure when the answer is %s', async (_, route, reason) => {
-    const net = fakeFetch({ [OL]: route });
+    const net = answering({ [OL]: route });
     expect(await openLibraryCovers('x', net)).toMatchObject({ kind: 'error', reason });
   });
 });

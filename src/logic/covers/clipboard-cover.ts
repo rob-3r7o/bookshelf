@@ -3,7 +3,7 @@
 import { OpenLibraryService } from '../../resources/open-library-service';
 import type { DecodeImage } from '../open-library/decode-image';
 import { downloadPicture } from '../open-library/download-cover';
-import { checkedCover } from './checked-cover';
+import { checkedCover, type Digest } from './checked-cover';
 import type { ClipboardCover } from './types';
 
 export const ADDRESS_TIMEOUT_MS = 20_000;
@@ -13,6 +13,7 @@ export interface ClipboardDeps {
   clipboard?: Pick<Clipboard, 'read'> | null;
   fetch?: typeof fetch;
   decode?: DecodeImage;
+  digest?: Digest;
   /** Stops the download of an address. */
   signal?: AbortSignal;
 }
@@ -75,7 +76,10 @@ async function fromAddress(words: string, deps: ClipboardDeps): Promise<Clipboar
     ...(deps.signal ? { signal: deps.signal } : {}),
     ...(deps.decode ? { decode: deps.decode } : {}),
   });
-  const cover = result.kind === 'found' ? await checkedCover(result) : null;
+  const cover =
+    result.kind === 'found'
+      ? await checkedCover(result, deps.digest ? { digest: deps.digest } : {})
+      : null;
   return cover === null
     ? none('address')
     : { kind: 'image', blob: new Blob([new Uint8Array(cover.bytes)], { type: cover.contentType }) };

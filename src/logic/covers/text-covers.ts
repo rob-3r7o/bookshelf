@@ -5,7 +5,6 @@ import { chartCountryFor, isChartCountry } from '../../model/discover/countries'
 import {
   OPEN_LIBRARY_BASE_URL,
   OPEN_LIBRARY_COVERS_BASE_URL,
-  OpenLibraryService,
   type RequestOptions,
 } from '../../resources/open-library-service';
 import { olFailure, serviceOf, type OlDeps, type OlFailure } from '../open-library/types';
@@ -13,10 +12,6 @@ import { isRecord } from '../persist';
 import type { TextHit } from './types';
 
 export type TextAnswer = { kind: 'found'; hits: TextHit[] } | OlFailure;
-
-export interface TextDeps extends OlDeps {
-  fetch?: typeof fetch;
-}
 
 const APPLE_SEARCH = 'https://itunes.apple.com';
 export const TEXT_LIMIT = 24;
@@ -89,18 +84,17 @@ async function search(
   url: string,
   origin: string,
   parse: (body: string) => TextHit[],
-  deps: TextDeps,
+  deps: OlDeps,
 ): Promise<TextAnswer> {
-  const service = deps.fetch ? new OpenLibraryService({ fetch: deps.fetch }) : serviceOf(deps);
   const options: RequestOptions = { quiet: true, ...(deps.signal ? { signal: deps.signal } : {}) };
-  const response = await service.tryJson(url, options, parse, origin);
+  const response = await serviceOf(deps).tryJson(url, options, parse, origin);
   return response.ok ? { kind: 'found', hits: response.value } : olFailure(response.reason);
 }
 
 export function appleCovers(
   words: string,
   country: string,
-  deps: TextDeps = {},
+  deps: OlDeps = {},
 ): Promise<TextAnswer> {
   const params = new URLSearchParams({
     term: words,
@@ -111,7 +105,7 @@ export function appleCovers(
   return search(`${APPLE_SEARCH}/search?${params.toString()}`, APPLE_SEARCH, appleHits, deps);
 }
 
-export function openLibraryCovers(words: string, deps: TextDeps = {}): Promise<TextAnswer> {
+export function openLibraryCovers(words: string, deps: OlDeps = {}): Promise<TextAnswer> {
   const params = new URLSearchParams({ q: words, limit: String(TEXT_LIMIT) });
   // The field list is a constant; its commas stay literal.
   return search(

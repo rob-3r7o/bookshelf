@@ -77,7 +77,7 @@ export interface OpenLibraryServiceOptions {
 export interface RequestOptions {
   /** Aborts the request; the call then rejects with an `AbortError` (`getCover`: resolves null). */
   signal?: AbortSignal;
-  /** No cookies and no referrer. Always so for every host but openlibrary.org. */
+  /** No cookies and no referrer. Always so for pictures and for every host but openlibrary.org. */
   quiet?: boolean;
 }
 
@@ -229,7 +229,7 @@ export class OpenLibraryService {
       const bytes = await this.request(
         buildCoverUrl(isbn),
         OPEN_LIBRARY_COVERS_BASE_URL,
-        options,
+        { ...options, quiet: true },
         (r, signal) => readLimited(r, MAX_COVER_BYTES, signal),
       );
       if (bytes === null || bytes.length < MIN_COVER_BYTES) return null;
@@ -335,7 +335,8 @@ export class OpenLibraryService {
   ): Promise<ServiceResult<CoverImageResponse>> {
     let res: { status: number; contentType: string | null; bytes: Uint8Array | null };
     try {
-      res = await this.request(url, origin, options, async (r, signal) => ({
+      // Quiet whatever the host: a pasted address may be one of openlibrary.org.
+      res = await this.request(url, origin, { ...options, quiet: true }, async (r, signal) => ({
         status: r.status,
         contentType: r.headers.get('content-type'),
         bytes: r.status === 200 ? await readLimited(r, MAX_COVER_BYTES, signal) : new Uint8Array(0),

@@ -29,6 +29,8 @@ export const SHOP_TIMEOUT_MS = 12_000;
 export const MIN_AUTOMATIC_WIDTH = 150;
 /** A number no book has: Penguin answers it with its "no cover" picture, whatever that is now. */
 const NO_BOOK = '9789999999991';
+/** A question about it that failed is not repeated for this long. */
+export const PENGUIN_RETRY_MS = 5 * 60_000;
 
 export interface ShopDeps {
   signal?: AbortSignal;
@@ -76,11 +78,13 @@ const serviceFor = (deps: ShopDeps) =>
 /** What Penguin shows for no book: null hash when it then answers "not found". */
 let penguinNone: { hash: string | null } | null = null;
 let asking: Promise<'answered' | 'given-up'> | null = null;
+let failedAt: number | null = null;
 
 /** For tests: as in a new session. */
 export function forgetPenguinAnswer(): void {
   penguinNone = null;
   asking = null;
+  failedAt = null;
 }
 
 async function question(deps: ShopDeps): Promise<'answered' | 'given-up'> {
@@ -89,17 +93,18 @@ async function question(deps: ShopDeps): Promise<'answered' | 'given-up'> {
     deps.signal ? { signal: deps.signal } : {},
     HOSTS.penguin,
   );
-  if (response.ok) {
-    if (!response.value.contentType?.startsWith('image/')) return 'answered';
+  if (!response.ok && response.reason === 'aborted') return 'given-up';
+  if (response.ok && response.value.contentType?.startsWith('image/'))
     penguinNone = { hash: await (deps.digest ?? sha256)(response.value.bytes) };
-  } else if (response.reason === 'not-found') penguinNone = { hash: null };
-  else if (response.reason === 'aborted') return 'given-up';
+  else if (!response.ok && response.reason === 'not-found') penguinNone = { hash: null };
+  else failedAt = Date.now();
   return 'answered';
 }
 
 /**
- * Asked once in a session; a question that failed is asked again the next time. Null when it could
- * not be learned now.
+ * Asked once in a session. After a failure it is not asked again for 5 minutes: an automatic run
+ * would repeat it for every book, and a moment offline must not switch Penguin off for the day.
+ * Null when it could not be learned.
  */
 async function penguinsNoCover(deps: ShopDeps): Promise<{ hash: string | null } | null> {
   // One question at a time: another search waits for it, and asks itself only if it was given up.
@@ -108,6 +113,7 @@ async function penguinsNoCover(deps: ShopDeps): Promise<{ hash: string | null } 
   }
   if (penguinNone !== null || deps.signal?.aborted || deps.allowed?.() === false)
     return penguinNone;
+  if (failedAt !== null && Date.now() - failedAt < PENGUIN_RETRY_MS) return null;
   const mine = question(deps);
   asking = mine;
   try {
