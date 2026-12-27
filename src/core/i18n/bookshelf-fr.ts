@@ -167,6 +167,49 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_cover_editions_no_id:
     "Pour trouver d'autres éditions, saisissez d'abord un ISBN ou un ID Open Library pour ce livre.",
   bookshelf_cover_editions_finding: 'Recherche du livre',
+  // Search online for the cover (P11-2)
+  bookshelf_cover_search_notice_title: 'Avant de chercher',
+  bookshelf_cover_search_notice_sent:
+    "Pour trouver des couvertures, Bookshelf envoie l'ISBN du livre, et son titre et son auteur ou les mots que vous saisissez, à\u00a0:",
+  bookshelf_cover_search_notice_web:
+    'Un moteur de recherche (DuckDuckGo, Google ou Bing) ne reçoit vos mots que lorsque vous appuyez sur son bouton.',
+  bookshelf_cover_search_notice_ip:
+    'Comme tout site web, ils peuvent aussi voir votre adresse Internet (adresse IP).',
+  bookshelf_cover_search_field: 'Titre et auteur, ou ISBN',
+  bookshelf_cover_search_searching: 'Recherche de couvertures',
+  bookshelf_cover_search_count: 'Couvertures trouvées\u00a0: {}',
+  bookshelf_cover_search_results: 'Résultats de la recherche',
+  bookshelf_cover_search_same_isbn: 'Même ISBN',
+  bookshelf_cover_search_some_failed: 'Aucune réponse de\u00a0: {}.',
+  bookshelf_cover_search_failed:
+    "La recherche n'a pas fonctionné. Vérifiez votre connexion à Internet et réessayez.",
+  bookshelf_cover_search_offline:
+    'Vous êtes hors ligne. La recherche nécessite une connexion à Internet. Vous pouvez quand même coller une image.',
+  bookshelf_cover_search_none:
+    "Aucune couverture trouvée. Essayez d'autres mots ou cherchez sur le web ci-dessous.",
+  bookshelf_cover_search_words_needed:
+    'Saisissez un titre, un auteur ou un ISBN, puis appuyez sur «\u00a0{}\u00a0».',
+  bookshelf_cover_search_web_title: 'Introuvable\u00a0? Cherchez sur le web',
+  bookshelf_cover_search_web_how:
+    "Cherchez des images dans un nouvel onglet. Copiez l'image voulue (l'image, pas son adresse), revenez ici et appuyez sur «\u00a0{}\u00a0».",
+  bookshelf_cover_search_engine: 'Moteur de recherche',
+  bookshelf_cover_search_web_open: 'Chercher avec {}',
+  bookshelf_cover_search_new_tab: 'ouvre un nouvel onglet',
+  bookshelf_cover_search_paste: 'Coller la couverture',
+  bookshelf_cover_search_drop_hint:
+    'Vous pouvez aussi coller avec le clavier ou déposer une image ici.',
+  bookshelf_cover_search_paste_empty:
+    "Il n'y a aucune image à coller. Copiez d'abord une image, puis appuyez sur «\u00a0{}\u00a0».",
+  bookshelf_cover_search_paste_refused:
+    "Le navigateur n'a pas permis à Bookshelf de voir ce que vous avez copié. Appuyez de nouveau sur «\u00a0{}\u00a0» et autorisez-le.",
+  bookshelf_cover_search_paste_unsupported:
+    "Ce navigateur ne peut pas coller avec ce bouton. Enregistrez l'image sur votre appareil, puis choisissez «\u00a0{}\u00a0» dans les options de couverture. Sur un ordinateur, vous pouvez appuyer sur Ctrl+V ici.",
+  bookshelf_cover_search_paste_address:
+    "Vous avez copié une adresse web et ce site ne permet pas à Bookshelf de prendre l'image. Copiez l'image elle-même, pas son adresse.",
+  bookshelf_cover_search_unusable:
+    'Cette image ne peut pas être utilisée comme couverture. Veuillez en choisir une autre.',
+  bookshelf_cover_search_download_failed:
+    'Impossible de télécharger la couverture. Vérifiez votre connexion à Internet et réessayez.',
   bookshelf_stats_loading: 'Chargement des statistiques',
   bookshelf_stats_updating: 'Mise à jour des statistiques…',
   bookshelf_stats_retry: 'Recharger les statistiques',

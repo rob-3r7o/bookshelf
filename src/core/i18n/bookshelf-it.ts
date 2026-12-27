@@ -165,6 +165,48 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_cover_editions_no_id:
     'Per trovare altre edizioni, inserisci prima un ISBN o un Open Library ID per questo libro.',
   bookshelf_cover_editions_finding: 'Ricerca del libro',
+  // Search online for the cover (P11-2)
+  bookshelf_cover_search_notice_title: 'Prima di cercare',
+  bookshelf_cover_search_notice_sent:
+    "Per trovare le copertine, Bookshelf invia l'ISBN del libro e il suo titolo e autore, o le parole che scrivi, a:",
+  bookshelf_cover_search_notice_web:
+    'Un motore di ricerca web (DuckDuckGo, Google o Bing) riceve le tue parole solo quando premi il suo pulsante.',
+  bookshelf_cover_search_notice_ip:
+    'Come ogni sito, possono anche vedere il tuo indirizzo Internet (indirizzo IP).',
+  bookshelf_cover_search_field: 'Titolo e autore, o ISBN',
+  bookshelf_cover_search_searching: 'Ricerca delle copertine',
+  bookshelf_cover_search_count: 'Copertine trovate: {}',
+  bookshelf_cover_search_results: 'Risultati della ricerca',
+  bookshelf_cover_search_same_isbn: 'Stesso ISBN',
+  bookshelf_cover_search_some_failed: 'Nessuna risposta da: {}.',
+  bookshelf_cover_search_failed:
+    'La ricerca non è riuscita. Controlla la connessione a Internet e riprova.',
+  bookshelf_cover_search_offline:
+    "Sei offline. Per cercare serve una connessione a Internet. Puoi comunque incollare un'immagine.",
+  bookshelf_cover_search_none:
+    'Nessuna copertina trovata. Prova altre parole, oppure cerca sul web qui sotto.',
+  bookshelf_cover_search_words_needed: 'Scrivi un titolo, un autore o un ISBN, poi premi «{}».',
+  bookshelf_cover_search_web_title: 'Non la trovi? Cerca sul web',
+  bookshelf_cover_search_web_how:
+    "Cerca le immagini in una nuova scheda. Copia l'immagine che vuoi (l'immagine, non il suo indirizzo), torna qui e premi «{}».",
+  bookshelf_cover_search_engine: 'Motore di ricerca',
+  bookshelf_cover_search_web_open: 'Cerca con {}',
+  bookshelf_cover_search_new_tab: 'si apre in una nuova scheda',
+  bookshelf_cover_search_paste: 'Incolla copertina',
+  bookshelf_cover_search_drop_hint:
+    "Puoi anche incollare con la tastiera o trascinare qui un'immagine.",
+  bookshelf_cover_search_paste_empty:
+    "Non c'è nessuna immagine da incollare. Prima copia un'immagine, poi premi «{}».",
+  bookshelf_cover_search_paste_refused:
+    'Il browser non ha permesso a Bookshelf di vedere cosa hai copiato. Premi di nuovo «{}» e consentilo.',
+  bookshelf_cover_search_paste_unsupported:
+    "Questo browser non può incollare con questo pulsante. Salva l'immagine sul dispositivo, poi scegli «{}» nelle opzioni della copertina. Da computer puoi premere Ctrl+V qui.",
+  bookshelf_cover_search_paste_address:
+    "Hai copiato un indirizzo web e quel sito non permette a Bookshelf di prendere l'immagine. Copia l'immagine, non il suo indirizzo.",
+  bookshelf_cover_search_unusable:
+    "Questa immagine non può essere usata come copertina. Scegline un'altra.",
+  bookshelf_cover_search_download_failed:
+    'Impossibile scaricare la copertina. Controlla la connessione a Internet e riprova.',
   bookshelf_stats_loading: 'Caricamento delle statistiche',
   bookshelf_stats_updating: 'Aggiornamento delle statistiche…',
   bookshelf_stats_retry: 'Carica di nuovo le statistiche',
