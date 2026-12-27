@@ -230,7 +230,7 @@ async function openAndAgree() {
   return dialog;
 }
 const field = () =>
-  screen.getByRole<HTMLInputElement>('searchbox', { name: 'Title and author, or ISBN' });
+  screen.getByRole<HTMLInputElement>('searchbox', { name: 'Title, author or ISBN' });
 const cards = () => screen.queryAllByTestId('cover-hit');
 const status = () => screen.getByTestId('cover-search-status').textContent;
 const gone = () => waitFor(() => expect(screen.queryByTestId('cover-search')).toBeNull());

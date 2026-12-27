@@ -175,7 +175,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Un moteur de recherche (DuckDuckGo, Google ou Bing) ne reçoit vos mots que lorsque vous appuyez sur son bouton.',
   bookshelf_cover_search_notice_ip:
     'Comme tout site web, ils peuvent aussi voir votre adresse Internet (adresse IP).',
-  bookshelf_cover_search_field: 'Titre et auteur, ou ISBN',
+  bookshelf_cover_search_field: 'Titre, auteur ou ISBN',
   bookshelf_cover_search_searching: 'Recherche de couvertures',
   bookshelf_cover_search_count: 'Couvertures trouvées\u00a0: {}',
   bookshelf_cover_search_results: 'Résultats de la recherche',

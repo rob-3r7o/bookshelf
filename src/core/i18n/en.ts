@@ -367,7 +367,7 @@ export const en = {
     'A web search engine (DuckDuckGo, Google or Bing) gets your words only when you press its button.',
   bookshelf_cover_search_notice_ip:
     'Like any website, they can also see your internet address (IP address).',
-  bookshelf_cover_search_field: 'Title and author, or ISBN',
+  bookshelf_cover_search_field: 'Title, author or ISBN',
   bookshelf_cover_search_searching: 'Searching for covers',
   bookshelf_cover_search_count: 'Covers found: {}',
   bookshelf_cover_search_results: 'Search results',

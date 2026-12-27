@@ -211,6 +211,9 @@ function HitCard({ hit, index, onChoose }: { hit: CoverHit; index: number; onCho
   );
 }
 
+/** What a paste could not do is under the buttons, often below what the dialog shows. */
+const scrollToIt = (node: HTMLElement | null) => node?.scrollIntoView?.({ block: 'nearest' });
+
 /** The notice takes the focus when it is there: the dialog's content comes after its opening. */
 const focusOnMount = (node: HTMLElement | null) => node?.focus();
 
@@ -487,6 +490,10 @@ export default function CoverSearchDialog({
           <CloseIcon />
         </IconButton>
       </Stack>
+      {/* Outside the busy part, or a screen reader may hold the words back. */}
+      <span role="status" style={visuallyHidden} data-testid="cover-search-status">
+        {spoken}
+      </span>
       <Box
         ref={bodyRef}
         tabIndex={-1}
@@ -500,9 +507,6 @@ export default function CoverSearchDialog({
           outline: 'none',
         }}
       >
-        <span role="status" style={visuallyHidden} data-testid="cover-search-status">
-          {spoken}
-        </span>
         {!agreed ? (
           <Notice
             textId={noticeId}
@@ -639,7 +643,7 @@ export default function CoverSearchDialog({
                   value={engine}
                   onChange={(event) => prefs.getState().setEngine(event.target.value as WebEngine)}
                   slotProps={{ select: { native: true } }}
-                  sx={{ flex: '1 1 160px', maxWidth: { sm: 220 }, '& select': { minHeight: 24 } }}
+                  sx={{ flex: '1 1 10rem', maxWidth: { sm: '14rem' } }}
                 >
                   {WEB_ENGINES.map((name) => (
                     <option key={name} value={name}>
@@ -674,7 +678,7 @@ export default function CoverSearchDialog({
               </Box>
               {reading ? <LinearProgress sx={{ mt: 1 }} /> : null}
               {problem !== null ? (
-                <Box sx={{ mt: 1.5 }}>
+                <Box ref={scrollToIt} sx={{ mt: 1.5 }}>
                   <InlineBanner severity="info" data-testid="cover-search-paste-problem">
                     {pasteProblemText(problem)}
                   </InlineBanner>

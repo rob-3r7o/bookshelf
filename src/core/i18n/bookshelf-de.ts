@@ -192,7 +192,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Eine Suchmaschine im Web (DuckDuckGo, Google oder Bing) bekommt deine Wörter erst, wenn du ihren Knopf drückst.',
   bookshelf_cover_search_notice_ip:
     'Wie jede Website können sie auch deine Internetadresse (IP-Adresse) sehen.',
-  bookshelf_cover_search_field: 'Titel und Autor oder ISBN',
+  bookshelf_cover_search_field: 'Titel, Autor oder ISBN',
   bookshelf_cover_search_searching: 'Titelbilder werden gesucht',
   bookshelf_cover_search_count: 'Gefundene Titelbilder: {}',
   bookshelf_cover_search_results: 'Suchergebnisse',

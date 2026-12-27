@@ -31,7 +31,7 @@ const dialog = (page: Page) => page.getByTestId('cover-search').getByRole('dialo
 const cards = (page: Page) => page.getByTestId('cover-hit');
 const apple = (page: Page, n: number) =>
   page.locator('[data-testid="cover-hit"][data-source="apple"]').filter({ hasText: `Dune ${n}` });
-const field = (page: Page) => page.getByRole('searchbox', { name: 'Title and author, or ISBN' });
+const field = (page: Page) => page.getByRole('searchbox', { name: 'Title, author or ISBN' });
 const status = (page: Page) => page.getByTestId('cover-search-status');
 
 async function open(page: Page, button: 'cover-add' | 'cover-change' = 'cover-add') {
@@ -54,8 +54,9 @@ async function noSidewaysScroll(page: Page) {
     const width = document.documentElement.clientWidth;
     const outside: string[] = [];
     for (const el of paper.querySelectorAll<HTMLElement>('*')) {
-      // The ripple is clipped by its parent; a hidden text for screen readers is one pixel.
-      if (el.closest('.MuiTouchRipple-root')) continue;
+      // The ripple and the moving bar are clipped by their parent; a hidden text for screen
+      // readers is one pixel.
+      if (el.closest('.MuiTouchRipple-root, .MuiLinearProgress-root')) continue;
       const box = el.getBoundingClientRect();
       if (box.width > 1 && (box.right > width + 1 || box.left < -1)) outside.push(el.tagName);
     }
@@ -462,13 +463,23 @@ test.describe('360 px', () => {
       await expect(page.getByTestId('cover-search-silent')).toBeVisible();
       // The select itself is inside a field that is higher than it.
       expect((await smallButtons()).filter((size) => !/x(2|3)\d/.test(size))).toEqual([]);
-      // A long title is cut to two lines on purpose.
+      // A long title is cut to two lines on purpose. With Arabic's fallback font, Firefox takes
+      // the tall letters of a field's label for a second line: their width is looked at below.
       const problems = async () =>
-        (await layoutProblems(page)).filter((p) => !p.includes('Open Library'));
+        (await layoutProblems(page)).filter(
+          (p) =>
+            !p.includes('Open Library') &&
+            !(language === 'ar-SA' && p.startsWith('cut off: label')),
+        );
+      const cutLabels = () =>
+        dialog(page)
+          .locator('label')
+          .evaluateAll((all) => all.filter((l) => l.scrollWidth > l.clientWidth).length);
       for (const step of [async () => {}, larger]) {
         await step();
         await noSidewaysScroll(page);
         expect(await problems()).toEqual([]);
+        expect(await cutLabels()).toBe(0);
         await page.getByTestId('cover-search-web').scrollIntoViewIfNeeded();
         await noSidewaysScroll(page);
       }

@@ -172,7 +172,7 @@ export const bookshelfEs: BookshelfTexts = {
     'Un buscador web (DuckDuckGo, Google o Bing) recibe tus palabras solo cuando pulsas su botón.',
   bookshelf_cover_search_notice_ip:
     'Como cualquier sitio web, también pueden ver tu dirección de internet (dirección IP).',
-  bookshelf_cover_search_field: 'Título y autor, o ISBN',
+  bookshelf_cover_search_field: 'Título, autor o ISBN',
   bookshelf_cover_search_searching: 'Buscando portadas',
   bookshelf_cover_search_count: 'Portadas encontradas: {}',
   bookshelf_cover_search_results: 'Resultados de la búsqueda',
