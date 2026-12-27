@@ -63,7 +63,7 @@ import { ConflictDialog, type ConflictKind } from './conflict-dialog';
 import { PendingCoverDialog } from './pending-cover-dialog';
 import type { ScannerDialog } from '../barcode-scanner-screen/scanner-dialog';
 import { ab, FORM_TITLE } from './strings';
-import { FlushDraftContext, useKeptForm } from './use-kept-form';
+import { useKeptForm } from './use-kept-form';
 import { BookRatingBar } from './widgets/book-rating-bar';
 import { BookStatusRow } from './widgets/book-status-row';
 import { BookTextField } from './widgets/book-text-field';
@@ -397,9 +397,13 @@ export function BookForm({
         }}
       >
         <Box sx={{ position: { md: 'sticky' }, top: { md: 80 }, minWidth: 0 }}>
-          <FlushDraftContext value={flushDraft}>
-            <CoverViewEdit store={store} bookId={bookId} onPrepare={prepareCover} locked={locked} />
-          </FlushDraftContext>
+          <CoverViewEdit
+            store={store}
+            bookId={bookId}
+            onPrepare={prepareCover}
+            locked={locked}
+            onLeaving={flushDraft}
+          />
         </Box>
 
         <Stack spacing={2.5} sx={{ minWidth: 0 }}>

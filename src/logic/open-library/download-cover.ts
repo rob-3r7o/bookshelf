@@ -66,7 +66,7 @@ function targetUrl(target: CoverTarget): string | null {
 }
 
 /** Settles with `promise`, or rejects as soon as `signal` aborts (a stalled decode can't hang us). */
-function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+export function raceAbort<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
   if (!signal) return promise;
   if (signal.aborted) {
     promise.catch(() => {});
@@ -85,11 +85,16 @@ export async function downloadCover(
 ): Promise<CoverDownloadResult> {
   const url = targetUrl(target);
   if (url === null) return { kind: 'not-found' };
-  const response = await serviceOf(deps).tryGetCoverImage(
-    url,
-    requestOptions(deps),
-    'apple' in target ? APPLE_PICTURES : undefined,
-  );
+  return downloadPicture(url, 'apple' in target ? APPLE_PICTURES : undefined, deps);
+}
+
+/** A picture by its address; `origin` is the host it must be on, Open Library's covers without. */
+export async function downloadPicture(
+  url: string,
+  origin: string | undefined,
+  deps?: CoverDeps,
+): Promise<CoverDownloadResult> {
+  const response = await serviceOf(deps).tryGetCoverImage(url, requestOptions(deps), origin);
   if (!response.ok) {
     return response.reason === 'not-found' ? { kind: 'not-found' } : olFailure(response.reason);
   }

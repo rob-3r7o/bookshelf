@@ -61,6 +61,10 @@ import {
   createBackupReminderStore,
   type BackupReminderState,
 } from '../../logic/backup-reminder-store';
+import {
+  createCoverSearchPrefs,
+  type CoverSearchPrefsState,
+} from '../../logic/covers/cover-search-prefs';
 import { createDiscoverPrefs, type DiscoverPrefsState } from '../../logic/discover/discover-prefs';
 import { createLibraryJobStore, type LibraryJobState } from '../../logic/library-job-store';
 import {
@@ -104,6 +108,8 @@ export interface AppStores {
   discoverPrefs: StoreApi<DiscoverPrefsState>;
   /** The book form that was open when the app was closed. */
   unfinished: StoreApi<UnfinishedState>;
+  /** The reader's choices for the cover search, device only. */
+  coverSearchPrefs: StoreApi<CoverSearchPrefsState>;
   /** Whether the welcome screen may still be shown. */
   welcome: StoreApi<WelcomeState>;
   /** One sort/filter store per list, like Dart's four sort blocs. */
@@ -125,6 +131,7 @@ export function createAppStores(
   const library = createLibraryStore(lib);
   const challenges = createChallengeStore(lib);
   const backupReminder = createBackupReminderStore(lib, prefs);
+  const coverSearchPrefs = createCoverSearchPrefs(prefs);
   return {
     library,
     challenges,
@@ -143,11 +150,15 @@ export function createAppStores(
     jobs: createLibraryJobStore(lib, backupReminder),
     missingCovers: createMissingCoversStore(lib.events, async () => {
       const { browserMissingCoversDeps } = await import('../../logic/download-missing-covers');
-      return browserMissingCoversDeps(new Repository(lib), lib.events);
+      return browserMissingCoversDeps(new Repository(lib), lib.events, {
+        on: () => coverSearchPrefs.getState().shopsForMissing,
+        subscribe: (listener) => coverSearchPrefs.subscribe(listener),
+      });
     }),
     backupReminder,
     discoverPrefs: createDiscoverPrefs(prefs),
     unfinished: createUnfinishedStore(lib, formStorage),
+    coverSearchPrefs,
     welcome: createWelcomeBloc(prefs),
     sort: {
       [BookStatus.read]: createSortBloc(BookStatus.read, prefs),
@@ -216,5 +227,7 @@ export const useMissingCovers = <T>(selector: (state: MissingCoversState) => T):
   useStore(useAppStores().missingCovers, selector);
 export const useDiscoverPrefs = <T>(selector: (state: DiscoverPrefsState) => T): T =>
   useStore(useAppStores().discoverPrefs, selector);
+export const useCoverSearchPrefs = <T>(selector: (state: CoverSearchPrefsState) => T): T =>
+  useStore(useAppStores().coverSearchPrefs, selector);
 export const useBackupReminder = <T>(selector: (state: BackupReminderState) => T): T =>
   useStore(useAppStores().backupReminder, selector);

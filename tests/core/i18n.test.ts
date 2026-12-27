@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
+import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
 import { allStringKeys, en, plural, setTexts, t, type StringKey } from '../../src/core/i18n/en';
 import { DartDateTime } from '../../src/model/dart-date-time';
@@ -32,7 +33,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
 
   it('never reuses an upstream name for a Bookshelf-only key', () => {
     const up = upstream();
-    for (const k of [...Object.keys(en), ...Object.keys(discover)])
+    for (const k of [...Object.keys(en), ...Object.keys(discover), ...Object.keys(coverSearch)])
       if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
   });
 });
@@ -144,7 +145,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(464);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(466);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
@@ -155,7 +156,7 @@ describe('t', () => {
       .map((f) => readFileSync(path.join('src', f), 'utf8'))
       .join('\n');
     const named = new Set(source.match(/bookshelf_\w+/g));
-    const ours = [...Object.keys(en), ...Object.keys(discover)];
+    const ours = [...Object.keys(en), ...Object.keys(discover), ...Object.keys(coverSearch)];
     expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
   });
 });
@@ -185,6 +186,26 @@ describe('td, for the texts loaded with Discover', () => {
     expect(td('bookshelf_discover_about_date_catalogue', [date])).toContain(`\u2068${date}\u2069`);
     setTexts('nl-NL', {});
     expect(td('bookshelf_discover_about_date_catalogue', [date])).not.toContain('\u2068');
+  });
+});
+
+describe("tc, for the texts loaded with the cover search's dialog", () => {
+  afterEach(() => setTexts('en', {}));
+  const key: CoverSearchKey = 'bookshelf_cover_search_count';
+
+  it('names them all alike, and none that is in en.ts too', () => {
+    for (const k of Object.keys(coverSearch)) {
+      expect(k).toMatch(/^bookshelf_cover_search_/);
+      expect(k in en, k).toBe(false);
+    }
+  });
+
+  it('gives the text of the language, else the English one', () => {
+    expect(tc(key, [2])).toBe('Covers found: 2');
+    setTexts('it-IT', { [key]: 'Copertine trovate: {}' });
+    expect(tc(key, [2])).toBe('Copertine trovate: 2');
+    setTexts('nl-NL', {});
+    expect(tc(key, [2])).toBe('Covers found: 2');
   });
 });
 

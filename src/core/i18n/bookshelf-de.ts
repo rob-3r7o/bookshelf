@@ -192,6 +192,50 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_cover_editions_no_id:
     'Um andere Ausgaben zu finden, gib für dieses Buch zuerst eine ISBN oder Open Library ID ein.',
   bookshelf_cover_editions_finding: 'Buch wird gesucht',
+  // Search online for the cover (P11-2)
+  bookshelf_cover_search_notice_title: 'Bevor du suchst',
+  bookshelf_cover_search_notice_sent:
+    'Um Titelbilder zu finden, sendet Bookshelf die ISBN des Buches sowie Titel und Autor oder deine Suchwörter an:',
+  bookshelf_cover_search_notice_web:
+    'Eine Suchmaschine im Web (DuckDuckGo, Google oder Bing) bekommt deine Wörter erst, wenn du ihren Knopf drückst.',
+  bookshelf_cover_search_notice_ip:
+    'Wie jede Website können sie auch deine Internetadresse (IP-Adresse) sehen.',
+  bookshelf_cover_search_field: 'Titel, Autor oder ISBN',
+  bookshelf_cover_search_searching: 'Titelbilder werden gesucht',
+  bookshelf_cover_search_count: 'Gefundene Titelbilder: {}',
+  bookshelf_cover_search_results: 'Suchergebnisse',
+  bookshelf_cover_search_more: 'Weitere Titelbilder anzeigen',
+  bookshelf_cover_search_same_isbn: 'Gleiche ISBN',
+  bookshelf_cover_search_some_failed: 'Keine Antwort von: {}.',
+  bookshelf_cover_search_failed:
+    'Die Suche hat nicht geklappt. Prüfe deine Internetverbindung und versuche es erneut.',
+  bookshelf_cover_search_offline:
+    'Du bist offline. Zum Suchen braucht es eine Internetverbindung. Du kannst trotzdem ein Bild einfügen.',
+  bookshelf_cover_search_none:
+    'Keine Titelbilder gefunden. Versuche andere Wörter oder suche unten im Web.',
+  bookshelf_cover_search_words_needed:
+    'Gib einen Titel, einen Autor oder eine ISBN ein und drücke dann „{}“.',
+  bookshelf_cover_search_web_title: 'Nicht gefunden? Im Web suchen',
+  bookshelf_cover_search_web_how:
+    'Suche Bilder in einem neuen Tab. Kopiere das gewünschte Bild (das Bild selbst, nicht seine Adresse), komm hierher zurück und drücke „{}“.',
+  bookshelf_cover_search_engine: 'Suchmaschine',
+  bookshelf_cover_search_web_open: 'Mit {} suchen',
+  bookshelf_cover_search_new_tab: 'öffnet in einem neuen Tab',
+  bookshelf_cover_search_paste: 'Titelbild einfügen',
+  bookshelf_cover_search_drop_hint:
+    'Du kannst auch mit der Tastatur einfügen oder ein Bild hierher ziehen.',
+  bookshelf_cover_search_paste_empty:
+    'Es gibt kein Bild zum Einfügen. Kopiere zuerst ein Bild und drücke dann „{}“.',
+  bookshelf_cover_search_paste_refused:
+    'Der Browser hat Bookshelf nicht sehen lassen, was du kopiert hast. Drücke noch einmal „{}“ und erlaube es.',
+  bookshelf_cover_search_paste_unsupported:
+    'Dieser Browser kann mit diesem Knopf nicht einfügen. Speichere das Bild auf deinem Gerät und wähle dann „{}“ in den Optionen für das Titelbild. Am Computer kannst du hier Strg+V drücken.',
+  bookshelf_cover_search_paste_address:
+    'Du hast eine Webadresse kopiert, und diese Website erlaubt Bookshelf nicht, das Bild zu holen. Kopiere das Bild selbst, nicht seine Adresse.',
+  bookshelf_cover_search_unusable:
+    'Dieses Bild kann nicht als Titelbild verwendet werden. Bitte wähle ein anderes.',
+  bookshelf_cover_search_download_failed:
+    'Das Titelbild konnte nicht heruntergeladen werden. Prüfe deine Internetverbindung und versuche es erneut.',
   bookshelf_stats_loading: 'Statistiken werden geladen',
   bookshelf_stats_updating: 'Statistiken werden aktualisiert…',
   bookshelf_stats_retry: 'Statistiken erneut laden',
@@ -445,6 +489,9 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_covers_remaining: 'Verbleibend: {}',
   bookshelf_covers_continue_now: 'Jetzt fortsetzen',
   bookshelf_covers_go_to_books: 'Zu den Büchern',
+  bookshelf_covers_shops: 'Auch Amazon, Penguin Random House und Casa del Libro fragen',
+  bookshelf_covers_shops_hint:
+    'Für Bücher, zu denen Open Library kein Titelbild hat. Ihre ISBNs werden an diese Shops gesendet, die auch deine IP-Adresse sehen.',
   bookshelf_covers_expected_time: 'Das dauert mindestens {}.',
   bookshelf_covers_nothing:
     'Kein Buch ohne Titelbild hat eine ISBN oder eine Open-Library-Ausgabe, über die man eines finden könnte.',

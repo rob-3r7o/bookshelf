@@ -8,6 +8,7 @@
 //
 // Keys starting with `bookshelf_` exist only in Bookshelf (no upstream equivalent). Those of the
 // Discover pages are in discover.ts, which is loaded with them.
+import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
 
 export const en = {
@@ -63,6 +64,11 @@ export const en = {
   save_without_cover: 'Save without the cover',
   edit_current_cover: 'Edit current cover',
   edit_cover: 'Edit cover',
+  search_online_for_cover: 'Search online for the cover',
+  book_cover: 'book cover',
+  warning_yes: "I'm okay with that",
+  warning_no: 'Take me back',
+  warning_yes_and_dont_show: "I'm okay with that and don't show this again",
   choose_edition: 'Choose edition',
   click_to_add_book_manually: 'Click here to add the book manually',
   no_search_results: 'No results found',
@@ -767,6 +773,9 @@ export const en = {
   bookshelf_covers_remaining: 'Remaining: {}',
   bookshelf_covers_continue_now: 'Continue now',
   bookshelf_covers_go_to_books: 'Go to books',
+  bookshelf_covers_shops: 'Also ask Amazon, Penguin Random House and Casa del Libro',
+  bookshelf_covers_shops_hint:
+    'For books Open Library has no cover for. Their ISBNs are sent to these shops, which also see your IP address.',
   bookshelf_covers_expected_time: 'This will take at least {}.',
   bookshelf_covers_nothing:
     'No book without a cover has an ISBN or an Open Library edition to look it up by.',
@@ -866,7 +875,9 @@ export type BookshelfTexts = {
   readonly [K in Extract<MessageKey, `bookshelf_${string}`>]: Dictionary[K] extends string
     ? string
     : never;
-} & { readonly [K in keyof DiscoverTexts]: string } & Texts;
+} & { readonly [K in keyof DiscoverTexts]: string } & {
+  readonly [K in keyof CoverSearchTexts]: string;
+} & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

@@ -1,5 +1,5 @@
 // Ties the snapshot of the unfinished form (logic/unfinished/keep-form.ts) to its page.
-import { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import type { StoreApi } from 'zustand';
 import type { EditBookState } from '../../logic/cubit/edit-book-cubit';
 import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
@@ -41,11 +41,3 @@ export function useKeptForm(options: {
   }, [kept, unfinished]);
   return { formToken: kept.token, flushDraft, endDraft };
 }
-
-export const FlushDraftContext = createContext<() => void>(() => undefined);
-
-/**
- * For the parts of the form that lead out of the app: to be called when the reader leaves for another
- * site, since the phone may close the app then.
- */
-export const useFlushDraft = () => useContext(FlushDraftContext);

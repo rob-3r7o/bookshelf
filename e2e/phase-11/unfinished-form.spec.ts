@@ -338,6 +338,28 @@ test('a page that crashes is no different', async ({ app, browserName }) => {
   await expect(banner(page)).toContainText('Crashed');
 });
 
+test('closed while the reader is at a search engine for the cover', async ({ app }) => {
+  await app.page.goto('/book/new');
+  await field(app.page, 'title').fill('Nine Small Doors');
+  await app.page.getByTestId('cover-add').click();
+  await app.page.getByTestId('cover-option-search').click();
+  const notice = app.page.getByTestId('cover-search-notice');
+  await expect(notice).toBeVisible();
+  // No shop and no search engine is really asked.
+  await app.context.setOffline(true);
+  await notice.getByRole('button', { name: "I'm okay with that", exact: true }).click();
+  await Promise.all([
+    app.page.waitForEvent('popup'),
+    app.page.getByTestId('cover-search-link').click(),
+  ]);
+  await stored(app.page, 'Nine Small Doors');
+
+  const page = await app.restart();
+  await expect(banner(page)).toContainText('Nine Small Doors');
+  await button(page, 'Continue').click();
+  await expect(field(page, 'title')).toHaveValue('Nine Small Doors');
+});
+
 test('two windows: the second gets the form when the first is closed', async ({ app }) => {
   await app.page.goto('/book/new');
   await field(app.page, 'title').fill('In the first');

@@ -55,7 +55,7 @@ export interface CoverSearchState {
   /** The words of the current search; null before the first. */
   query: string | null;
   sources: Readonly<Record<CoverSource, SourceState>>;
-  /** By ISBN first, then Apple and Open Library in turn. */
+  /** By ISBN first, then Apple and Open Library in turn; what comes late goes to the end. */
   hits: readonly CoverHit[];
   /** Any source still loading. */
   searching: boolean;

@@ -3,6 +3,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, setDateLanguage } from '../../src/core/i18n/dates';
+import { coverSearch } from '../../src/core/i18n/cover-search';
 import { discover } from '../../src/core/i18n/discover';
 import { en, plural, setTexts, t, type Texts } from '../../src/core/i18n/en';
 import { LANGUAGES, OWN_TEXTS, loadTexts, matchLanguage } from '../../src/core/i18n/languages';
@@ -40,7 +41,11 @@ describe('language files', () => {
 
   it('have the same kind of value and the same number of {} as English', async () => {
     const holes = (text: string) => text.split('{}').length;
-    const english: Record<string, string | Record<string, string>> = { ...en, ...discover };
+    const english: Record<string, string | Record<string, string>> = {
+      ...en,
+      ...discover,
+      ...coverSearch,
+    };
     for (const { tag } of LANGUAGES)
       for (const [key, value] of Object.entries(await loadTexts(tag))) {
         const source = english[key]!;
@@ -137,7 +142,7 @@ describe("Bookshelf's own texts", () => {
     '%s has every one of them, and nothing left in English by mistake',
     async (tag) => {
       const texts = await loadTexts(tag);
-      const ours = Object.entries({ ...en, ...discover }).filter(([key]) =>
+      const ours = Object.entries({ ...en, ...discover, ...coverSearch }).filter(([key]) =>
         key.startsWith('bookshelf_'),
       );
       const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);

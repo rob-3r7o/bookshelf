@@ -4,18 +4,21 @@
 // The cover (or the "Click to add cover" placeholder) and "Change cover" open the options: a menu
 // anchored to the button from 600 px, a bottom sheet below. Items: Load from device (always opens
 // the crop editor first), Get cover from Open Library by the draft's ISBN (not cropped, like
-// Dart), Covers from other editions (a picker of the covers of the book's other editions on Open
-// Library, not cropped either; P3-15), Edit current cover (only with a cover). Remove stays a
-// separate button. A cover being
-// downloaded (the prefill's or one the user asked for) shows a spinner on the cover.
-// Deviations from Dart: "Search online for the cover" is not offered (DuckDuckGo needs a relay,
-// decision 1); an image can also be dropped on the cover or pasted while the cover section has
-// focus (desktop), and both open the crop editor; offline is reported without a request.
+// Dart), Search online for the cover (a dialog of its own, cover-search-dialog.tsx; not cropped
+// either, but a picture pasted or dropped there is), Covers from other editions (a picker of the
+// covers of the book's other editions on Open Library, not cropped either; P3-15), Edit current
+// cover (only with a cover). Remove stays a separate button. A cover being downloaded (the
+// prefill's or one the user asked for) shows a spinner on the cover.
+// Deviations from Dart: "Search online for the cover" shows no DuckDuckGo results, which a web page
+// may not read, but asks shops and catalogues itself and opens the engine's page in a new tab
+// (plans/phase-11.md); an image can also be dropped on the cover or pasted while the cover section
+// has focus (desktop), and both open the crop editor; offline is reported without a request.
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import CropIcon from '@mui/icons-material/Crop';
 import DeleteIcon from '@mui/icons-material/Delete';
 import FolderOpenIcon from '@mui/icons-material/FolderOpen';
+import ImageSearchIcon from '@mui/icons-material/ImageSearch';
 import PhotoLibraryIcon from '@mui/icons-material/PhotoLibrary';
 import {
   Box,
@@ -41,6 +44,8 @@ import {
 import { useStore, type StoreApi } from 'zustand';
 import { t } from '../../../core/i18n/en';
 import { encodeBlurHash } from '../../../core/helpers/blur-hash-encode';
+import type { CoverJobAnswer } from '../../../logic/covers/cover-job';
+import type { CoverProblems } from '../cover-search-dialog';
 import type { EditBookState } from '../../../logic/cubit/edit-book-cubit';
 import { downloadCover, type CoverTarget } from '../../../logic/open-library/download-cover';
 import { hasCoverWorkLead } from '../../../logic/open-library/resolve-cover-work';
@@ -57,6 +62,8 @@ import { ab } from '../strings';
 
 // The crop editor and `react-image-crop` load the first time a picture is chosen.
 const CropDialog = lazy(() => import('../crop-dialog'));
+// The online search, with its sources, loads the first time it is opened.
+const CoverSearchDialog = lazy(() => import('../cover-search-dialog'));
 
 const PREVIEW_HEIGHT = { xs: 'min(46dvh, 300px)', md: 'min(60dvh, 440px)' };
 
@@ -76,8 +83,8 @@ function useBytesUrl(bytes: Uint8Array | null): string | null {
   return url;
 }
 
-/** Reports a crop editor chunk that could not be loaded (rare: the app is precached). */
-class CropLoadBoundary extends Component<
+/** Reports a chunk that could not be loaded (rare: the app is precached). */
+class LoadBoundary extends Component<
   { onError: () => void; children: ReactNode },
   { failed: boolean }
 > {
@@ -86,12 +93,25 @@ class CropLoadBoundary extends Component<
     return { failed: true };
   }
   componentDidCatch(error: unknown) {
-    console.error('The crop editor could not be loaded', error);
+    console.error('A part of the cover section could not be loaded', error);
     this.props.onError();
   }
   render() {
     return this.state.failed ? null : this.props.children;
   }
+}
+
+/** Over the page while a dialog's chunk loads. */
+function Loading({ label }: { label: string }) {
+  return (
+    <Box
+      role="status"
+      aria-label={label}
+      sx={{ position: 'fixed', inset: 0, display: 'grid', placeItems: 'center', zIndex: 1300 }}
+    >
+      <CircularProgress />
+    </Box>
+  );
 }
 
 /** The first image of a drop or paste, if any. */
@@ -104,6 +124,7 @@ export function CoverViewEdit({
   bookId,
   onPrepare,
   locked = false,
+  onLeaving,
 }: {
   store: StoreApi<EditBookState>;
   /** The form is locked (saving, waiting for a cover, reloading): no cover changes. */
@@ -115,6 +136,8 @@ export function CoverViewEdit({
   onPrepare: (done: Promise<void>) => void;
   /** The id of the stored book (edit mode); null for new and duplicated books. */
   bookId: number | null;
+  /** The reader is about to leave for a search engine, from the online search. */
+  onLeaving: () => void;
 }) {
   const repo = useRepository();
   const hasCover = useStore(store, (s) => s.draft.hasCover);
@@ -137,6 +160,12 @@ export function CoverViewEdit({
   const [cropSource, setCropSource] = useState<Blob | null>(null);
   /** The ids the editions picker was opened with (a snapshot: the draft may change under it). */
   const [picker, setPicker] = useState<{ olid: string | null; isbn: string | null } | null>(null);
+  /** What the online search was opened with (a snapshot too). */
+  const [search, setSearch] = useState<{
+    isbn: string | null;
+    title: string;
+    author: string;
+  } | null>(null);
   // Bumped to move focus back to the cover button once a render has made it exist again.
   const [refocus, setRefocus] = useState(0);
   useEffect(() => {
@@ -212,33 +241,32 @@ export function CoverViewEdit({
     }
   }
 
-  /** Downloads the cover of `target` as a user's cover action and reports what went wrong. */
-  async function downloadCoverFor(target: CoverTarget) {
+  /** Runs a user's cover action and reports what went wrong, in Open Library's words if none. */
+  async function runCover(
+    job: (signal: AbortSignal) => Promise<CoverJobAnswer>,
+    problems?: CoverProblems,
+  ) {
     // A user's cover action: it supersedes the prefill's download and any earlier request.
-    const result = await store.getState().runCoverJob(
-      async (signal) => {
-        const found = await downloadCover(target, { signal });
-        if (found.kind === 'found') return { kind: 'found', cover: found };
-        if (found.kind === 'not-found') return { kind: 'not-found' };
-        return { kind: 'failed', offline: found.offline, reason: found.reason };
-      },
-      { userAction: true },
-    );
+    const result = await store.getState().runCoverJob(job, { userAction: true });
     if (!alive.current) return;
     if (result.kind === 'not-found') {
-      notifier.notify(t('cover_not_found_in_ol'), { replace: true });
+      notifier.notify(problems?.unusable ?? t('cover_not_found_in_ol'), { replace: true });
     } else if (result.kind === 'failed') {
-      notifier.notify(
-        t(
-          olFailureKey({
-            reason: (result.reason ?? 'bad-data') as ServiceFailure,
-            offline: result.offline,
-          }),
-        ),
-        { replace: true },
-      );
+      const failure = {
+        reason: (result.reason ?? 'bad-data') as ServiceFailure,
+        offline: result.offline,
+      };
+      notifier.notify(problems?.downloadFailed ?? t(olFailureKey(failure)), { replace: true });
     }
   }
+
+  const downloadCoverFor = (target: CoverTarget) =>
+    runCover(async (signal) => {
+      const found = await downloadCover(target, { signal });
+      if (found.kind === 'found') return { kind: 'found', cover: found };
+      if (found.kind === 'not-found') return { kind: 'not-found' };
+      return { kind: 'failed', offline: found.offline, reason: found.reason };
+    });
 
   async function fromOpenLibrary() {
     closeMenu();
@@ -272,6 +300,17 @@ export function CoverViewEdit({
     closePicker();
     await downloadCoverFor({ coverId });
   }
+
+  function searchOnline() {
+    closeMenu();
+    const { isbn, title, author } = store.getState().draft;
+    used.current = true;
+    setSearch({ isbn: isbn?.trim() || null, title, author });
+  }
+  const closeSearch = () => {
+    setSearch(null);
+    setRefocus((n) => n + 1);
+  };
 
   /** The editor's JPEG becomes the draft's cover, with its blurhash. */
   function applyCrop(bytes: Uint8Array) {
@@ -478,6 +517,17 @@ export function CoverViewEdit({
             <ListItemText>{t('get_cover_from_open_library')}</ListItemText>
           </MenuItem>,
           <MenuItem
+            key="search"
+            onClick={searchOnline}
+            sx={{ whiteSpace: 'normal' }}
+            data-testid="cover-option-search"
+          >
+            <ListItemIcon>
+              <ImageSearchIcon />
+            </ListItemIcon>
+            <ListItemText>{t('search_online_for_cover')}</ListItemText>
+          </MenuItem>,
+          <MenuItem
             key="editions"
             onClick={fromOtherEditions}
             sx={{ whiteSpace: 'normal' }}
@@ -515,25 +565,34 @@ export function CoverViewEdit({
         />
       ) : null}
 
+      {search !== null ? (
+        <LoadBoundary
+          onError={() => {
+            closeSearch();
+            notifier.notify(t('bookshelf_screen_load_failed'), { replace: true });
+          }}
+        >
+          <Suspense fallback={<Loading label={t('search_online_for_cover')} />}>
+            <CoverSearchDialog
+              {...search}
+              onClose={closeSearch}
+              onChoose={(job, problems) => {
+                closeSearch();
+                void runCover(job, problems);
+              }}
+              onPicture={(picture) => {
+                setSearch(null); // the crop editor takes the focus, and gives it back
+                openCrop(picture);
+              }}
+              onLeaving={onLeaving}
+            />
+          </Suspense>
+        </LoadBoundary>
+      ) : null}
+
       {cropSource !== null ? (
-        <CropLoadBoundary onError={unreadable}>
-          <Suspense
-            fallback={
-              <Box
-                role="status"
-                aria-label={t('bookshelf_crop_loading')}
-                sx={{
-                  position: 'fixed',
-                  inset: 0,
-                  display: 'grid',
-                  placeItems: 'center',
-                  zIndex: 1300,
-                }}
-              >
-                <CircularProgress />
-              </Box>
-            }
-          >
+        <LoadBoundary onError={unreadable}>
+          <Suspense fallback={<Loading label={t('bookshelf_crop_loading')} />}>
             <CropDialog
               source={cropSource}
               onCancel={closeCrop}
@@ -541,7 +600,7 @@ export function CoverViewEdit({
               onError={unreadable}
             />
           </Suspense>
-        </CropLoadBoundary>
+        </LoadBoundary>
       ) : null}
     </Box>
   );
