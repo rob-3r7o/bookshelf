@@ -152,7 +152,8 @@ describe('the page', () => {
     await share('a');
     await start('/add/share-cover?token=a');
     const page = await choice();
-    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe(
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Shared picture');
+    expect(within(page).getByRole('heading', { level: 2 }).textContent).toBe(
       'Which book is this cover for?',
     );
     const order = ['share-cover-unfinished', 'share-cover-book', 'share-cover-search'];

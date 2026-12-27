@@ -165,12 +165,12 @@ function BookRows({
 
 export function ShareCoverChoice({
   token,
-  replace = false,
+  isPage = false,
   onCancel,
 }: {
   token: string;
-  /** The form takes the place of this page in the history. */
-  replace?: boolean;
+  /** It has a page of its own, whose place in the history the form takes. */
+  isPage?: boolean;
   /** The picture is deleted already. */
   onCancel: () => void;
 }) {
@@ -217,7 +217,7 @@ export function ShareCoverChoice({
     const arrival: SharedCoverArrival = { sharedCover: token };
     const isHere = path === here;
     void navigate(path, {
-      replace: replace || isHere,
+      replace: isPage || isHere,
       // The state of a form that goes on also says which form it is.
       state: { ...(isHere ? (location.state as object | null) : null), ...state, ...arrival },
     });
@@ -248,6 +248,12 @@ export function ShareCoverChoice({
 
   return (
     <Box data-testid="share-cover-choice" sx={{ px: 1.5, pb: 2 }}>
+      {/* Too long for the bar of a phone with large text; a dialog has it as its title. */}
+      {isPage ? (
+        <Typography variant="h6" component="h2" sx={{ px: 2, pb: 1, overflowWrap: 'anywhere' }}>
+          {ts('bookshelf_share_cover_title')}
+        </Typography>
+      ) : null}
       <Preview picture={arrived.picture} />
       {canGoOn || formBook ? (
         <List disablePadding sx={{ mb: 1 }}>
@@ -273,7 +279,7 @@ export function ShareCoverChoice({
       ) : null}
       {missing.length > 0 ? (
         <Box component="section" sx={{ mb: 2 }}>
-          <Typography id={missingId} variant="subtitle1" component="h2" sx={{ px: 2, pt: 1 }}>
+          <Typography id={missingId} variant="subtitle1" component="h3" sx={{ px: 2, pt: 1 }}>
             {ts('bookshelf_share_cover_missing')}
           </Typography>
           <BookRows

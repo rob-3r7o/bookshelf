@@ -17,15 +17,10 @@ export function ShareCoverScreen() {
   const address = readSharedAddress(useLocation().search);
   return (
     <>
-      <ScreenAppBar
-        title={ts(
-          'token' in address ? 'bookshelf_share_cover_title' : 'bookshelf_share_cover_picture',
-        )}
-        back="always"
-      />
+      <ScreenAppBar title={ts('bookshelf_share_cover_picture')} back="always" />
       <Box data-testid="route-share-cover" sx={{ maxWidth: 720, mx: 'auto', pt: 1.5 }}>
         {'token' in address ? (
-          <ShareCoverChoice key={address.token} token={address.token} replace onCancel={goBack} />
+          <ShareCoverChoice key={address.token} token={address.token} isPage onCancel={goBack} />
         ) : (
           <>
             <ShareCoverProblem problem={address.problem} />

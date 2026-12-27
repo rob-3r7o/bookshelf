@@ -42,7 +42,7 @@ export function ShareCoverDialog({ token, onClose }: { token: string; onClose: (
         <Typography
           id={titleId}
           variant="h6"
-          component="h1"
+          component="h2"
           sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
         >
           {ts('bookshelf_share_cover_title')}
