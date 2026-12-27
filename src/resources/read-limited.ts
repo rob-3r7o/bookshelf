@@ -6,8 +6,7 @@ export const MAX_COVER_BYTES = 15 * 1024 * 1024;
 /**
  * The body, or null when it is longer than `limit`: counted as it comes, whatever `Content-Length`
  * says, and given up at once. `signal` cancels the reading.
- * A response without a stream can't be counted on the way: it is refused by its `Content-Length`
- * before it is read, and by its size after.
+ * A response without a stream has nothing in it.
  */
 export async function readLimited(
   response: Response,
@@ -15,11 +14,7 @@ export async function readLimited(
   signal?: AbortSignal,
 ): Promise<Uint8Array | null> {
   const reader = response.body?.getReader();
-  if (!reader) {
-    if (Number(response.headers.get('content-length')) > limit) return null;
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    return bytes.length > limit ? null : bytes;
-  }
+  if (!reader) return new Uint8Array(0);
   const cancel = () => void reader.cancel().catch(() => undefined);
   signal?.addEventListener('abort', cancel, { once: true });
   const chunks: Uint8Array[] = [];
