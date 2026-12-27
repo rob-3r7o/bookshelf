@@ -191,13 +191,19 @@ for (const vp of [
         await expect.poll(() => mock.asked.at(-1)?.cookie).toBe('reader=me');
       }
 
-      // Typing asks nothing; Enter does.
+      // Typing asks nothing; Enter does. (Thumbnails may still be on their way: WebKit starts
+      // them late.)
+      const notThumbnails = () =>
+        mock.asked.filter(
+          (r) => !['is1-ssl.mzstatic.com', 'covers.openlibrary.org'].includes(r.host),
+        ).length;
+      const searches = notThumbnails();
       const before = mock.asked.length;
       await field(page).focus();
       await page.keyboard.press('End');
       await page.keyboard.type(' Messiah', { delay: 30 });
       await page.waitForTimeout(500);
-      expect(mock.asked.length).toBe(before);
+      expect(notThumbnails()).toBe(searches);
       await page.keyboard.press('Enter');
       await expect
         .poll(() => mock.asked.slice(before).map((r) => r.host))
