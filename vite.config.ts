@@ -73,11 +73,19 @@ export default defineConfig({
           { name: 'Discover', url: '/discover' },
           { name: 'Statistics', url: '/statistics' },
         ],
-        // Android: "Share" in another app opens the search (src/logic/open-library/shared-text.ts).
+        // Android: "Share" in another app opens the search (src/logic/open-library/shared-text.ts), or
+        // with a picture the question which book it is the cover of. Pictures come only by POST, which
+        // the service worker answers (src/service-worker/share-target.js).
         share_target: {
           action: '/add/share',
-          method: 'GET',
-          params: { title: 'title', text: 'text', url: 'url' },
+          method: 'POST',
+          enctype: 'multipart/form-data',
+          params: {
+            title: 'title',
+            text: 'text',
+            url: 'url',
+            files: [{ name: 'files', accept: ['image/*'] }],
+          },
         },
       },
     }),
