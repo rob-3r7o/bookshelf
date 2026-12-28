@@ -126,8 +126,10 @@ licences are in Settings.
   their covers, the reading goals and the app's settings (theme, rating style, lists, sort order,
   display, default format and tags, and what you chose for Discover; not filters or the language).
   Openreads ignores the settings.
-  Download it, or share it where the browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
-  first a safety copy of the current one is kept in the browser, which you can download or restore.
+  You choose where to save it in Chrome, Edge and similar browsers, on a computer and on Android;
+  Firefox and Safari put it with their downloads, unless their settings make them ask. It can also
+  be shared where the browser can. Restoring accepts Openreads and Bookshelf backups and replaces the whole library;
+  first a safety copy of the current one is kept in the browser, which you can save or restore.
   Backups are not automatic: a reminder on Home asks for one when the library has changed and the
   last backup is over 30 days old or was never made. It can be turned off.
 - **CSV.** Export to CSV, or import from Openreads, Goodreads, BookWyrm or StoryGraph. A summary

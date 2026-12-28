@@ -370,12 +370,21 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_reading_file: 'Lettura del file…',
   bookshelf_importing: 'Importazione in corso. Tieni aperta questa pagina.',
   bookshelf_backup_created:
-    'File di backup creato. Dopo averlo scaricato o condiviso, controlla che sia stato salvato.',
+    'File di backup creato. Dopo averlo salvato o condiviso, controlla che ci sia davvero.',
   bookshelf_csv_created:
-    'File CSV creato. Dopo averlo scaricato o condiviso, controlla che sia stato salvato.',
+    'File CSV creato. Dopo averlo salvato o condiviso, controlla che ci sia davvero.',
   bookshelf_download: 'Scarica',
+  bookshelf_save_as: 'Salva con nome…',
+  bookshelf_save_safety_copy_as: 'Salva la copia di sicurezza con nome…',
+  bookshelf_save_done: 'Salvato come {}.',
+  bookshelf_save_as_failed:
+    "Impossibile salvare il file in quella posizione. Riprova o scegline un'altra.",
+  bookshelf_save_hint:
+    'Il browser salva il file tra i download. Per scegliere tu la posizione, attiva nelle sue impostazioni la richiesta di dove salvare ogni file.',
+  bookshelf_save_hint_share:
+    'Il browser salva il file tra i download. Per scegliere tu la posizione, usa Condividi (su iPhone o iPad: "Salva su File") o le impostazioni dei download del browser.',
   bookshelf_create_again: 'Crea di nuovo',
-  bookshelf_share_failed: 'Il browser non è riuscito a condividere questo file. Scaricalo.',
+  bookshelf_share_failed: 'Il browser non è riuscito a condividere questo file. Salvalo.',
   bookshelf_file_outdated: 'I tuoi libri sono cambiati da quando è stato creato questo file.',
   bookshelf_report_books: 'Libri: {}',
   bookshelf_report_covers: 'Copertine: {}',
@@ -384,7 +393,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_restore_confirm_safety_copy:
     'Ripristinare la copia di sicurezza con data {}? Libri che hai adesso: {}.',
   bookshelf_restore_replaces_copy:
-    'I tuoi libri attuali prenderanno il posto della copia di sicurezza con data {}. Se quella copia ti serve ancora, scaricala prima.',
+    'I tuoi libri attuali prenderanno il posto della copia di sicurezza con data {}. Se quella copia ti serve ancora, salvala prima.',
   bookshelf_restore_without_copy: 'Ripristina senza copia',
   bookshelf_restore_without_copy_warning: 'Non potrai recuperare i libri che hai adesso.',
   bookshelf_safety_copy: 'Copia di sicurezza',

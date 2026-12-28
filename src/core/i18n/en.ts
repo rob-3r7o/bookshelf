@@ -10,6 +10,7 @@
 // Discover pages are in discover.ts, which is loaded with them.
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
+import type { SaveFileTexts } from './save-file';
 import type { ShareCoverTexts } from './share-cover';
 
 export const en = {
@@ -659,12 +660,11 @@ export const en = {
   bookshelf_importing: 'Importing. Keep this page open.',
   // The ready file. Browsers do not say whether it was really kept.
   bookshelf_backup_created:
-    'Backup file created. After downloading or sharing it, check that it was saved.',
-  bookshelf_csv_created:
-    'CSV file created. After downloading or sharing it, check that it was saved.',
+    'Backup file created. After saving or sharing it, check that it was saved.',
+  bookshelf_csv_created: 'CSV file created. After saving or sharing it, check that it was saved.',
   bookshelf_download: 'Download',
   bookshelf_create_again: 'Create again',
-  bookshelf_share_failed: 'Your browser could not share this file. Download it instead.',
+  bookshelf_share_failed: 'Your browser could not share this file. Save it instead.',
   bookshelf_file_outdated: 'Your library changed since this file was created.',
   bookshelf_report_books: 'Books: {}',
   bookshelf_report_covers: 'Covers: {}',
@@ -674,7 +674,7 @@ export const en = {
   bookshelf_restore_confirm_safety_copy:
     'Restore the safety copy from {}? Books in your library now: {}.',
   bookshelf_restore_replaces_copy:
-    'Your current library will replace the safety copy from {}. Download that copy first if you still need it.',
+    'Your current library will replace the safety copy from {}. Save that copy first if you still need it.',
   bookshelf_restore_without_copy: 'Restore without a copy',
   bookshelf_restore_without_copy_warning: 'You will not be able to get your current library back.',
   bookshelf_safety_copy: 'Safety copy',
@@ -878,7 +878,9 @@ export type BookshelfTexts = {
     : never;
 } & { readonly [K in keyof DiscoverTexts]: string } & {
   readonly [K in keyof CoverSearchTexts]: string;
-} & { readonly [K in keyof ShareCoverTexts]: string } & Texts;
+} & { readonly [K in keyof ShareCoverTexts]: string } & {
+  readonly [K in keyof SaveFileTexts]: string;
+} & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

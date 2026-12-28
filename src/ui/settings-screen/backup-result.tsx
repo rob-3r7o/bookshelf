@@ -1,17 +1,20 @@
-// What the last backup or restore did: the ready file with Download and Share, the restore's
+// What the last backup or restore did: the ready file with Save and Share, the restore's
 // report, or why it failed. Ports the sharing of `_startCreatingCloudBackup`
 // (lib/ui/settings_screen/settings_backup_screen.dart); Dart reports the rest in snackbars, which
 // cannot hold what the web has to say (plans/phase-5a.md contracts 5 to 7). The CSV reports
 // (csv-result.tsx) reuse the buttons and boxes here.
 import { Alert, Box, Button, LinearProgress, Stack, Typography } from '@mui/material';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { tf } from '../../core/i18n/save-file';
 import type { RestoreReport } from '../../core/helpers/backup/backup-import';
 import { t, type StringKey } from '../../core/i18n/en';
 import type { JobReport, ReadyFile } from '../../logic/library-job-store';
 import { useAppLibrary } from '../app-shell/app-stores';
 import { isolate } from '../common/rtl';
 import { backupErrorText, unreadableEntryTexts } from './backup-errors';
-import { downloadFile } from './download-file';
+import { canChoosePlace } from './save-file';
+import { useSaveFile } from './use-save-file';
+import { waitingSx } from './waiting-sx';
 
 export function JobProgress({ label }: { label: StringKey }) {
   return (
@@ -79,16 +82,18 @@ interface FileActionsProps {
   onCreateAgain: () => void;
 }
 
-/** Download and Share for the ready bytes of a backup or CSV file. */
+/** Save (or Download, where the browser lets nobody choose the place) and Share for the ready bytes of a backup or CSV file. */
 export function FileActions({ file, outdated, onSaved, onCreateAgain }: FileActionsProps) {
   const shareable = file?.data ?? null;
   const offerShare = useMemo(() => shareable !== null && canShare(shareable), [shareable]);
   const [shareFailed, setShareFailed] = useState<File | null>(null);
 
-  const download = () => {
+  const { saving, save, message } = useSaveFile();
+
+  const saveIt = async () => {
     if (!file || !shareable) return;
-    downloadFile(shareable, file.name);
-    onSaved(file);
+    setShareFailed(null);
+    if (await save(shareable, file.name)) onSaved(file);
   };
   // `share` is called before anything is awaited: it needs the click's user activation.
   const share = () => {
@@ -114,8 +119,13 @@ export function FileActions({ file, outdated, onSaved, onCreateAgain }: FileActi
       <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mt: 1 }}>
         {file ? (
           <>
-            <Button variant="contained" onClick={download}>
-              {t('bookshelf_download')}
+            <Button
+              variant="contained"
+              aria-disabled={saving || undefined}
+              sx={waitingSx}
+              onClick={() => void saveIt()}
+            >
+              {canChoosePlace() ? tf('bookshelf_save_as') : t('bookshelf_download')}
             </Button>
             {offerShare && (
               <Button variant="outlined" onClick={share}>
@@ -130,6 +140,12 @@ export function FileActions({ file, outdated, onSaved, onCreateAgain }: FileActi
           </Button>
         )}
       </Stack>
+      {file && !canChoosePlace() && (
+        <Typography variant="body2" sx={{ mt: 1 }}>
+          {tf(offerShare ? 'bookshelf_save_hint_share' : 'bookshelf_save_hint')}
+        </Typography>
+      )}
+      {file && message(shareable)}
       {shareable && shareFailed === shareable && (
         <Typography variant="body2" role="alert" sx={{ mt: 1 }}>
           {t('bookshelf_share_failed')}

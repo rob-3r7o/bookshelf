@@ -392,12 +392,22 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_reading_file: 'Datei wird gelesen…',
   bookshelf_importing: 'Import läuft. Lass diese Seite geöffnet.',
   bookshelf_backup_created:
-    'Sicherungsdatei erstellt. Prüfe nach dem Herunterladen oder Teilen, ob sie gespeichert wurde.',
+    'Sicherungsdatei erstellt. Prüfe nach dem Speichern oder Teilen, ob sie wirklich da ist.',
   bookshelf_csv_created:
-    'CSV-Datei erstellt. Prüfe nach dem Herunterladen oder Teilen, ob sie gespeichert wurde.',
+    'CSV-Datei erstellt. Prüfe nach dem Speichern oder Teilen, ob sie wirklich da ist.',
   bookshelf_download: 'Herunterladen',
+  bookshelf_save_as: 'Speichern unter…',
+  bookshelf_save_safety_copy_as: 'Sicherheitskopie speichern unter…',
+  bookshelf_save_done: 'Gespeichert als {}.',
+  bookshelf_save_as_failed:
+    'Die Datei konnte dort nicht gespeichert werden. Versuche es noch einmal oder wähle einen anderen Ort.',
+  bookshelf_save_hint:
+    'Dein Browser speichert die Datei bei seinen Downloads. Wenn du den Ort selbst wählen möchtest, schalte in seinen Einstellungen ein, dass er bei jeder Datei nach dem Speicherort fragt.',
+  bookshelf_save_hint_share:
+    'Dein Browser speichert die Datei bei seinen Downloads. Wenn du den Ort selbst wählen möchtest, nutze Teilen (auf iPhone oder iPad: "In Dateien sichern") oder die Download-Einstellungen des Browsers.',
   bookshelf_create_again: 'Neu erstellen',
-  bookshelf_share_failed: 'Dein Browser konnte diese Datei nicht teilen. Lade sie herunter.',
+  bookshelf_share_failed:
+    'Dein Browser konnte diese Datei nicht teilen. Speichere sie stattdessen.',
   bookshelf_file_outdated: 'Deine Bibliothek wurde geändert, seit diese Datei erstellt worden ist.',
   bookshelf_report_books: 'Bücher: {}',
   bookshelf_report_covers: 'Titelbilder: {}',
@@ -407,7 +417,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_restore_confirm_safety_copy:
     'Sicherheitskopie vom {} wiederherstellen? Bücher derzeit in deiner Bibliothek: {}.',
   bookshelf_restore_replaces_copy:
-    'Deine aktuelle Bibliothek ersetzt die Sicherheitskopie vom {}. Lade diese Kopie vorher herunter, falls du sie noch brauchst.',
+    'Deine aktuelle Bibliothek ersetzt die Sicherheitskopie vom {}. Speichere diese Kopie vorher, falls du sie noch brauchst.',
   bookshelf_restore_without_copy: 'Ohne Kopie wiederherstellen',
   bookshelf_restore_without_copy_warning:
     'Du kannst deine aktuelle Bibliothek dann nicht zurückholen.',

@@ -10,6 +10,7 @@ import { Box, Button, ListItem, ListItemText, Stack, Switch, Typography } from '
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
+import { tf } from '../../core/i18n/save-file';
 import { formatDateTime } from '../../core/i18n/dates';
 import { BACKUP_MIME, type JobKind, type RestoreSource } from '../../logic/library-job-store';
 import { DartDateTime } from '../../model/dart-date-time';
@@ -27,7 +28,8 @@ import { Announcer } from './announcer';
 import { focusOnArrival } from './arrival-focus';
 import { BackupReady, JobFailed, JobProgress, RestoreDone } from './backup-result';
 import { CsvSection } from './csv-section';
-import { downloadFile } from './download-file';
+import { canChoosePlace } from './save-file';
+import { useSaveFile } from './use-save-file';
 import { RUNNING } from './job-running';
 import { RestoreConfirmDialog } from './restore-confirm-dialog';
 import { Section, Tile } from './settings-parts';
@@ -168,16 +170,14 @@ export function SettingsBackupScreen() {
     if (picked) void ask({ from: 'file', file: picked });
   };
 
-  const downloadCopy = async () => {
+  const { saving, save, message } = useSaveFile();
+  const saveCopy = async () => {
     setProblem(null);
     try {
       // Opened again: the file read earlier may be gone.
       const found = await openSafetyCopy(lib);
       if (!found) return setCopy(null);
-      downloadFile(
-        new Blob([found.blob], { type: BACKUP_MIME }),
-        'Bookshelf-before-restore.backup',
-      );
+      await save(new Blob([found.blob], { type: BACKUP_MIME }), 'Bookshelf-before-restore.backup');
     } catch (error) {
       failed(error);
     }
@@ -307,13 +307,15 @@ export function SettingsBackupScreen() {
               <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1, mt: 1 }}>
                 <Button
                   variant="outlined"
-                  aria-disabled={busy || undefined}
+                  aria-disabled={busy || saving || undefined}
                   sx={waitingSx}
                   onClick={() => {
-                    if (!busy) void downloadCopy();
+                    if (!busy) void saveCopy();
                   }}
                 >
-                  {t('bookshelf_download_safety_copy')}
+                  {canChoosePlace()
+                    ? tf('bookshelf_save_safety_copy_as')
+                    : t('bookshelf_download_safety_copy')}
                 </Button>
                 <Button
                   variant="outlined"
@@ -329,6 +331,7 @@ export function SettingsBackupScreen() {
                   {t('bookshelf_restore_safety_copy')}
                 </Button>
               </Stack>
+              {message()}
             </ListItem>
           </Section>
         )}

@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
+import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
 import { allStringKeys, en, plural, setTexts, t, type StringKey } from '../../src/core/i18n/en';
 import { DartDateTime } from '../../src/model/dart-date-time';
@@ -39,6 +40,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(discover),
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
+      ...Object.keys(saveFileTexts),
     ])
       if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
   });
@@ -167,6 +169,7 @@ describe('t', () => {
       ...Object.keys(discover),
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
+      ...Object.keys(saveFileTexts),
     ];
     expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
   });
