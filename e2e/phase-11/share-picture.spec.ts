@@ -51,6 +51,13 @@ async function hasCover(page: Page, title: string) {
 }
 const storedText = (page: Page, text: string) =>
   expect.poll(async () => JSON.stringify(await storedForm(page))).toContain(text);
+/** The other window was just closed; WebKit can take a moment to give the library free. */
+const takeLibrary = (page: Page) =>
+  expect(async () => {
+    const button = page.getByRole('button', { name: 'Try again' });
+    if (await button.isVisible()) await button.click();
+    await expect(choice(page)).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 15_000 });
 /** The host has a new worker: it is fetched, and answers for the page from now on. */
 const takesOver = (page: Page) =>
   page.evaluate(async () => {
@@ -366,7 +373,7 @@ test.describe('Bookshelf is open in another window', () => {
     await expect(second.getByTestId('shared-elsewhere')).toBeVisible();
     await expect(choice(page)).toBeVisible();
     await page.close();
-    await second.getByRole('button', { name: 'Try again' }).click();
+    await takeLibrary(second);
     await row(second, 'unfinished').click();
     await useWhole(second);
     await expect(field(second, 'title')).toHaveValue('Typed before');
@@ -388,8 +395,7 @@ test.describe('Bookshelf is open in another window', () => {
     await expect(second.getByTestId('db-in-use')).toBeVisible();
     await expect(second).toHaveURL(/token=/);
     await silent.close();
-    await second.getByRole('button', { name: 'Try again' }).click();
-    await expect(choice(second)).toBeVisible();
+    await takeLibrary(second);
   });
 });
 
@@ -532,8 +538,7 @@ for (const vp of [
         await each.evaluate(() => (document.documentElement.style.fontSize = '200%'));
       await all();
       await page.close();
-      await second.getByRole('button', { name: 'Try again' }).click();
-      await expect(choice(second)).toBeVisible();
+      await takeLibrary(second);
       await expect.poll(() => layoutProblems(second)).toEqual([]);
       const address = second.url();
       await second.evaluate(() =>
