@@ -6,7 +6,7 @@ import { expect, type Page } from '../fixtures';
 import { layoutProblems } from '../helpers/layout';
 import { sampleCover } from '../helpers/library';
 import { pagesHost, type PagesHost } from '../helpers/pages-host';
-import { storedForm, test } from '../helpers/restarting-app';
+import { storedForm, storedForms, test } from '../helpers/restarting-app';
 import { share, sharedPictures, underWorker } from '../helpers/share';
 import { SHARED_TEXTS } from '../../tests/helpers/shared-texts';
 
@@ -51,6 +51,15 @@ async function hasCover(page: Page, title: string) {
 }
 const storedText = (page: Page, text: string) =>
   expect.poll(async () => JSON.stringify(await storedForm(page))).toContain(text);
+/** The host has a new worker: it is fetched, and answers for the page from now on. */
+const takesOver = (page: Page) =>
+  page.evaluate(async () => {
+    const taken = new Promise((resolve) =>
+      navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
+    );
+    await (await navigator.serviceWorker.ready).update();
+    await taken;
+  });
 /** The browser's own question before a page with unsaved changes is left. */
 const letLeave = (page: Page) => page.on('dialog', (dialog) => void dialog.accept());
 
@@ -262,7 +271,9 @@ test.describe('an unfinished book', () => {
     await hasCover(page, 'Half a Title');
   });
 
-  test('is still there after the picture was used for another book', async ({ app }) => {
+  test('and the other one that got the picture: both are there after a restart, with the picture', async ({
+    app,
+  }) => {
     letLeave(app.page);
     await start(app.page);
     await addBook(app.page, 'The Slow Kettle');
@@ -272,13 +283,50 @@ test.describe('an unfinished book', () => {
     await share(app.page, { files: [PICTURE] });
     await row(app.page, 'book').click();
     await useWhole(app.page);
-    await app.page.waitForTimeout(1500); // the other form would have been written by now
+    await field(app.page, 'notes').fill('a new edition');
+    await storedText(app.page, 'a new edition');
+    await expect.poll(() => sharedPictures(app.page)).toEqual([]);
+
     // The phone closes the app at the worst moment.
-    const page = await app.restart();
-    const banner = page
-      .getByTestId('unfinished-book')
-      .or(page.locator('.MuiSnackbar-root', { hasText: "didn't finish" }));
-    await expect(banner).toContainText('Half a Title');
+    let page = await app.restart();
+    const offered = (text: string) =>
+      page
+        .getByTestId('unfinished-book')
+        .or(page.locator('.MuiSnackbar-root', { hasText: "didn't finish" }))
+        .filter({ hasText: text });
+    await offered('The Slow Kettle').getByRole('button', { name: 'Continue' }).click();
+    await expect(field(page, 'notes')).toHaveValue('a new edition');
+    await expect(page.getByTestId('cover-image')).toBeVisible();
+    await page.getByTestId('save-button').click();
+    await expect(page).not.toHaveURL(/edit/);
+    page = await app.restart('/book/1');
+    await hasCover(page, 'The Slow Kettle');
+    page = await app.restart();
+    await offered('Half a Title').getByRole('button', { name: 'Continue' }).click();
+    await expect(field(page, 'title')).toHaveValue('Half a Title');
+  });
+
+  test('that cannot be kept with the picture: it stays, and a reload asks again', async ({
+    app: { page },
+  }) => {
+    letLeave(page);
+    await start(page);
+    await share(page, { files: [PICTURE] });
+    await page.evaluate(() => {
+      const put = IDBObjectStore.prototype.put;
+      IDBObjectStore.prototype.put = function (...args) {
+        if (this.name === 'forms') throw new DOMException('Full', 'QuotaExceededError');
+        return put.apply(this, args);
+      };
+    });
+    await row(page, 'new').click();
+    await useWhole(page);
+    await page.waitForTimeout(1500); // a write was tried
+    expect(await sharedPictures(page)).toHaveLength(1);
+    await page.reload();
+    await useWhole(page);
+    await expect.poll(() => sharedPictures(page)).toEqual([]);
+    expect(JSON.stringify(await storedForm(page))).toContain('"kind":"set"');
   });
 });
 
@@ -387,15 +435,48 @@ test('an update of the app brings the new handler', async ({ app: { page } }) =>
     await share(page, { files: [PICTURE] });
     await expect(problem(page)).toBeVisible();
     host.setWorker('new');
-    await page.evaluate(async () => {
-      const taken = new Promise((resolve) =>
-        navigator.serviceWorker.addEventListener('controllerchange', resolve, { once: true }),
-      );
-      await (await navigator.serviceWorker.ready).update();
-      await taken;
-    });
+    await takesOver(page);
     await share(page, { files: [PICTURE] });
     await expect(choice(page)).toBeVisible();
+  } finally {
+    await host.close();
+  }
+});
+
+test('the version of 2026-12-27 is still installed: a page it knows, and what it kept is read', async ({
+  app: { page },
+}) => {
+  // Its worker and its cached app, really built: git archive 7b3cd87, npx vite build --outDir <folder>.
+  const installed = process.env.E2E_OLD_BUILD;
+  test.skip(!installed, 'needs a build of 7b3cd87, its folder in E2E_OLD_BUILD');
+  const host = await pagesHost('old', installed);
+  letLeave(page);
+  try {
+    await start(page, host.url);
+    await page.goto(`${host.url}/book/new`);
+    await field(page, 'title').fill('Typed in the old one');
+    await storedText(page, 'Typed in the old one');
+
+    host.deploy();
+    await share(page, { files: [PICTURE], words: { title: 'A Garden' } });
+    expect(host.asked).toContain('POST /add/share');
+    await expect(page.getByTestId('ol-search-input')).toBeVisible();
+    await expect(page.getByTestId('route-not-found')).toHaveCount(0);
+    await page.goto(`${host.url}/add/share?title=A%20Garden`);
+    await expect(page.getByTestId('ol-search-input')).toHaveValue('A Garden');
+    // It is really that version: the page for shared pictures is unknown to it.
+    await page.goto(`${host.url}/add/share-cover`);
+    await expect(page.getByTestId('route-not-found')).toBeVisible();
+
+    host.setWorker('new');
+    await takesOver(page);
+    await share(page, { files: [PICTURE] });
+    await expect(row(page, 'unfinished')).toContainText('Typed in the old one');
+    await row(page, 'unfinished').click();
+    await useWhole(page);
+    await expect(field(page, 'title')).toHaveValue('Typed in the old one');
+    await expect.poll(() => sharedPictures(page)).toEqual([]);
+    expect(await storedForms(page)).toHaveLength(1);
   } finally {
     await host.close();
   }

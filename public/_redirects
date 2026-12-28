@@ -1,4 +1,6 @@
-# Android shares a picture by POST, which the service worker answers. Without a worker (the browser has
-# deleted it, or it is not there yet) it gets here, where only GET is served: this leads into the app,
-# which asks to share again. Words shared by GET keep their query.
-/add/share /add/shared 303
+# Android shares a picture by POST, which the service worker answers. Without one that can (the browser
+# has deleted it, or it is still that of an older version) it gets here, where only GET is served. The
+# search is a page that older versions know too, and their worker shows it; this one's sees the mark
+# and says that nothing arrived (ui/search-ol-screen/search-ol-route.tsx). Words shared by GET keep
+# their query.
+/add/share /add/search#shared 303

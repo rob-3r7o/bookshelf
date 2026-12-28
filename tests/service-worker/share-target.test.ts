@@ -320,8 +320,9 @@ describe('in the build', () => {
   it('without a worker, the host leads the reader into the app', () => {
     // Cloudflare Pages looks at this file before it refuses a POST.
     const rules = readFileSync('public/_redirects', 'utf8').match(/^[^#\n].*$/gm);
-    expect(rules).toEqual(['/add/share /add/shared 303']);
+    // Its first page has to be one that the versions before know (e2e/phase-11/share-picture.spec.ts).
+    expect(rules).toEqual(['/add/share /add/search#shared 303']);
     const paths = appRoutes[0]!.children![0]!.children!.map(({ path }) => path);
-    expect(paths).toEqual(expect.arrayContaining(['add/share', 'add/shared', 'add/share-cover']));
+    expect(paths).toEqual(expect.arrayContaining(['add/share', 'add/search', 'add/share-cover']));
   });
 });

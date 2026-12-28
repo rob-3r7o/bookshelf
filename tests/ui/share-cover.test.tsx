@@ -244,10 +244,11 @@ describe('the page', () => {
   });
 
   it('is where a share ends that no service worker took; words go on to the search', async () => {
-    const { router } = await start('/add/shared');
+    const { router } = await start('/add/search#shared');
     expect((await screen.findByTestId('share-cover-problem')).textContent).toMatch(/not arrive/);
-    await act(() => router.navigate('/add/shared?title=A%20Garden'));
-    await waitFor(() => expect(router.state.location.pathname).toBe('/add/search'));
+    await act(() => router.navigate('/add/search?title=A%20Garden#shared'));
+    await waitFor(() => expect(router.state.location.hash).toBe(''));
+    expect(router.state.location.pathname).toBe('/add/search');
     expect(new URLSearchParams(router.state.location.search).get('q')).toBe('A Garden');
   });
 });

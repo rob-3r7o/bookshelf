@@ -11,7 +11,7 @@ import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-scre
 import { TrashScreen } from '../trash-screen/trash-screen';
 import { LoadingText } from './loading-text';
 import { ScreenError } from './screen-error';
-import { openLibrarySearchPath, paths } from './routes';
+import { openLibrarySearchPath } from './routes';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
 
@@ -29,7 +29,7 @@ const loadStatistics = () => import('../statistics-screen/statistics-screen');
 const loadSettings = () => import('../settings-screen/settings-screen');
 
 /** So are the searches in Open Library, with all that reads its answers. */
-const loadOlSearch = () => import('../search-ol-screen/search-ol-screen');
+const loadOlSearch = () => import('../search-ol-screen/search-ol-route');
 const loadOlEditions = () => import('../search-ol-editions-screen/search-ol-editions-screen');
 
 /** And what looks for a book in the words that another app shares. */
@@ -67,7 +67,7 @@ export const appRoutes: RouteObject[] = [
           {
             path: 'add/search',
             hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
-            lazy: async () => ({ Component: (await loadScreen(loadOlSearch)).SearchOlScreen }),
+            lazy: async () => ({ Component: (await loadScreen(loadOlSearch)).SearchOlRoute }),
           },
           {
             path: 'add/share',
@@ -76,15 +76,6 @@ export const appRoutes: RouteObject[] = [
               const { sharedSearch } = await loadScreen(loadSharedText);
               const { searchParams } = new URL(request.url);
               return replace(openLibrarySearchPath(sharedSearch(searchParams) ?? {}));
-            },
-          },
-          // Where the host sends what no service worker took (public/_redirects): words that came by
-          // GET are still in the address, a picture is lost.
-          {
-            path: 'add/shared',
-            loader: ({ request }) => {
-              const { search } = new URL(request.url);
-              return replace(search ? paths.share + search : `${paths.shareCover}?error=missed`);
             },
           },
           {
