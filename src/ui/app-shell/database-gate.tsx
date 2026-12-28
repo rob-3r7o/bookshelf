@@ -1,7 +1,7 @@
 // Opens the database before rendering the app. Shows why when it can't: another tab owns it,
 // or the browser lacks the storage APIs we need. Never falls back to a temporary database.
 import { Alert, Button, CircularProgress, Stack, Typography } from '@mui/material';
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
 import { t } from '../../core/i18n/en';
 import { DatabaseContext } from '../../database/database-context';
 import {
@@ -13,6 +13,14 @@ import {
 } from '../../database/db-client';
 import { openDatabase } from '../../database/open-database';
 import { warmUp } from '../../logic/unfinished/unfinished-store';
+import { paths } from './routes';
+
+/** Offers a shared picture to the window that has the library; without its code, only what is said today. */
+const SharedElsewhere = lazy(() =>
+  import('../share-cover-screen/shared-elsewhere').catch(() => ({
+    default: ({ children }: { children: ReactNode }) => children,
+  })),
+);
 
 type State =
   | { kind: 'loading' }
@@ -54,17 +62,18 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
     start();
   };
 
+  const loading = (
+    <Stack sx={{ p: 3, alignItems: 'center' }}>
+      <CircularProgress aria-label={t('bookshelf_db_opening')} />
+    </Stack>
+  );
   switch (state.kind) {
     case 'loading':
-      return (
-        <Stack sx={{ p: 3, alignItems: 'center' }}>
-          <CircularProgress aria-label={t('bookshelf_db_opening')} />
-        </Stack>
-      );
+      return loading;
     case 'ready':
       return <DatabaseContext.Provider value={state.db}>{children}</DatabaseContext.Provider>;
-    case 'in-use':
-      return (
+    case 'in-use': {
+      const inUse = (
         <Stack sx={{ p: 3 }} spacing={2} data-testid="db-in-use">
           <Typography variant="h5" component="h1">
             {t('bookshelf_db_in_use_title')}
@@ -75,6 +84,14 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
           </Button>
         </Stack>
       );
+      return location.pathname === paths.shareCover ? (
+        <Suspense fallback={loading}>
+          <SharedElsewhere onRetry={retry}>{inUse}</SharedElsewhere>
+        </Suspense>
+      ) : (
+        inUse
+      );
+    }
     case 'unavailable':
     case 'failed':
       return (

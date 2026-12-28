@@ -1,10 +1,11 @@
-// The book form that was open when the app was closed (plans/phase-11.md decision 8): looked for
-// once, at the start, and offered until the reader continues or discards it. Only the window that
-// owns the database gets here, so there is one at a time. What an offer can do is in offer.ts, which
-// loads only when there is one: this file is in the first script. No Dart counterpart.
+// The book forms that were open when the app was closed (plans/phase-11.md decision 8): looked for
+// once, at the start, and offered until the reader continues or discards them: there can be another
+// from an earlier time. Only the window that owns the database gets here. What an offer can do is in
+// offer.ts, which loads only when there is one: this file is in the first script. No Dart counterpart.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../core/helpers/backup/backup-general';
 import { browserFormStorage, type FormStorage } from '../../resources/form-storage';
+import type { EditBookState } from '../cubit/edit-book-cubit';
 import type { UnfinishedForm } from './form-snapshot';
 
 /** The form that is being continued; its `id` is in the state of the form's history entry. */
@@ -19,18 +20,20 @@ export interface Offer {
   discard(this: void): () => void;
   /** The form, to be opened at the address that belongs to it; null when it is taken already. */
   resume(this: void): Promise<Continued | null>;
-  /** Stores the snapshot again, unless a newer form is there. */
-  putBack(this: void): void;
 }
 
 export interface UnfinishedState {
   /** Where the open forms are kept too. */
   storage: FormStorage;
-  /** Comes when it comes: the pages never wait for it. */
-  offer: Offer | null;
+  /** The newest first. They come when they come: the pages never wait for them. */
+  offers: readonly Offer[];
   /** Resolves once the start has been looked into, for whoever needs a definite answer. */
   looked: Promise<void>;
   continued: Continued | null;
+  /** The draft of the form on screen. */
+  openForm: StoreApi<EditBookState> | null;
+  /** That form is busy with a picture: the next one that is shared has to wait. */
+  hasPicture: boolean;
   /** Looks, once, and follows the library. */
   start(): () => void;
   /** An open form was saved or left. */
@@ -44,7 +47,7 @@ export interface UnfinishedState {
  */
 export const warmUp = (): Promise<unknown> =>
   browserFormStorage.read().then(
-    (stored) => stored && import('./offer'),
+    (stored) => (stored.length > 0 ? import('./offer') : undefined),
     () => undefined,
   );
 
@@ -56,18 +59,20 @@ export function createUnfinishedStore(
   /** A restore replaces the books: nothing from before it comes back. */
   let restores = 0;
 
-  return createStore<UnfinishedState>((set, get) => {
+  return createStore<UnfinishedState>((set, _get, store) => {
     async function look() {
       const stored = await storage.read();
-      if (!stored) return;
-      const { offerOf } = await import('./offer');
+      if (stored.length === 0) return;
+      const { offerAll } = await import('./offer');
       const before = restores;
-      await offerOf(stored, { lib, storage, set, isValid: () => before === restores });
+      await offerAll(stored, { lib, storage, store, isValid: () => before === restores });
     }
     return {
       storage,
-      offer: null,
+      offers: [],
       continued: null,
+      openForm: null,
+      hasPicture: false,
       looked: Promise.resolve(),
       start() {
         if (!hasLooked) {
@@ -80,15 +85,11 @@ export function createUnfinishedStore(
         return lib.events.subscribe(({ kind }) => {
           if (kind !== 'all') return;
           restores++;
-          set({ offer: null, continued: null });
+          set({ offers: [], continued: null });
           return storage.remove();
         });
       },
-      formEnded() {
-        set({ continued: null });
-        // The form that ended may have taken the place of the one that is still offered.
-        get().offer?.putBack();
-      },
+      formEnded: () => set({ continued: null }),
     };
   });
 }

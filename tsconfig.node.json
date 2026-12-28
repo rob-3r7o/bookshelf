@@ -22,6 +22,7 @@
     "vitest.live.config.ts",
     "playwright.config.ts",
     "scripts/licences.ts",
+    "scripts/share-target.ts",
     "scripts/discover"
   ]
 }

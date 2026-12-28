@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, setDateLanguage } from '../../src/core/i18n/dates';
 import { coverSearch } from '../../src/core/i18n/cover-search';
 import { discover } from '../../src/core/i18n/discover';
+import { shareCover } from '../../src/core/i18n/share-cover';
 import { en, plural, setTexts, t, type Texts } from '../../src/core/i18n/en';
 import { LANGUAGES, OWN_TEXTS, loadTexts, matchLanguage } from '../../src/core/i18n/languages';
 import { DartDateTime } from '../../src/model/dart-date-time';
@@ -45,6 +46,7 @@ describe('language files', () => {
       ...en,
       ...discover,
       ...coverSearch,
+      ...shareCover,
     };
     for (const { tag } of LANGUAGES)
       for (const [key, value] of Object.entries(await loadTexts(tag))) {
@@ -142,8 +144,8 @@ describe("Bookshelf's own texts", () => {
     '%s has every one of them, and nothing left in English by mistake',
     async (tag) => {
       const texts = await loadTexts(tag);
-      const ours = Object.entries({ ...en, ...discover, ...coverSearch }).filter(([key]) =>
-        key.startsWith('bookshelf_'),
+      const ours = Object.entries({ ...en, ...discover, ...coverSearch, ...shareCover }).filter(
+        ([key]) => key.startsWith('bookshelf_'),
       );
       const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);
       for (const [key] of ours) expect(texts[key], key).toBeTruthy();

@@ -12,7 +12,8 @@
 // Deviations from Dart: "Search online for the cover" shows no DuckDuckGo results, which a web page
 // may not read, but asks shops and catalogues itself and opens the engine's page in a new tab
 // (plans/phase-11.md); an image can also be dropped on the cover or pasted while the cover section
-// has focus (desktop), and both open the crop editor; offline is reported without a request.
+// has focus (desktop), and both open the crop editor; offline is reported without a request;
+// a picture can come from another app's "Share" (use-shared-cover.ts).
 import AddPhotoAlternateIcon from '@mui/icons-material/AddPhotoAlternate';
 import CloudDownloadIcon from '@mui/icons-material/CloudDownload';
 import CropIcon from '@mui/icons-material/Crop';
@@ -48,6 +49,7 @@ import type { CoverJobAnswer } from '../../../logic/covers/cover-job';
 import type { CoverProblems } from '../cover-search-dialog';
 import type { EditBookState } from '../../../logic/cubit/edit-book-cubit';
 import { downloadCover, type CoverTarget } from '../../../logic/open-library/download-cover';
+import type { FormSaver } from '../../../logic/unfinished/form-saver';
 import { hasCoverWorkLead } from '../../../logic/open-library/resolve-cover-work';
 import type { ServiceFailure } from '../../../resources/open-library-service';
 import { ResponsiveMenu } from '../../app-shell/responsive-menu';
@@ -59,6 +61,7 @@ import { useOnline } from '../../common/use-online';
 import { useCoverUrl } from '../../books-screen/use-cover-url';
 import { CoverEditionsDialog } from '../cover-editions-dialog';
 import { ab } from '../strings';
+import { useSharedCover } from '../use-shared-cover';
 
 // The crop editor and `react-image-crop` load the first time a picture is chosen.
 const CropDialog = lazy(() => import('../crop-dialog'));
@@ -125,6 +128,7 @@ export function CoverViewEdit({
   onPrepare,
   locked = false,
   onLeaving,
+  onceKept,
 }: {
   store: StoreApi<EditBookState>;
   /** The form is locked (saving, waiting for a cover, reloading): no cover changes. */
@@ -138,6 +142,8 @@ export function CoverViewEdit({
   bookId: number | null;
   /** The reader is about to leave for a search engine, from the online search. */
   onLeaving: () => void;
+  /** `FormSaver.onceKept` of the form. */
+  onceKept: FormSaver['onceKept'];
 }) {
   const repo = useRepository();
   const hasCover = useStore(store, (s) => s.draft.hasCover);
@@ -156,8 +162,8 @@ export function CoverViewEdit({
   const used = useRef(false);
   const [preparing, setPreparing] = useState(false);
   const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
-  /** The picture the crop editor is open on. */
-  const [cropSource, setCropSource] = useState<Blob | null>(null);
+  /** The picture the crop editor is open on, and its token if another app shared it. */
+  const [crop, setCrop] = useState<{ source: Blob; token: string | null } | null>(null);
   /** The ids the editions picker was opened with (a snapshot: the draft may change under it). */
   const [picker, setPicker] = useState<{ olid: string | null; isbn: string | null } | null>(null);
   /** What the online search was opened with (a snapshot too). */
@@ -207,17 +213,23 @@ export function CoverViewEdit({
   }
   const closeMenu = () => setMenuAnchor(null);
   const closeCrop = () => {
-    setCropSource(null);
+    setCrop(null);
     setRefocus((n) => n + 1);
   };
+  const cancelCrop = () => {
+    closeCrop();
+    if (crop?.token) endShared(crop.token);
+  };
   /** Every picture from the device (picker, drop, paste) is cropped before it becomes the cover. */
-  const openCrop = (file: Blob | undefined) => {
+  const openCrop = (file: Blob | undefined, token: string | null = null) => {
     if (file && !busy) {
       used.current = true;
       store.getState().beginUserCoverAction();
-      setCropSource(file);
+      setCrop({ source: file, token });
     }
   };
+  // A picture that another app shared with Bookshelf for this book.
+  const { endShared } = useSharedCover({ isBusy: busy || crop !== null, onPicture: openCrop });
 
   function loadFromDevice() {
     closeMenu();
@@ -314,14 +326,16 @@ export function CoverViewEdit({
 
   /** The editor's JPEG becomes the draft's cover, with its blurhash. */
   function applyCrop(bytes: Uint8Array) {
-    setCropSource(null);
-    setRefocus((n) => n + 1);
+    const token = crop?.token;
+    closeCrop();
     setPreparing(true);
     const work = (async () => {
       try {
         const hash = await encodeBlurHash(bytes);
         // The draft takes the cover even if this view is gone; the draft belongs to the form.
         store.getState().setCover(bytes, hash);
+        // Until then the picture that was shared is the only one there is on the disk.
+        if (token) onceKept((isOpen) => endShared(token, isOpen));
       } catch (error) {
         console.error('Cover could not be prepared', error);
         if (alive.current) notifier.notify(ab('bookshelf_cover_unreadable'));
@@ -333,8 +347,7 @@ export function CoverViewEdit({
   }
 
   function unreadable() {
-    setCropSource(null);
-    setRefocus((n) => n + 1);
+    closeCrop();
     notifier.notify(ab('bookshelf_cover_unreadable'));
   }
 
@@ -592,12 +605,12 @@ export function CoverViewEdit({
         </LoadBoundary>
       ) : null}
 
-      {cropSource !== null ? (
+      {crop !== null ? (
         <LoadBoundary onError={unreadable}>
           <Suspense fallback={<Loading label={t('bookshelf_crop_loading')} />}>
             <CropDialog
-              source={cropSource}
-              onCancel={closeCrop}
+              source={crop.source}
+              onCancel={cancelCrop}
               onApply={applyCrop}
               onError={unreadable}
             />

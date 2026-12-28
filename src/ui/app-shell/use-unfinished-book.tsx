@@ -1,5 +1,5 @@
 // "You didn't finish entering a book": the form that was open when the app was closed
-// (plans/phase-11.md decision 8). On the pages the app starts with, and on the form itself. No page
+// (plans/phase-11.md decision 8); if there is another, it is offered after this one. On the pages the app starts with, and on the form itself. No page
 // waits for it: what is known when the page is first drawn is a banner in it, what comes later is a
 // message above it, so that nothing ever moves under the pointer. No Dart counterpart: Android
 // restores an app by itself.
@@ -8,22 +8,16 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { useNavigate } from 'react-router';
 import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
-import type { UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import type { Offer } from '../../logic/unfinished/unfinished-store';
 import { NoticeBanner } from '../common/notice-banner';
 import { focusSx } from '../settings-screen/waiting-sx';
 import { useAppStores } from './app-stores';
-import { paths } from './routes';
+import { unfinishedFormPath } from './routes';
 import { useSnackbar } from './snackbar-context';
 
 /** The message has two buttons to choose from; the next page has the banner. */
 const MESSAGE_MS = 20_000;
 const MESSAGE_TITLE_LENGTH = 60;
-
-const pathOf = ({ mode, bookId }: UnfinishedForm): string => {
-  if (mode === 'new') return paths.bookNew;
-  return mode === 'edit' ? paths.bookEdit(bookId!) : paths.bookDuplicate(bookId!);
-};
 
 /** Router state of the form's page: the form it continues (`Continued.id`). */
 export interface ContinuedArrival {
@@ -47,7 +41,7 @@ export function useUnfinishedBook({
   inForm?: boolean;
 } = {}): ReactNode {
   const { unfinished } = useAppStores();
-  const offer = useStore(unfinished, (s) => s.offer);
+  const offer = useStore(unfinished, (s) => s.offers[0] ?? null);
   const navigate = useNavigate();
   const { notify } = useSnackbar();
   // Decided once, when the page is first drawn. Undo brings the banner back to its own page.
@@ -59,7 +53,7 @@ export function useUnfinishedBook({
       const next = await resume();
       if (!next) return;
       const state: ContinuedArrival = { continued: next.id };
-      await navigate(pathOf(next.form), { state, replace: inForm });
+      await navigate(unfinishedFormPath(next.form), { state, replace: inForm });
     } catch (error) {
       console.error('The unfinished book could not be opened', error);
       notify(t('bookshelf_load_failed'), { replace: true });
@@ -97,10 +91,14 @@ export function useUnfinishedBook({
       },
       action: {
         label: t('bookshelf_unfinished_continue'),
-        onClick: () => latest.current.goOn(late),
+        onClick: () => {
+          // The form can ask first, and the message has gone by then: the banner stays instead.
+          if (inForm) setInPage(true);
+          latest.current.goOn(late);
+        },
       },
     });
-  }, [late, notify]);
+  }, [late, notify, inForm]);
 
   if (!offer || late) return null;
   const title = offer.form.book.title.trim();

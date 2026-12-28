@@ -1,5 +1,5 @@
-// Where the unfinished book form is kept (plans/phase-11.md decision 8): one snapshot, the newest.
-// What is in it and how it is checked is in logic/unfinished/form-snapshot.ts.
+// Where unfinished book forms are kept (plans/phase-11.md decision 8): the last snapshot of each.
+// What is in one and how it is checked is in logic/unfinished/form-snapshot.ts.
 import type { BookJSON } from '../model/book';
 import { asked, inTempStore } from './temp-store';
 
@@ -31,16 +31,22 @@ export interface StoredForm {
 }
 
 export interface FormStorage {
-  read(): Promise<StoredForm | null>;
-  /** Does nothing when a newer form is there. `cover` is only stored when it is not there yet. */
-  write(form: FormRecord, cover: Uint8Array | null): Promise<void>;
-  /** Removes the snapshot if `which` says so of its record; without it, any. */
+  /** All of them, in no order. */
+  read(): Promise<StoredForm[]>;
+  /**
+   * Resolves to whether it was stored: not when another window has continued this form since.
+   * `cover` is only stored when it is not there yet.
+   */
+  write(form: FormRecord, cover: Uint8Array | null): Promise<boolean>;
+  /** Removes the snapshots of which `which` says so of the record; without it, all. */
   remove(which?: (form: unknown) => boolean): Promise<void>;
 }
 
 /** What of a record is looked at before it is replaced or removed; it may be anything. */
 const heads = (form: unknown) =>
   (typeof form === 'object' && form !== null ? form : {}) as Partial<FormRecord>;
+
+export const isOfForm = (stored: unknown, token: string) => heads(stored).token === token;
 
 /** Whether the stored form was opened after this one. A time to come is no time to go by. */
 export function isNewer(stored: unknown, openedAt: number, now: number): boolean {
@@ -50,33 +56,57 @@ export function isNewer(stored: unknown, openedAt: number, now: number): boolean
 
 /** The very form, and not continued by another window since. */
 export const isSameForm = (stored: unknown, form: Pick<FormRecord, 'token' | 'openedAt'>) =>
-  heads(stored).token === form.token && !((heads(stored).openedAt ?? 0) > form.openedAt);
+  isOfForm(stored, form.token) && !((heads(stored).openedAt ?? 0) > form.openedAt);
 
 export const hasCoverOf = (stored: unknown, form: FormRecord): boolean =>
   form.cover.key !== null &&
-  heads(stored).token === form.token &&
+  isOfForm(stored, form.token) &&
   heads(stored).cover?.key === form.cover.key;
+
+// Each form has a key of its own, `form:<token>`, and its cover `cover:<token>`. Until December 2026
+// there was one, `form` and `cover`: it is read like the others, and moves when it is written.
+const formKeys = async (store: IDBObjectStore) =>
+  (await asked(store.getAllKeys())).map(String).filter((key) => key.startsWith('form'));
+const coverKey = (key: string) => key.replace('form', 'cover');
 
 export const browserFormStorage: FormStorage = {
   read: () =>
     inTempStore('forms', 'readonly', async (store) => {
-      const form: unknown = await asked(store.get('form'));
-      if (form === undefined) return null;
-      const cover: unknown = await asked(store.get('cover'));
-      return { form, cover };
+      const found: StoredForm[] = [];
+      for (const key of await formKeys(store))
+        found.push({
+          form: await asked(store.get(key)),
+          cover: await asked(store.get(coverKey(key))),
+        });
+      return found;
     }),
   write: (form, cover) =>
     inTempStore('forms', 'readwrite', async (store) => {
-      const stored: unknown = await asked(store.get('form'));
-      if (isNewer(stored, form.openedAt, Date.now())) return;
-      store.put(form, 'form');
-      if (cover === null) store.delete('cover');
-      else if (!hasCoverOf(stored, form))
-        store.put({ token: form.token, key: form.cover.key, bytes: cover }, 'cover');
+      const { token, openedAt } = form;
+      const key = `form:${token}`;
+      let hasCover = false;
+      for (const other of ['form', key]) {
+        const stored: unknown = await asked(store.get(other));
+        if (!isOfForm(stored, token)) continue;
+        if (isNewer(stored, openedAt, Date.now())) return false;
+        if (other === key) hasCover = hasCoverOf(stored, form);
+        else {
+          store.delete(other);
+          store.delete(coverKey(other));
+        }
+      }
+      store.put(form, key);
+      if (cover === null) store.delete(coverKey(key));
+      else if (!hasCover) store.put({ token, key: form.cover.key, bytes: cover }, coverKey(key));
+      return true;
     }),
   remove: (which) =>
     inTempStore('forms', 'readwrite', async (store) => {
-      if (which && !which(await asked(store.get('form')))) return;
-      store.clear();
+      if (!which) return void store.clear();
+      for (const key of await formKeys(store)) {
+        if (!which(await asked(store.get(key)))) continue;
+        store.delete(key);
+        store.delete(coverKey(key));
+      }
     }),
 };

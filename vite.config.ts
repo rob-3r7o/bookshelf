@@ -3,10 +3,12 @@ import react from '@vitejs/plugin-react';
 import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 import { licences } from './scripts/licences.ts';
+import { shareTarget } from './scripts/share-target.ts';
 
 process.env.VITE_APP_VERSION ??= pkg.version;
 
 const licenceList = licences();
+const shareHandler = shareTarget();
 
 export default defineConfig({
   base: '/',
@@ -17,13 +19,16 @@ export default defineConfig({
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   plugins: [
     react(),
+    shareHandler.plugin,
     VitePWA({
       registerType: 'autoUpdate',
       workbox: {
         // licences.json: the third-party licences screen works offline.
         globPatterns: ['**/*.{js,css,html,svg,wasm,webmanifest}', 'licences.json'],
-        // Only the server's answer for files of older versions.
-        globIgnores: ['assets/404.html'],
+        // The handler of what other apps share; the browser keeps it with the worker.
+        importScripts: [shareHandler.file],
+        // And the server's answer for files of older versions.
+        globIgnores: ['assets/404.html', shareHandler.file],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         // Fonts are not precached: the page stores the chosen one in this cache
         // (src/core/themes/font-loader.ts) and the worker serves them from it first.

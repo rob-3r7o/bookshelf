@@ -236,6 +236,26 @@ export const bookshelfDe: BookshelfTexts = {
     'Dieses Bild kann nicht als Titelbild verwendet werden. Bitte wähle ein anderes.',
   bookshelf_cover_search_download_failed:
     'Das Titelbild konnte nicht heruntergeladen werden. Prüfe deine Internetverbindung und versuche es erneut.',
+  bookshelf_share_cover_title: 'Zu welchem Buch gehört dieses Titelbild?',
+  bookshelf_share_cover_picture: 'Geteiltes Bild',
+  bookshelf_share_cover_open_form: 'Das Formular, das du geöffnet hast',
+  bookshelf_share_cover_unfinished: 'Das Buch, das du nicht fertig eingegeben hast',
+  bookshelf_share_cover_no_title: 'Noch ohne Titel',
+  bookshelf_share_cover_missing: 'Bücher ohne Titelbild',
+  bookshelf_share_cover_more: 'Mehr Bücher zeigen',
+  bookshelf_share_cover_has_one: 'Hat schon ein Titelbild',
+  bookshelf_share_cover_new: 'Ein neues Buch',
+  bookshelf_share_cover_gone:
+    'Dieses Bild ist nicht mehr da. Bitte teile es noch einmal mit Bookshelf.',
+  bookshelf_share_cover_too_big:
+    'Dieses Bild ist zu groß für ein Titelbild: Höchstens {} MB sind möglich. Bitte teile ein kleineres.',
+  bookshelf_share_cover_not_stored:
+    'Bookshelf konnte dieses Bild nicht aufbewahren. Vielleicht ist dein Gerät voll. Bitte schaffe etwas Platz und teile es noch einmal.',
+  bookshelf_share_cover_missed:
+    'Bookshelf war noch nicht bereit, deshalb ist nicht angekommen, was du geteilt hast. Bitte teile es noch einmal.',
+  bookshelf_share_cover_elsewhere_title: 'Im anderen Fenster geht es weiter',
+  bookshelf_share_cover_elsewhere:
+    'Bookshelf ist schon in einem anderen Fenster oder Tab geöffnet. Dein Bild ist dort: Wähle das Buch, zu dem es gehört. Diese Seite kannst du schließen.',
   bookshelf_stats_loading: 'Statistiken werden geladen',
   bookshelf_stats_updating: 'Statistiken werden aktualisiert…',
   bookshelf_stats_retry: 'Statistiken erneut laden',

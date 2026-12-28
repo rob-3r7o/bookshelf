@@ -3,6 +3,7 @@
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import type { ShelfId } from '../../logic/discover/contract';
+import type { UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import type { CsvFormat } from '../settings-screen/csv-read';
 
 export type SimilarKind = 'tag' | 'author' | 'publisher' | 'series';
@@ -18,6 +19,8 @@ export const paths = {
   openLibrarySearch: '/add/search',
   /** Where the manifest sends what another app shares; goes on to `openLibrarySearch`. */
   share: '/add/share',
+  /** Asks which book a shared picture is the cover of; `?token=`, or `?error=` (share-target.js). */
+  shareCover: '/add/share-cover',
   /** Editions of a work; the card passes `?title=&author=&year=&status=`, see `openLibraryEditionsPath`. */
   openLibraryEditions: (work: string) => `/add/work/${encodeURIComponent(work)}/editions`,
   /** The suggestions; what they are filtered by is in the address (`?genre=&length=…`). */
@@ -50,6 +53,11 @@ export const paths = {
 /** Router state of the backup page: the button to focus (the welcome screen's choices). */
 export interface BackupArrival {
   focus: 'restore' | CsvFormat;
+}
+
+/** Router state of a form's page: the shared picture (its token) to open the crop editor on. */
+export interface SharedCoverArrival {
+  sharedCover: string;
 }
 
 /** `?list=` values, in URL form. */
@@ -136,6 +144,15 @@ export function openLibraryEditionsPath(
   const query = params.toString();
   const base = paths.openLibraryEditions(work);
   return query === '' ? base : `${base}?${query}`;
+}
+
+/** The page of a form that was not finished. */
+export function unfinishedFormPath({
+  mode,
+  bookId,
+}: Pick<UnfinishedForm, 'mode' | 'bookId'>): string {
+  if (mode === 'new') return paths.bookNew;
+  return mode === 'edit' ? paths.bookEdit(bookId!) : paths.bookDuplicate(bookId!);
 }
 
 /** `/book/new` opened with a prefill (`toPrefillParams` / `manualPrefillParams`). */

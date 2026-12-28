@@ -191,6 +191,42 @@ test.describe('the browser is closed with an open form', () => {
   });
 });
 
+test('a second one beside the first: both are offered, the newest first, none is lost', async ({
+  app,
+}) => {
+  await restoreLibrary(app.page, BOOKS);
+  await app.page.goto('/book/new');
+  await field(app.page, 'title').fill('First');
+  await chooseCover(app.page, COVER);
+  await stored(app.page, '"kind":"set"');
+  let page = await app.restart('/book/2/edit');
+  await expect(banner(page)).toContainText('First');
+  await field(page, 'notes').fill('of the second');
+  await stored(page, 'of the second');
+
+  page = await app.restart();
+  await expect(banner(page)).toContainText('The Slow Kettle');
+  await button(page, 'Continue').click();
+  await expect(field(page, 'notes')).toHaveValue('of the second');
+  await expect(page.getByTestId('unfinished-book')).toContainText('First');
+  await field(page, 'notes').fill('of the second, and more');
+  await stored(page, 'and more');
+  page = await app.restart();
+  await button(page, 'Continue').click();
+  await expect(field(page, 'notes')).toHaveValue('of the second, and more');
+  await save(page);
+  await expect(page).not.toHaveURL(/edit/);
+
+  page = await app.restart();
+  await expect(banner(page)).toContainText('First');
+  await button(page, 'Continue').click();
+  await expect(field(page, 'title')).toHaveValue('First');
+  await expect(page.getByTestId('cover-image')).toBeVisible();
+  await page.getByTestId('cancel-button').click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Discard' }).click();
+  await nothingStored(page);
+});
+
 test.describe('what ends an unfinished book', () => {
   test('Discard in the form, and Discard in the banner with Undo', async ({ app }) => {
     await app.page.goto('/');
@@ -274,8 +310,8 @@ test('a write cut off in the middle leaves the last whole snapshot', async ({ ap
         const opening = indexedDB.open('bookshelf-temp');
         opening.onsuccess = () => {
           const store = opening.result.transaction('forms', 'readwrite').objectStore('forms');
+          store.clear();
           store.put({ format: 1, torn: true }, 'form');
-          store.delete('cover');
           // Never finished: one request after the other keeps the transaction open.
           const goOn = () => (store.get('form').onsuccess = goOn);
           store.get('form').onsuccess = () => {

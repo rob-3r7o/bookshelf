@@ -216,6 +216,25 @@ export const bookshelfIt: BookshelfTexts = {
     "Questa immagine non può essere usata come copertina. Scegline un'altra.",
   bookshelf_cover_search_download_failed:
     'Impossibile scaricare la copertina. Controlla la connessione a Internet e riprova.',
+  bookshelf_share_cover_title: 'Di quale libro è questa copertina?',
+  bookshelf_share_cover_picture: 'Immagine condivisa',
+  bookshelf_share_cover_open_form: 'Il modulo che hai aperto',
+  bookshelf_share_cover_unfinished: 'Il libro che non hai finito di inserire',
+  bookshelf_share_cover_no_title: 'Ancora senza titolo',
+  bookshelf_share_cover_missing: 'Libri senza copertina',
+  bookshelf_share_cover_more: 'Mostra altri libri',
+  bookshelf_share_cover_has_one: 'Ha già una copertina',
+  bookshelf_share_cover_new: 'Un nuovo libro',
+  bookshelf_share_cover_gone: "Questa immagine non c'è più. Condividila di nuovo con Bookshelf.",
+  bookshelf_share_cover_too_big:
+    'Questa immagine è troppo grande per una copertina: il massimo è {} MB. Condividine una più piccola.',
+  bookshelf_share_cover_not_stored:
+    "Bookshelf non ha potuto conservare questa immagine. Forse il dispositivo è pieno. Libera un po' di spazio e condividila di nuovo.",
+  bookshelf_share_cover_missed:
+    'Bookshelf non era ancora pronto, quindi quello che hai condiviso non è arrivato. Condividilo di nuovo.',
+  bookshelf_share_cover_elsewhere_title: "Continua nell'altra finestra",
+  bookshelf_share_cover_elsewhere:
+    "Bookshelf è già aperto in un'altra finestra o scheda. L'immagine è lì: scegli il libro a cui appartiene. Puoi chiudere questa pagina.",
   bookshelf_stats_loading: 'Caricamento delle statistiche',
   bookshelf_stats_updating: 'Aggiornamento delle statistiche…',
   bookshelf_stats_retry: 'Carica di nuovo le statistiche',

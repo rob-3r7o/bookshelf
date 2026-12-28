@@ -40,45 +40,47 @@ export const test = base.extend<{ app: RestartingApp }>({
   },
 });
 
-/** The stored snapshot of the unfinished form, or null; `change` stores something else instead. */
-export const storedForm = (page: Page) =>
+/**
+ * The stored snapshots of unfinished forms, the newest first. `changes`: the newest is stored with them
+ * under the same key, or as the only one if there is none.
+ */
+export const storedForms = (page: Page, changes?: Record<string, unknown>) =>
   page.evaluate(
-    () =>
-      new Promise<Record<string, unknown> | null>((resolve, reject) => {
+    (fields) =>
+      new Promise<Record<string, unknown>[]>((resolve, reject) => {
         const opening = indexedDB.open('bookshelf-temp');
         // Not there yet: it is the app's to make.
         opening.onupgradeneeded = () => opening.transaction!.abort();
-        opening.onerror = () => resolve(null);
+        opening.onerror = () => (fields ? reject(new Error('No storage')) : resolve([]));
         opening.onsuccess = () => {
           const db = opening.result;
-          const request = db.transaction('forms').objectStore('forms').get('form');
-          request.onsuccess = () => {
-            db.close();
-            resolve((request.result as Record<string, unknown> | undefined) ?? null);
-          };
-          request.onerror = () => reject(new Error('The snapshot could not be read'));
-        };
-      }),
-  );
-
-export const changeStoredForm = (page: Page, changes: Record<string, unknown>) =>
-  page.evaluate(
-    (fields) =>
-      new Promise<void>((resolve, reject) => {
-        const opening = indexedDB.open('bookshelf-temp');
-        opening.onerror = () => reject(new Error('No storage'));
-        opening.onsuccess = () => {
-          const db = opening.result;
-          const transaction = db.transaction('forms', 'readwrite');
+          const transaction = db.transaction('forms', fields ? 'readwrite' : 'readonly');
           const store = transaction.objectStore('forms');
-          const request = store.get('form');
-          request.onsuccess = () => store.put({ ...(request.result as object), ...fields }, 'form');
+          const found: { key: string; form: Record<string, unknown> }[] = [];
+          const keys = store.getAllKeys();
+          keys.onsuccess = () => {
+            const names = (keys.result as string[]).filter((key) => key.startsWith('form'));
+            for (const key of names) {
+              const request = store.get(key);
+              request.onsuccess = () =>
+                found.push({ key, form: request.result as Record<string, unknown> });
+            }
+            // Asked last, so it is answered last.
+            store.count().onsuccess = () => {
+              found.sort((a, b) => Number(b.form.openedAt) - Number(a.form.openedAt));
+              const { key, form } = found[0] ?? { key: 'form', form: {} };
+              if (fields) store.put({ ...form, ...fields }, key);
+            };
+          };
           transaction.oncomplete = () => {
             db.close();
-            resolve();
+            resolve(found.map(({ form }) => form));
           };
-          transaction.onabort = () => reject(new Error('Not changed'));
+          transaction.onabort = () => reject(new Error('The snapshots could not be read'));
         };
       }),
     changes,
   );
+export const storedForm = async (page: Page) => (await storedForms(page))[0] ?? null;
+export const changeStoredForm = async (page: Page, changes: Record<string, unknown>) =>
+  void (await storedForms(page, changes));

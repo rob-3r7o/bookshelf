@@ -3,8 +3,9 @@
 //
 // Layout, version 1. A plain script (the share handler of the service worker) can use it as well:
 // open the same name and version, and make the stores that are missing.
-//   forms    keys given by hand: 'form' is the unfinished book form (`FormRecord` in
-//            form-storage.ts), 'cover' the bytes of its new cover: { token, key, bytes: Uint8Array }
+//   forms    keys given by hand: 'form:<token>' is an unfinished book form (`FormRecord` in
+//            form-storage.ts), 'cover:<token>' the bytes of its new cover: { token, key,
+//            bytes: Uint8Array }; 'form' and 'cover' if written before there could be several
 //   shared   keyPath 'token'. Reserved for pictures shared by other apps:
 //            { token: string, receivedAt: number, blob: Blob }
 export const TEMP_DB = 'bookshelf-temp';

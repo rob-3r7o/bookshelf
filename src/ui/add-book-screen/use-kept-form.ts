@@ -14,9 +14,16 @@ export function useKeptForm(options: {
 }) {
   const lib = useAppLibrary();
   const { unfinished } = useAppStores();
+  const { store } = options;
   const [kept] = useState(() =>
     keepForm({ ...options, lib, storage: unfinished.getState().storage }),
   );
+  useEffect(() => {
+    unfinished.setState({ openForm: store });
+    return () => {
+      if (unfinished.getState().openForm === store) unfinished.setState({ openForm: null });
+    };
+  }, [unfinished, store]);
 
   useEffect(() => {
     const stop = kept.start();
@@ -39,5 +46,5 @@ export function useKeptForm(options: {
     await kept.end();
     unfinished.getState().formEnded();
   }, [kept, unfinished]);
-  return { formToken: kept.token, flushDraft, endDraft };
+  return { formToken: kept.token, flushDraft, endDraft, onceKept: kept.onceKept };
 }
