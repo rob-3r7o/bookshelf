@@ -137,7 +137,7 @@ describe('a shared picture', () => {
       else idb.isStuck = true;
       const waiting = sentTo(post([['files', picture()]]));
       await vi.waitUntil(() => idb.waiting.length > 0);
-      const late = limits.mock.calls.findLast(([, ms]) => ms === 20_000)![0] as () => void;
+      const late = limits.mock.calls.find((call) => call[1] === 20_000)![0];
       late();
       expect((await waiting).search).toBe('?error=storage');
       idb.goOn();

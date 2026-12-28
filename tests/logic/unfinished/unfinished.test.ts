@@ -50,7 +50,7 @@ async function start() {
   return store;
 }
 async function resumed(store: Awaited<ReturnType<typeof start>>) {
-  const next = (await store.getState().offer!.resume())!;
+  const next = (await store.getState().offers[0]!.resume())!;
   expect(store.getState().continued).toBe(next);
   return next.form;
 }
@@ -80,12 +80,12 @@ describe('a form that was open when the app was closed', () => {
     await kept.flush();
 
     const store = await start();
-    expect(store.getState().offer?.form.book.title).toBe('Dune ');
+    expect(store.getState().offers[0]?.form.book.title).toBe('Dune ');
     const back = createEditBookDraft({ kind: 'unfinished', form: await resumed(store) });
     expect(visible(back.getState())).toEqual(visible(form()));
     expect(back.getState().draft.readings).toHaveLength(3);
     expect(back.getState().dirty).toBe(true);
-    expect(store.getState().offer).toBeNull();
+    expect(store.getState().offers).toEqual([]);
   });
 
   it('is nothing to offer while only a prefill stands in it', async () => {
@@ -103,7 +103,7 @@ describe('a form that was open when the app was closed', () => {
     form().setTexts({ tag: 'poetry' });
     expect(hasUnsaved(form())).toBe(true);
     await kept.flush();
-    expect((await start()).getState().offer?.form.texts.tag).toBe('poetry');
+    expect((await start()).getState().offers[0]?.form.texts.tag).toBe('poetry');
   });
 
   it.each(['fails', 'comes too late'])(
@@ -120,13 +120,13 @@ describe('a form that was open when the app was closed', () => {
         storage.write =
           how === 'fails'
             ? () => Promise.reject(new Error('full'))
-            : () => new Promise<void>(() => undefined);
+            : () => new Promise<boolean>(() => undefined);
         void kept.flush();
         const result = await form().save(repo, Date.now, { formToken: kept.token });
         expect(result.kind).toBe('saved');
         expect(storage.form?.book.title).toBe('A');
         storage.write = write;
-        expect((await start()).getState().offer).toBeNull();
+        expect((await start()).getState().offers).toEqual([]);
         await vi.waitFor(() => expect(storage.stored).toBeNull());
       }
     },
@@ -142,7 +142,7 @@ describe('a form that was open when the app was closed', () => {
     other.form().setTitle('T');
     other.form().setAuthor('A');
     await other.form().save(repo, Date.now, { formToken: other.kept.token });
-    expect((await start()).getState().offer).toBeNull();
+    expect((await start()).getState().offers).toEqual([]);
   });
 
   it('is offered when only another write made the book what the form says', async () => {
@@ -160,8 +160,9 @@ describe('a form that was open when the app was closed', () => {
       const { rev, book } = (await repo.getBookSnapshot(id))!;
       await repo.updateBookIfUnchanged(book.copyWith({ notes: 'the same' }), rev, { kind: 'keep' });
       const store = await start();
-      expect(store.getState().offer).not.toBeNull();
-      expect(storage.stored).not.toBeNull();
+      expect(store.getState().offers).toHaveLength(1);
+      expect(storage.all).toHaveLength(1);
+      await storage.remove();
     }
   });
 
@@ -176,7 +177,7 @@ describe('a form that was open when the app was closed', () => {
       kind: 'conflict',
     });
     await back.kept.flush();
-    expect((await start()).getState().offer).not.toBeNull(); // a refused save leaves no receipt
+    expect((await start()).getState().offers).toHaveLength(1); // a refused save leaves no receipt
   });
 
   it('leaves its receipts out of a backup, and only those of the last days in the library', async () => {
@@ -261,21 +262,21 @@ describe('what was stored', () => {
     ['the cover of another form', (f) => ((f.cover as { key: string }).key = 'x')],
     ['a day old', (f) => (f.savedAt = Date.now() - FORM_LIFETIME_MS)],
     ['of other books', (f) => (f.library = 'g9')],
-    ['nothing of ours', () => (storage.stored = { form: 'hello', cover: 1 })],
+    ['nothing of ours', () => (storage.all = [{ form: 'hello', cover: 1 }])],
   ])('is dropped: %s', async (_name, change) => {
     await snapshot(change);
-    expect((await start()).getState().offer).toBeNull();
+    expect((await start()).getState().offers).toEqual([]);
     await vi.waitFor(() => expect(storage.stored).toBeNull());
   });
 
   it('is offered when it is nearly a day old', async () => {
     await snapshot((f) => (f.savedAt = Date.now() - FORM_LIFETIME_MS + 60_000));
-    expect((await start()).getState().offer).not.toBeNull();
+    expect((await start()).getState().offers).toHaveLength(1);
   });
 
   it('is no trouble when the storage fails', async () => {
     storage.read = () => Promise.reject(new Error('no storage here'));
-    expect((await start()).getState().offer).toBeNull();
+    expect((await start()).getState().offers).toEqual([]);
   });
 });
 
@@ -291,37 +292,49 @@ describe('the offer', () => {
   it('is discarded for good, or comes back with Undo', async () => {
     const store = await offered();
     const before = structuredClone(storage.stored);
-    const undo = store.getState().offer!.discard();
-    expect(store.getState().offer).toBeNull();
+    const undo = store.getState().offers[0]!.discard();
+    expect(store.getState().offers).toEqual([]);
     await vi.waitFor(() => expect(storage.stored).toBeNull());
     undo();
-    expect(store.getState().offer?.form.book.title).toBe('First');
+    expect(store.getState().offers[0]?.form.book.title).toBe('First');
     await vi.waitFor(() => expect(storage.stored).toEqual(before));
   });
 
-  it('stands while another form is written, and is stored again after that one', async () => {
+  it('stands while another form is written; at the next start there are both, the newest first', async () => {
     const store = await offered();
     await new Promise((resolve) => setTimeout(resolve, 2)); // a later form
     const second = openNew();
     second.form().setTitle('Second');
     await second.kept.flush();
-    expect(storage.form?.book.title).toBe('Second');
-    // Neither does it take the newer one's place, nor its removal the newer one away.
-    store.getState().offer!.discard()();
+    expect(storage.titles).toEqual(['First', 'Second']);
+    // Neither has anything to do with the other's end.
+    store.getState().offers[0]!.discard()();
     await second.kept.flush();
-    expect(storage.form?.book.title).toBe('Second');
-    await second.kept.end();
-    store.getState().formEnded();
-    await vi.waitFor(() => expect(storage.form?.book.title).toBe('First'));
-    expect((await start()).getState().offer?.form.coverAction).toEqual({
-      kind: 'set',
-      bytes: COVER,
-    });
+    expect(storage.titles.sort()).toEqual(['First', 'Second']);
+    second.stop();
+
+    const titles = (from: Awaited<ReturnType<typeof start>>) =>
+      from.getState().offers.map(({ form }) => form.book.title);
+    const next = await start();
+    expect(titles(next)).toEqual(['Second', 'First']);
+    const undo = next.getState().offers[0]!.discard();
+    expect(titles(next)).toEqual(['First']);
+    await vi.waitFor(() => expect(storage.titles).toEqual(['First']));
+    undo();
+    expect(titles(next)).toEqual(['Second', 'First']);
+    await vi.waitFor(() => expect(storage.titles.sort()).toEqual(['First', 'Second']));
+
+    const again = open({ kind: 'unfinished', form: await resumed(next) });
+    await again.kept.end();
+    next.getState().formEnded();
+    expect(titles(next)).toEqual(['First']);
+    expect(storage.titles).toEqual(['First']);
+    expect((await resumed(next)).coverAction).toEqual({ kind: 'set', bytes: COVER });
   });
 
   it('is taken once', async () => {
     const store = await offered();
-    const { resume } = store.getState().offer!;
+    const { resume } = store.getState().offers[0]!;
     const both = await Promise.all([resume(), resume()]);
     expect(both.filter(Boolean)).toHaveLength(1);
     store.getState().formEnded();
@@ -336,8 +349,8 @@ describe('the offer', () => {
     await edit.kept.flush();
     const store = await start();
     vi.spyOn(lib.db, 'select').mockRejectedValue(new Error('closed'));
-    await expect(store.getState().offer!.resume()).rejects.toThrow('closed');
-    expect(store.getState().offer).not.toBeNull();
+    await expect(store.getState().offers[0]!.resume()).rejects.toThrow('closed');
+    expect(store.getState().offers).toHaveLength(1);
   });
 });
 
@@ -353,13 +366,13 @@ describe('a restore of a backup', () => {
     await kept.flush();
     stop();
     const store = await start();
-    const undo = store.getState().offer!.discard();
+    const undo = store.getState().offers[0]!.discard();
     undo();
     await restore();
-    expect(store.getState().offer).toBeNull();
+    expect(store.getState().offers).toEqual([]);
     await vi.waitFor(() => expect(storage.stored).toBeNull());
     undo();
-    expect(store.getState().offer).toBeNull();
+    expect(store.getState().offers).toEqual([]);
   });
 
   it('that ended together with the page is noticed at the next start', async () => {
@@ -367,7 +380,7 @@ describe('a restore of a backup', () => {
     form().setTitle('T');
     await kept.flush();
     await lib.db.batch([setCoverGenerationStatement('g7')]);
-    expect((await start()).getState().offer).toBeNull();
+    expect((await start()).getState().offers).toEqual([]);
   });
 
   it('leaves a new book that is open its snapshot, but not an edit of the old books', async () => {

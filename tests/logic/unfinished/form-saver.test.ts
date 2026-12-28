@@ -137,7 +137,7 @@ describe('the snapshots of a form', () => {
     await soon();
     expect(storage.coverWrites).toBe(2);
     // Something else took it away: it is whole again after the next change.
-    storage.stored = null;
+    storage.all = [];
     type('d');
     await soon();
     expect(storage.stored).toMatchObject({ cover: { key: 'k2' } });
@@ -179,23 +179,81 @@ describe('the end of a form', () => {
   });
 });
 
-describe('two forms', () => {
-  it('an older one never replaces or removes a newer one', async () => {
-    const older = form(storage, 'a', 1000);
-    const newer = form(storage, 'b', 2000);
-    older.type('older');
+describe('what waits for the form to be on the disk', () => {
+  it('is told after the write that has it, and not by one that fails or was under way', async () => {
+    const { type, saver } = form(storage);
+    const { release } = hold(storage);
+    type('before');
+    void saver.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    storage.beforeWrite = () => {
+      throw new Error('full');
+    };
+    const done = vi.fn();
+    type('with it');
+    saver.onceKept(done);
+    storage.beforeWrite = () => undefined;
+    const second = hold(storage);
+    release();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(text()).toBe('before');
+    expect(done).not.toHaveBeenCalled();
+    second.fail(new Error('full'));
     await soon();
-    newer.type('newer');
+    expect(done).not.toHaveBeenCalled();
+    type('again');
     await soon();
-    expect(text()).toBe('newer');
-    older.type('older still');
+    expect(done.mock.calls).toEqual([[true]]);
+    type('more');
     await soon();
-    expect(text()).toBe('newer');
-    await older.saver.end();
-    expect(text()).toBe('newer');
+    expect(done).toHaveBeenCalledTimes(1);
   });
 
-  it('nor the one that another window continued from it', async () => {
+  it('is told when the form has ended, not when there was nothing to write', async () => {
+    const { saver, type } = form(storage);
+    const done = vi.fn();
+    saver.onceKept(done);
+    await soon();
+    expect(done).not.toHaveBeenCalled();
+    const { fail } = hold(storage);
+    type('a');
+    void saver.flush();
+    await vi.advanceTimersByTimeAsync(0);
+    const ended = saver.end();
+    fail(new Error('full'));
+    await ended;
+    expect(done.mock.calls).toEqual([[false]]);
+  });
+
+  it('is not told by a form that another window has continued', async () => {
+    const here = form(storage, 'a', 1000);
+    const there = form(storage, 'a', 2000);
+    there.type('there');
+    await soon();
+    const done = vi.fn();
+    here.type('here');
+    here.saver.onceKept(done);
+    await soon();
+    expect(done).not.toHaveBeenCalled();
+  });
+});
+
+describe('two forms', () => {
+  it('do not touch each other', async () => {
+    const older = form(storage, 'a', 1000);
+    const newer = form(storage, 'b', 2000);
+    const texts = () => storage.all.map((stored) => (stored.form as FormRecord).texts.tag).sort();
+    older.type('older');
+    newer.type('newer');
+    await soon();
+    older.type('older still');
+    await soon();
+    expect(texts()).toEqual(['newer', 'older still']);
+    await older.saver.end();
+    expect(texts()).toEqual(['newer']);
+  });
+
+  it('are one when another window has continued the first: the later one stays', async () => {
     const here = form(storage, 'a', 1000);
     here.type('here');
     await soon();
@@ -209,7 +267,7 @@ describe('two forms', () => {
   });
 
   it('a snapshot from a time to come stops nobody', async () => {
-    const wrongClock = form(storage, 'a', 9_000_000);
+    const wrongClock = form(storage, 'b', 9_000_000);
     wrongClock.type('a');
     await soon();
     const now = form(storage, 'b', 1_000_000);

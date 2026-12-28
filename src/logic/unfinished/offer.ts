@@ -1,5 +1,6 @@
-// What becomes of a snapshot found at the start, and of the form that is continued from it
-// (plans/phase-11.md decision 8). Loaded only when there is one. No Dart counterpart.
+// What becomes of the snapshots found at the start, and of the form that is continued from it
+// (plans/phase-11.md decision 8). Loaded only when there are some. No Dart counterpart.
+import type { StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../core/helpers/backup/backup-general';
 import { currentCoverGeneration } from '../../core/helpers/backup/backup-general';
 import type { FormRecord, FormStorage, StoredForm } from '../../resources/form-storage';
@@ -61,61 +62,68 @@ async function continuable(form: UnfinishedForm, lib: Books): Promise<Unfinished
 const quietly = (work: Promise<unknown>) =>
   void work.catch((error: unknown) => console.warn('The unfinished book was not updated', error));
 
-/** Offers what was found, or removes it. */
-export async function offerOf(
+interface Deps {
+  lib: Books;
+  storage: FormStorage;
+  store: Pick<StoreApi<UnfinishedState>, 'getState' | 'setState'>;
+  /** Not after a restore. */
+  isValid: () => boolean;
+}
+
+/** Offers what was found, the newest first, and removes what is of no use. */
+export async function offerAll(found: StoredForm[], deps: Deps): Promise<void> {
+  const offers = await Promise.all(found.map((stored) => offerOf(stored, deps)));
+  if (deps.isValid()) deps.store.setState({ offers: inOrder(offers.filter((o) => o !== null)) });
+}
+
+const inOrder = (offers: Offer[]) => offers.sort((a, b) => b.form.openedAt - a.form.openedAt);
+
+async function offerOf(
   stored: StoredForm,
-  {
-    lib,
-    storage,
-    set,
-    isValid,
-  }: {
-    lib: Books;
-    storage: FormStorage;
-    set: (changes: Partial<Pick<UnfinishedState, 'offer' | 'continued'>>) => void;
-    /** Not after a restore. */
-    isValid: () => boolean;
-  },
-): Promise<void> {
+  { lib, storage, store, isValid }: Deps,
+): Promise<Offer | null> {
   const text = JSON.stringify(stored.form);
   /** Only this very snapshot: a form that was opened meanwhile can have stored another. */
   const remove = () => storage.remove((now) => JSON.stringify(now) === text);
   const form = await unfinishedForm(stored, lib, Date.now());
-  if (!isValid()) return;
-  if (!form) return remove();
+  if (!isValid()) return null;
+  if (!form) {
+    quietly(remove());
+    return null;
+  }
 
   let isTaken = false;
+  const others = () => store.getState().offers.filter((other) => other !== offer);
+  const putBack = () => store.setState({ offers: inOrder([...others(), offer]) });
+  const takeAway = () => store.setState({ offers: others() });
   const offer: Offer = {
     form,
-    putBack() {
-      // As it was read, now that it was found to be good.
-      const bytes = form.coverAction.kind === 'set' ? form.coverAction.bytes : null;
-      quietly(storage.write(stored.form as FormRecord, bytes));
-    },
     discard() {
-      set({ offer: null });
+      takeAway();
       quietly(remove());
       return () => {
         if (!isValid() || isTaken) return;
-        set({ offer });
-        offer.putBack();
+        putBack();
+        // As it was read, now that it was found to be good.
+        const bytes = form.coverAction.kind === 'set' ? form.coverAction.bytes : null;
+        quietly(storage.write(stored.form as FormRecord, bytes));
       };
     },
     async resume() {
       if (isTaken) return null;
       isTaken = true;
-      set({ offer: null });
+      takeAway();
       try {
         const continued = { id: crypto.randomUUID(), form: await continuable(form, lib) };
         if (!isValid()) return null;
-        set({ continued });
+        store.setState({ continued });
         return continued;
       } catch (error) {
         isTaken = false;
-        if (isValid()) set({ offer });
+        if (isValid()) putBack();
         throw error;
       }
     },
   };
-  set({ offer });
+  return offer;
 }

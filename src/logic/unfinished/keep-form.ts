@@ -12,7 +12,7 @@ import { FORM_FORMAT, type FormMode, type UnfinishedForm } from './form-snapshot
 export const hasUnsaved = ({ dirty, texts }: Pick<EditBookState, 'dirty' | 'texts'>): boolean =>
   dirty || texts.tag.trim() !== '';
 
-export interface KeptForm extends Pick<FormSaver, 'flush' | 'end'> {
+export interface KeptForm extends Pick<FormSaver, 'flush' | 'end' | 'onceKept'> {
   /** For the save: `SaveOptions.formToken`. */
   token: string;
   /** Follows the draft until the returned function is called; can be started again. */
@@ -84,6 +84,7 @@ export function keepForm({
     token: form.token,
     flush: () => saver.flush(),
     end: () => saver.end(),
+    onceKept: (done) => saver.onceKept(done),
     start() {
       const stopDraft = store.subscribe((state, before) => {
         if (

@@ -13,6 +13,11 @@ export interface FormSaver {
   flush(): Promise<void>;
   /** The form was saved, discarded or left: nothing of it stays, also of a write under way. */
   end(): Promise<void>;
+  /**
+   * Calls `done` once the form as it is now is on the disk (`true`: it is still open), or has ended.
+   * Never, if neither happens.
+   */
+  onceKept(done: (isOpen: boolean) => void): void;
 }
 
 export interface FormSaverDeps {
@@ -34,16 +39,21 @@ export function createFormSaver({
   let running: Promise<void> | null = null;
   let isDue = false;
   let hasEnded = false;
+  let waiting: ((isOpen: boolean) => void)[] = [];
+  const tell = (whom: typeof waiting, isOpen: boolean) => whom.forEach((done) => done(isOpen));
   const remove = () => storage.remove((stored) => isSameForm(stored, form));
 
   async function write(): Promise<void> {
     isDue = false;
+    const told = waiting;
+    waiting = [];
+    let isKept = false;
     try {
       const state = await take();
       if (hasEnded) return;
       if (state) {
         isStored = true; // perhaps, even if it fails
-        await storage.write(state.record, state.cover);
+        isKept = await storage.write(state.record, state.cover);
       } else if (isStored) {
         await remove();
         isStored = false;
@@ -51,6 +61,9 @@ export function createFormSaver({
     } catch (error) {
       isDue = true;
       console.warn('The unfinished book was not stored', error);
+    } finally {
+      if (isKept && !hasEnded) tell(told, true);
+      else waiting.unshift(...told);
     }
   }
 
@@ -77,11 +90,18 @@ export function createFormSaver({
       hasEnded = true;
       clearTimeout(timer);
       await running;
+      tell(waiting.splice(0), false);
       if (!isStored) return;
       isStored = false;
       await remove().catch((error: unknown) =>
         console.warn('The unfinished book was not removed', error),
       );
+    },
+    onceKept(done) {
+      waiting.push(done);
+      if (hasEnded) return tell(waiting.splice(0), false);
+      isDue = true;
+      void flush();
     },
   };
 }

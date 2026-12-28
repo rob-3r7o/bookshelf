@@ -160,7 +160,7 @@ export function BookForm({
   const unsaved = useStore(store, hasUnsaved);
   const texts = useStore(store, (s) => s.texts);
   const actions = store.getState();
-  const { formToken, flushDraft, endDraft } = useKeptForm({
+  const { formToken, flushDraft, endDraft, onceKept } = useKeptForm({
     store,
     mode,
     bookId: sourceId,
@@ -403,6 +403,7 @@ export function BookForm({
             onPrepare={prepareCover}
             locked={locked}
             onLeaving={flushDraft}
+            onceKept={onceKept}
           />
         </Box>
 

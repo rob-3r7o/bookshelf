@@ -253,23 +253,72 @@ describe('the page', () => {
 });
 
 describe('an unfinished book, when the picture is for another one', () => {
-  it('keeps its place in the storage until it is continued or discarded', async () => {
+  it('is kept beside that one: the next start offers both, the newest first, then the other', async () => {
     await add({ title: 'The Slow Kettle' });
     await closedWith('Half a Title');
     await share('a');
-    const { stores } = await start('/add/share-cover?token=a');
+    await start('/add/share-cover?token=a');
     await click('share-cover-book');
     await picture();
     await apply();
-    vi.spyOn(console, 'warn').mockReturnValue();
     await type('The Slow Kettle, second edition');
-    act(() => void fireEvent(window, new Event('pagehide')));
-    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
-    expect(storage.form?.book.title).toBe('Half a Title');
-    // No longer offered: now there is room for this one.
-    act(() => void stores.unfinished.getState().offer!.discard());
-    act(() => void fireEvent(window, new Event('pagehide')));
     await isStored('The Slow Kettle, second edition');
+    expect(storage.titles).toEqual(['Half a Title', 'The Slow Kettle, second edition']);
+    await waitFor(() => expect(kept()).toEqual([]));
+
+    await share('b');
+    await start('/add/share-cover?token=b');
+    await choice();
+    expect(rows('share-cover-unfinished').map((row) => row.split('The book')[0])).toEqual([
+      'The Slow Kettle, second edition',
+      'Half a Title',
+    ]);
+    await start('/');
+    await screen.findByText(/Not saved yet: The Slow Kettle, second edition/);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue' }));
+    await screen.findByTestId('cover-image');
+    expect((await title()).value).toBe('The Slow Kettle, second edition');
+    expect((await screen.findByTestId('unfinished-book')).textContent).toContain('Half a Title');
+    fireEvent.click(screen.getByTestId('save-button'));
+    await waitFor(() => expect(storage.titles).toEqual(['Half a Title']));
+  });
+});
+
+describe('the picture is deleted', () => {
+  async function applied() {
+    await add({ title: 'The Slow Kettle' });
+    await share('a');
+    const { router } = await start('/add/share-cover?token=a');
+    await click('share-cover-book');
+    await picture();
+    await apply();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    return router;
+  }
+
+  it('once the form is on the disk with it, not before', async () => {
+    let write!: () => void;
+    storage.beforeWrite = () => new Promise<void>((resolve) => (write = resolve));
+    const router = await applied();
+    expect(storage.all).toEqual([]);
+    expect(kept()).toEqual(['a']);
+    expect(router.state.location.state).toHaveProperty('sharedCover', 'a'); // for a reload
+    write();
+    await waitFor(() => expect(kept()).toEqual([]));
+    expect(storage.form?.cover.kind).toBe('set');
+    expect(router.state.location.state).not.toHaveProperty('sharedCover');
+  });
+
+  it('or when the book was saved, if the form could not be kept', async () => {
+    vi.spyOn(console, 'warn').mockReturnValue();
+    storage.beforeWrite = () => {
+      throw new Error('full');
+    };
+    await applied();
+    expect(kept()).toEqual(['a']);
+    fireEvent.click(screen.getByTestId('save-button'));
+    await waitFor(() => expect(kept()).toEqual([]));
+    expect((await new Repository(lib).getBook(1))!.hasCover).toBe(true);
   });
 });
 
@@ -344,6 +393,73 @@ describe('a picture shared while this window has the library', () => {
     await click('share-cover-cancel');
     await waitFor(() => expect(screen.queryByTestId('share-cover-dialog')).toBeNull());
     expect(kept()).toEqual([]);
+  });
+});
+
+describe('a second picture, while the first is being cropped', () => {
+  const isOpen = (id: string) => screen.queryByTestId(id) !== null;
+  /** The editor's Apply takes as long as it takes. */
+  function slowApply() {
+    let finish!: () => void;
+    crop.renderCropToJpeg.mockReturnValue(new Promise((resolve) => (finish = () => resolve(JPEG))));
+    return () => act(async () => void (await Promise.resolve(finish())));
+  }
+  async function cropping() {
+    await start('/statistics');
+    await share('a');
+    await act(async () => void (await offerPicture('a')));
+    await click('share-cover-new');
+    expect(await picture()).toBe('a');
+    await share('b');
+    await act(async () => void (await offerPicture('b')));
+  }
+
+  it('is asked about when that one was refused, and stays when it is', async () => {
+    await cropping();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(isOpen('share-cover-dialog')).toBe(false);
+    expect(await picture()).toBe('a');
+    fireEvent.click(
+      within(screen.getByTestId('crop-dialog')).getByRole('button', { name: 'Cancel' }),
+    );
+    await waitFor(() => expect(kept()).toEqual(['b']));
+    await click('share-cover-open-form');
+    expect(await picture()).toBe('b');
+  });
+
+  it('is asked about when Apply has ended, and does not go with the first', async () => {
+    const finish = slowApply();
+    await cropping();
+    const button = await screen.findByTestId('crop-apply');
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(button);
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(isOpen('share-cover-dialog')).toBe(false);
+    await finish();
+    await screen.findByTestId('cover-image');
+    await waitFor(() => expect(kept()).toEqual(['b']));
+    await click('share-cover-open-form');
+    expect(await picture()).toBe('b');
+  });
+
+  it('that has come to the same form already waits there, and only the first one ends', async () => {
+    const finish = slowApply();
+    await share('a');
+    const { router } = await start('/add/share-cover?token=a');
+    await click('share-cover-new');
+    expect(await picture()).toBe('a');
+    const button = await screen.findByTestId('crop-apply');
+    await waitFor(() => expect(button.getAttribute('aria-disabled')).toBe('false'));
+    fireEvent.click(button);
+    await share('b');
+    await act(() => router.navigate('/book/new', { replace: true, state: { sharedCover: 'b' } }));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 50)));
+    expect(await picture()).toBe('a');
+    await finish();
+    await waitFor(async () => expect(await picture()).toBe('b'));
+    await waitFor(() => expect(kept()).toEqual(['b']));
+    expect(storage.form?.cover.kind).toBe('set');
+    expect(router.state.location.state).toEqual({ sharedCover: 'b' });
   });
 });
 

@@ -36,6 +36,7 @@ import { normalizeForSearch } from '../../core/helpers/helpers';
 import { t } from '../../core/i18n/en';
 import { ts } from '../../core/i18n/share-cover';
 import { hasUnsaved } from '../../logic/unfinished/keep-form';
+import type { Offer } from '../../logic/unfinished/unfinished-store';
 import type { Book } from '../../model/book';
 import { deletePicture, readPicture } from '../../resources/shared-pictures';
 import { useAppStores, useLibrary } from '../app-shell/app-stores';
@@ -181,7 +182,7 @@ export function ShareCoverChoice({
   const arrived = useArrived(token);
   const isReady = useLibrary((s) => s.status !== 'loading' && s.status !== 'idle');
   const books = useLibrary((s) => s.books);
-  const offer = useStore(stores.unfinished, (s) => s.offer);
+  const offers = useStore(stores.unfinished, (s) => s.offers);
   const openForm = useStore(stores.unfinished, (s) => s.openForm);
   const [text, setText] = useState('');
   const query = useDeferredValue(text);
@@ -222,9 +223,9 @@ export function ShareCoverChoice({
       state: { ...(isHere ? (location.state as object | null) : null), ...state, ...arrival },
     });
   };
-  const goOn = async () => {
+  const goOn = async (offer: Offer) => {
     try {
-      const next = await offer!.resume();
+      const next = await offer.resume();
       if (next) open(unfinishedFormPath(next.form), { continued: next.id });
     } catch (error) {
       console.error('The unfinished book could not be opened', error);
@@ -242,7 +243,8 @@ export function ShareCoverChoice({
 
   const formBook = openForm?.getState().draft;
   // One that was taken could not be given back if the open form is not left after all.
-  const canGoOn = offer !== null && !(openForm && hasUnsaved(openForm.getState()));
+  const canGoOn = !(openForm && hasUnsaved(openForm.getState()));
+  const unfinished = canGoOn ? offers : [];
   const isSearching = normalizeForSearch(query) !== '';
   const titleOf = (book: Book) => book.title.trim() || ts('bookshelf_share_cover_no_title');
 
@@ -255,17 +257,18 @@ export function ShareCoverChoice({
         </Typography>
       ) : null}
       <Preview picture={arrived.picture} />
-      {canGoOn || formBook ? (
+      {unfinished.length > 0 || formBook ? (
         <List disablePadding sx={{ mb: 1 }}>
-          {canGoOn ? (
+          {unfinished.map((offer) => (
             <Row
+              key={offer.form.token}
               icon={<EditNoteIcon color="primary" />}
               title={titleOf(offer.form.book)}
               detail={ts('bookshelf_share_cover_unfinished')}
-              onClick={() => void goOn()}
+              onClick={() => void goOn(offer)}
               testId="share-cover-unfinished"
             />
-          ) : null}
+          ))}
           {formBook ? (
             <Row
               icon={<EditNoteIcon color="primary" />}

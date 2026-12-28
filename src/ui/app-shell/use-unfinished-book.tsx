@@ -1,5 +1,5 @@
 // "You didn't finish entering a book": the form that was open when the app was closed
-// (plans/phase-11.md decision 8). On the pages the app starts with, and on the form itself. No page
+// (plans/phase-11.md decision 8); if there is another, it is offered after this one. On the pages the app starts with, and on the form itself. No page
 // waits for it: what is known when the page is first drawn is a banner in it, what comes later is a
 // message above it, so that nothing ever moves under the pointer. No Dart counterpart: Android
 // restores an app by itself.
@@ -41,7 +41,7 @@ export function useUnfinishedBook({
   inForm?: boolean;
 } = {}): ReactNode {
   const { unfinished } = useAppStores();
-  const offer = useStore(unfinished, (s) => s.offer);
+  const offer = useStore(unfinished, (s) => s.offers[0] ?? null);
   const navigate = useNavigate();
   const { notify } = useSnackbar();
   // Decided once, when the page is first drawn. Undo brings the banner back to its own page.
