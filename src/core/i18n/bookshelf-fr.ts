@@ -375,12 +375,23 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_reading_file: 'Lecture du fichier…',
   bookshelf_importing: 'Importation en cours. Gardez cette page ouverte.',
   bookshelf_backup_created:
-    "Fichier de sauvegarde créé. Après l'avoir téléchargé ou partagé, vérifiez qu'il a bien été enregistré.",
+    "Fichier de sauvegarde créé. Après l'avoir enregistré ou partagé, vérifiez qu'il est bien là.",
   bookshelf_csv_created:
-    "Fichier CSV créé. Après l'avoir téléchargé ou partagé, vérifiez qu'il a bien été enregistré.",
+    "Fichier CSV créé. Après l'avoir enregistré ou partagé, vérifiez qu'il est bien là.",
   bookshelf_download: 'Télécharger',
+  bookshelf_save_as: 'Enregistrer sous…',
+  bookshelf_save_safety_copy_as: 'Enregistrer la copie de sécurité sous…',
+  bookshelf_save_done: 'Enregistré sous {}.',
+  bookshelf_save_downloaded:
+    "La fenêtre de choix de l'endroit ne s'est pas ouverte, le fichier est donc allé dans vos téléchargements.",
+  bookshelf_save_as_failed:
+    "Impossible d'enregistrer le fichier à cet endroit. Réessayez ou choisissez un autre endroit.",
+  bookshelf_save_hint:
+    "Votre navigateur enregistre le fichier avec ses téléchargements. Pour choisir vous-même l'endroit, activez dans ses paramètres la demande d'emplacement pour chaque fichier.",
+  bookshelf_save_hint_share:
+    'Votre navigateur enregistre le fichier avec ses téléchargements. Pour choisir vous-même l\'endroit, utilisez Partager (sur iPhone ou iPad\u00a0: "Enregistrer dans Fichiers") ou les paramètres de téléchargement du navigateur.',
   bookshelf_create_again: 'Recréer',
-  bookshelf_share_failed: "Votre navigateur n'a pas pu partager ce fichier. Téléchargez-le plutôt.",
+  bookshelf_share_failed: "Votre navigateur n'a pas pu partager ce fichier. Enregistrez-le plutôt.",
   bookshelf_file_outdated: 'Votre bibliothèque a changé depuis la création de ce fichier.',
   bookshelf_report_books: 'Livres\u00a0: {}',
   bookshelf_report_covers: 'Couvertures\u00a0: {}',
@@ -390,7 +401,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_restore_confirm_safety_copy:
     'Restaurer la copie de sécurité du {}\u00a0? Livres actuellement dans votre bibliothèque\u00a0: {}.',
   bookshelf_restore_replaces_copy:
-    "Votre bibliothèque actuelle remplacera la copie de sécurité du {}. Téléchargez d'abord cette copie si vous en avez encore besoin.",
+    "Votre bibliothèque actuelle remplacera la copie de sécurité du {}. Enregistrez d'abord cette copie si vous en avez encore besoin.",
   bookshelf_restore_without_copy: 'Restaurer sans copie',
   bookshelf_restore_without_copy_warning:
     'Vous ne pourrez pas récupérer votre bibliothèque actuelle.',

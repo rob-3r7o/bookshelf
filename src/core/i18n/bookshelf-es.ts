@@ -370,12 +370,23 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_reading_file: 'Leyendo el archivo…',
   bookshelf_importing: 'Importando. No cierres esta página.',
   bookshelf_backup_created:
-    'Archivo de copia de seguridad creado. Después de descargarlo o compartirlo, comprueba que se haya guardado.',
+    'Archivo de copia de seguridad creado. Después de guardarlo o compartirlo, comprueba que esté ahí.',
   bookshelf_csv_created:
-    'Archivo CSV creado. Después de descargarlo o compartirlo, comprueba que se haya guardado.',
+    'Archivo CSV creado. Después de guardarlo o compartirlo, comprueba que esté ahí.',
   bookshelf_download: 'Descargar',
+  bookshelf_save_as: 'Guardar como…',
+  bookshelf_save_safety_copy_as: 'Guardar copia previa como…',
+  bookshelf_save_done: 'Guardado como {}.',
+  bookshelf_save_downloaded:
+    'La ventana para elegir el lugar no se ha abierto, así que el archivo ha ido a tus descargas.',
+  bookshelf_save_as_failed:
+    'No se ha podido guardar el archivo ahí. Inténtalo de nuevo o elige otro lugar.',
+  bookshelf_save_hint:
+    'Tu navegador guarda el archivo con sus descargas. Para elegir tú el lugar, activa en sus ajustes que pregunte dónde guardar cada archivo.',
+  bookshelf_save_hint_share:
+    'Tu navegador guarda el archivo con sus descargas. Para elegir tú el lugar, usa Compartir (en un iPhone o iPad: "Guardar en Archivos") o los ajustes de descargas del navegador.',
   bookshelf_create_again: 'Crear de nuevo',
-  bookshelf_share_failed: 'Tu navegador no ha podido compartir este archivo. Descárgalo.',
+  bookshelf_share_failed: 'Tu navegador no ha podido compartir este archivo. Guárdalo.',
   bookshelf_file_outdated: 'Tu biblioteca ha cambiado desde que se creó este archivo.',
   bookshelf_report_books: 'Libros: {}',
   bookshelf_report_covers: 'Portadas: {}',
@@ -385,7 +396,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_restore_confirm_safety_copy:
     '¿Restaurar la copia previa del {}? Libros que tienes ahora: {}.',
   bookshelf_restore_replaces_copy:
-    'Tu biblioteca actual reemplazará la copia previa del {}. Si aún necesitas esa copia, descárgala antes.',
+    'Tu biblioteca actual reemplazará la copia previa del {}. Si aún necesitas esa copia, guárdala antes.',
   bookshelf_restore_without_copy: 'Restaurar sin copia',
   bookshelf_restore_without_copy_warning: 'No podrás recuperar tu biblioteca actual.',
   bookshelf_safety_copy: 'Copia previa',

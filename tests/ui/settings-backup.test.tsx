@@ -113,11 +113,11 @@ describe('the ready backup file', () => {
     expect(onSaved).not.toHaveBeenCalled();
   });
 
-  it('counts a started download as saved', () => {
+  it('counts a started download as saved', async () => {
     const onSaved = ready(() => Promise.resolve());
     vi.stubGlobal('URL', { createObjectURL: () => 'blob:x', revokeObjectURL: vi.fn() });
     fireEvent.click(screen.getByRole('button', { name: 'Download' }));
-    expect(onSaved).toHaveBeenCalledWith(file);
+    await waitFor(() => expect(onSaved).toHaveBeenCalledWith(file));
   });
 
   it('offers Download when the share is refused', async () => {

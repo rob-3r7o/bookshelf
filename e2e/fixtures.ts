@@ -27,6 +27,16 @@ export const dismissWelcome = (context: BrowserContext) =>
     }
   });
 
+/**
+ * Chromium's "Save as" window belongs to the system: a test can neither fill it in nor close it. So
+ * the tests run as in a browser without one, where files are downloads. e2e/phase-12/save-as.spec.ts
+ * puts its own window in its place.
+ */
+const withoutSaveWindow = (context: BrowserContext) =>
+  context.addInitScript(() => {
+    delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
+  });
+
 export const test = base.extend<{ showWelcome: boolean }>({
   showWelcome: [false, { option: true }],
   context: async (
@@ -58,6 +68,7 @@ export const test = base.extend<{ showWelcome: boolean }>({
     use,
   ) => {
     if (browserName !== 'webkit') {
+      await withoutSaveWindow(context);
       if (!showWelcome) await dismissWelcome(context);
       await use(context);
       return;

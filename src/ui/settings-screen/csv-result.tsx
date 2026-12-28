@@ -1,4 +1,4 @@
-// What a CSV export or import did: the exported file with Download and Share, what an import wrote and the
+// What a CSV export or import did: the exported file with Save and Share, what an import wrote and the
 // question about covers, what undoing it removed, or why it failed. Ports `showRestoreMissingCoversDialog`
 // (lib/core/helpers/backup/backup_general.dart), which is asked in the report instead of a dialog,
 // so that it waits for a user who has left the screen (plans/phase-5a.md contracts 5 and 8).
