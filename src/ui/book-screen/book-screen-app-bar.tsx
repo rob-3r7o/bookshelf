@@ -1,7 +1,7 @@
 // Port of lib/ui/book_screen/widgets/book_screen_app_bar.dart: back button and the overflow menu.
 // Dart built the menu from a mutable list and chose by INDEX; here every item has an id.
-// Edit, Duplicate and Similar books are links, Delete / Restore / Delete permanently ask first.
-// From 600 px Edit is also a visible toolbar button.
+// Duplicate and Similar books are links, Delete / Restore / Delete permanently ask first.
+// Edit is not in the menu but a pencil button beside it.
 import ArrowBackIcon from '@mui/icons-material/ArrowBack';
 import EditIcon from '@mui/icons-material/Edit';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -25,7 +25,6 @@ import { mirrorInRtl } from '../common/rtl';
 import { bookMenuItems, type BookMenuItemId } from './book-menu';
 import { paths } from '../app-shell/routes';
 import { useGoBack } from '../app-shell/use-go-back';
-import { useLayout } from '../app-shell/use-layout';
 
 type Confirm = 'delete' | 'restore' | 'delete-permanently';
 
@@ -37,7 +36,6 @@ const CONFIRM_QUESTION: Record<Confirm, StringKey> = {
 
 /** The entries that lead to another page. */
 const LINKS: Partial<Record<BookMenuItemId, (id: number) => string>> = {
-  edit: paths.bookEdit,
   duplicate: paths.bookDuplicate,
   similar: (id) => paths.discoverBook(`own-${id}`),
 };
@@ -57,7 +55,6 @@ export function BookScreenAppBar({
   onConfirm: (action: Confirm) => void;
 }) {
   const goBack = useGoBack();
-  const layout = useLayout();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   // `confirm` stays set while the dialog fades out, so the question does not go blank.
   const [confirm, setConfirm] = useState<Confirm>('delete');
@@ -80,18 +77,16 @@ export function BookScreenAppBar({
           <ArrowBackIcon sx={mirrorInRtl} />
         </IconButton>
         <span style={{ flex: 1 }} />
-        {layout !== 'phone' ? (
-          <Tooltip title={t('edit_book')}>
-            <IconButton
-              component={Link}
-              to={paths.bookEdit(id)}
-              aria-label={t('edit_book')}
-              data-testid="edit-button"
-            >
-              <EditIcon />
-            </IconButton>
-          </Tooltip>
-        ) : null}
+        <Tooltip title={t('edit_book')}>
+          <IconButton
+            component={Link}
+            to={paths.bookEdit(id)}
+            aria-label={t('edit_book')}
+            data-testid="edit-button"
+          >
+            <EditIcon />
+          </IconButton>
+        </Tooltip>
         <IconButton
           edge="end"
           aria-label={t('bookshelf_more_actions')}
