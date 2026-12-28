@@ -46,6 +46,7 @@ class Transaction {
     return {
       get: (key: string) => this.ask(() => store.records.get(key)),
       getAll: () => this.ask(() => [...store.records.values()]),
+      getAllKeys: () => this.ask(() => [...store.records.keys()]),
       put: (value: Record<string, unknown>, key?: string) =>
         this.ask(() => {
           if (this.idb.isFull) throw new DOMException('Full', 'QuotaExceededError');
@@ -64,7 +65,7 @@ class Transaction {
   private ask(run: () => unknown): Request {
     const request = new Request();
     this.open++;
-    setTimeout(() => {
+    this.idb.later(this.idb.isStuck, () => {
       this.open--;
       if (this.hasEnded) return;
       try {
@@ -121,13 +122,24 @@ class Connection {
 export class MemoryIndexedDB {
   readonly databases = new Map<string, Database>();
   isFull = false;
-  /** Never answers, as Safari has been seen to do. */
+  /** Does not answer when it is opened, as Safari has been seen to do, until `goOn`. */
   isDead = false;
+  /** Opens, but then does nothing that it is asked, until `goOn`. */
+  isStuck = false;
+  waiting: (() => void)[] = [];
+
+  later(waits: boolean, run: () => void) {
+    if (waits) this.waiting.push(run);
+    else setTimeout(run);
+  }
+  goOn() {
+    this.isDead = this.isStuck = false;
+    for (const run of this.waiting.splice(0)) setTimeout(run);
+  }
 
   open(name: string, version: number): Request {
     const request = new Request();
-    if (this.isDead) return request;
-    setTimeout(() => {
+    this.later(this.isDead, () => {
       const database = this.databases.get(name) ?? {
         version: 0,
         stores: new Map(),

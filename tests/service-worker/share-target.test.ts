@@ -35,6 +35,7 @@ function answer(request: Request): Promise<Response> | null {
   };
   runInNewContext(SOURCE, {
     ...{ self, indexedDB: idb, Response, URL, URLSearchParams, Blob, console, crypto },
+    AbortController,
     setTimeout: (run: () => void, ms: number) => setTimeout(run, ms),
     clearTimeout: (id: NodeJS.Timeout) => clearTimeout(id),
     Error,
@@ -121,15 +122,120 @@ describe('a shared picture', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     idb.isDead = true;
     const waiting = share();
-    await vi.waitUntil(() => vi.getTimerCount() > 0);
+    await vi.waitUntil(() => idb.waiting.length > 0);
     await vi.advanceTimersByTimeAsync(20_000);
     expect(await waiting).toBe(failed);
   });
+
+  it.each(['open', 'write'] as const)(
+    'in time is not written later, when the storage goes on: %s',
+    async (step) => {
+      vi.spyOn(console, 'error').mockReturnValue();
+      // Only the handler's own limits: what the storage waits for goes on.
+      const limits = vi.spyOn(globalThis, 'setTimeout');
+      if (step === 'open') idb.isDead = true;
+      else idb.isStuck = true;
+      const waiting = sentTo(post([['files', picture()]]));
+      await vi.waitUntil(() => idb.waiting.length > 0);
+      const late = limits.mock.calls.findLast(([, ms]) => ms === 20_000)![0] as () => void;
+      late();
+      expect((await waiting).search).toBe('?error=storage');
+      idb.goOn();
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(stored()).toEqual([]);
+      expect(idb.databases.get('bookshelf-temp')!.connections.size).toBe(0);
+    },
+  );
 
   it('in a body that cannot be read does not leave the reader without an answer', async () => {
     vi.spyOn(console, 'error').mockReturnValue();
     const request = new Request(`${ORIGIN}/add/share`, { method: 'POST', body: 'no form' });
     expect((await sentTo(request)).search).toBe('?error=storage');
+  });
+});
+
+describe('what is sent', () => {
+  /** A multipart body in pieces; it stops after the last one, or stays open. */
+  function sending(pieces: (string | Uint8Array)[], { ends = true, length = '' } = {}) {
+    const cancelled = vi.fn();
+    let given = 0;
+    const body = new ReadableStream<Uint8Array>(
+      {
+        pull(controller) {
+          const piece = pieces[given++];
+          if (piece !== undefined)
+            controller.enqueue(typeof piece === 'string' ? new TextEncoder().encode(piece) : piece);
+          else if (ends) controller.close();
+          else return new Promise(() => undefined);
+          return undefined;
+        },
+        cancel: cancelled,
+      },
+      { highWaterMark: 0 },
+    );
+    const headers: Record<string, string> = { 'Content-Type': 'multipart/form-data; boundary=x' };
+    if (length) headers['Content-Length'] = length;
+    const init = { method: 'POST', body, headers, duplex: 'half' };
+    return { request: new Request(`${ORIGIN}/add/share`, init), cancelled, given: () => given };
+  }
+  const part = (name: string, type = '') =>
+    `--x\r\nContent-Disposition: form-data; name="${name}"` +
+    (type ? `; filename="a"\r\nContent-Type: ${type}` : '') +
+    '\r\n\r\n';
+  const PICTURE = [part('files', 'image/png'), new Uint8Array(4).fill(7), '\r\n'];
+
+  it('is read piece by piece, with no length or a wrong one', async () => {
+    for (const length of ['', '1', '999999999999']) {
+      const { request } = sending([...PICTURE, '--x--\r\n'], { length });
+      expect((await sentTo(request)).search).toMatch(/^\?token=/);
+    }
+    expect(stored().map(({ blob }) => blob.size)).toEqual([4, 4, 4]);
+  });
+
+  it.each([
+    ['a file that is no picture', part('files', 'application/pdf')],
+    ['a field that nobody asked for', part('other')],
+  ])('is not read beyond 64 MB, also in %s', async (_name, head) => {
+    const chunk = new Uint8Array(MB).fill(97);
+    const pieces = [...PICTURE, head, ...Array<Uint8Array>(200).fill(chunk), '\r\n--x--\r\n'];
+    const { request, cancelled, given } = sending(pieces, { length: '100' });
+    expect((await sentTo(request)).search).toBe('?error=size');
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(given()).toBeLessThan(70);
+    expect(stored()).toEqual([]);
+  });
+
+  it('may be several pictures of 40 MB together', async () => {
+    const large = picture(13 * MB);
+    const request = post([
+      ['files', large],
+      ['files', large],
+      ['files', large],
+    ]);
+    expect((await sentTo(request)).search).toMatch(/^\?token=/);
+    expect(stored()).toHaveLength(1);
+  });
+
+  it('and stops coming is waited for a minute', async () => {
+    vi.spyOn(console, 'error').mockReturnValue();
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    const { request, cancelled } = sending(PICTURE, { ends: false });
+    const answered = vi.fn();
+    const waiting = sentTo(request).finally(answered);
+    await vi.advanceTimersByTimeAsync(59_000);
+    expect(answered).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect((await waiting).search).toBe('?error=storage');
+    expect(cancelled).toHaveBeenCalledOnce();
+    expect(stored()).toEqual([]);
+  });
+
+  it('is limited as well where the browser does not give the stream', async () => {
+    const noStream = (request: Request) =>
+      Object.defineProperty(request, 'body', { value: undefined });
+    expect((await sentTo(noStream(post([['files', picture()]])))).search).toMatch(/^\?token=/);
+    const pdf = picture(64 * MB, 'application/pdf');
+    expect((await sentTo(noStream(post([['files', pdf]])))).search).toBe('?error=size');
   });
 });
 
