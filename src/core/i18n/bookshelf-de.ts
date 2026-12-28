@@ -399,6 +399,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_save_as: 'Speichern unter…',
   bookshelf_save_safety_copy_as: 'Sicherheitskopie speichern unter…',
   bookshelf_save_done: 'Gespeichert als {}.',
+  bookshelf_save_downloaded:
+    'Das Fenster zum Auswählen des Ortes ging nicht auf, deshalb liegt die Datei jetzt bei deinen Downloads.',
   bookshelf_save_as_failed:
     'Die Datei konnte dort nicht gespeichert werden. Versuche es noch einmal oder wähle einen anderen Ort.',
   bookshelf_save_hint:

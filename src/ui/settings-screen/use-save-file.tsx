@@ -34,7 +34,8 @@ export function useSaveFile(): {
   const message = (of?: Blob | null) => {
     if (!last || (of !== undefined && of !== last.blob)) return null;
     const { result } = last;
-    if (result.status !== 'saved' && result.status !== 'failed') return null;
+    if (result.status === 'cancelled') return null;
+    if (result.status === 'downloaded' && !result.instead) return null;
     return (
       <Typography
         variant="body2"
@@ -43,7 +44,9 @@ export function useSaveFile(): {
       >
         {result.status === 'failed'
           ? tf('bookshelf_save_as_failed')
-          : tf('bookshelf_save_done', [isolate(result.name)])}
+          : result.status === 'saved'
+            ? tf('bookshelf_save_done', [isolate(result.name)])
+            : tf('bookshelf_save_downloaded')}
       </Typography>
     );
   };

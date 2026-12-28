@@ -7,6 +7,8 @@ export const saveFileTexts = {
   bookshelf_save_as: 'Save as…',
   bookshelf_save_safety_copy_as: 'Save safety copy as…',
   bookshelf_save_done: 'Saved as {}.',
+  bookshelf_save_downloaded:
+    'The window for choosing a place did not open, so the file went to your downloads.',
   bookshelf_save_as_failed: 'The file could not be saved there. Try again or choose another place.',
   bookshelf_save_hint:
     'Your browser saves the file with its downloads. To choose the place yourself, turn on in its settings that it asks where to save each file.',

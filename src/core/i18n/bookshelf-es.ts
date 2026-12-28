@@ -377,6 +377,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_save_as: 'Guardar como…',
   bookshelf_save_safety_copy_as: 'Guardar copia previa como…',
   bookshelf_save_done: 'Guardado como {}.',
+  bookshelf_save_downloaded:
+    'La ventana para elegir el lugar no se ha abierto, así que el archivo ha ido a tus descargas.',
   bookshelf_save_as_failed:
     'No se ha podido guardar el archivo ahí. Inténtalo de nuevo o elige otro lugar.',
   bookshelf_save_hint:

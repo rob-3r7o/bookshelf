@@ -377,6 +377,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_save_as: 'Salva con nome…',
   bookshelf_save_safety_copy_as: 'Salva la copia di sicurezza con nome…',
   bookshelf_save_done: 'Salvato come {}.',
+  bookshelf_save_downloaded:
+    'La finestra per scegliere la posizione non si è aperta, quindi il file è andato tra i download.',
   bookshelf_save_as_failed:
     "Impossibile salvare il file in quella posizione. Riprova o scegline un'altra.",
   bookshelf_save_hint:

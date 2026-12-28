@@ -382,6 +382,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_save_as: 'Enregistrer sous…',
   bookshelf_save_safety_copy_as: 'Enregistrer la copie de sécurité sous…',
   bookshelf_save_done: 'Enregistré sous {}.',
+  bookshelf_save_downloaded:
+    "La fenêtre de choix de l'endroit ne s'est pas ouverte, le fichier est donc allé dans vos téléchargements.",
   bookshelf_save_as_failed:
     "Impossible d'enregistrer le fichier à cet endroit. Réessayez ou choisissez un autre endroit.",
   bookshelf_save_hint:

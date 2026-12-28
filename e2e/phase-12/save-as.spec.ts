@@ -11,8 +11,6 @@ interface Asked {
 }
 type Hooks = { saveMode: Mode; asked: Asked[]; goOn?: () => void; hold?: boolean };
 
-test.skip(({ browserName }) => browserName === 'webkit', 'WebKit pages cannot write such files');
-
 /** The window: the reader calls the file "mine" and keeps its ending. */
 const saveWindow = (page: Page) =>
   page.addInitScript(() => {
@@ -34,8 +32,8 @@ const saveWindow = (page: Page) =>
           createWritable: async () => {
             const writable = await handle.createWritable();
             return {
-              write: () => Promise.reject(new DOMException('full', 'QuotaExceededError')),
-              close: () => writable.close(),
+              write: (blob: Blob) => writable.write(blob.slice(0, 20)),
+              close: () => Promise.reject(new DOMException('full', 'QuotaExceededError')),
               abort: () => writable.abort(),
             };
           },
@@ -66,6 +64,7 @@ const lastBackup = (page: Page) =>
   });
 
 async function open(page: Page) {
+  test.skip(test.info().project.name === 'webkit', 'WebKit pages cannot write such files');
   await saveWindow(page);
   await restoreLibrary(page, [
     { id: 1, title: 'Alpha', status: 0, finishYear: 2025, cover: 1 },
@@ -130,16 +129,24 @@ test('closed, failed or refused: only a file that was saved counts as a backup',
   await set(page, { saveMode: 'cancel', hold: true });
   await button.click();
   await expect(button).toHaveAttribute('aria-disabled', 'true');
-  await button.click();
+  await button.click({ force: true }); // it only says that it waits, so a click arrives
   await page.evaluate(() => (window as unknown as Hooks).goOn!());
   await expect(button).not.toHaveAttribute('aria-disabled', 'true');
   expect(await asked(page)).toHaveLength(1);
   await expect(report.getByRole('alert')).toHaveCount(0);
   expect(await lastBackup(page)).toBeNull();
 
+  // Half written: an older backup of that name is still whole.
+  await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const old = await (await root.getFileHandle('mine.backup', { create: true })).createWritable();
+    await old.write('an older backup');
+    await old.close();
+  });
   await set(page, { saveMode: 'write-fails', hold: false });
   await button.click();
   await expect(report.getByRole('alert')).toContainText('could not be saved there');
+  expect((await saved(page, 'mine.backup')).toString()).toBe('an older backup');
   expect(await lastBackup(page)).toBeNull();
 
   await set(page, { saveMode: 'refused' });
@@ -147,6 +154,7 @@ test('closed, failed or refused: only a file that was saved counts as a backup',
   await button.click();
   expect((await download).suggestedFilename()).toMatch(/\.backup$/);
   await expect(report.getByRole('alert')).toHaveCount(0);
+  await expect(report.getByRole('status')).toContainText('went to your downloads');
   await expect.poll(() => lastBackup(page)).not.toBeNull();
 });
 
