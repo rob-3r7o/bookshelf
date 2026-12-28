@@ -221,9 +221,8 @@ describe('menu', () => {
 
   it('Edit is a button beside the menu, Duplicate is in it; both are links to their routes', async () => {
     const { router } = await setup([{}]);
-    expect(screen.getByRole('link', { name: 'Edit book' }).getAttribute('href')).toBe(
-      '/book/1/edit',
-    );
+    const pencil = await screen.findByRole('link', { name: 'Edit book' });
+    expect(pencil.getAttribute('href')).toBe('/book/1/edit');
     const menu = await openMenu();
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Duplicate book' }));
     await screen.findByTestId('duplicate-page');
