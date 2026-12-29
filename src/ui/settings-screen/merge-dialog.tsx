@@ -38,9 +38,8 @@ import { isolate } from '../common/rtl';
 import { Announcer } from './announcer';
 import { JobProgress, Lines } from './backup-result';
 import { goalText, nameOf } from './merge-text';
+import { useShowMore } from './use-show-more';
 
-/** The questions shown at first, and with each "Show more". */
-const PAGE = 20;
 /** The letters of a note that are shown to tell two copies apart. */
 const EXCERPT = 60;
 
@@ -381,7 +380,7 @@ function Questions({
 }) {
   const headingId = useId();
   const words = useWords();
-  const [shown, setShown] = useState(PAGE);
+  const { shown, list, more } = useShowMore<HTMLUListElement>();
   const { questions } = matches;
   const all = [
     ['bookshelf_merge_all_suggested', () => matches.suggested],
@@ -416,9 +415,9 @@ function Questions({
           ))}
         </Stack>
       )}
-      <Stack component="ul" spacing={2} sx={{ listStyle: 'none', p: 0, mt: 2, mb: 0 }}>
+      <Stack component="ul" ref={list} spacing={2} sx={{ listStyle: 'none', p: 0, mt: 2, mb: 0 }}>
         {questions.slice(0, shown).map((question, i) => (
-          <li key={i}>
+          <li key={i} tabIndex={-1}>
             <SameBook
               question={question}
               mine={answers.get(question.book) ?? null}
@@ -431,7 +430,7 @@ function Questions({
         ))}
       </Stack>
       {questions.length > shown && (
-        <Button sx={{ mt: 1 }} onClick={() => setShown(shown + PAGE)}>
+        <Button sx={{ mt: 1 }} onClick={more}>
           {tm('bookshelf_merge_show_more', [questions.length - shown])}
         </Button>
       )}

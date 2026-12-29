@@ -146,7 +146,7 @@ export function SyncSection({
             </Button>
           </Box>
         </>
-      ) : (
+      ) : synced === undefined ? null : ( // Not known: neither on nor off.
         <>
           <Typography>{ts('bookshelf_sync_what')}</Typography>
           <Consent />
@@ -174,6 +174,7 @@ export function SyncSection({
           <MergeDone
             report={report}
             title={ts('bookshelf_sync_join_done')}
+            trashedText={(count) => ts('bookshelf_sync_join_new_trashed', [count])}
             goalsText={ts('bookshelf_sync_join_goals_changed')}
             onClose={() => {
               heading.current?.focus();
@@ -208,6 +209,7 @@ export function SyncSection({
             setReplaceOpen(true);
           }}
           onWithoutCopy={sync.withoutCopy}
+          onReadAgain={synced === undefined ? () => void sync.refresh() : null}
         />
       )}
 
@@ -286,12 +288,15 @@ function Result({
   onSignIn,
   onReplace,
   onWithoutCopy,
+  onReadAgain,
 }: {
   outcome: SyncOutcome;
   waiting: boolean;
   onSignIn: () => void;
   onReplace: (question: Question) => void;
   onWithoutCopy: () => void;
+  /** When it is not even known whether this library is synced. */
+  onReadAgain: (() => void) | null;
 }) {
   const well = outcome.kind === 'done' || outcome.kind === 'stopped' || outcome.kind === 'off';
   const action: [label: string, onClick: () => void] | null =
@@ -303,7 +308,9 @@ function Result({
           ? [ts('bookshelf_sync_take_mine'), () => onReplace(outcome.question!)]
           : outcome.kind === 'failed' && outcome.preview
             ? [ts('bookshelf_sync_join_without_copy'), onWithoutCopy]
-            : null;
+            : onReadAgain
+              ? [t('try_again'), onReadAgain]
+              : null;
   return (
     // Not an alert of its own: the page's announcer reads it.
     <Alert

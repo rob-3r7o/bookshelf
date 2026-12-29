@@ -11,6 +11,7 @@ import { Lines } from './backup-result';
 import { Choice } from './merge-dialog';
 import { goalText } from './merge-text';
 import { outcomeText } from './sync-text';
+import { useShowMore } from './use-show-more';
 import { buttonSx, rowSx } from './waiting-sx';
 
 type Of<K extends SyncOutcome['kind'], O = SyncOutcome> = O extends { kind: infer Kinds }
@@ -173,12 +174,9 @@ function WhichLibrary({ outcome, ...props }: Props & { outcome: Of<'after-restor
   );
 }
 
-/** The books shown at first, and with each "Show more". */
-const PAGE = 20;
-
 function LeavingBooks({ outcome, ...props }: Props & { outcome: Of<'ask-leaving'> }) {
   const { books } = outcome;
-  const [shown, setShown] = useState(PAGE);
+  const { shown, list, more } = useShowMore<HTMLUListElement>();
   return (
     <Panel
       {...props}
@@ -193,9 +191,9 @@ function LeavingBooks({ outcome, ...props }: Props & { outcome: Of<'ask-leaving'
         </Typography>
       )}
       <Lines>
-        <ul style={{ margin: '8px 0', paddingInlineStart: 24 }}>
+        <ul ref={list} style={{ margin: '8px 0', paddingInlineStart: 24 }}>
           {books.slice(0, shown).map(({ uuid, title, gone }) => (
-            <Typography component="li" variant="body2" key={uuid}>
+            <Typography component="li" tabIndex={-1} variant="body2" key={uuid}>
               {isolate(title)} (
               {ts(gone ? 'bookshelf_sync_leaving_gone' : 'bookshelf_sync_leaving_trash')})
             </Typography>
@@ -203,7 +201,7 @@ function LeavingBooks({ outcome, ...props }: Props & { outcome: Of<'ask-leaving'
         </ul>
       </Lines>
       {books.length > shown && (
-        <Button onClick={() => setShown(shown + PAGE)} sx={buttonSx}>
+        <Button onClick={more} sx={buttonSx}>
           {tm('bookshelf_merge_show_more', [books.length - shown])}
         </Button>
       )}

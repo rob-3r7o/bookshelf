@@ -12,11 +12,13 @@ export function MergeDone({
   onClose,
   title = t('bookshelf_merged'),
   goalsText = tm('bookshelf_merge_goals_changed'),
+  trashedText = (count) => tm('bookshelf_merge_new_trashed', [count]),
 }: {
   report: MergeReport;
   onClose: () => void;
   title?: string;
   goalsText?: string;
+  trashedText?: (count: number) => string;
 }) {
   const { added, trashed, changed, equal, covers, otherCovers, otherVersions, goals } = report;
   return (
@@ -32,7 +34,7 @@ export function MergeDone({
       <Lines>
         <div>{title}</div>
         <div>{tm('bookshelf_merge_new', [added])}</div>
-        {trashed > 0 && <div>{tm('bookshelf_merge_new_trashed', [trashed])}</div>}
+        {trashed > 0 && <div>{trashedText(trashed)}</div>}
         <div>{tm('bookshelf_merge_changed', [changed])}</div>
         <div>{tm('bookshelf_merge_equal', [equal])}</div>
         {covers > 0 && <div>{t('bookshelf_report_covers', [covers])}</div>}

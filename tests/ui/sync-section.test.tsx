@@ -305,6 +305,7 @@ describe('questions', () => {
     expect(items()[1]!.textContent).toContain('(to the trash)');
     await press('Show more (3)');
     expect(items()).toHaveLength(23);
+    expect(document.activeElement).toBe(items()[20]);
     await press('Remove them here too');
     await shown('Done. Your changes are online now.');
     expect(answers()[1]).toEqual({ mayLeave: books });
@@ -335,10 +336,24 @@ describe('questions', () => {
   });
 });
 
+it('does not say "off" when the state cannot be read, and reads it again', async () => {
+  vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+  await synced();
+  const select = vi.spyOn(lib.db, 'select').mockRejectedValue(new Error('no'));
+  const section = await show();
+  expect(section.textContent).toContain('Something went wrong while syncing');
+  expect(screen.queryByRole('button', { name: 'Start syncing' })).toBeNull();
+  select.mockRestore();
+  await press('Try again');
+  await waitFor(() => expect(button('Sync now')).toBeTruthy());
+  expect(screen.queryByTestId('sync-result')).toBeNull();
+  expect(document.activeElement).toBe(title());
+});
+
 describe('bringing two libraries together', () => {
   const REPORT: MergeReport = {
     added: 1,
-    trashed: 0,
+    trashed: 2,
     changed: 0,
     equal: 0,
     covers: 0,
@@ -386,6 +401,9 @@ describe('bringing two libraries together', () => {
     expect(dialog.textContent).not.toMatch(/backup/i);
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bring together' }));
     await shown('The two libraries are one now');
+    const report = screen.getByTestId('merge-report');
+    expect(report.textContent).toContain('Of these, in the trash online: 2');
+    expect(report.textContent).not.toMatch(/backup/i);
     expect(played.confirmJoin.mock.calls[0]![1]).toBe(join);
     expect(played.confirmJoin.mock.calls[0]![3]).toEqual({ skipSafetyCopy: false });
   });

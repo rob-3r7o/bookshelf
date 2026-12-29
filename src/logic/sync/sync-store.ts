@@ -274,6 +274,9 @@ export function createSyncStore(
         const now = get().synced;
         if (current === null && before && (before.link !== now?.link || before.mode !== now.mode))
           set({ outcome: null, askedAgain: false, preview: null });
+        // It could not be read before, and that was what the outcome said.
+        if (current === null && before === undefined && get().outcome?.kind === 'failed')
+          set({ outcome: null });
       },
 
       follow(accountId) {
