@@ -111,12 +111,14 @@ export function* matchBooks(
     const mine = isbn === null ? null : theOne(isbn);
     if (mine && keys(mine).isbn === isbn && free.has(mine)) pair(book, mine);
   }
-  // Then by an ISBN that one of them shows no more, unless that says two different things.
+  // Then by an ISBN that one of them shows no more, unless any of its ISBNs is another book's too.
   const meant = new Map<Book, Book[]>();
   for (const book of left) {
-    const found = new Set([...keys(book).isbns].flatMap((isbn) => theOne(isbn) ?? []));
-    const [mine] = found;
-    if (mine && found.size === 1 && free.has(mine))
+    const isbns = [...keys(book).isbns];
+    const [mine, other] = new Set(
+      isbns.flatMap((isbn) => byIsbn.get(isbn) ?? []).filter((one) => free.has(one)),
+    );
+    if (mine && !other && isbns.some((isbn) => theOne(isbn) === mine))
       meant.set(mine, [...(meant.get(mine) ?? []), book]);
   }
   for (const [mine, [book, another]] of meant) if (!another) pair(book!, mine);

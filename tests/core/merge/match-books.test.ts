@@ -76,6 +76,15 @@ describe('sure matches', () => {
     expect(places(library, [book({ isbn: isbn(1), versions, title: 'C' })])).toEqual(['?']);
   });
 
+  it('an old ISBN does not decide when copies of the edition shown are there', () => {
+    const library = [book({ isbn: isbn(1) }), book({ isbn: isbn(2) }), book({ isbn: isbn(2) })];
+    const versions = [{ values: { isbn: isbn(1) }, changed: '' }];
+    const other = book({ isbn: isbn(2), versions, notes: 'of the second edition' });
+    const { questions, suggested } = match(library, [other]);
+    expect(questions[0]!.candidates).toHaveLength(3);
+    expect(suggested.get(other)).not.toBe(library[0]);
+  });
+
   it('a book the library has in full is never asked about', () => {
     const library = [book({ notes: 'more', tags: 'a' })];
     expect(places(library, [book({ tags: 'a' })])).toEqual([0]);
