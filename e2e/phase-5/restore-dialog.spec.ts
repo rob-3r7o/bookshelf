@@ -82,7 +82,7 @@ test('after a restore that was cut off by a reload, the next page can write', as
     .toBe(0);
   await restoreInput(page).setInputFiles(file);
   await dialog(page).getByRole('button', { name: 'Restore backup' }).click();
-  await expect(page.getByText('Restoration successful')).toBeVisible();
+  await expect(page.getByRole('alert')).toContainText('Restoration successful');
 });
 
 test('a failed "Restore without a copy" leaves the focus on the restore tile', async ({ page }) => {
