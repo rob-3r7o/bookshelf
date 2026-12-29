@@ -395,6 +395,27 @@ describe('deleting the account', () => {
     expect(screen.queryByText(/Google account:/)).toBeNull();
   });
 
+  it('closes the question when somebody else is shown meanwhile', async () => {
+    signedIn();
+    let answer = () => {};
+    const late = new Promise<void>((resolve) => (answer = resolve));
+    server.session = [[200, { accountId: 'a2' }]];
+    const fetch = globalThis.fetch;
+    vi.stubGlobal('fetch', async (address: string, init?: RequestInit) => {
+      await late;
+      return fetch(address, init);
+    });
+    show();
+    await press('Delete account');
+    expect(screen.getByRole('dialog').textContent).toMatch('ann@example.com');
+    await act(async () => {
+      answer();
+      await late;
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts()).toEqual([]);
+  });
+
   it('keeps the account when the server does not answer', async () => {
     await remove('offline');
     expect(note().textContent).toMatch(/not available/);

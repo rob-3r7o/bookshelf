@@ -193,8 +193,8 @@ export function useAccount(go: (address: string) => void) {
       const answer = await api.deleteAccount(kept.accountId);
       if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
       if (answer.kind === 'another-account') {
-        setNotice({ key: 'bookshelf_account_delete_other', severity: 'warning' });
         await check(); // shows who it is now
+        setNotice({ key: 'bookshelf_account_delete_other', severity: 'warning' });
         return moveFocus();
       }
       if (answer.kind === 'sign-in-again') {
@@ -224,6 +224,7 @@ export function useAccount(go: (address: string) => void) {
 
   return {
     view,
+    accountId: kept?.accountId ?? null,
     email: (found ? found.email : kept?.email) ?? null,
     mark: pending?.mark ?? '',
     busy,

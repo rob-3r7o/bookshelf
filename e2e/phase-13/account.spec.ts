@@ -180,6 +180,35 @@ test('in an installed app: the code, also after the app was opened again', async
   await expect(page.getByText(`Google account: ${EMAIL}`)).toBeVisible();
 });
 
+test('a restarted app opens on the field for the code, once', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await serve(context, baseURL!, { returns: 'elsewhere' });
+  await page.goto('/settings/account');
+  await google(page).click();
+  await expect(title(page)).toHaveText('Waiting for the code');
+  await page.close();
+
+  // Another address is left alone.
+  const trash = await context.newPage();
+  await trash.goto('/trash');
+  await expect(trash.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(trash).toHaveURL(/\/trash$/);
+  await trash.close();
+
+  // iOS opens the app again where its manifest says: at `/`.
+  const app = await context.newPage();
+  await app.goto('/');
+  await expect(app).toHaveURL(/\/settings\/account$/);
+  await expect(app.getByRole('textbox', { name: '8-digit code' })).toBeVisible();
+
+  await app.goto('/');
+  await expect(app.getByTestId('book-count')).toBeVisible();
+  await expect(app).toHaveURL(/\/$/);
+});
+
 test('deletes the account after a fresh sign-in', async ({
   page,
   context,
@@ -205,6 +234,13 @@ test('deletes the account after a fresh sign-in', async ({
   await expect(note(page)).toContainText('more than 10 minutes old');
   await page.getByRole('button', { name: 'Sign in again' }).click();
   await expect(page.getByText(`Google account: ${EMAIL}`)).toBeVisible();
+
+  // Another tab has signed in somebody else meanwhile.
+  server.account = 'a2';
+  await opener.click();
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await expect(note(page)).toContainText('this browser is now signed in to another account');
+  await expect(page.getByText(/Google account:/)).toHaveCount(0);
 
   await opener.click();
   await dialog.getByRole('button', { name: 'Delete account' }).click();

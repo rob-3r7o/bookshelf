@@ -34,11 +34,14 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   const { view, email, busy, notice, codeError, turn } = account;
   const waiting = busy !== null;
   const [code, setCode] = useState('');
-  const [asking, setAsking] = useState(false);
+  /** The account that the open question about deleting names; null while it is not asked. */
+  const [asking, setAsking] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const dialogTitle = useId();
   const dialogText = useId();
+  // Somebody else is shown meanwhile: the question was not about them.
+  if (asking !== null && asking !== account.accountId) setAsking(null);
 
   useEffect(() => {
     if (turn > 0) heading.current?.focus();
@@ -229,7 +232,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
                   if (waiting) return;
                   // Safari does not focus a clicked button; the dialog returns the focus to it.
                   e.currentTarget.focus();
-                  setAsking(true);
+                  setAsking(account.accountId);
                 }}
                 sx={buttonSx}
               >
@@ -251,8 +254,8 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
       </Box>
 
       <Dialog
-        open={asking}
-        onClose={() => setAsking(false)}
+        open={asking !== null}
+        onClose={() => setAsking(null)}
         aria-labelledby={dialogTitle}
         aria-describedby={dialogText}
         fullWidth
@@ -272,13 +275,13 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ flexWrap: 'wrap' }}>
-          <Button autoFocus onClick={() => setAsking(false)} sx={buttonSx}>
+          <Button autoFocus onClick={() => setAsking(null)} sx={buttonSx}>
             {t('cancel')}
           </Button>
           <Button
             color="error"
             onClick={() => {
-              setAsking(false);
+              setAsking(null);
               account.remove();
             }}
             sx={buttonSx}

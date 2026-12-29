@@ -1,6 +1,9 @@
 // What the device keeps about the account: who is signed in, and a sign-in that is under way. None
 // of it is the library's, and it is not part of a backup.
 import { isRecord } from '../persist';
+import { PENDING_KEY, PENDING_MS } from './pending-sign-in';
+
+export { PENDING_KEY, PENDING_MS };
 
 export interface KeptAccount {
   accountId: string;
@@ -15,9 +18,6 @@ export interface PendingSignIn {
 }
 
 export const ACCOUNT_KEY = 'bookshelf:account:v1';
-export const PENDING_KEY = 'bookshelf:sign-in:v1';
-/** As long as the server's cookie of a started sign-in lives (server/api.ts, ATTEMPT_COOKIE_MS). */
-export const PENDING_MS = 14 * 60_000;
 /** The server's note of who has just signed in (server/api.ts). */
 export const WHO_COOKIE = '__Host-bookshelf-who';
 
