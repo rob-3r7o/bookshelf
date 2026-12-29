@@ -10,9 +10,8 @@ export interface Env {
   SITE_ORIGIN?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
-  /** `everyone`, or only the addresses in ALLOWED_EMAILS. */
+  /** `everyone`; anything else: only who has an account already. */
   SIGN_IN?: string;
-  ALLOWED_EMAILS?: string;
   /** Only for a site on localhost (server/google.ts). */
   FAKE_GOOGLE?: string;
 }
@@ -205,13 +204,17 @@ async function callback(request: Request, url: URL, { origin, directory, env, fe
     fetcher,
   );
   if (!person) return messagePage('failed');
-  if (!mayEnter(person.email, env)) return messagePage('not-open');
 
   if (own === null) {
     // An installed iPhone app: Google's page was opened in a browser with other cookies.
     const typed = newCode();
     const sealedEmail = await seal(person.email, env.GOOGLE_CLIENT_SECRET);
-    await directory.waitForCode(stateHash, { sub: person.sub, sealedEmail }, await hash(typed));
+    const waiting = await directory.waitForCode(
+      stateHash,
+      { sub: person.sub, sealedEmail },
+      await hash(typed),
+    );
+    if (!waiting) return messagePage('over');
     return messagePage('code', { code: typed, mark: attempt.mark, email: person.email });
   }
   const token = secret();
@@ -231,22 +234,7 @@ const entered = (token: string, email: string) => [
   cookie(WHO, encodeURIComponent(email), 5 * 60_000, 'SameSite=Strict'),
 ];
 
-export function mayEnter(email: string, env: Pick<Env, 'SIGN_IN' | 'ALLOWED_EMAILS'>): boolean {
-  if (env.SIGN_IN === 'everyone') return true;
-  return listedIn(env).includes(email.toLowerCase());
-}
-
-/**
- * While only listed people may sign in, there is one account for each: another Google account that
- * comes to have a listed address (they can change hands) finds no room.
- */
-const listedIn = (env: Pick<Env, 'ALLOWED_EMAILS'>) =>
-  (env.ALLOWED_EMAILS ?? '')
-    .split(',')
-    .map((one) => one.trim().toLowerCase())
-    .filter((one) => one !== '');
-const roomFor = (env: Env) =>
-  env.SIGN_IN === 'everyone' ? MAX_ACCOUNTS : new Set(listedIn(env)).size;
+const roomFor = (env: Env) => (env.SIGN_IN === 'everyone' ? MAX_ACCOUNTS : 0);
 
 async function code(request: Request, { directory, env }: Site, body: Record<string, unknown>) {
   const own = cookieOf(request, ATTEMPT);
@@ -254,20 +242,30 @@ async function code(request: Request, { directory, env }: Site, body: Record<str
   if (own === null) return json(410, { error: 'over' });
   // A slip of the finger does not cost one of the tries.
   if (!/^\d{8}$/.test(typed)) return json(400, { error: 'digits' });
-  const answer = await directory.redeemCode(await hash(own), await hash(typed));
+  const handle = secret();
+  const answer = await directory.redeemCode(await hash(own), await hash(typed), await hash(handle));
   if (answer.result === 'over') return json(410, { error: 'over' }, [cookie(ATTEMPT, '', 0)]);
   if (answer.result === 'wrong') return json(403, { error: 'wrong', left: answer.left });
-  return json(200, { email: await unseal(answer.sealedEmail, env.GOOGLE_CLIENT_SECRET) });
+  return json(200, {
+    email: await unseal(answer.sealedEmail, env.GOOGLE_CLIENT_SECRET),
+    handle,
+  });
 }
 
 /** The app has shown whose account it is, and the reader said yes. */
-async function confirm(request: Request, { directory, env }: Site) {
+async function confirm(request: Request, { directory, env }: Site, body: Record<string, unknown>) {
   const own = cookieOf(request, ATTEMPT);
-  if (own === null) return json(410, { error: 'over' });
+  if (own === null || typeof body.handle !== 'string') return json(410, { error: 'over' });
   const token = secret();
-  const answer = await directory.confirm(await hash(own), await hash(token), roomFor(env));
+  const answer = await directory.confirm(
+    await hash(own),
+    await hash(body.handle),
+    await hash(token),
+    roomFor(env),
+  );
   const done = cookie(ATTEMPT, '', 0);
-  if (answer === 'over') return json(410, { error: 'over' }, [done]);
+  // The cookie stays: it may belong to a newer sign-in in another tab.
+  if (answer === 'over') return json(410, { error: 'over' });
   if (answer === 'full') return json(507, { error: 'full' }, [done]);
   return json(200, { accountId: answer.accountId }, [cookie(SESSION, token, SESSION_MS), done]);
 }

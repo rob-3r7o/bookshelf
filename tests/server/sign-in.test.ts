@@ -3,7 +3,7 @@
 import { DatabaseSync } from 'node:sqlite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
-import { answer, mayEnter, newCode, type Env } from '../../server/api';
+import { answer, newCode, type Env } from '../../server/api';
 import {
   ATTEMPT_MS,
   CODE_MS,
@@ -24,6 +24,7 @@ let env: Env;
 let claims: Record<string, unknown>;
 let signWith: typeof keys;
 let lastExchange: URLSearchParams | null;
+let duringExchange: () => unknown;
 
 beforeAll(async () => {
   keys = await generateKeyPair('RS256');
@@ -42,12 +43,12 @@ beforeEach(() => {
     SITE_ORIGIN: SITE,
     GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret',
-    SIGN_IN: 'listed',
-    ALLOWED_EMAILS: 'ann@example.com, Bob@example.com',
+    SIGN_IN: 'everyone',
   };
   claims = { sub: '1001', email: 'ann@example.com', email_verified: true };
   signWith = keys;
   lastExchange = null;
+  duringExchange = () => undefined;
 });
 
 /** A browser with its cookies. */
@@ -106,6 +107,7 @@ const google: typeof fetch = async (input, init) => {
   if (address === 'https://www.googleapis.com/oauth2/v3/certs')
     return Response.json({ keys: [{ ...(await exportJWK(keys.publicKey)), alg: 'RS256' }] });
   expect(address).toBe('https://oauth2.googleapis.com/token');
+  duringExchange();
   lastExchange = new URLSearchParams(init?.body as URLSearchParams);
   const said = { iss: 'https://accounts.google.com', aud: 'client', ...claims };
   const issued = Math.floor(Date.now() / 1000);
@@ -139,13 +141,12 @@ describe('in one browser', () => {
     expect(await browser.account()).toBeNull();
   });
 
-  test('the same person gets the same account; one account for each listed address', async () => {
+  test('the same person gets the same account whatever the address, another one another', async () => {
     const accounts: (string | null)[] = [];
     for (const [sub, email] of [
       ['1001', 'ann@example.com'],
       ['1001', 'bob@example.com'],
       ['1002', 'ann@example.com'],
-      ['1003', 'ann@example.com'],
     ]) {
       claims = { sub, email, email_verified: true };
       const browser = new Browser();
@@ -156,8 +157,6 @@ describe('in one browser', () => {
     expect(accounts[1]).toBe(accounts[0]);
     expect(accounts[2]).not.toBe(accounts[0]);
     expect(accounts[2]).not.toBeNull();
-    // Two are listed and two are there: a third Google account does not get in with a listed address.
-    expect(accounts[3]).toBeNull();
   });
 
   test('sign out everywhere ends the other devices of this account only', async () => {
@@ -218,7 +217,6 @@ describe('the return opens in another browser (installed iPhone app)', () => {
 
   test('nobody is signed in until the code is typed where it began', async () => {
     const { app, safari, page, mark, code } = await both();
-    const attempt = app.jar.get('__Host-bookshelf-attempt') ?? '';
     expect(JSON.stringify(db.prepare('SELECT * FROM attempts').all())).not.toContain('ann@');
     expect(code).toMatch(/^\d{4} \d{4}$/);
     expect(page).toContain(mark);
@@ -226,13 +224,14 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     expect(await safari.account()).toBeNull();
     expect(await app.account()).toBeNull();
     expect((await new Browser().post('/api/auth/code', { code })).status).toBe(410);
-    expect((await app.post('/api/auth/confirm')).status).toBe(410);
-    app.jar.set('__Host-bookshelf-attempt', attempt);
+    expect((await app.post('/api/auth/confirm', { handle: 'x' })).status).toBe(410);
     const right = await app.post('/api/auth/code', { code });
-    expect(await right.json()).toEqual({ email: 'ann@example.com' });
+    const { email, handle } = (await right.json()) as { email: string; handle: string };
+    expect(email).toBe('ann@example.com');
     // Not before the reader has seen whose account it is and said yes.
     expect(await app.account()).toBeNull();
-    expect((await app.post('/api/auth/confirm')).status).toBe(200);
+    expect((await app.post('/api/auth/confirm')).status).toBe(410);
+    expect((await app.post('/api/auth/confirm', { handle })).status).toBe(200);
     expect(await app.account()).not.toBeNull();
     expect(await safari.account()).toBeNull();
   });
@@ -258,9 +257,36 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     now += ATTEMPT_MS - 1000;
     const code = codeOn(await (await safari.send(back)).text());
     now += CODE_MS - 1000;
-    expect((await app.post('/api/auth/code', { code })).status).toBe(200);
+    const { handle } = (await (await app.post('/api/auth/code', { code })).json()) as {
+      handle: string;
+    };
     now += CODE_MS - 1000;
-    expect((await app.post('/api/auth/confirm')).status).toBe(200);
+    expect((await app.post('/api/auth/confirm', { handle })).status).toBe(200);
+  });
+
+  test('Google answers only after the attempt has run out: no code that cannot work', async () => {
+    const [app, safari] = [new Browser(), new Browser()];
+    const { back } = await app.start();
+    duringExchange = () => (now += ATTEMPT_MS + 1);
+    const response = await safari.send(back);
+    expect(response.status).toBe(410);
+    expect(codeOn(await response.text())).toBe('');
+  });
+
+  test('two tabs: "yes" to Ann never signs in Bob', async () => {
+    const safari = new Browser();
+    const app = new Browser();
+    const typed = async (sub: string, email: string) => {
+      claims = { sub, email, email_verified: true };
+      const { back } = await app.start();
+      const code = codeOn(await (await safari.send(back)).text());
+      return (await (await app.post('/api/auth/code', { code })).json()) as { handle: string };
+    };
+    const ann = await typed('1001', 'ann@example.com');
+    const bob = await typed('1002', 'bob@example.com');
+    expect((await app.post('/api/auth/confirm', ann)).status).toBe(410);
+    expect(await app.account()).toBeNull();
+    expect((await app.post('/api/auth/confirm', bob)).status).toBe(200);
   });
 
   test('five wrong codes end it; a typing slip does not count', async () => {
@@ -305,16 +331,25 @@ describe('what must not work', () => {
     await refused(victim, back, 410);
   });
 
-  test('people who are not listed, and addresses Google did not confirm', async () => {
+  test('an address that Google did not confirm', async () => {
     const browser = new Browser();
-    claims.email = 'eve@example.com';
-    await refused(browser, (await browser.start()).back, 403);
-    claims = { sub: '1001', email: 'ann@example.com', email_verified: false };
+    claims.email_verified = false;
     await refused(browser, (await browser.start()).back, 502);
-    expect(mayEnter('ann@example.com', { SIGN_IN: 'listed' })).toBe(false);
-    expect(mayEnter('', { SIGN_IN: 'listed', ALLOWED_EMAILS: '' })).toBe(false);
-    expect(mayEnter('bob@example.com', env)).toBe(true);
-    expect(mayEnter('eve@example.com', { SIGN_IN: 'everyone' })).toBe(true);
+  });
+
+  test('closed: no new accounts, but who has one gets in', async () => {
+    const browser = new Browser();
+    await browser.send((await browser.start()).back);
+    const before = await browser.account();
+    env.SIGN_IN = 'closed';
+    claims.nonce = undefined;
+    const again = new Browser();
+    await again.send((await again.start()).back);
+    expect(await again.account()).toBe(before);
+    claims = { sub: '1002', email: 'bob@example.com', email_verified: true };
+    const other = new Browser();
+    expect((await other.send((await other.start()).back)).status).toBe(507);
+    expect(await other.account()).toBeNull();
   });
 
   test.each([
@@ -369,7 +404,6 @@ describe('what must not work', () => {
     );
     expect((await browser.post('/api/auth/start')).status).toBe(429);
     now += ATTEMPT_MS + 1;
-    env.SIGN_IN = 'everyone';
     for (let i = 0; i < MAX_ACCOUNTS; i++)
       expect(directory.signIn(`s${i}`, `t${i}`, MAX_ACCOUNTS)).not.toBe('full');
     claims.nonce = undefined;

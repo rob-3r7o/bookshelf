@@ -1,7 +1,7 @@
 // The few pages the server shows itself, all on the way back from Google. No script, nothing loaded.
 import { CODE_MS } from './protocol.ts';
 
-type Kind = 'code' | 'over' | 'cancelled' | 'failed' | 'not-open' | 'full';
+type Kind = 'code' | 'over' | 'cancelled' | 'failed' | 'full';
 
 const MESSAGES: Record<Kind, [status: number, title: string, text: string]> = {
   code: [
@@ -20,15 +20,10 @@ const MESSAGES: Record<Kind, [status: number, title: string, text: string]> = {
     'That did not work',
     'Google could not confirm the sign-in. Try again in Bookshelf.',
   ],
-  'not-open': [
-    403,
-    'Not open yet',
-    'Accounts are being tried out and are not open to everyone yet. Bookshelf works without one.',
-  ],
   full: [
     507,
     'No room at the moment',
-    'No new accounts can be made now. Bookshelf works without one.',
+    'No new accounts can be made at the moment. Bookshelf works without one.',
   ],
 };
 

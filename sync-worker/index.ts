@@ -28,16 +28,17 @@ export class Directory extends DurableObject implements DirectoryApi {
   }
 
   async waitForCode(stateHash: string, person: Person, codeHash: string) {
-    this.core.waitForCode(stateHash, person, codeHash);
+    const kept = this.core.waitForCode(stateHash, person, codeHash);
     await this.planSweep();
+    return kept;
   }
 
-  redeemCode(secretHash: string, codeHash: string) {
-    return Promise.resolve(this.core.redeemCode(secretHash, codeHash));
+  redeemCode(secretHash: string, codeHash: string, handleHash: string) {
+    return Promise.resolve(this.core.redeemCode(secretHash, codeHash, handleHash));
   }
 
-  confirm(secretHash: string, tokenHash: string, room: number) {
-    return Promise.resolve(this.core.confirm(secretHash, tokenHash, room));
+  confirm(secretHash: string, handleHash: string, tokenHash: string, room: number) {
+    return Promise.resolve(this.core.confirm(secretHash, handleHash, tokenHash, room));
   }
 
   session(tokenHash: string) {

@@ -33,11 +33,16 @@ export interface DirectoryApi {
   /** `room`: how many accounts there may be. Who has one gets in whatever it says. */
   signIn(sub: string, tokenHash: string, room: number): Promise<{ accountId: string } | 'full'>;
   /** The return came in another browser: the sign-in waits for its code. */
-  waitForCode(stateHash: string, person: Person, codeHash: string): Promise<void>;
-  /** The right code signs nobody in yet: the app first shows whose account it is. */
-  redeemCode(secretHash: string, codeHash: string): Promise<Redeemed>;
+  /** False: too late, the attempt has run out meanwhile. */
+  waitForCode(stateHash: string, person: Person, codeHash: string): Promise<boolean>;
+  /**
+   * The right code signs nobody in yet: the app first shows whose account it is, and confirms with
+   * the handle that came with this very answer (another tab may have begun another sign-in).
+   */
+  redeemCode(secretHash: string, codeHash: string, handleHash: string): Promise<Redeemed>;
   confirm(
     secretHash: string,
+    handleHash: string,
     tokenHash: string,
     room: number,
   ): Promise<{ accountId: string } | 'full' | 'over'>;

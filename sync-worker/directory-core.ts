@@ -35,7 +35,7 @@ export class DirectoryCore {
       state_hash TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, nonce TEXT NOT NULL,
       verifier TEXT NOT NULL, mark TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0,
       expires INTEGER NOT NULL, sub TEXT, sealed_email TEXT, code_hash TEXT,
-      code_right INTEGER NOT NULL DEFAULT 0,
+      handle_hash TEXT,
       failures INTEGER NOT NULL DEFAULT 0)`);
     // Sign-ins started per network address, of which only a keyed hash gets here.
     sql('CREATE TABLE IF NOT EXISTS starts (address_hash TEXT NOT NULL, expires INTEGER NOT NULL)');
@@ -116,22 +116,24 @@ export class DirectoryCore {
     return { accountId: String(id) };
   }
 
-  waitForCode(stateHash: string, person: Person, codeHash: string): void {
-    this.sql(
+  waitForCode(stateHash: string, person: Person, codeHash: string): boolean {
+    this.sweep();
+    const kept = this.sql(
       `UPDATE attempts SET sub = ?, sealed_email = ?, code_hash = ?, expires = ?
-       WHERE state_hash = ? AND claimed = 1 AND code_hash IS NULL`,
+       WHERE state_hash = ? AND claimed = 1 AND code_hash IS NULL RETURNING state_hash`,
       person.sub,
       person.sealedEmail,
       codeHash,
       this.now() + CODE_MS,
       stateHash,
     );
+    return kept.length === 1;
   }
 
-  redeemCode(secretHash: string, codeHash: string): Redeemed {
+  redeemCode(secretHash: string, codeHash: string, handleHash: string): Redeemed {
     this.sweep();
     const row = this.sql(
-      'SELECT sealed_email, code_hash, failures FROM attempts WHERE secret_hash = ? AND code_right = 0',
+      'SELECT sealed_email, code_hash, failures FROM attempts WHERE secret_hash = ? AND handle_hash IS NULL',
       secretHash,
     )[0];
     if (!row) return { result: 'over' };
@@ -146,7 +148,8 @@ export class DirectoryCore {
       return { result: 'wrong', left: CODE_TRIES - failures };
     }
     this.sql(
-      'UPDATE attempts SET code_right = 1, expires = ? WHERE secret_hash = ?',
+      'UPDATE attempts SET handle_hash = ?, expires = ? WHERE secret_hash = ?',
+      handleHash,
       this.now() + CODE_MS,
       secretHash,
     );
@@ -155,13 +158,15 @@ export class DirectoryCore {
 
   confirm(
     secretHash: string,
+    handleHash: string,
     tokenHash: string,
     room: number,
   ): { accountId: string } | 'full' | 'over' {
     this.sweep();
     const row = this.sql(
-      'DELETE FROM attempts WHERE secret_hash = ? AND code_right = 1 RETURNING sub',
+      'DELETE FROM attempts WHERE secret_hash = ? AND handle_hash = ? RETURNING sub',
       secretHash,
+      handleHash,
     )[0];
     return row ? this.signIn(String(row.sub), tokenHash, room) : 'over';
   }
