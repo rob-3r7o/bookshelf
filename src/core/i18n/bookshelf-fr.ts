@@ -837,6 +837,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_merge_two_versions_how:
     "La version modifiée en dernier est affichée. L'autre reste sur la page du livre, où vous pouvez la choisir.",
   bookshelf_merge_equal: 'Livres auxquels il ne manque rien\u00a0: {}',
+  bookshelf_merge_other_covers:
+    'Couvertures de la sauvegarde qui sont différentes et ne sont pas reprises\u00a0: {}',
   bookshelf_merge_in_trash:
     'Livres de la sauvegarde qui sont dans votre corbeille et y restent\u00a0: {}',
   bookshelf_merge_goals_added: 'Objectifs de lecture ajoutés pour\u00a0: {}',

@@ -12,7 +12,11 @@ import { saveChallengesStatement } from '../../../logic/bloc/challenge-bloc/chal
 import { Book } from '../../../model/book';
 import { contentRevision } from '../../../resources/content-revision';
 import { newCoverFileName } from '../../../resources/cover-store';
-import { collectCoverGarbageQuietly, setCoverStatements } from '../../../resources/covers';
+import {
+  collectCoverGarbageQuietly,
+  readCoverOf,
+  setCoverStatements,
+} from '../../../resources/covers';
 import {
   newSafetyCopyName,
   removeOldSafetyCopies,
@@ -46,6 +50,8 @@ export interface PreparedMerge {
   /** The library that it was compared with (content revision). */
   readonly revision: number;
   readonly coverOf: (book: Book) => Uint8Array | undefined;
+  /** Whether a book of the library has another cover than the backup's book. */
+  readonly coverDiffers: (mine: Book, source: Book) => boolean;
 }
 
 export interface MergeReport {
@@ -55,6 +61,8 @@ export interface MergeReport {
   changed: number;
   equal: number;
   covers: number;
+  /** Covers of the backup that were left out: the book has a different one. */
+  otherCovers: number;
   /** The books of `changed` that have another version of something now. */
   twoVersions: readonly { id: number; title: string }[];
   goals: boolean;
@@ -72,14 +80,51 @@ export async function prepareMerge(lib: Library, file: BackupFile): Promise<Prep
     }),
     { mode: 'shared' },
   );
+  const matches = await runInSlices(matchBooks(books, parsed.books));
+  const coverOf = coversOf(parsed);
   return {
     name: file.name,
-    matches: await runInSlices(matchBooks(books, parsed.books)),
+    matches,
     goals: { mine, theirs: parsed.challenges },
     revision,
-    coverOf: coversOf(parsed),
+    coverOf,
+    coverDiffers: await compareCovers(lib, matches, coverOf),
   };
 }
+
+/** Covers read at the same time, each with its own turn at the lock: writers need not wait. */
+const COVERS_AT_ONCE = 6;
+
+/** Compares the covers of all books that are, or may turn out to be, the same book. */
+async function compareCovers(
+  lib: Library,
+  { sure, questions }: Matches,
+  coverOf: PreparedMerge['coverOf'],
+): Promise<PreparedMerge['coverDiffers']> {
+  const pairs: { mine: Book; source: Book }[] = [
+    ...[...sure].map(([source, mine]) => ({ mine, source })),
+    ...questions.flatMap(({ book, candidates }) =>
+      candidates.map((mine) => ({ mine, source: book })),
+    ),
+  ].flatMap(({ mine, source }) => (mine?.hasCover && source.hasCover ? [{ mine, source }] : []));
+  const different = new Map<Book, Set<Book>>();
+  const compareNext = async (): Promise<void> => {
+    for (let pair = pairs.pop(); pair; pair = pairs.pop()) {
+      const { mine, source } = pair;
+      const theirs = coverOf(source);
+      if (!theirs) continue;
+      const ours = await withLibraryLock(() => readCoverOf(lib, mine.id!), { mode: 'shared' });
+      if (!ours || sameBytes(ours, theirs)) continue;
+      const others = different.get(source) ?? new Set();
+      different.set(source, others.add(mine));
+    }
+  };
+  await Promise.all(Array.from({ length: COVERS_AT_ONCE }, compareNext));
+  return (mine, source) => different.get(source)?.has(mine) ?? false;
+}
+
+const sameBytes = (a: Uint8Array, b: Uint8Array): boolean =>
+  a.length === b.length && a.every((byte, i) => byte === b[i]);
 
 const coversOf =
   ({ covers, coversWithoutId }: ParsedBackup) =>
@@ -87,10 +132,10 @@ const coversOf =
     book.id === null ? coversWithoutId.get(book) : covers.get(book.id);
 
 export const planOf = (
-  { matches, goals }: PreparedMerge,
+  { matches, goals, coverDiffers }: PreparedMerge,
   choices: MergeChoices,
   now: number = Date.now(),
-): MergePlan => planMerge(matches, choices, goals, now);
+): MergePlan => planMerge(matches, choices, goals, now, coverDiffers);
 
 /** What was prepared, with the reader's answers, all or nothing. */
 export async function mergeBackup(
@@ -118,6 +163,7 @@ export async function mergeBackup(
     covers:
       plan.added.filter(({ book }) => book.hasCover).length +
       plan.changed.filter(({ cover }) => cover).length,
+    otherCovers: plan.otherCovers.length,
     twoVersions: plan.changed
       .filter(({ twoVersions }) => twoVersions.length > 0)
       .map(({ book }) => ({ id: book.id!, title: book.title })),

@@ -15,15 +15,17 @@ const spec = (n: number, title: string, extra: Record<string, unknown> = {}): Bo
 const LIBRARY: BookSpec[] = [
   spec(1, 'Alpha', { notes: 'written here' }),
   spec(2, 'Beta'),
-  spec(3, 'Gamma', { uuid: uuid(93), publisher: 'Mine' }),
+  { ...spec(3, 'Gamma', { uuid: uuid(93), publisher: 'Mine' }), cover: 3 },
 ];
 /** Alpha changed later, Beta with a cover, Gamma of another library, and a new one. */
 const BACKUP: BookSpec[] = [
   spec(1, 'Alpha', { notes: 'written there', date_modified: LATER }),
   { ...spec(2, 'Beta'), cover: 2 },
-  spec(3, 'Gamma', { tags: 'sea' }),
+  { ...spec(3, 'Gamma', { tags: 'sea' }), cover: 4 },
   { ...spec(4, 'Delta'), cover: 1 },
 ];
+
+const OTHER_COVERS = 'Covers of the backup that differ and are not taken over';
 
 const screenOf = (page: Page) => page.getByTestId('route-settings-backup');
 const question = (page: Page) => page.getByRole('dialog', { name: 'Are you sure?' });
@@ -72,6 +74,7 @@ test('by keyboard: preview, merge, the other version on the book page; a second 
   await expect(preview(page).getByText('Books that differ from the backup: 1')).toBeVisible();
   await expect(preview(page).getByRole('button', { name: 'Cancel' })).toBeFocused();
   await expect(preview(page).getByRole('radio', { name: /^Same book as: / })).toBeChecked();
+  await expect(preview(page).getByText(`${OTHER_COVERS}: 1`)).toBeVisible();
   expect(await stored(page)).toHaveLength(3);
 
   await page.keyboard.press('Tab');
@@ -80,11 +83,12 @@ test('by keyboard: preview, merge, the other version on the book page; a second 
   await expect(report(page)).toContainText('New books: 1');
   await expect(report(page)).toContainText('Books changed: 3');
   await expect(report(page)).toContainText('Covers: 2');
+  await expect(report(page)).toContainText(`${OTHER_COVERS}: 1`);
   const merged = await stored(page);
   expect(merged.map((b) => [b.title, b.notes, b.tags, b.has_cover])).toEqual([
     ['Alpha', 'written there', null, 0],
     ['Beta', null, null, 1],
-    ['Gamma', null, 'sea', 0],
+    ['Gamma', null, 'sea', 1],
     ['Delta', null, null, 1],
   ]);
   const covers = await page.evaluate(() => window.__bookshelf!.checkCovers());
@@ -93,7 +97,9 @@ test('by keyboard: preview, merge, the other version on the book page; a second 
   // The same backup again: nothing to do.
   await pick(page, BACKUP);
   await question(page).getByRole('button', { name: 'Merge' }).click();
-  await expect(preview(page)).toContainText('Your library already has everything');
+  await expect(preview(page)).toContainText('Books with nothing to add: 4');
+  await expect(preview(page).getByText(`${OTHER_COVERS}: 1`)).toBeVisible();
+  await expect(mergeButton(page)).toHaveCount(0);
   await page.keyboard.press('Escape');
   await expect(preview(page)).toHaveCount(0);
   await expect(screenOf(page).getByRole('button', { name: /^Restore backup/ })).toBeFocused();
@@ -166,14 +172,14 @@ test('cut off by closing the page: the library is as before, and merging again w
   await mergeButton(page).click();
   await page.waitForFunction(() => (window as unknown as { reached?: boolean }).reached);
   await expect(page.getByTestId('job-progress')).toContainText('Merging.');
-  expect(await coverFiles(page)).toBe(2);
+  expect(await coverFiles(page)).toBe(3);
   page.on('dialog', (dialog) => void dialog.accept()); // "Leave the page?"
   await page.reload();
   await expect(screenOf(page)).toBeVisible();
   await page.waitForFunction(() => window.__bookshelf !== undefined);
   expect(await stored(page)).toEqual(before);
   // The start removed the covers that were written for nothing.
-  await expect.poll(() => coverFiles(page)).toBe(0);
+  await expect.poll(() => coverFiles(page)).toBe(1);
 
   await pick(page, BACKUP);
   await question(page).getByRole('button', { name: 'Merge' }).click();

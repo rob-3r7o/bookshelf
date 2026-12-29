@@ -88,9 +88,15 @@ export function MergeDialog({ open, request, onCancel, onClosed, ...rest }: Prop
   );
 }
 
-function usePlan({ matches, goals }: PreparedMerge, choices: MergeChoices): MergePlan {
+function usePlan(
+  { matches, goals, coverDiffers }: PreparedMerge,
+  choices: MergeChoices,
+): MergePlan {
   // The date only goes into new books, and is taken again when they are written.
-  return useMemo(() => planMerge(matches, choices, goals, 0), [matches, goals, choices]);
+  return useMemo(
+    () => planMerge(matches, choices, goals, 0, coverDiffers),
+    [matches, goals, coverDiffers, choices],
+  );
 }
 
 function Preview({
@@ -116,7 +122,12 @@ function Preview({
     <>
       <DialogContent sx={{ overflowWrap: 'anywhere' }}>
         <DialogContentText>{prepared.name}</DialogContentText>
-        {nothing ? (
+        {nothing && plan.otherCovers.length > 0 ? (
+          <Stack spacing={2} sx={{ mt: 2 }}>
+            <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
+            <OtherCovers plan={plan} />
+          </Stack>
+        ) : nothing ? (
           <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>
             {tm('bookshelf_merge_nothing')}
           </DialogContentText>
@@ -139,6 +150,7 @@ function Preview({
               />
             )}
             <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
+            <OtherCovers plan={plan} />
             {plan.inTrash.length > 0 && (
               <Part
                 title={tm('bookshelf_merge_in_trash', [plan.inTrash.length])}
@@ -209,6 +221,16 @@ function Part({ title, note, lines }: { title: string; note?: string | null; lin
         </Lines>
       )}
     </div>
+  );
+}
+
+function OtherCovers({ plan: { otherCovers } }: { plan: MergePlan }) {
+  if (otherCovers.length === 0) return null;
+  return (
+    <Part
+      title={tm('bookshelf_merge_other_covers', [otherCovers.length])}
+      lines={otherCovers.map(nameOf)}
+    />
   );
 }
 

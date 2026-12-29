@@ -148,6 +148,21 @@ class FallbackLock {
 const fallbackLock = new FallbackLock();
 
 /**
+ * The page is gone for good (reloaded or closed; not kept for "Back"), but some of its code can
+ * still run. Safari then rejects the locks it holds, and books a new one to the page that comes
+ * next. That page could never write: the old one's database worker is dead, so what waits for it
+ * inside the lock never ends. So a page that is gone hears nothing more, and asks for nothing.
+ */
+let gone = false;
+(globalThis as { addEventListener?: Window['addEventListener'] }).addEventListener?.(
+  'pagehide',
+  (e) => {
+    gone ||= !e.persisted;
+  },
+);
+const never = <T>() => new Promise<T>(() => undefined);
+
+/**
  * Run `fn` while holding the library lock. Mutations, restores, exports and cover GC hold it
  * exclusively (they never overlap); cover reads hold it shared, so they never see a cover being
  * replaced or collected but don't block each other. Uses Web Locks in browsers and an
@@ -158,8 +173,16 @@ export function withLibraryLock<T>(
   opts: { mode?: LibraryLockMode } = {},
 ): Promise<T> {
   const mode = opts.mode ?? 'exclusive';
+  if (gone) return never();
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (locks) return locks.request(LIBRARY_LOCK_NAME, { mode }, fn).then((r) => r);
+  if (locks)
+    return locks.request(LIBRARY_LOCK_NAME, { mode }, fn).then(
+      (r) => r,
+      (e: unknown) => {
+        if (gone) return never<T>();
+        throw e;
+      },
+    );
   return fallbackLock.acquire(mode).then(async () => {
     try {
       return await fn();

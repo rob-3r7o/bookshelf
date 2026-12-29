@@ -849,6 +849,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_merge_two_versions_how:
     'Angezeigt wird die zuletzt geänderte Fassung. Die andere bleibt auf der Seite des Buches, dort kannst du sie auswählen.',
   bookshelf_merge_equal: 'Bücher, bei denen nichts fehlt: {}',
+  bookshelf_merge_other_covers:
+    'Titelbilder der Sicherung, die anders sind und nicht übernommen werden: {}',
   bookshelf_merge_in_trash:
     'Bücher der Sicherung, die bei dir im Papierkorb sind und dort bleiben: {}',
   bookshelf_merge_goals_added: 'Leseziele kommen dazu für: {}',

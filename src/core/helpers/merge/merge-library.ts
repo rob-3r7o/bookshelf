@@ -22,6 +22,8 @@ export interface MergePlan {
   equal: readonly Book[];
   /** The library's books that stay in its trash although the other library has them in use. */
   inTrash: readonly Book[];
+  /** The library's books that keep their cover although the other library has another one. */
+  otherCovers: readonly Book[];
   goals: MergedGoals;
   /** Whether there is anything to write. */
   empty: boolean;
@@ -32,11 +34,14 @@ export function planMerge(
   { answers, goals: prefer }: MergeChoices,
   goals: { mine: string | null; theirs: string | null },
   now: number,
+  /** Whether two books that both have a cover have different ones. */
+  coverDiffers: (mine: Book, source: Book) => boolean = () => false,
 ): MergePlan {
   const added: { book: Book; source: Book }[] = [];
   const changed: (MergedBook & { mine: Book; source: Book })[] = [];
   const equal: Book[] = [];
   const inTrash: Book[] = [];
+  const otherCovers: Book[] = [];
   const today = DartDateTime.fromEpochMs(now);
   const add = (source: Book) =>
     added.push({
@@ -59,6 +64,7 @@ export function planMerge(
     if (result === null) equal.push(mine);
     else changed.push({ ...result, mine, source });
     if (mine.deleted && !source.deleted) inTrash.push(mine);
+    if (coverDiffers(mine, source)) otherCovers.push(mine);
   }
   const mergedGoals = mergeGoals(goals.mine, goals.theirs, prefer);
   return {
@@ -66,6 +72,7 @@ export function planMerge(
     changed,
     equal,
     inTrash,
+    otherCovers,
     goals: mergedGoals,
     empty: added.length + changed.length === 0 && mergedGoals.raw === goals.mine,
   };

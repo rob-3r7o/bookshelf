@@ -38,11 +38,16 @@ const plain = (id: number, over: Record<string, unknown> = {}) =>
   });
 const goal = (books: number) => JSON.stringify({ year: 2026, books, pages: null });
 
-async function show(library: Record<string, unknown>[], challenges?: string) {
+type Covers = Record<number, Uint8Array>;
+async function show(library: Record<string, unknown>[], challenges?: string, covers: Covers = {}) {
   const lib = await memoryLibrary();
-  await restoreBackup(lib, makeBackup({ books: library, ...(challenges ? { challenges } : {}) }), {
-    skipSafetyCopy: true,
-  });
+  await restoreBackup(
+    lib,
+    makeBackup({ books: library, covers, ...(challenges ? { challenges } : {}) }),
+    {
+      skipSafetyCopy: true,
+    },
+  );
   const stores = createAppStores(lib, { storage: null, warn: () => undefined });
   render(
     <MemoryRouter>
@@ -58,9 +63,9 @@ async function show(library: Record<string, unknown>[], challenges?: string) {
   return { lib, stores, repo: new Repository(lib) };
 }
 
-async function pick(books: Record<string, unknown>[], challenges?: string) {
+async function pick(books: Record<string, unknown>[], challenges?: string, covers: Covers = {}) {
   const file = new File(
-    [makeBackup({ books, ...(challenges ? { challenges } : {}) }) as BlobPart],
+    [makeBackup({ books, covers, ...(challenges ? { challenges } : {}) }) as BlobPart],
     'mine.backup',
   );
   fireEvent.change(screen.getByTestId('restore-input'), { target: { files: [file] } });
@@ -180,6 +185,28 @@ describe('merging a picked backup', () => {
     expect(within(dialog).queryByRole('button', { name: 'Merge' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+describe('different covers', () => {
+  const jpeg = (n: number) => Uint8Array.from([0xff, 0xd8, 0xff, n, 0xff, 0xd9]);
+  const TEXT = 'Covers of the backup that differ and are not taken over: 1';
+
+  it('are told in the preview and in the report', async () => {
+    await show([plain(1, { has_cover: 1 })], undefined, { 1: jpeg(1) });
+    const dialog = await pick([plain(1, { has_cover: 1 }), plain(2)], undefined, { 1: jpeg(2) });
+    expect(within(dialog).getByText(TEXT)).toBeTruthy();
+    confirm(dialog);
+    expect((await screen.findByTestId('merge-report')).textContent).toContain(TEXT);
+  });
+
+  it('are told also when there is nothing to do', async () => {
+    await show([plain(1, { has_cover: 1 })], undefined, { 1: jpeg(1) });
+    const dialog = await pick([plain(1, { has_cover: 1 })], undefined, { 1: jpeg(2) });
+    expect(within(dialog).getByText(TEXT)).toBeTruthy();
+    expect(dialog.textContent).not.toContain('already has everything');
+    expect(within(dialog).queryByRole('button', { name: 'Merge' })).toBeNull();
+    expect(within(dialog).getByRole('button', { name: 'Close' })).toBeTruthy();
   });
 });
 

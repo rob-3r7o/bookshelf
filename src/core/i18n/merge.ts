@@ -19,6 +19,7 @@ export const mergeTexts = {
   bookshelf_merge_two_versions_how:
     'The version changed last is shown. The other one stays on the page of the book, where you can choose it.',
   bookshelf_merge_equal: 'Books with nothing to add: {}',
+  bookshelf_merge_other_covers: 'Covers of the backup that differ and are not taken over: {}',
   bookshelf_merge_in_trash: 'Books of the backup that are in your trash and stay there: {}',
   bookshelf_merge_goals_added: 'Reading goals added for: {}',
   bookshelf_merge_goals_question: 'Reading goals that differ',

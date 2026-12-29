@@ -8,7 +8,7 @@ import { paths } from '../app-shell/routes';
 import { Lines } from './backup-result';
 
 export function MergeDone({ report, onClose }: { report: MergeReport; onClose: () => void }) {
-  const { added, trashed, changed, equal, covers, twoVersions, goals } = report;
+  const { added, trashed, changed, equal, covers, otherCovers, twoVersions, goals } = report;
   return (
     <Alert
       severity="success"
@@ -26,6 +26,7 @@ export function MergeDone({ report, onClose }: { report: MergeReport; onClose: (
         <div>{tm('bookshelf_merge_changed', [changed])}</div>
         <div>{tm('bookshelf_merge_equal', [equal])}</div>
         {covers > 0 && <div>{t('bookshelf_report_covers', [covers])}</div>}
+        {otherCovers > 0 && <div>{tm('bookshelf_merge_other_covers', [otherCovers])}</div>}
         {goals && <div>{tm('bookshelf_merge_goals_changed')}</div>}
         {twoVersions.length > 0 && (
           <>

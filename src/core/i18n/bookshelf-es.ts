@@ -825,6 +825,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_merge_two_versions_how:
     'Se muestra la versión modificada en último lugar. La otra queda en la página del libro, donde puedes elegirla.',
   bookshelf_merge_equal: 'Libros a los que no les falta nada: {}',
+  bookshelf_merge_other_covers: 'Portadas de la copia que son distintas y no se toman: {}',
   bookshelf_merge_in_trash: 'Libros de la copia que tienes en la papelera y se quedan allí: {}',
   bookshelf_merge_goals_added: 'Objetivos de lectura añadidos para: {}',
   bookshelf_merge_goals_question: 'Objetivos de lectura distintos',

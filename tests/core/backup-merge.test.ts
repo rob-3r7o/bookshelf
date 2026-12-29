@@ -1,4 +1,5 @@
 // Merging a backup file into the library: all or nothing, with a safety copy (plans/sync/merge.md).
+import type { Book } from '../../src/model/book';
 import { strToU8, zipSync } from 'fflate';
 import { describe, expect, it, vi } from 'vitest';
 import { createBackup } from '../../src/core/helpers/backup/backup-export';
@@ -88,6 +89,39 @@ async function everything(lib: TestLibrary) {
   };
 }
 
+describe('covers on both sides', () => {
+  it('names the ones that differ, by their bytes, and only for the book it turns out to be', async () => {
+    const lib = await memoryLibrary();
+    const library = {
+      books: [1, 2, 3, 4].map((id) =>
+        bookEntry(id, { has_cover: 1, title: id > 2 ? 'Twin' : `Book ${id}` }),
+      ),
+      covers: { 1: jpeg(1), 2: jpeg(2), 3: jpeg(3), 4: jpeg(4) },
+    };
+    await restoreBackup(lib, makeBackup(library), SKIP);
+    const prepared = await prepareMerge(lib, {
+      name: 'a.backup',
+      bytes: makeBackup({
+        books: [
+          bookEntry(1, { has_cover: 1 }),
+          bookEntry(2, { has_cover: 1 }),
+          bookEntry(3, { has_cover: 1, title: 'Twin', notes: 'x' }),
+        ],
+        covers: { 1: jpeg(1), 2: jpeg(22), 3: jpeg(4) },
+      }),
+    });
+    const [question] = prepared.matches.questions.filter(({ book }) => book.title === 'Twin');
+    expect(question!.candidates).toHaveLength(2);
+    const named = (mine: Book | null) => {
+      const answers = new Map(prepared.matches.suggested).set(question!.book, mine);
+      return planOf(prepared, { answers, goals: 'mine' }).otherCovers.map((b) => b.id);
+    };
+    expect(named(question!.candidates.find((b) => b.id === 3)!)).toEqual([2, 3]);
+    expect(named(question!.candidates.find((b) => b.id === 4)!)).toEqual([2]);
+    expect(named(null)).toEqual([2]);
+  });
+});
+
 describe('a merge', () => {
   it('adds, fills and keeps, and tells what it did', async () => {
     const lib = await seeded();
@@ -100,6 +134,7 @@ describe('a merge', () => {
       changed: 2,
       equal: 0,
       covers: 2,
+      otherCovers: 1,
       twoVersions: [{ id: 1, title: 'Book 1' }],
       goals: true,
     });
