@@ -49,6 +49,42 @@ describe('sure matches', () => {
     expect(places(library, [book({ isbn: isbn(1) })])).toEqual([1]);
   });
 
+  it('by the ISBN and title that were corrected here since', () => {
+    const changed = day(1).toIso8601String();
+    const corrected = book({
+      isbn: isbn(2),
+      title: 'Dune, corrected',
+      versions: [
+        { values: { isbn: isbn(1) }, changed },
+        { values: { title: 'Dune' }, changed },
+      ],
+    });
+    expect(places([corrected], [book({ isbn: isbn(1) })])).toEqual([0]);
+    // The other way round: corrected there.
+    expect(places([book({ isbn: isbn(1) })], [corrected])).toEqual([0]);
+    // The one that shows it goes first.
+    const other = book({ isbn: isbn(2), title: 'Dune, corrected' });
+    expect(places([corrected], [book({ isbn: isbn(1) }), other])).toEqual([null, 0]);
+  });
+
+  it('two ISBNs that say two different books: asked', () => {
+    const versions = [{ values: { isbn: isbn(2) }, changed: '' }];
+    const library = [
+      book({ isbn: isbn(3), versions: [{ values: { isbn: isbn(1) }, changed: '' }], title: 'A' }),
+      book({ isbn: isbn(2), title: 'B' }),
+    ];
+    expect(places(library, [book({ isbn: isbn(1), versions, title: 'C' })])).toEqual(['?']);
+  });
+
+  it('an old ISBN does not decide when copies of the edition shown are there', () => {
+    const library = [book({ isbn: isbn(1) }), book({ isbn: isbn(2) }), book({ isbn: isbn(2) })];
+    const versions = [{ values: { isbn: isbn(1) }, changed: '' }];
+    const other = book({ isbn: isbn(2), versions, notes: 'of the second edition' });
+    const { questions, suggested } = match(library, [other]);
+    expect(questions[0]!.candidates).toHaveLength(3);
+    expect(suggested.get(other)).not.toBe(library[0]);
+  });
+
   it('a book the library has in full is never asked about', () => {
     const library = [book({ notes: 'more', tags: 'a' })];
     expect(places(library, [book({ tags: 'a' })])).toEqual([0]);
