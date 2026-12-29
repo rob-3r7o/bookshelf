@@ -111,10 +111,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_missing_body:
     'È stato eliminato mentre lo modificavi. Le tue modifiche sono ancora in questa pagina, così puoi copiare quello che ti serve.',
   bookshelf_status_label: 'Stato',
-  bookshelf_rating_star: '1 stella',
-  bookshelf_rating_stars: '{} stelle',
+  bookshelf_rating_of_five: '{} su 5',
   bookshelf_rating_none: 'Nessun voto',
-  bookshelf_clear_rating: 'Rimuovi il voto',
   bookshelf_reading_heading: 'Lettura {}',
   bookshelf_remove_reading: 'Rimuovi la lettura {}',
   bookshelf_clear_named: 'Svuota {}',
@@ -793,4 +791,15 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_discover_shelf_start: 'Per cominciare bene',
   bookshelf_discover_updated: 'Suggerimenti aggiornati',
   bookshelf_discover_shelf_start_new: 'Novità',
+  // The control that sets a rating, in tenths of a star (rating.ts).
+  bookshelf_rating_optional: 'Il tuo voto (facoltativo)',
+  bookshelf_rating_field: 'Voto su 5',
+  bookshelf_rating_decrease: 'Diminuisci il voto di 0,1',
+  bookshelf_rating_increase: 'Aumenta il voto di 0,1',
+  bookshelf_rating_clear_short: 'Rimuovi',
+  bookshelf_clear_rating: 'Rimuovi il voto',
+  bookshelf_rating_reset: 'Azzera',
+  bookshelf_rating_reset_choice: 'Azzera la scelta del voto',
+  bookshelf_rating_wrong: 'Scrivi un voto da 0,1 a 5, con al massimo un decimale.',
+  bookshelf_rating_previous: 'Voto precedente: {}. Se salti, resta questo voto.',
 };

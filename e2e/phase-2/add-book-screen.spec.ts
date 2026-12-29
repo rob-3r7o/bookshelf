@@ -160,10 +160,11 @@ for (const vp of VIEWPORTS) {
       await text(page, 'Enter the subtitle').fill('A subtitle');
       await combo(page, 'Enter the author').fill('Zed Writer');
       await page.getByRole('radio', { name: 'Finished', exact: true }).check();
+      // The fourth of the five stars, on its right half.
       await page
         .getByTestId('rating-bar')
-        .locator('label', { hasText: /^4 Stars$/ })
-        .click();
+        .getByRole('slider', { name: 'Your rating' })
+        .click({ position: { x: 185, y: 24 } });
       await page.getByRole('button', { name: 'Capture reading' }).click();
       await dateField(page, 'Start date').fill('2026-03-05');
       await dateField(page, 'Finish date').fill('2026-03-09');

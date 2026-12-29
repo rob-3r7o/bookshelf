@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, setDateLanguage } from '../../src/core/i18n/dates';
 import { coverSearch } from '../../src/core/i18n/cover-search';
 import { discover } from '../../src/core/i18n/discover';
+import { ratingTexts } from '../../src/core/i18n/rating';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
 import { en, plural, setTexts, t, type Texts } from '../../src/core/i18n/en';
@@ -49,6 +50,7 @@ describe('language files', () => {
       ...coverSearch,
       ...shareCover,
       ...saveFileTexts,
+      ...ratingTexts,
     };
     for (const { tag } of LANGUAGES)
       for (const [key, value] of Object.entries(await loadTexts(tag))) {
@@ -152,6 +154,7 @@ describe("Bookshelf's own texts", () => {
         ...coverSearch,
         ...shareCover,
         ...saveFileTexts,
+        ...ratingTexts,
       }).filter(([key]) => key.startsWith('bookshelf_'));
       const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);
       for (const [key] of ours) expect(texts[key], key).toBeTruthy();

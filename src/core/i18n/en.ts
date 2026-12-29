@@ -10,6 +10,7 @@
 // Discover pages are in discover.ts, which is loaded with them.
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
+import type { RatingTexts } from './rating';
 import type { SaveFileTexts } from './save-file';
 import type { ShareCoverTexts } from './share-cover';
 
@@ -301,10 +302,8 @@ export const en = {
     'It was deleted while you were editing it. Your edits are still on this page, so you can copy what you need.',
   /** Label of the status radio group. */
   bookshelf_status_label: 'Status',
-  bookshelf_rating_star: '1 Star',
-  bookshelf_rating_stars: '{} Stars',
-  bookshelf_rating_none: 'No rating',
-  bookshelf_clear_rating: 'Clear rating',
+  bookshelf_rating_of_five: '{} out of 5',
+  bookshelf_rating_none: 'Not rated',
   /** Heading of one captured reading, "Reading 2". */
   bookshelf_reading_heading: 'Reading {}',
   bookshelf_remove_reading: 'Remove reading {}',
@@ -881,7 +880,7 @@ export type BookshelfTexts = {
   readonly [K in keyof CoverSearchTexts]: string;
 } & { readonly [K in keyof ShareCoverTexts]: string } & {
   readonly [K in keyof SaveFileTexts]: string;
-} & Texts;
+} & { readonly [K in keyof RatingTexts]: string } & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

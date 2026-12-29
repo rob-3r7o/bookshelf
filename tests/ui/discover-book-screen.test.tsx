@@ -195,7 +195,7 @@ describe('a book of the library', () => {
     await openDiscover('/discover/book/OL1W');
     const copy = await screen.findByTestId('own-copy');
     expect(copy.textContent).toContain('In your library · Finished');
-    expect(within(copy).getByRole('img', { name: '5 Stars' })).toBeTruthy();
+    expect(within(copy).getByRole('img', { name: '5.0 out of 5' })).toBeTruthy();
     expect(within(copy).getByRole('link').getAttribute('href')).toBe('/book/1');
     expect(screen.queryByTestId('suggestion-choices')).toBeNull();
     expect(screen.queryByTestId('reason')).toBeNull();

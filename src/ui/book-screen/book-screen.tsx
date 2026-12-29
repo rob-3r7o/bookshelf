@@ -8,7 +8,7 @@
 // quick-rating dialog keeps the rating; the "Modified on" minutes are zero-padded. Also: dismissing
 // the quick-rating dialog (Esc) cancels instead of finishing the book.
 import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
@@ -29,6 +29,7 @@ import { Repository } from '../../resources/repository';
 import { useAppLibrary, useRatingType } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { useSnackbar } from '../app-shell/snackbar-context';
 import { useGoBack } from '../app-shell/use-go-back';
 import { BookDetail } from './book-detail';
@@ -38,11 +39,16 @@ import { BookScreenAppBar } from './book-screen-app-bar';
 import { BookStatusDetail } from './book-status-detail';
 import { BookTitleDetail } from './book-title-detail';
 import { CoverView } from './cover-view';
-import { QuickRatingDialog } from './quick-rating-dialog';
 import { QuotesCard } from './quotes-card';
 import { ReadingProgress } from './reading-progress';
 import { parseBookId } from './parse-book-id';
 import { bs } from './strings';
+
+// Loaded when a book is finished: the first script has no room for the rating control.
+const QuickRatingDialog = lazy(async () => ({
+  default: (await loadScreen(() => import('./quick-rating-dialog'), DialogLoadError))
+    .QuickRatingDialog,
+}));
 
 const FORMAT_LABEL = {
   [BookFormat.paperback]: 'book_format_paperback',
@@ -289,7 +295,15 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
           </Box>
         </Box>
       </Box>
-      {rating ? <QuickRatingDialog onCancel={() => setRating(false)} onFinish={finish} /> : null}
+      {rating ? (
+        <Suspense fallback={null}>
+          <QuickRatingDialog
+            previous={book.rating}
+            onCancel={() => setRating(false)}
+            onFinish={finish}
+          />
+        </Suspense>
+      ) : null}
     </>
   );
 }

@@ -23,7 +23,7 @@ test('the book form: clearing a field leads to it, removing a reading to "add"',
   await enter(page, field('reading-finish').getByRole('button', { name: /^Clear / }));
   await expect(field('reading-finish').locator('input')).toBeFocused();
   await enter(page, page.getByRole('button', { name: 'Clear rating' }));
-  await expect(page.getByRole('radio', { name: 'No rating' })).toBeFocused();
+  await expect(page.getByRole('slider', { name: 'Your rating' })).toBeFocused();
   await enter(page, page.getByTestId('remove-reading'));
   await expect(page.getByTestId('add-reading')).toBeFocused();
 });

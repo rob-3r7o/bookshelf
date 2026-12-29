@@ -143,8 +143,8 @@ export interface EditBookState {
   setNotes(v: string): void;
   setStatus(s: BookStatus): void;
   setBookFormat(f: BookFormat): void;
-  /** Stars (0.5 steps) → stored ×10, like Dart `(rating * 10).toInt()`. */
-  setRating(stars: number): void;
+  /** As stored: stars x 10, a whole number from 1 to 50 (37 is 3.7 stars). */
+  setRating(tenths: number): void;
   /** Bookshelf addition (decision 5): Dart can't clear a rating. */
   clearRating(): void;
   setFavourite(v: boolean): void;
@@ -337,7 +337,7 @@ export function createEditBookDraft(
       setNotes: (v) => edit((b) => b.copyWith({ notes: emptyToNull(v) })),
       setStatus: (status) => edit((b) => b.copyWith({ status })),
       setBookFormat: (bookFormat) => edit((b) => b.copyWith({ bookFormat })),
-      setRating: (stars) => edit((b) => b.copyWith({ rating: Math.trunc(stars * 10) })),
+      setRating: (tenths) => edit((b) => b.copyWith({ rating: tenths })),
       clearRating: () => edit((b) => b.copyWith({ rating: null })),
       setFavourite: (favourite) => edit((b) => b.copyWith({ favourite })),
       addTag: (tag) => {

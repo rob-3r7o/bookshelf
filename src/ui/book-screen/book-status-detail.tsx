@@ -6,16 +6,15 @@ import AutorenewIcon from '@mui/icons-material/Autorenew';
 import DoneIcon from '@mui/icons-material/Done';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import NotInterestedIcon from '@mui/icons-material/NotInterested';
-import StarIcon from '@mui/icons-material/Star';
 import TimelapseIcon from '@mui/icons-material/Timelapse';
-import { Box, Button, Divider, IconButton, Rating, Typography } from '@mui/material';
+import { Box, Button, Divider, IconButton, Typography } from '@mui/material';
 import type { ReactElement, Ref } from 'react';
 import { BookStatus } from '../../core/constants/enums/book-status';
-import { RatingType } from '../../core/constants/enums/rating-type';
+import type { RatingType } from '../../core/constants/enums/rating-type';
 import { t, type StringKey } from '../../core/i18n/en';
 import type { Book } from '../../model/book';
 import { readingLine, readTimesText } from './reading-text';
-import { ratingLabels } from '../common/rating-labels';
+import { RatingView } from '../common/rating-view';
 
 const STATUS: Record<BookStatus, { icon: ReactElement; text: StringKey }> = {
   [BookStatus.read]: { icon: <DoneIcon />, text: 'book_status_finished' },
@@ -29,40 +28,6 @@ function changeStatusLabel(status: BookStatus): StringKey | null {
   if (status === BookStatus.inProgress) return 'finish_reading';
   if (status === BookStatus.forLater || status === BookStatus.unfinished) return 'start_reading';
   return null;
-}
-
-/** Stored ratings are stars x 10; Dart prints `rating / 10` (a double: "4.0"), null as "0". */
-const ratingNumberText = (rating: number | null): string =>
-  rating === null ? '0' : (rating / 10).toFixed(1);
-
-function RatingView({ rating, type }: { rating: number | null; type: RatingType }) {
-  const stars = rating === null ? 0 : rating / 10;
-  if (type === RatingType.number) {
-    return (
-      <Box
-        sx={{ display: 'flex', alignItems: 'center', gap: 1 }}
-        data-testid="rating-number"
-        aria-label={`${ratingNumberText(rating)} / 5`}
-        role="img"
-      >
-        <Typography variant="h6" component="span" sx={{ fontWeight: 'bold' }}>
-          {ratingNumberText(rating)}
-        </Typography>
-        <StarIcon sx={{ color: 'primary.main' }} fontSize="small" />
-      </Box>
-    );
-  }
-  return (
-    <Rating
-      {...ratingLabels()}
-      value={stars}
-      precision={0.5}
-      readOnly
-      data-testid="rating-stars"
-      sx={{ fontSize: 34, color: 'primary.main' }}
-      emptyIcon={<StarIcon fontSize="inherit" sx={{ color: 'action.disabledBackground' }} />}
-    />
-  );
 }
 
 export function BookStatusDetail({
@@ -167,8 +132,17 @@ export function BookStatusDetail({
         <Box sx={{ mt: 2.5 }}>
           <Typography sx={{ fontWeight: 'bold' }}>{t('your_rating')}</Typography>
           <Divider sx={{ mb: 1 }} />
-          <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-            <RatingView rating={book.rating} type={ratingType} />
+          <Box
+            sx={{
+              display: 'flex',
+              // Large text: the heart goes below the stars, not over them.
+              flexWrap: 'wrap',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              columnGap: 1,
+            }}
+          >
+            <RatingView rating={book.rating} type={ratingType} size={34} />
             <IconButton
               aria-label={t('bookshelf_aria_favourite')}
               aria-pressed={book.favourite}
