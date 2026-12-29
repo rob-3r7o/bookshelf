@@ -32,11 +32,8 @@ const leaveFor = (address: string) => window.location.assign(address);
 
 export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string) => void }) {
   const syncStore = useSyncStore();
-  const account = useAccount(go, (gone) => {
-    const { synced, stop } = syncStore.getState();
-    // Its library online is gone too. Books that belong to another account go on.
-    if (synced?.account === gone) void stop();
-  });
+  // Its library online is gone too. Books that belong to another account go on.
+  const account = useAccount(go, (gone) => void syncStore.getState().stop(gone));
   const sync = useSyncing(syncStore, account.accountId);
   // The server knows better who is signed in.
   const { checkAgain } = account;

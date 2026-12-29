@@ -3,6 +3,7 @@
 // network. The books are found by uuid alone; matching strangers is for joining. No Dart counterpart.
 import { mergeBook } from '../../core/helpers/merge/merge-book';
 import { TAG_SEPARATOR, type Book } from '../../model/book';
+import type { ProgressEntry } from '../../model/progress-entry';
 import { YearlyChallenge } from '../../model/yearly-challenge';
 import { canonicalBook, type LibraryContent } from './online-copy';
 
@@ -177,10 +178,13 @@ function kept<T>(before: readonly T[], after: readonly T[], text: (entry: T) => 
   });
 }
 
-/** More than this is not compared pair by pair. */
+/** More than this is not compared pair by pair; no reader has such a list, or such a day. */
 const MAX_PAIRS = 1_000_000;
 
-/** The same for a list whose order counts: of equal ones, those that stand where they still are. */
+/**
+ * The same for a list whose order counts: of equal ones, those that stand where they still are. Of
+ * a list that is too long none: then nothing counts as taken out, and both sides keep all they have.
+ */
 function keptInOrder<T>(before: readonly T[], after: readonly T[], text: (entry: T) => string) {
   const [a, b] = [before.map(text), after.map(text)];
   let start = 0;
@@ -193,23 +197,22 @@ function keptInOrder<T>(before: readonly T[], after: readonly T[], text: (entry:
   const [rows, columns] = [i - start, j - start];
   const stays = new Set<number>();
   const used = new Set<number>();
-  if (rows * columns <= MAX_PAIRS) {
-    // The longest common part of what is left in the middle.
-    const width = columns + 1;
-    const longest = new Uint32Array((rows + 1) * width);
-    for (let r = rows - 1; r >= 0; r--)
-      for (let c = columns - 1; c >= 0; c--)
-        longest[r * width + c] =
-          a[start + r] === b[start + c]
-            ? longest[(r + 1) * width + c + 1]! + 1
-            : Math.max(longest[(r + 1) * width + c]!, longest[r * width + c + 1]!);
-    for (let r = 0, c = 0; r < rows && c < columns;)
-      if (a[start + r] === b[start + c]) {
-        stays.add(start + r++);
-        used.add(start + c++);
-      } else if (longest[(r + 1) * width + c]! >= longest[r * width + c + 1]!) r++;
-      else c++;
-  }
+  if (rows * columns > MAX_PAIRS) return [];
+  // The longest common part of what is left in the middle.
+  const width = columns + 1;
+  const longest = new Uint32Array((rows + 1) * width);
+  for (let r = rows - 1; r >= 0; r--)
+    for (let c = columns - 1; c >= 0; c--)
+      longest[r * width + c] =
+        a[start + r] === b[start + c]
+          ? longest[(r + 1) * width + c + 1]! + 1
+          : Math.max(longest[(r + 1) * width + c]!, longest[r * width + c + 1]!);
+  for (let r = 0, c = 0; r < rows && c < columns;)
+    if (a[start + r] === b[start + c]) {
+      stays.add(start + r++);
+      used.add(start + c++);
+    } else if (longest[(r + 1) * width + c]! >= longest[r * width + c + 1]!) r++;
+    else c++;
   // What only stands somewhere else now has not been taken out either.
   const middle = [];
   for (let at = start; at < i; at++) if (!stays.has(at)) middle.push(at);
@@ -223,13 +226,32 @@ function keptInOrder<T>(before: readonly T[], after: readonly T[], text: (entry:
   return before.filter((_, at) => at < start || at >= i || stays.has(at));
 }
 
+/** Day by day: marks of different days are never the same. */
+function keptProgress(before: readonly ProgressEntry[], after: readonly ProgressEntry[]) {
+  const byDay = (entries: readonly ProgressEntry[]) => {
+    const days = new Map<string, ProgressEntry[]>();
+    for (const entry of entries) {
+      const day = days.get(entry.day);
+      if (day) day.push(entry);
+      else days.set(entry.day, [entry]);
+    }
+    return days;
+  };
+  const now = byDay(after);
+  const stays = new Set<ProgressEntry>();
+  for (const [day, entries] of byDay(before))
+    for (const entry of keptInOrder(entries, now.get(day) ?? [], (x) => JSON.stringify(x)))
+      stays.add(entry);
+  return before.filter((entry) => stays.has(entry));
+}
+
 /** `base` without the list entries that `mine` has no more. */
 function withoutRemoved(base: Book, mine: Book): Book {
   const tags = kept(base.tagList, mine.tagList, String);
   return base.copyWith({
     tags: tags.length > 0 ? tags.join(TAG_SEPARATOR) : null,
     readings: keptInOrder(base.readings, mine.readings, String),
-    progress: keptInOrder(base.progress, mine.progress, (entry) => JSON.stringify(entry)),
+    progress: keptProgress(base.progress, mine.progress),
     quotes: kept(base.quotes, mine.quotes, (entry) => JSON.stringify(entry)),
     versions: kept(base.versions, mine.versions, (entry) => JSON.stringify(entry)),
   });

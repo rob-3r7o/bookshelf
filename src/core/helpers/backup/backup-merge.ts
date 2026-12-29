@@ -148,6 +148,8 @@ export interface MergeOptions extends RestoreOptions {
    * `within` may be all there is to write: that does not raise the content revision.
    */
   committed?: () => Promise<boolean>;
+  /** Asked last right before the transaction: after it nothing is written. */
+  signal?: AbortSignal;
 }
 
 /** What was prepared, with the reader's answers, all or nothing. */
@@ -249,6 +251,10 @@ async function write(
   if (plan.goals.raw !== goals.mine) statements.push(saveChallengesStatement(plan.goals.raw));
   if (copyName !== null) statements.push(setSafetyCopyStatement(copyName));
   for (const statement of more) statements.push(statement);
+  if (opts.signal?.aborted) {
+    await discard();
+    opts.signal.throwIfAborted();
+  }
   let ids: number[] | null = null;
   try {
     ids = (await lib.db.batch(statements)).lastInsertRowids;

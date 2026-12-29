@@ -32,7 +32,7 @@ function keyOf(outcome: Exclude<SyncOutcome, { kind: 'ask-goals' | 'ask-leaving'
     case 'after-restore':
       return 'bookshelf_sync_restored_title';
     case 'ask-generation':
-      return 'bookshelf_sync_replaced_title';
+      return outcome.unsent ? 'bookshelf_sync_replaced_title' : 'bookshelf_sync_replaced_only';
     case 'joining':
       return 'bookshelf_sync_join_question';
     case 'newer':

@@ -907,9 +907,9 @@ export const bookshelfFr: BookshelfTexts = {
     "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (jusqu'à 400 jours). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
   bookshelf_privacy_sync_title: 'Si vous synchronisez votre bibliothèque',
   bookshelf_privacy_sync_what:
-    "Chaque fois que vous commencez à synchroniser ou appuyez sur «\u00a0Synchroniser maintenant\u00a0», ce qui a changé est envoyé comme nouvelle copie de votre bibliothèque\u00a0: vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, étiquettes, dates et progression de lecture\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
+    "Chaque fois que vous commencez à synchroniser ou appuyez sur «\u00a0Synchroniser maintenant\u00a0», une copie complète de votre bibliothèque est envoyée si quelque chose a changé\u00a0: tous vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, étiquettes, dates et progression de lecture, et les autres versions conservées avec un livre\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
   bookshelf_privacy_sync_kept:
-    'Le serveur conserve les trois copies les plus récentes et la dernière de chacun des sept derniers jours\u00a0; les plus anciennes sont supprimées quand une nouvelle est enregistrée. Il conserve aussi un nom aléatoire pour chaque appareil qui synchronise, la date de son dernier passage et le nombre de synchronisations du jour.',
+    "Le serveur conserve jusqu'à trois des copies les plus récentes et la dernière de chacun des sept derniers jours, 18\u00a0Mo en tout\u00a0: quand la place manque, les plus anciennes partent en premier. Les copies dépassées sont supprimées quand une nouvelle est enregistrée. Il conserve aussi un nom aléatoire pour chaque appareil qui synchronise, la date de son dernier passage et le nombre de synchronisations du jour.",
   bookshelf_privacy_sync_read:
     "Les copies ne sont pas chiffrées avec une clé que vous seul possédez\u00a0: techniquement, Cloudflare et la personne qui gère Bookshelf pourraient les lire. Elles ne servent qu'à synchroniser vos appareils.",
   bookshelf_privacy_sync_stop:
@@ -1091,6 +1091,9 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_replace: 'Remplacer',
   bookshelf_sync_replaced_title:
     'La bibliothèque en ligne a été remplacée sur un autre appareil, et il y a ici des modifications non envoyées',
+  bookshelf_sync_replaced_only: 'La bibliothèque en ligne a été remplacée sur un autre appareil',
+  bookshelf_sync_replaced_only_how:
+    "Elle prend la place de celle d'ici. Il n'y a ici aucune modification non envoyée.",
   bookshelf_sync_unsent_add: 'La prendre et ajouter mes modifications',
   bookshelf_sync_unsent_add_how:
     "Ce qui a été ajouté ou modifié ici depuis la dernière synchronisation y est ajouté. Ce qui a été supprimé ici n'y est pas supprimé.",

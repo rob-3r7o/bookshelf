@@ -636,6 +636,31 @@ describe('which library it shall be', () => {
     expect(await b.sync()).toEqual(DONE(false, false));
   });
 
+  test('an answer does not replace what another device has saved since the question', async () => {
+    const { a, b, question } = await restored();
+    await b.add(3);
+    expect(await b.sync()).toEqual(DONE(false, true));
+    expect(await a.sync({ choice: { question, take: 'mine' } })).toMatchObject({
+      kind: 'after-restore',
+    });
+    expect(await b.sync()).toEqual(DONE(false, false));
+    expect(await titles(b)).toEqual(['B1', 'B2', 'B3']);
+  });
+
+  test('replaced elsewhere, nothing unsent, but a safety copy that would be lost: asked', async () => {
+    const { a, b, question } = await restored();
+    await b.lib.safetyCopies.write('last-before-restore.backup', new Uint8Array([1]));
+    await a.sync({ choice: { question, take: 'mine' } });
+    const asked = await b.sync();
+    if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+    expect(asked.unsent).toBe(false);
+    expect([...b.lib.safetyCopies.files.keys()]).toEqual(['last-before-restore.backup']);
+    expect(await b.sync({ choice: { question: asked.question, take: 'online' } })).toEqual(
+      DONE(true, false),
+    );
+    expect(await b.say()).toBe(await a.say());
+  });
+
   const unsent = async () => {
     const { a, b, question } = await restored();
     await b.set(1, 'publisher', 'typed on b');
@@ -774,6 +799,30 @@ describe('a copy that cannot be read', () => {
     },
   );
 
+  test('after a restore, "both together": what was deleted for good stays so', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.add(2);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    await b.sync();
+    const { bytes } = await createBackup(a.lib);
+    await b.add(3);
+    await b.sync();
+    await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+    const first = await a.sync();
+    if (first.kind !== 'after-restore') throw new Error(first.kind);
+    breakOnline();
+    const second = await a.sync({ choice: { question: first.question, take: 'add' } });
+    if (second.kind !== 'damaged' || !second.question) throw new Error(second.kind);
+    expect(await a.sync({ choice: { question: second.question, take: 'mine' } })).toEqual(
+      DONE(false, true),
+    );
+    const base = (await readSyncState(a.lib.db))!.base!;
+    expect([...(await readCopy(base)).gone.keys()]).toEqual([uuid(1)]);
+  });
+
   test('only what this device kept: compared anew, nothing online is replaced', async () => {
     const [a, b] = [await device(), await device()];
     await a.add(1);
@@ -784,6 +833,59 @@ describe('a copy that cannot be read', () => {
     await b.add(2);
     expect(await b.sync()).toMatchObject({ kind: 'joining', online: { number: 1 } });
     expect(await a.sync()).toEqual(DONE(false, false));
+  });
+});
+
+describe('what this device keeps is damaged', () => {
+  const raw = (one: Device, sql: string, ...bind: (string | Uint8Array)[]) =>
+    one.lib.db.batch([{ sql, bind }]);
+  /** B1 is online; B2 was typed since, and its save never arrived. */
+  const unsent = async () => {
+    const a = await device();
+    await a.add(1);
+    await a.sync();
+    await a.add(2);
+    site.before = (_path, method) => {
+      if (method === 'PUT') throw new Error('offline');
+    };
+    expect(await a.sync()).toEqual({ kind: 'unavailable' });
+    site.before = () => undefined;
+    expect((await readSyncState(a.lib.db))!.pending).not.toBeNull();
+    return a;
+  };
+
+  test.each([
+    ['its bytes', "UPDATE web_sync SET pending_bytes = x'010203'"],
+    ['its text', "UPDATE web_sync SET pending = '{'"],
+    ['its bytes gone', 'UPDATE web_sync SET pending_bytes = NULL'],
+  ])('a save from before (%s): it is not sent', async (_what, sql) => {
+    const a = await unsent();
+    await raw(a, sql);
+    site.requests = [];
+    expect(await a.sync()).toMatchObject({ kind: 'joining', online: { number: 1 } });
+    expect(site.requests).not.toContain('PUT copy');
+    const fresh = await device();
+    expect(await fresh.sync()).toEqual(DONE(true, false));
+  });
+
+  test('a save from before a restore: not sent, and the reader is still asked', async () => {
+    const a = await unsent();
+    await raw(a, "UPDATE web_sync SET pending_bytes = x'010203'");
+    await a.lib.db.batch([restoredStatement]);
+    expect(await a.sync()).toMatchObject({ kind: 'after-restore' });
+    expect(await (await device()).sync()).toEqual(DONE(true, false));
+  });
+
+  test('the copy of before is missing: no library without books, so nothing counts as deleted', async () => {
+    const a = await device();
+    await a.add(1);
+    await a.sync();
+    await a.delete(1);
+    await a.add(2);
+    await raw(a, 'UPDATE web_sync SET base = NULL');
+    site.requests = [];
+    expect(await a.sync()).toMatchObject({ kind: 'joining', online: { number: 1 } });
+    expect(site.requests).not.toContain('PUT copy');
   });
 });
 

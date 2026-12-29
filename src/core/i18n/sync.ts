@@ -76,6 +76,9 @@ export const syncTexts = {
   bookshelf_sync_replace: 'Replace',
   bookshelf_sync_replaced_title:
     'The library online was replaced on another device, and here are changes that were not sent',
+  bookshelf_sync_replaced_only: 'The library online was replaced on another device',
+  bookshelf_sync_replaced_only_how:
+    'It takes the place of the library here, where nothing is waiting to be sent.',
   bookshelf_sync_unsent_add: 'Take it, and add my changes',
   bookshelf_sync_unsent_add_how:
     'What was added or changed here since the last sync is added to it. What was deleted here is not deleted there.',

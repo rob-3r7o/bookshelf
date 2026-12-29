@@ -896,9 +896,9 @@ export const bookshelfEs: BookshelfTexts = {
     'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (hasta 400 días). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
   bookshelf_privacy_sync_title: 'Si sincronizas tu biblioteca',
   bookshelf_privacy_sync_what:
-    'Cada vez que empiezas a sincronizar o pulsas «Sincronizar ahora», lo que ha cambiado se envía como una copia nueva de tu biblioteca: tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, etiquetas, fechas y progreso de lectura; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
+    'Cada vez que empiezas a sincronizar o pulsas «Sincronizar ahora», si algo ha cambiado se envía una copia completa de tu biblioteca: todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
   bookshelf_privacy_sync_kept:
-    'El servidor guarda las tres copias más recientes y la última de cada uno de los últimos siete días; las más antiguas se eliminan cuando se guarda una nueva. También guarda un nombre aleatorio para cada dispositivo que sincroniza, cuándo se vio por última vez y cuántas veces se sincronizó ese día.',
+    'El servidor guarda hasta tres de las copias más recientes y la última de cada uno de los últimos siete días, 18 MB en total: cuando no hay sitio, las más antiguas se eliminan primero. Las copias superadas se eliminan cuando se guarda una nueva. También guarda un nombre aleatorio para cada dispositivo que sincroniza, cuándo se vio por última vez y cuántas veces se sincronizó ese día.',
   bookshelf_privacy_sync_read:
     'Las copias no están cifradas con una clave que solo tengas tú: técnicamente, Cloudflare y quien gestiona Bookshelf podrían leerlas. Solo sirven para sincronizar tus dispositivos.',
   bookshelf_privacy_sync_stop:
@@ -1072,6 +1072,9 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_replace: 'Sustituir',
   bookshelf_sync_replaced_title:
     'La biblioteca en línea se sustituyó en otro dispositivo, y aquí hay cambios sin enviar',
+  bookshelf_sync_replaced_only: 'La biblioteca en línea se sustituyó en otro dispositivo',
+  bookshelf_sync_replaced_only_how:
+    'Ocupa el lugar de la biblioteca de aquí. Aquí no hay cambios sin enviar.',
   bookshelf_sync_unsent_add: 'Tomarla y añadir mis cambios',
   bookshelf_sync_unsent_add_how:
     'Se le añade lo que aquí se añadió o cambió desde la última sincronización. Lo que se eliminó aquí no se elimina allí.',

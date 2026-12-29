@@ -2,6 +2,7 @@
 // 9), so that it is written in the same transaction as the books. No Dart counterpart.
 import type { AsyncDb } from '../../core/helpers/backup/backup-general';
 import type { SqlStatement } from '../../database/sql-db';
+import { isRecord } from '../persist';
 import type { PendingSave } from './sync-api';
 
 /**
@@ -54,8 +55,7 @@ const bytesOf = (value: unknown) =>
 export async function readSyncState(db: Pick<AsyncDb, 'select'>): Promise<SyncState | null> {
   const row = (await db.select('SELECT * FROM web_sync'))[0];
   if (!row) return null;
-  const bytes = bytesOf(row.pending_bytes);
-  return {
+  const state = {
     link: String(row.link),
     rev: Number(row.rev),
     state: row.state as SyncMode,
@@ -65,12 +65,35 @@ export async function readSyncState(db: Pick<AsyncDb, 'select'>): Promise<SyncSt
     number: Number(row.number),
     generation: Number(row.generation),
     base: bytesOf(row.base),
-    pending:
-      typeof row.pending === 'string' && bytes
-        ? { ...(JSON.parse(row.pending) as Omit<PendingSave, 'bytes'>), bytes }
-        : null,
   };
+  const pending = pendingOf(row.pending, bytesOf(row.pending_bytes));
+  if (pending !== undefined && state.number > 0 === (state.base !== null))
+    return { ...state, pending };
+  // A damaged row must not pass for a library without books. The two sides are compared anew;
+  // what the reader still has to say after a restore stays a question.
+  const asks = state.state === 'after-restore' || state.state === 'replacing';
+  const mode = asks ? 'after-restore' : 'joining';
+  return { ...state, state: mode, number: 0, base: null, pending: null };
 }
+
+/** Undefined: damaged. */
+function pendingOf(
+  text: unknown,
+  bytes: Uint8Array<ArrayBuffer> | null,
+): SyncState['pending'] | undefined {
+  if (text === null && bytes === null) return null;
+  if (typeof text !== 'string' || !bytes) return undefined;
+  try {
+    const save: unknown = JSON.parse(text);
+    if (!isRecord(save) || typeof save.op !== 'string' || !SAVES.has(save.kind)) return undefined;
+    const numbers = [save.seq, save.number, save.generation, save.schema];
+    if (!numbers.every(Number.isSafeInteger)) return undefined;
+    return { ...(save as unknown as Omit<PendingSave, 'bytes'>), bytes };
+  } catch {
+    return undefined;
+  }
+}
+const SAVES = new Set<unknown>(['save', 'replace']);
 
 /** The caller holds the library lock and has compared `rev` in it. */
 export function writeSyncStateStatement(state: SyncState): SqlStatement {

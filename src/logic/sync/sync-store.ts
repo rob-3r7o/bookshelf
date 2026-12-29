@@ -69,8 +69,11 @@ export interface SyncStoreState {
   /** `insteadOf`: the link of another account that the reader has agreed to leave. */
   readonly start: (insteadOf?: string) => Promise<boolean>;
   readonly syncNow: (answer?: SyncAnswer) => Promise<boolean>;
-  /** The books stay, here and online. */
-  readonly stop: () => Promise<boolean>;
+  /**
+   * The books stay, here and online. Only what is shown is stopped, not what another tab has started
+   * since; `deleted`: whatever belongs to this account, which is no more.
+   */
+  readonly stop: (deleted?: string) => Promise<boolean>;
   /** After the outcome `joining`: makes the preview. */
   readonly compare: () => Promise<boolean>;
   readonly choose: (choices: MergeChoices) => void;
@@ -314,13 +317,22 @@ export function createSyncStore(
         });
       },
 
-      async stop() {
+      async stop(deleted) {
         if (get().running === 'stop') return false;
+        const shown = get().synced?.link;
         set({ running: 'stop', outcome: null, askedAgain: false, preview: null, report: null });
         await interrupt();
         return run('stop', async () => {
           answers = {};
-          await withLibraryLock(() => lib.db.batch([stopSyncStatement]));
+          const isStopped = await withLibraryLock(async () => {
+            const state = await readSyncState(lib.db);
+            if (!state) return deleted === undefined;
+            if (deleted === undefined ? state.link !== shown : state.account !== deleted)
+              return false;
+            await lib.db.batch([stopSyncStatement]);
+            return true;
+          });
+          if (!isStopped) return {};
           keepLastAt(null);
           return { lastAt: null, outcome: { kind: 'stopped' } };
         });
@@ -354,7 +366,7 @@ export function createSyncStore(
           const { confirmJoin, JoinOutdatedError } = await loadJoining();
           let report: MergeReport;
           try {
-            report = await confirmJoin(lib, prepared, choices, { skipSafetyCopy });
+            report = await confirmJoin(lib, prepared, choices, { skipSafetyCopy, signal });
           } catch (error) {
             // Something was typed here meanwhile: the same copy online, compared once more.
             if (error instanceof BackupError && error.code === 'library-changed')

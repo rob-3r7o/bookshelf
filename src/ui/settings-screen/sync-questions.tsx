@@ -55,7 +55,11 @@ export function SyncQuestion(props: Props) {
     case 'after-restore':
     case 'ask-generation':
       // Another question starts with its own first choice.
-      return <WhichLibrary key={JSON.stringify(outcome)} {...props} outcome={outcome} />;
+      return outcome.kind === 'ask-generation' && !outcome.unsent ? (
+        <OnlyTheCopy {...props} outcome={outcome} />
+      ) : (
+        <WhichLibrary key={JSON.stringify(outcome)} {...props} outcome={outcome} />
+      );
     case 'ask-leaving':
       return <LeavingBooks {...props} outcome={outcome} />;
     case 'ask-goals':
@@ -128,7 +132,10 @@ const explained = (name: string, how: string) => (
 );
 
 /** After a restore, here or on another device. What loses nothing is chosen at first. */
-function WhichLibrary({ outcome, ...props }: Props & { outcome: Of<'after-restore'> }) {
+function WhichLibrary({
+  outcome,
+  ...props
+}: Props & { outcome: Of<'after-restore'> | Of<'ask-generation'> }) {
   const { question } = outcome;
   const [take, setTake] = useState<Take>('add');
   const options =
@@ -166,6 +173,25 @@ function WhichLibrary({ outcome, ...props }: Props & { outcome: Of<'after-restor
       />
       {/* "Both" makes one too, and says so in its preview. */}
       {props.copyNote !== null && (take === 'online' || outcome.kind === 'ask-generation') && (
+        <Typography variant="body2" sx={{ fontWeight: 'bold', mt: 1 }}>
+          {props.copyNote}
+        </Typography>
+      )}
+    </Panel>
+  );
+}
+
+/** Replaced on another device, and nothing here is unsent: only the safety copy is at stake. */
+function OnlyTheCopy({ outcome, ...props }: Props & { outcome: Of<'ask-generation'> }) {
+  return (
+    <Panel
+      {...props}
+      outcome={outcome}
+      action={ts('bookshelf_sync_continue')}
+      onAction={() => props.onAnswer({ choice: { question: outcome.question, take: 'online' } })}
+    >
+      <Typography variant="body2">{ts('bookshelf_sync_replaced_only_how')}</Typography>
+      {props.copyNote !== null && (
         <Typography variant="body2" sx={{ fontWeight: 'bold', mt: 1 }}>
           {props.copyNote}
         </Typography>

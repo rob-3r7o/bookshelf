@@ -150,6 +150,28 @@ describe('starting and stopping', () => {
     expect(b.now()).toMatchObject({ synced: null, running: null });
   });
 
+  it('stops only what is shown, not what another tab has started since', async () => {
+    const [a] = await pair();
+    const otherTab = createSyncStore(a.device.lib, { getState: () => ({ job: null }) as never });
+    otherTab.getState().follow(site.accountId);
+    await otherTab.getState().refresh();
+    await otherTab.getState().stop();
+    await otherTab.getState().start();
+    const { link } = (await readSyncState(a.device.lib.db))!;
+    await a.now().stop();
+    expect((await readSyncState(a.device.lib.db))?.link).toBe(link);
+    expect(a.now()).toMatchObject({ synced: { link }, outcome: null });
+  });
+
+  it('a deleted account: its syncing stops, also when another tab started it, and no other', async () => {
+    const [a, b] = await pair();
+    await a.now().stop('somebody-else');
+    expect(await readSyncState(a.device.lib.db)).not.toBeNull();
+    const old = createSyncStore(b.device.lib, { getState: () => ({ job: null }) as never });
+    await old.getState().stop(site.accountId);
+    expect(await readSyncState(b.device.lib.db)).toBeNull();
+  });
+
   it('leaves another account only when that was asked', async () => {
     const [a] = await pair();
     const { link } = a.now().synced!;
@@ -359,6 +381,17 @@ describe('two libraries that both have books', () => {
     expect(await titles(a)).toEqual(['Same', 'B3']);
     b.now().dismissReport();
     expect(b.now().report).toBeNull();
+  });
+
+  it('somebody else signs in while the safety copy is written: nothing arrives here', async () => {
+    const [, b] = await apart();
+    await b.now().compare();
+    const before = await b.device.say();
+    b.device.lib.safetyCopies.beforeWrite = () => b.now().follow('somebody-else');
+    expect(await b.now().join()).toBe(false);
+    expect(await b.device.say()).toBe(before);
+    expect(await readSyncState(b.device.lib.db)).toMatchObject({ state: 'joining' });
+    expect(b.device.lib.safetyCopies.files.size).toBe(0);
   });
 
   it('a new preview, said as one, when a book was typed meanwhile', async () => {

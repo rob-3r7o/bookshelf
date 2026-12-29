@@ -233,6 +233,32 @@ describe('unsent changes added to a library that took the place of the one onlin
   const read = (times: number) => dune().copyWith({ readings: Array(times).fill(reading) });
   const reading = Reading.fromString('||60000');
 
+  test('a long history: what was taken out here is not taken out of the new library', () => {
+    // 26 days with 42 marks each, which are more than a million pairs, and one with a repeated mark.
+    const long = Array.from(
+      { length: 26 * 42 },
+      (_, i) => `${1 + Math.floor(i / 42)}:${1 + (i % 42)}`,
+    );
+    const last = (...pages: number[]) => pages.map((page) => `27:${page}`);
+    const having = (...entries: string[]) => dune().copyWith({ progress: progress(...entries) });
+    const all = having('1:99', ...long, '26:99', ...last(10, 20, 20, 10, 40));
+    const here = having(...long, ...last(20, 20, 10)).copyWith({ publisher: 'typed here' });
+    const { books } = add(copy([all]), [here], copy([all]));
+    expect(books[0]!.progress).toEqual(all.progress);
+  });
+
+  test('more marks on one day than can be compared: none is lost', () => {
+    const day = (from: number) =>
+      dune().copyWith({
+        progress: progress(
+          ...Array.from({ length: 1100 }, (_, i) => `1:${1 + ((i * 7 + from) % 5)}`),
+        ),
+      });
+    const mine = day(3).copyWith({ publisher: 'typed here' });
+    const { books } = add(copy([day(0)]), [mine], copy([day(0)]));
+    expect(books[0]!.progress.length).toBeGreaterThanOrEqual(1100);
+  });
+
   test('one of two equal readings taken out here: the new library keeps both', () => {
     const { books } = add(copy([read(2)]), [read(1)], copy([read(2)]));
     expect(books[0]!.readings).toHaveLength(2);

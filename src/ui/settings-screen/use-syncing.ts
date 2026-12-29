@@ -27,8 +27,12 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
 
   useEffect(() => store.getState().follow(accountId), [store, accountId]);
   useEffect(() => {
-    void store.getState().refresh();
+    const refresh = () => void store.getState().refresh();
+    refresh();
+    // Another tab may have started or stopped it meanwhile.
+    window.addEventListener('focus', refresh);
     return () => {
+      window.removeEventListener('focus', refresh);
       const { outcome, closePreview, dismissOutcome } = store.getState();
       closePreview();
       // A question waits for the reader; that all went well is no news the next time.

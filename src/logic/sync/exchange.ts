@@ -13,6 +13,7 @@ import { contentRevision } from '../../resources/content-revision';
 import { collectCoverGarbageQuietly } from '../../resources/covers';
 import {
   newSafetyCopyName,
+  openSafetyCopy,
   removeOldSafetyCopies,
   setSafetyCopyStatement,
 } from '../../resources/safety-copy';
@@ -48,7 +49,9 @@ export type Outcome =
   /** This library is not synced. */
   | { kind: 'off' }
   /** The reader has to say something first (sync-state.ts). */
-  | { kind: 'after-restore' | 'ask-generation'; question: Question }
+  | { kind: 'after-restore'; question: Question }
+  /** Without `unsent` only the safety copy here is at stake, whose place another would take. */
+  | { kind: 'ask-generation'; question: Question; unsent: boolean }
   /** Both libraries have books: the reader looks at what belongs together (joining.ts). */
   | { kind: 'joining'; link: string; rev: number; online: OnlineCopy }
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
@@ -73,6 +76,8 @@ export interface Question {
   readonly revision: number;
   /** Of the one online: it may have been replaced once more. */
   readonly generation: number;
+  /** Of the copy online: another device may have saved since, which nobody here has seen. */
+  readonly number: number;
 }
 
 /** A book of the shelves here that goes to the trash or, `gone`, is deleted. */
@@ -108,6 +113,8 @@ export type Choice = 'online' | 'mine' | 'add';
 const MAX_RESTARTS = 5;
 /** More books than this, or a quarter of more than this, do not leave the shelves unasked. */
 const MANY = 20;
+/** Nothing is known of the copy online any more: the two libraries are compared anew. */
+const ANEW = { state: 'joining', base: null, number: 0, pending: null } as const;
 const EMPTY: LibraryContent = { books: [], goals: [], gone: new Map() };
 
 /** What was read is no longer what is there: begin again. */
@@ -177,7 +184,15 @@ async function step(session: Session): Promise<Outcome | null> {
     return null;
   }
   const caller = { ...session.caller, device: state.device };
-  if (state.pending && !state.pending.orphan) return settle(session, caller, state, state.pending);
+  if (state.pending && !state.pending.orphan) {
+    // One from earlier can have been damaged here meanwhile: it must not become the copy online.
+    if (state.pending.op !== session.prepared && (await readKept(state.pending.bytes)) === null) {
+      const asks = state.state === 'replacing' || state.state === 'after-restore';
+      await write(session, state, asks ? { state: 'after-restore', pending: null } : ANEW);
+      return null;
+    }
+    return settle(session, caller, state, state.pending);
+  }
   if (state.state === 'replacing') {
     // It lost against another save, or nobody knows: the reader is asked again.
     await write(session, state, { state: 'after-restore', pending: null });
@@ -193,20 +208,22 @@ async function step(session: Session): Promise<Outcome | null> {
   }
   if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
   const revision = await contentRevision(lib.db);
-  const question = { link: state.link, rev: state.rev, revision, generation: head.generation };
+  const { number, generation } = head;
+  const question = { link: state.link, rev: state.rev, revision, generation, number };
   const choice = isSame(options.choice?.question, question) ? options.choice!.take : null;
   if (mode === 'after-restore') {
     if (choice === 'mine' && head.number > 0)
       return replaceOnline(session, caller, state, head, revision);
     // With nothing online there is nothing to choose from: the library goes there as it is.
     if (choice === 'add' || head.number === 0) {
-      const joining = { state: 'joining', base: null, number: 0, pending: null } as const;
-      await write(
-        session,
-        state,
-        { ...joining, generation: head.generation },
-        { revision, merged: null },
-      );
+      // If it cannot be read, this library may have to replace it: what it knows of deleted books
+      // is needed for that, so it is not given up before.
+      if (head.number !== state.number) {
+        const copy = await newestCopy(caller, state, head);
+        if (copy.kind !== 'ok') return copy;
+        if ((await readKept(copy.bytes)) === null) return { kind: 'damaged', question };
+      }
+      await write(session, state, { ...ANEW, generation }, { revision, merged: null });
       return null;
     }
     if (choice !== 'online') return { kind: mode, question };
@@ -222,7 +239,7 @@ async function step(session: Session): Promise<Outcome | null> {
   const sent = await readKept(state.pending?.bytes ?? null);
   if (last === null || sent === null) {
     // What this device kept is broken, not what is online: they are brought together anew.
-    await write(session, state, { state: 'joining', base: null, number: 0, pending: null });
+    await write(session, state, ANEW);
     return null;
   }
   const theirs = online === state.base ? last : await readKept(online);
@@ -234,7 +251,6 @@ async function step(session: Session): Promise<Outcome | null> {
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
   const base = state.pending ? await runInSlices(likelyBase(last, sent, theirs, mine)) : last;
-  const { number, generation } = head;
   if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
     return {
       kind: 'joining',
@@ -248,10 +264,13 @@ async function step(session: Session): Promise<Outcome | null> {
     const how = mode === 'ask-generation' ? addUnsent : mergeCopies;
     merged = await runInSlices(how(base, mine, theirs, now, options.goals?.prefer));
   } else {
-    // Nothing here that was not sent: there is nothing to ask.
-    if (choice !== 'online' && !(await saysTheSame(base, mine, now)))
-      return { kind: 'ask-generation', question };
     merged = takeOnline(mine, theirs);
+    if (choice !== 'online') {
+      // Nothing here that was not sent, and no safety copy that would be lost: nothing to ask.
+      const unsent = !(await saysTheSame(base, mine, now));
+      if (unsent || (isReceived(mine, merged) && (await openSafetyCopy(lib)) !== null))
+        return { kind: 'ask-generation', question, unsent };
+    }
   }
   // An answer counts for the questions that were shown, not for others that came up since.
   if (
@@ -328,7 +347,8 @@ const isSame = (answered: Question | undefined, now: Question) =>
   answered?.link === now.link &&
   answered.rev === now.rev &&
   answered.revision === now.revision &&
-  answered.generation === now.generation;
+  answered.generation === now.generation &&
+  answered.number === now.number;
 
 const leavingText = ({ uuid, gone }: Leaving) => `${uuid} ${gone}`;
 const isSubset = (some: readonly string[], all: ReadonlySet<string>) =>
@@ -365,12 +385,15 @@ async function replaceOnline(
   head: Head,
   revision: number,
 ): Promise<Outcome | null> {
-  const newest = head.number === 0 ? null : await newestCopy(caller, state, head);
+  const own = await readKept(state.base);
+  // What is kept here of the newest one can be broken, and the one online not.
+  const known = own ? state : { ...state, number: -1 };
+  const newest = head.number === 0 ? null : await newestCopy(caller, known, head);
   if (newest && newest.kind !== 'ok') return newest;
   const mine = await readLibrary(session.lib);
   if (mine.revision !== revision) throw new Changed();
   // What was deleted for good stays so; a copy that cannot be read does not keep its successor out.
-  const before = (await readKept(newest?.bytes ?? null)) ?? (await readKept(state.base));
+  const before = (await readKept(newest?.bytes ?? null)) ?? own;
   const gone = new Map(before?.gone);
   for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
   const content = { books: mine.books, goals: mine.goals, gone };

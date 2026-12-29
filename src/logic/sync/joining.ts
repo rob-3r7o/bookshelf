@@ -4,9 +4,9 @@
 // No Dart counterpart.
 import type { Library } from '../../core/helpers/backup/backup-general';
 import { withLibraryLock } from '../../core/helpers/backup/backup-general';
-import type { RestoreOptions } from '../../core/helpers/backup/backup-import';
 import {
   mergeBackup,
+  type MergeOptions,
   type MergeReport,
   type PreparedMerge,
 } from '../../core/helpers/backup/backup-merge';
@@ -75,11 +75,12 @@ export function confirmJoin(
   lib: Library,
   { merge, online, deletedOnline, link, rev }: PreparedJoin,
   choices: MergeChoices,
-  opts: Pick<RestoreOptions, 'skipSafetyCopy'> = {},
+  opts: Pick<MergeOptions, 'skipSafetyCopy' | 'signal'> = {},
 ): Promise<MergeReport> {
   return mergeBackup(lib, merge, choices, {
     ...opts,
     within: async (plan) => {
+      opts.signal?.throwIfAborted();
       const state = await readSyncState(lib.db);
       // Another link: started anew since, perhaps with another account.
       if (state?.link !== link || state.rev !== rev || state.state !== 'joining')

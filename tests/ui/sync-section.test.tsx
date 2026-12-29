@@ -45,7 +45,7 @@ vi.mock('../../src/logic/sync/joining', async (original) => ({
 }));
 
 const DONE: Outcome = { kind: 'done', received: false, sent: true };
-const QUESTION: Question = { link: 'l', rev: 3, revision: 7, generation: 2 };
+const QUESTION: Question = { link: 'l', rev: 3, revision: 7, generation: 2, number: 4 };
 const JOINING: Outcome = {
   kind: 'joining',
   link: 'l',
@@ -277,11 +277,15 @@ describe('questions', () => {
   });
 
   it('replaced on another device: two answers, and it says when it asks again', async () => {
-    const panel = await asked({ kind: 'ask-generation', question: QUESTION });
+    const panel = await asked({ kind: 'ask-generation', unsent: true, question: QUESTION });
     expect(within(panel).getAllByRole('radio')).toHaveLength(2);
     choose(/^Take it as it is/);
     const later = { ...QUESTION, revision: 8 };
-    played.exchange.mockResolvedValueOnce({ kind: 'ask-generation', question: later });
+    played.exchange.mockResolvedValueOnce({
+      kind: 'ask-generation',
+      unsent: true,
+      question: later,
+    });
     await press('Continue');
     await shown(/Something has changed since you answered/);
     expect(answers()[1]).toEqual({ choice: { question: QUESTION, take: 'online' } });
@@ -289,6 +293,14 @@ describe('questions', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: /add my changes/ }).checked).toBe(
       true,
     );
+  });
+
+  it('replaced elsewhere and nothing unsent: only the safety copy is at stake', async () => {
+    const panel = await asked({ kind: 'ask-generation', unsent: false, question: QUESTION });
+    expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
+    expect(panel.textContent).toContain('nothing is waiting to be sent');
+    await press('Continue');
+    expect(answers()[1]).toEqual({ choice: { question: QUESTION, take: 'online' } });
   });
 
   it('names the books that would leave, twenty at first, and passes on all of them', async () => {
@@ -405,7 +417,7 @@ describe('bringing two libraries together', () => {
     expect(report.textContent).toContain('Of these, in the trash online: 2');
     expect(report.textContent).not.toMatch(/backup/i);
     expect(played.confirmJoin.mock.calls[0]![1]).toBe(join);
-    expect(played.confirmJoin.mock.calls[0]![3]).toEqual({ skipSafetyCopy: false });
+    expect(played.confirmJoin.mock.calls[0]![3]).toMatchObject({ skipSafetyCopy: false });
   });
 
   it('closed: nothing was done, and the question is still there', async () => {
@@ -439,7 +451,7 @@ describe('bringing two libraries together', () => {
     expect(dialog.textContent).toContain('You will not be able to get your current library back.');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bring together without a copy' }));
     await shown('The two libraries are one now');
-    expect(played.confirmJoin.mock.calls[1]![3]).toEqual({ skipSafetyCopy: true });
+    expect(played.confirmJoin.mock.calls[1]![3]).toMatchObject({ skipSafetyCopy: true });
   });
 });
 
