@@ -22,6 +22,8 @@ const SUBSCREENS = [
   [paths.settingsAccent, 'route-settings-accent', 'Select accent color'],
   [paths.settingsLicences, 'route-settings-licences', 'Third-party licences'],
   [paths.settingsDiagnostics, 'route-settings-diagnostics', 'Diagnostics'],
+  [paths.settingsAccount, 'route-settings-account', 'Account'],
+  [paths.settingsPrivacy, 'route-settings-privacy', 'Privacy'],
 ] as const;
 
 describe('Settings screen', () => {
@@ -38,6 +40,7 @@ describe('Settings screen', () => {
       ['Book lists order', '/settings/lists-order'],
       ['Default tags for new books', '/settings/default-tags'],
       ['Download missing covers', '/settings/missing-covers'],
+      ['Account', '/settings/account'],
       ['Backup and restore', '/settings/backup'],
       ['Appearance', '/settings/appearance'],
       ['Language', 'BUTTON'],
@@ -45,6 +48,7 @@ describe('Settings screen', () => {
       ['Source code', 'https://github.com/rob-3r7o/bookshelf'],
       ['Licence', 'https://github.com/rob-3r7o/bookshelf/blob/main/LICENSE'],
       ['Third-party licences', '/settings/licences'],
+      ['Privacy', '/settings/privacy'],
       ['Diagnostics', '/settings/diagnostics'],
       ['Openreads source code', 'https://github.com/mateusz-bak/openreads'],
       ['Sponsor the author of Openreads', 'https://github.com/sponsors/mateusz-bak'],

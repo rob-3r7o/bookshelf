@@ -8,6 +8,7 @@
 //
 // Keys starting with `bookshelf_` exist only in Bookshelf (no upstream equivalent). Those of the
 // Discover pages are in discover.ts, which is loaded with them.
+import type { AccountTexts } from './account';
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
 import type { RatingTexts } from './rating';
@@ -21,6 +22,9 @@ export const en = {
   sort_filter: 'Sort / filter',
   display: 'Display',
   settings: 'Settings',
+  // Their pages' texts are in account.ts.
+  bookshelf_account: 'Account',
+  bookshelf_privacy: 'Privacy',
   statistics: 'Statistics',
   search: 'Search',
   add_book: 'Add book',
@@ -887,6 +891,8 @@ export type BookshelfTexts = {
   readonly [K in keyof SaveFileTexts]: string;
 } & { readonly [K in keyof MergeTexts]: string } & {
   readonly [K in keyof RatingTexts]: string;
+} & {
+  readonly [K in keyof AccountTexts]: string;
 } & Texts;
 
 type Paths<T> = {

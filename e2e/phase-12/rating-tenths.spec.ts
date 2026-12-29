@@ -160,6 +160,21 @@ for (const vp of [
       await expect(field).toHaveValue('4,2');
     });
 
+    test('a slow click on the number selects it too; the next one puts the caret down', async ({
+      page,
+    }) => {
+      await page.goto('/book/1/edit');
+      const field = page.getByTestId('rating-bar').getByRole('textbox');
+      await field.fill('3.7');
+      await field.press('Tab');
+      await field.click({ delay: 300 });
+      const selected = () =>
+        field.evaluate((e: HTMLInputElement) => (e.selectionEnd ?? 0) - (e.selectionStart ?? 0));
+      await expect.poll(selected).toBe(3);
+      await field.click({ delay: 300 });
+      await expect.poll(selected).toBe(0);
+    });
+
     test('clearing removes the rating', async ({ page }) => {
       await page.goto('/book/3/edit');
       const bar = page.getByTestId('rating-bar');

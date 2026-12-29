@@ -889,4 +889,119 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_version_readings: 'Lectures',
   bookshelf_version_favourite: 'Favori',
   bookshelf_version_cover: 'Couverture',
+  // The account and the privacy page (account.ts); the two first are the tiles that lead there.
+  bookshelf_account: 'Compte',
+  bookshelf_privacy: 'Confidentialité',
+  bookshelf_account_optional:
+    'Le compte est facultatif : Bookshelf fonctionne sans, et il ne peut pas encore synchroniser vos livres, ce qui viendra ensuite.',
+  bookshelf_account_google: 'Se connecter avec Google',
+  bookshelf_account_privacy_link: 'Ce que Bookshelf fait de vos données',
+  bookshelf_account_signed_out_title: "Vous n'êtes pas connecté",
+  bookshelf_account_checking: 'Vérification de la connexion…',
+  bookshelf_account_opening: 'Ouverture de Google…',
+  bookshelf_account_code_title: 'En attente du code',
+  bookshelf_account_code_how:
+    'Si la page de Google affiche un code à 8 chiffres, saisissez-le ici. Le code est valable 2 minutes.',
+  bookshelf_account_code_mark: 'La page avec le code affiche le même repère : {}',
+  bookshelf_account_code_warning: 'Ne donnez jamais ce code à personne.',
+  bookshelf_account_code_field: 'Code à 8 chiffres',
+  bookshelf_account_code_send: 'Continuer',
+  bookshelf_account_code_digits: 'Le code comporte 8 chiffres.',
+  bookshelf_account_code_wrong: "Ce n'est pas le code. Essais restants : {}",
+  bookshelf_account_over: "Cette connexion n'est plus valable. Veuillez recommencer.",
+  bookshelf_account_full:
+    'Aucun nouveau compte ne peut être créé pour le moment. Bookshelf fonctionne sans.',
+  bookshelf_account_too_many:
+    'Trop de connexions ont été lancées. Réessayez dans quelques minutes.',
+  bookshelf_account_unavailable:
+    "Le service des comptes n'est pas disponible pour le moment. Bookshelf fonctionne comme d'habitude.",
+  bookshelf_account_confirm_title: 'Se connecter en tant que {} ?',
+  bookshelf_account_confirm_how: "Continuez seulement s'il s'agit de votre propre compte Google.",
+  bookshelf_account_confirm_yes: 'Oui, me connecter',
+  bookshelf_account_confirm_no: 'Non, ne pas me connecter',
+  bookshelf_account_signed_in: 'Vous êtes connecté',
+  bookshelf_account_email: 'Compte Google : {}',
+  bookshelf_account_sync_later:
+    "Vos livres restent sur cet appareil. La synchronisation n'existe pas encore : elle viendra ensuite.",
+  bookshelf_account_sign_out: 'Se déconnecter',
+  bookshelf_account_sign_out_all: 'Se déconnecter de tous les appareils',
+  bookshelf_account_signed_out: 'Vous êtes déconnecté. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_signed_out_here:
+    "Vous êtes déconnecté sur cet appareil, mais pas sur les autres : la connexion d'ici avait déjà pris fin. Reconnectez-vous pour les déconnecter.",
+  bookshelf_account_signed_out_all:
+    'Vous êtes déconnecté de tous les appareils. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_sign_out_other:
+    "Vous n'avez pas été déconnecté : ce navigateur est maintenant connecté à un autre compte.",
+  bookshelf_account_displaced:
+    "Une connexion plus récente a été lancée dans ce navigateur, dans un autre onglet ou une autre fenêtre. Aucun essai n'a été perdu. Continuez là-bas, ou recommencez ici.",
+  bookshelf_account_delete: 'Supprimer le compte',
+  bookshelf_account_delete_title: 'Supprimer le compte ?',
+  bookshelf_account_delete_body:
+    'Le compte et toutes ses connexions sont retirés du serveur. Les livres de cet appareil restent.',
+  bookshelf_account_deleted:
+    'Votre compte a été supprimé. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_delete_signed_out:
+    "Vous êtes déconnecté, et il n'a pas été possible de confirmer que le compte a été supprimé. En vous reconnectant, vous pourrez le supprimer ; s'il l'était déjà, la connexion en crée un nouveau, vide.",
+  bookshelf_account_delete_other:
+    "Rien n'a été supprimé : ce navigateur est maintenant connecté à un autre compte.",
+  bookshelf_account_delete_recent:
+    "Rien n'a été supprimé : votre dernière connexion date de plus de 10 minutes. Reconnectez-vous, puis supprimez le compte.",
+  bookshelf_account_sign_in_again: 'Se reconnecter',
+  bookshelf_privacy_updated: 'Dernière mise à jour : 29 décembre 2026',
+  bookshelf_privacy_intro:
+    "Bookshelf n'a ni publicité ni mesure d'audience. Cette page indique où vont vos données.",
+  bookshelf_privacy_device_title: 'Ce qui reste sur votre appareil',
+  bookshelf_privacy_device_library:
+    "Vos livres, notes, commentaires, couvertures et réglages sont conservés dans ce navigateur, sur cet appareil. Bookshelf ne les envoie pas à son serveur : la synchronisation n'existe pas encore.",
+  bookshelf_privacy_device_files:
+    "Les sauvegardes et les exports sont des fichiers que vous enregistrez ou partagez vous-même. Le lecteur de codes-barres analyse l'image de la caméra sur votre appareil.",
+  bookshelf_privacy_account_title: 'Si vous vous connectez avec Google',
+  bookshelf_privacy_account_asked:
+    'Le compte est facultatif. Bookshelf demande à Google uniquement votre adresse e-mail et le numéro que Google attribue à votre compte, et ne conserve aucun jeton de Google.',
+  bookshelf_privacy_server: 'Le serveur conserve :',
+  bookshelf_privacy_server_number:
+    'le numéro que Google attribue à votre compte et un numéro de compte aléatoire qui lui est propre, avec la date de création du compte',
+  bookshelf_privacy_server_sessions:
+    "pour chaque connexion, l'empreinte d'un jeton aléatoire (pas le jeton lui-même), avec les dates de début et de fin",
+  bookshelf_privacy_server_attempt:
+    'pour une connexion en cours, quelques valeurs à usage unique, pendant quelques minutes',
+  bookshelf_privacy_server_email:
+    "pour une connexion qui demande un code, votre adresse e-mail sous forme chiffrée, pendant qu'elle attend le code ou votre accord (quelques minutes) ; les copies de récupération de la base peuvent conserver cette forme chiffrée pendant 30 jours au maximum",
+  bookshelf_privacy_server_address:
+    "votre adresse réseau (IP) seulement sous forme d'empreinte à clé, pendant 10 minutes, pour limiter le nombre de connexions lancées depuis celle-ci",
+  bookshelf_privacy_server_not:
+    'Le serveur ne reçoit ni votre nom, ni votre photo, ni aucun de vos livres.',
+  bookshelf_privacy_cookies:
+    "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (jusqu'à 400 jours). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
+  bookshelf_privacy_host_title: "L'hébergeur : Cloudflare",
+  bookshelf_privacy_host:
+    'Le site, son serveur et sa base de données fonctionnent chez Cloudflare. Comme tout hébergeur, il voit votre adresse réseau et ce qui est demandé, peut tenir ses propres journaux et pourrait techniquement lire le contenu de la base.',
+  bookshelf_privacy_host_copies:
+    "Il conserve aussi des copies de récupération de la base pendant 30 jours au maximum : ce qui a été supprimé peut y rester pendant cette durée, y compris l'adresse e-mail chiffrée d'une connexion qui a demandé un code.",
+  bookshelf_privacy_outside_title: 'Autres services',
+  bookshelf_privacy_outside_how:
+    "Certaines choses arrivent directement d'autres services sur votre appareil. Chacun d'eux voit votre adresse réseau et ce qu'on lui demande.",
+  bookshelf_privacy_outside_ol:
+    "Open Library et Internet Archive : recherches de livres (les mots ou l'ISBN que vous saisissez ou scannez), éditions, descriptions et couvertures",
+  bookshelf_privacy_outside_apple:
+    'Apple : recherches de couvertures en ligne (ISBN, titre et auteur, ou vos mots), ainsi que les couvertures et descriptions affichées dans Découvrir',
+  bookshelf_privacy_outside_shops:
+    "Amazon, Penguin Random House et Casa del Libro : une couverture d'après l'ISBN du livre, quand vous cherchez une couverture en ligne ou téléchargez les couvertures manquantes avec les librairies activées",
+  bookshelf_privacy_outside_data:
+    'Le site de données de Bookshelf (data.bookshelf-1ep.pages.dev) : le catalogue et les classements de Découvrir, des fichiers identiques pour tous les lecteurs',
+  bookshelf_privacy_outside_web:
+    "DuckDuckGo, Google ou Bing : seulement quand vous appuyez sur le bouton qui cherche une couverture sur le web ; vos mots s'y ouvrent dans un nouvel onglet",
+  bookshelf_privacy_outside_google:
+    'Google : quand vous vous connectez, sur la page de Google et selon ses règles',
+  bookshelf_privacy_delete_title: 'Suppression',
+  bookshelf_privacy_delete_account:
+    "« Supprimer le compte », dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google et toutes vos connexions (copies de récupération : 30 jours au maximum). Il faut s'être connecté au cours des 10 dernières minutes.",
+  bookshelf_privacy_delete_google:
+    'Vous pouvez aussi retirer Bookshelf des applications associées à votre compte Google.',
+  bookshelf_privacy_delete_device:
+    "La suppression du compte ne touche pas aux livres de vos appareils. Pour les retirer, effacez les données de ce site dans le navigateur, ou supprimez l'application installée avec ses données.",
+  bookshelf_privacy_contact_title: 'Contact',
+  bookshelf_privacy_contact:
+    "Les questions et demandes vont sur la page des tickets (issues) du projet sur GitHub. Elle est publique : n'y écrivez rien de privé.",
+  bookshelf_privacy_contact_link: 'Tickets de Bookshelf sur GitHub',
 };

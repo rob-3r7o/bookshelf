@@ -43,6 +43,8 @@ const discoverPage = (path: string, page: keyof Awaited<ReturnType<typeof loadDi
   lazy: async () => ({ Component: (await loadScreen(loadDiscover))[page] }),
 });
 
+const loadAccountPages = () => import('../settings-screen/account-pages');
+
 /** The screens under Settings are visited rarely, so each loads when first opened. */
 const settingsScreen = (path: string, load: () => Promise<ComponentType>): RouteObject => ({
   path: `settings/${path}`,
@@ -187,6 +189,8 @@ export const appRoutes: RouteObject[] = [
               (await import('../settings-screen/settings-diagnostics-screen'))
                 .SettingsDiagnosticsScreen,
           ),
+          settingsScreen('account', async () => (await loadAccountPages()).SettingsAccountScreen),
+          settingsScreen('privacy', async () => (await loadAccountPages()).SettingsPrivacyScreen),
           { path: '*', element: <NotFoundScreen /> },
         ],
       },
