@@ -19,7 +19,7 @@ export class Directory extends DurableObject implements DirectoryApi {
 
   async startAttempt(attempt: NewAttempt, addressHash: string) {
     const answer = this.core.startAttempt(attempt, addressHash);
-    await this.planSweep();
+    if (answer === 'ok') await this.planSweep();
     return answer;
   }
 
@@ -64,7 +64,10 @@ export class Directory extends DurableObject implements DirectoryApi {
 
   private async planSweep() {
     const next = this.core.nextSweep();
-    if (next !== null) await this.ctx.storage.setAlarm(next + 1000);
+    if (next === null) return;
+    // Setting it is a write: only when it has to be earlier.
+    const planned = await this.ctx.storage.getAlarm();
+    if (planned === null || planned > next + 1000) await this.ctx.storage.setAlarm(next + 1000);
   }
 }
 

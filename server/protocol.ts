@@ -36,6 +36,12 @@ export interface Health {
   revision: string;
 }
 
+/**
+ * `signed-out`: there was no such session, so nothing happened, to other devices neither.
+ * `another-account`: the session is another's than the reader was shown; nothing happened.
+ */
+export type SignedOut = 'done' | 'signed-out' | 'another-account';
+
 export interface DirectoryApi {
   /** Answers when the database behind it can be read. */
   health(): Promise<Health>;
@@ -64,8 +70,7 @@ export interface DirectoryApi {
     room: number,
   ): Promise<{ accountId: string } | 'full' | 'over'>;
   session(tokenHash: string): Promise<{ accountId: string; renewed: boolean } | null>;
-  /** False: the session is another account's than the one the reader was shown; nothing happened. */
-  signOut(tokenHash: string, accountId: string, everywhere: boolean): Promise<boolean>;
+  signOut(tokenHash: string, accountId: string, everywhere: boolean): Promise<SignedOut>;
   /** Only soon after signing in: an open device alone is not enough to delete everything. */
   /** `accountId`: the one the reader was shown; another tab may have signed in somebody else. */
   deleteAccount(
@@ -82,5 +87,7 @@ export const SESSION_MS = 400 * 86_400_000;
 export const RENEW_AFTER_MS = 7 * 86_400_000;
 export const DELETE_WITHIN_MS = 10 * 60_000;
 export const MAX_ACCOUNTS = 200;
+/** Of one account; the oldest goes when there are more. */
+export const MAX_SESSIONS = 30;
 export const MAX_WAITING_ATTEMPTS = 500;
 export const MAX_ATTEMPTS_PER_ADDRESS = 20;
