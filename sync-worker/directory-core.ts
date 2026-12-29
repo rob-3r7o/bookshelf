@@ -197,7 +197,10 @@ export class DirectoryCore {
   }
 
   /** Who signs in again later gets a new number: nothing of the old account can come back to it. */
-  deleteAccount(tokenHash: string): 'deleted' | 'signed-out' | 'sign-in-again' {
+  deleteAccount(
+    tokenHash: string,
+    accountId: string,
+  ): 'deleted' | 'signed-out' | 'sign-in-again' | 'another-account' {
     const now = this.now();
     const row = this.sql(
       'SELECT account_id, created FROM sessions WHERE token_hash = ? AND expires > ?',
@@ -205,6 +208,7 @@ export class DirectoryCore {
       now,
     )[0];
     if (!row) return 'signed-out';
+    if (row.account_id !== accountId) return 'another-account';
     if (Number(row.created) < now - DELETE_WITHIN_MS) return 'sign-in-again';
     this.sql('DELETE FROM sessions WHERE account_id = ?', String(row.account_id));
     this.sql('DELETE FROM accounts WHERE id = ?', String(row.account_id));

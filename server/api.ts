@@ -290,9 +290,14 @@ async function signOut(request: Request, { directory }: Site, body: Record<strin
   ]);
 }
 
-async function deleteAccount(request: Request, { directory }: Site) {
+async function deleteAccount(request: Request, { directory }: Site, body: Record<string, unknown>) {
+  if (typeof body.accountId !== 'string') return json(400, { error: 'body' });
   const token = cookieOf(request, SESSION);
-  const answer = token === null ? 'signed-out' : await directory.deleteAccount(await hash(token));
+  const answer =
+    token === null
+      ? 'signed-out'
+      : await directory.deleteAccount(await hash(token), body.accountId);
+  if (answer === 'another-account') return json(409, { error: answer });
   if (answer === 'sign-in-again') return json(403, { error: answer });
   const gone = [cookie(SESSION, '', 0), cookie(WHO, '', 0, 'SameSite=Strict')];
   if (answer === 'signed-out') return json(401, { error: answer }, gone);

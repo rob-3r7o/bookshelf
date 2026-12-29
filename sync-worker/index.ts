@@ -49,8 +49,8 @@ export class Directory extends DurableObject implements DirectoryApi {
     return Promise.resolve(this.core.signOut(tokenHash, everywhere));
   }
 
-  deleteAccount(tokenHash: string) {
-    return Promise.resolve(this.core.deleteAccount(tokenHash));
+  deleteAccount(tokenHash: string, accountId: string) {
+    return Promise.resolve(this.core.deleteAccount(tokenHash, accountId));
   }
 
   override async alarm() {

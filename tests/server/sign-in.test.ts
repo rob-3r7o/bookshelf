@@ -178,15 +178,20 @@ describe('in one browser', () => {
       claims = { sub: '1001', email: 'ann@example.com', email_verified: true };
       await browser.send((await browser.start()).back);
     };
-    expect((await one.post('/api/auth/delete-account')).status).toBe(401);
+    expect((await one.post('/api/auth/delete-account', { accountId: 'x' })).status).toBe(401);
     await signIn(two);
     const before = await two.account();
+    const mine = { accountId: before };
+    // Another tab has signed in somebody else since the question was shown.
+    expect((await two.post('/api/auth/delete-account', { accountId: 'x' })).status).toBe(409);
+    expect((await two.post('/api/auth/delete-account')).status).toBe(400);
+    expect(await two.account()).toBe(before);
     now += 11 * 60_000;
-    expect((await two.post('/api/auth/delete-account')).status).toBe(403);
+    expect((await two.post('/api/auth/delete-account', mine)).status).toBe(403);
     expect(await two.account()).toBe(before);
     await signIn(one);
     expect(await one.account()).toBe(before);
-    expect((await one.post('/api/auth/delete-account')).status).toBe(200);
+    expect((await one.post('/api/auth/delete-account', mine)).status).toBe(200);
     expect(await one.account()).toBeNull();
     expect(await two.account()).toBeNull();
     expect(db.prepare('SELECT * FROM accounts').all()).toEqual([]);

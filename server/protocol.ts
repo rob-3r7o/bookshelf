@@ -49,7 +49,11 @@ export interface DirectoryApi {
   session(tokenHash: string): Promise<{ accountId: string; renewed: boolean } | null>;
   signOut(tokenHash: string, everywhere: boolean): Promise<void>;
   /** Only soon after signing in: an open device alone is not enough to delete everything. */
-  deleteAccount(tokenHash: string): Promise<'deleted' | 'signed-out' | 'sign-in-again'>;
+  /** `accountId`: the one the reader was shown; another tab may have signed in somebody else. */
+  deleteAccount(
+    tokenHash: string,
+    accountId: string,
+  ): Promise<'deleted' | 'signed-out' | 'sign-in-again' | 'another-account'>;
 }
 
 export const ATTEMPT_MS = 10 * 60_000;
