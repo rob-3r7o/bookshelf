@@ -49,6 +49,8 @@ export type Outcome =
   | { kind: 'off' }
   /** The reader has to say something first (sync-state.ts). */
   | { kind: 'after-restore' | 'ask-generation'; rev: number }
+  /** Both libraries have books: the reader looks at what belongs together (joining.ts). */
+  | { kind: 'joining'; rev: number; online: OnlineCopy }
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
   | { kind: 'ask-leaving'; books: number }
   | { kind: 'ask-goals'; questions: readonly GoalQuestion[] }
@@ -57,6 +59,12 @@ export type Outcome =
   /** The library or the copy online kept changing meanwhile. */
   | { kind: 'busy' }
   | Refusal;
+
+export interface OnlineCopy {
+  readonly number: number;
+  readonly generation: number;
+  readonly bytes: Uint8Array<ArrayBuffer>;
+}
 
 export interface ExchangeOptions {
   signal?: AbortSignal;
@@ -73,7 +81,8 @@ export interface ExchangeOptions {
 
 /**
  * `online`: the library online takes the place of the one here. After a restore here, `mine`: the
- * other way round, on every device. After one elsewhere, `add`: the unsent changes go into it.
+ * other way round, on every device; `add`: both are brought together, as when joining. After one
+ * elsewhere, `add`: the unsent changes go into it.
  */
 export type Choice = 'online' | 'mine' | 'add';
 
@@ -164,6 +173,16 @@ async function step(session: Session): Promise<Outcome | null> {
   if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
   if (mode === 'after-restore') {
     if (choice === 'mine') return replaceOnline(session, state, head);
+    if (choice === 'add') {
+      await write(session, state, {
+        state: 'joining',
+        base: null,
+        number: 0,
+        generation: head.generation,
+        pending: null,
+      });
+      return null;
+    }
     if (choice !== 'online' || head.number === 0) return { kind: mode, rev: state.rev };
   } else if (mode === 'ok' && head.generation !== state.generation) {
     await write(session, state, { state: 'ask-generation' });
@@ -184,10 +203,13 @@ async function step(session: Session): Promise<Outcome | null> {
   const theirs = online === state.base ? last : await readCopy(online!);
   const base = state.pending ? likelyBase(last, await readCopy(state.pending.bytes), theirs) : last;
   const mine = await readLibrary(lib);
+  const { number, generation } = head;
+  if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
+    return { kind: 'joining', rev: state.rev, online: { number, generation, bytes: online! } };
   const now = lib.now?.() ?? Date.now();
   let merged: MergedCopies;
-  if (mode === 'ok' || choice === 'add') {
-    const how = mode === 'ok' ? mergeCopies : addUnsent;
+  if (mode === 'ok' || mode === 'joining' || choice === 'add') {
+    const how = mode === 'ask-generation' ? addUnsent : mergeCopies;
     merged = await runInSlices(how(base, mine, theirs, now, options.goals?.prefer));
   } else {
     // Nothing here that was not sent: there is nothing to ask.
@@ -205,7 +227,7 @@ async function step(session: Session): Promise<Outcome | null> {
   const onShelves = mine.books.filter((book) => !book.deleted).length;
   const many = leaving > MANY || (onShelves > MANY && leaving > onShelves / 4);
   // Whoever was asked which library it shall be has said so already.
-  if (mode === 'ok' && many && leaving > (options.mayLeave ?? 0))
+  if ((mode === 'ok' || mode === 'joining') && many && leaving > (options.mayLeave ?? 0))
     return { kind: 'ask-leaving', books: leaving };
 
   const text = await canonicalText(merged.content);
@@ -246,7 +268,7 @@ async function step(session: Session): Promise<Outcome | null> {
         revision: mine.revision,
         merged: received ? merged : null,
         mine,
-        safetyCopy: many || mode !== 'ok',
+        safetyCopy: many || (mode !== 'ok' && mode !== 'joining'),
       },
     );
     if (received) session.received = true;
@@ -345,6 +367,9 @@ const readLibrary = (lib: Library): Promise<ReadLibrary> =>
     }),
     { mode: 'shared' },
   );
+
+const hasContent = ({ books, goals }: Pick<LibraryContent, 'books' | 'goals'>) =>
+  books.length > 0 || goals.length > 0;
 
 const isEmpty = async (content: LibraryContent) =>
   (await canonicalText(content)) === (await canonicalText(EMPTY));

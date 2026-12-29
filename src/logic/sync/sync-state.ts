@@ -5,11 +5,12 @@ import type { SqlStatement } from '../../database/sql-db';
 import type { PendingSave } from './sync-api';
 
 /**
+ * `joining`: this library and the one online have not been brought together yet.
  * `after-restore`: a backup has taken the place of the library, and the reader has not said yet
  * what that means for the copy online. `replacing`: the reader has said that it takes the place of
  * the one online, and that is being sent. `ask-generation`: the same was done on another device.
  */
-export type SyncMode = 'ok' | 'after-restore' | 'replacing' | 'ask-generation';
+export type SyncMode = 'ok' | 'joining' | 'after-restore' | 'replacing' | 'ask-generation';
 
 export interface SyncState {
   /** Another one each time that syncing is started: what is left of an earlier time never writes. */
@@ -37,7 +38,7 @@ export const newSyncState = (account: string): SyncState => ({
   link: crypto.randomUUID(),
   account,
   rev: 0,
-  state: 'ok',
+  state: 'joining',
   device: null,
   seq: 0,
   number: 0,

@@ -2,20 +2,22 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
-import { exchange, type ExchangeOptions } from '../../../src/logic/sync/exchange';
+import { exchange, type ExchangeOptions, type Outcome } from '../../../src/logic/sync/exchange';
+import { confirmJoin, JoinOutdatedError, prepareJoin } from '../../../src/logic/sync/joining';
 import { canonicalBook } from '../../../src/logic/sync/online-copy';
 import {
   newSyncState,
   readSyncState,
   stopSyncStatement,
   writeSyncStateStatement,
+  type SyncMode,
 } from '../../../src/logic/sync/sync-state';
 import { Book, type BookInit } from '../../../src/model/book';
 import { restoredStatement } from '../../../src/database/sync-row';
 import { insertBookStatement } from '../../../src/database/database-controler';
 import { setCoverStatements } from '../../../src/resources/covers';
 import { memoryLibrary, type TestLibrary } from '../../helpers/library';
-import { book, uuid } from '../../core/merge/books';
+import { book, isbn, uuid } from '../../core/merge/books';
 import { testSite, type TestSite } from './site';
 
 let site: TestSite;
@@ -57,9 +59,10 @@ class Device {
     return this.lib.db.batch([{ sql: 'DELETE FROM booksTable WHERE uuid = ?', bind: [uuid(n)] }]);
   }
 }
-async function device() {
+/** Joined already, unless `state` says otherwise. */
+async function device(state: SyncMode = 'ok') {
   const lib = await memoryLibrary();
-  await lib.db.batch([writeSyncStateStatement(newSyncState(site.accountId))]);
+  await lib.db.batch([writeSyncStateStatement({ ...newSyncState(site.accountId), state })]);
   return new Device(lib);
 }
 const DONE = (received: boolean, sent: boolean) => ({ kind: 'done', received, sent });
@@ -355,6 +358,104 @@ test('after a restore nothing is merged; what was sent before is still settled',
     number: 1,
   });
   expect(await a.sync()).toMatchObject({ kind: 'after-restore' });
+});
+
+describe('joining when both have books', () => {
+  const both = async () => {
+    const [a, b] = [await device('joining'), await device('joining')];
+    await a.add(1, { isbn: isbn(1), notes: 'from a' });
+    await a.add(2, { title: 'Only a' });
+    await a.sync();
+    // The same book, added there by hand: another uuid.
+    await b.add(11, { isbn: isbn(1), pages: 300 });
+    await b.add(12, { title: 'Only b' });
+    const asked = await b.sync();
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    return { a, b, asked };
+  };
+  const joinWith = async (one: Device, asked: Extract<Outcome, { kind: 'joining' }>) => {
+    const prepared = await prepareJoin(one.lib, asked);
+    return confirmJoin(one.lib, prepared, {
+      answers: prepared.merge.matches.suggested,
+      goals: 'mine',
+    });
+  };
+
+  test('nothing happens before the reader agrees', async () => {
+    const { a, b } = await both();
+    expect(await b.books()).toHaveLength(2);
+    expect(await a.sync()).toEqual(DONE(false, false));
+  });
+
+  test('the same book is one, by the name it has online', async () => {
+    const { a, b, asked } = await both();
+    expect(await joinWith(b, asked)).toMatchObject({ added: 1, changed: 1 });
+    expect(await b.sync()).toEqual(DONE(false, true));
+    expect(await a.sync()).toEqual(DONE(true, false));
+    expect(await a.say()).toBe(await b.say());
+    const books = await a.books();
+    expect(books.map((x) => x.uuid)).toEqual([uuid(1), uuid(2), uuid(12)]);
+    expect(books[0]).toMatchObject({ notes: 'from a', pages: 300 });
+    expect(b.lib.safetyCopies.files.size).toBe(1);
+  });
+
+  test('another device saves while the reader looks at the preview', async () => {
+    const { a, b, asked } = await both();
+    await a.delete(2);
+    await a.set(1, 'notes', 'later');
+    await a.sync();
+    await joinWith(b, asked);
+    await b.sync();
+    await a.sync();
+    expect(await a.say()).toBe(await b.say());
+    expect((await a.books()).map((x) => [x.uuid, x.notes])).toEqual([
+      [uuid(1), 'later'],
+      [uuid(12), null],
+    ]);
+  });
+
+  test('in the trash here, on the shelves there: on the shelves', async () => {
+    const { a, b } = await both();
+    await b.set(11, 'deleted', 1);
+    const asked = await b.sync();
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    await joinWith(b, asked);
+    await b.sync();
+    await a.sync();
+    expect((await a.books())[0]).toMatchObject({ deleted: false });
+  });
+
+  test('an old answer writes nothing: a change here, or syncing stopped', async () => {
+    const { b, asked } = await both();
+    const prepared = await prepareJoin(b.lib, asked);
+    const choices = { answers: prepared.merge.matches.suggested, goals: 'mine' } as const;
+    const before = await b.say();
+    await b.lib.db.batch([stopSyncStatement]);
+    await expect(confirmJoin(b.lib, prepared, choices)).rejects.toThrow(JoinOutdatedError);
+    expect(await b.say()).toBe(before);
+    await b.lib.db.batch([
+      writeSyncStateStatement({ ...newSyncState(site.accountId), rev: asked.rev - 1 }),
+    ]);
+    await b.set(12, 'notes', 'x');
+    await expect(confirmJoin(b.lib, prepared, choices)).rejects.toThrow('changed');
+  });
+
+  test('after a restore: both together', async () => {
+    const a = await device();
+    await a.add(1);
+    const { bytes } = await createBackup(a.lib);
+    await a.set(1, 'notes', 'newer');
+    await a.add(2);
+    await a.sync();
+    await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+    const restored = await a.sync();
+    if (restored.kind !== 'after-restore') throw new Error(restored.kind);
+    const asked = await a.sync({ choice: { rev: restored.rev, take: 'add' } });
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    await joinWith(a, asked);
+    expect(await a.sync()).toEqual(DONE(false, false));
+    expect((await a.books()).map((x) => x.notes)).toEqual(['newer', null]);
+  });
 });
 
 describe('which library it shall be', () => {
