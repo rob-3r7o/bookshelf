@@ -54,8 +54,13 @@ export type Outcome =
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
   | { kind: 'ask-leaving'; books: readonly Leaving[] }
   | { kind: 'ask-goals'; questions: readonly GoalQuestion[] }
-  /** The copy online was written by a later version of the app, cannot be read, or got too big. */
-  | { kind: 'newer' | 'damaged' | 'too-big' }
+  /** The copy online was written by a later version of the app, or got too big. */
+  | { kind: 'newer' | 'too-big' }
+  /**
+   * The copy online cannot be read. The library here can take its place: `mine` answers the
+   * question. Without one it is this library that cannot be written so that it can be read again.
+   */
+  | { kind: 'damaged'; question: Question | null }
   /** The library or the copy online kept changing meanwhile. */
   | { kind: 'busy' }
   | Refusal;
@@ -141,7 +146,10 @@ export async function exchange(
       const outcome = await step(session);
       if (outcome) return outcome;
     } catch (error) {
-      if (error instanceof CopyError) return { kind: error.kind };
+      if (error instanceof CopyError) {
+        const { kind } = error;
+        return kind === 'damaged' ? { kind, question: null } : { kind };
+      }
       if (error instanceof Stopped) return { kind: 'unavailable' };
       if (!(error instanceof Changed)) throw error;
       if (++restarts > MAX_RESTARTS) return { kind: 'busy' };
@@ -204,19 +212,26 @@ async function step(session: Session): Promise<Outcome | null> {
     await write(session, state, { state: 'ask-generation' });
     return null;
   }
-  // Numbers only grow. A smaller one is no answer to build on.
-  if (head.number < state.number) return { kind: 'damaged' };
 
   const newest = await newestCopy(caller, state, head);
   if (newest.kind !== 'ok') return newest;
   const online = newest.bytes;
-  const last = state.base ? await readCopy(state.base) : EMPTY;
-  const theirs = online === state.base ? last : await readCopy(online!);
+  const last = await readKept(state.base);
+  const sent = await readKept(state.pending?.bytes ?? null);
+  if (last === null || sent === null) {
+    // What this device kept is broken, not what is online: they are brought together anew.
+    await write(session, state, { state: 'joining', base: null, number: 0, pending: null });
+    return null;
+  }
+  const theirs = online === state.base ? last : await readKept(online);
+  // Numbers only grow within a generation: a smaller one is no answer to build on.
+  if (theirs === null || (head.generation === state.generation && head.number < state.number))
+    return choice === 'mine'
+      ? replaceOnline(session, caller, state, head, revision)
+      : { kind: 'damaged', question };
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
-  const base = state.pending
-    ? await runInSlices(likelyBase(last, await readCopy(state.pending.bytes), theirs, mine))
-    : last;
+  const base = state.pending ? await runInSlices(likelyBase(last, sent, theirs, mine)) : last;
   const { number, generation } = head;
   if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
     return {
@@ -330,10 +345,10 @@ async function newestCopy(
   return copy;
 }
 
-/** What was deleted for good stays so; a copy that cannot be read must not keep its successor out. */
-async function goneIn(bytes: Uint8Array<ArrayBuffer> | null) {
+/** Null: it cannot be read. */
+async function readKept(bytes: Uint8Array<ArrayBuffer> | null): Promise<LibraryContent | null> {
   try {
-    return bytes && (await readCopy(bytes)).gone;
+    return bytes ? await readCopy(bytes) : EMPTY;
   } catch (error) {
     if (error instanceof CopyError && error.kind === 'damaged') return null;
     throw error;
@@ -352,7 +367,9 @@ async function replaceOnline(
   if (newest && newest.kind !== 'ok') return newest;
   const mine = await readLibrary(session.lib);
   if (mine.revision !== revision) throw new Changed();
-  const gone = new Map((await goneIn(newest?.bytes ?? null)) ?? (await goneIn(state.base)) ?? []);
+  // What was deleted for good stays so; a copy that cannot be read does not keep its successor out.
+  const before = (await readKept(newest?.bytes ?? null)) ?? (await readKept(state.base));
+  const gone = new Map(before?.gone);
   for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
   const content = { books: mine.books, goals: mine.goals, gone };
   const pending: PendingSave = {

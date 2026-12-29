@@ -733,6 +733,50 @@ describe('which library it shall be', () => {
   });
 });
 
+describe('a copy that cannot be read', () => {
+  const broken = new Uint8Array([1, 2, 3]);
+  const breakOnline = () => {
+    const real = globalThis.fetch;
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      const response = await real(path, init);
+      const isCopy = path.includes('copy?') && (init.method ?? 'GET') === 'GET';
+      return isCopy ? new Response(broken, response) : response;
+    });
+  };
+
+  test.each(['ok', 'joining'] as const)(
+    'online: the library here takes its place (%s)',
+    async (state) => {
+      const [a, b] = [await device(), await device(state)];
+      await a.add(1);
+      await a.sync();
+      await b.add(2);
+      breakOnline();
+      const asked = await b.sync();
+      if (asked.kind !== 'damaged' || !asked.question) throw new Error(asked.kind);
+      expect(await b.books()).toHaveLength(1);
+      const { question } = asked;
+      expect(await b.sync({ choice: { question, take: 'online' } })).toMatchObject({
+        kind: 'damaged',
+      });
+      expect(await b.sync({ choice: { question, take: 'mine' } })).toEqual(DONE(false, true));
+      expect(await readSyncState(b.lib.db)).toMatchObject({ state: 'ok', generation: 1 });
+    },
+  );
+
+  test('only what this device kept: compared anew, nothing online is replaced', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.sync();
+    await b.sync();
+    const state = (await readSyncState(b.lib.db))!;
+    await b.lib.db.batch([writeSyncStateStatement({ ...state, base: broken })]);
+    await b.add(2);
+    expect(await b.sync()).toMatchObject({ kind: 'joining', online: { number: 1 } });
+    expect(await a.sync()).toEqual(DONE(false, false));
+  });
+});
+
 test('another account, no syncing, a write that fails', async () => {
   const a = await device();
   await a.add(1);
