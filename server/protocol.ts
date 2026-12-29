@@ -19,22 +19,28 @@ export interface ClaimedAttempt {
 export interface Person {
   /** Google's number for the account; an email address can change hands, this cannot. */
   sub: string;
-  email: string;
+  /** Sealed with a key the Directory does not have (server/seal.ts); only there while a code waits. */
+  sealedEmail: string;
 }
 
 export type Redeemed =
-  | { result: 'ok'; email: string; accountId: string }
-  | { result: 'wrong'; left: number }
-  | { result: 'over' };
+  { result: 'ok'; sealedEmail: string } | { result: 'wrong'; left: number } | { result: 'over' };
 
 export interface DirectoryApi {
-  startAttempt(attempt: NewAttempt, address: string): Promise<'ok' | 'too-many'>;
+  startAttempt(attempt: NewAttempt, addressHash: string): Promise<'ok' | 'too-many'>;
   /** Once only: a second return with the same state finds nothing. */
   claimAttempt(stateHash: string): Promise<ClaimedAttempt | null>;
-  signIn(person: Person, tokenHash: string): Promise<{ accountId: string } | 'full'>;
+  /** `room`: how many accounts there may be. Who has one gets in whatever it says. */
+  signIn(sub: string, tokenHash: string, room: number): Promise<{ accountId: string } | 'full'>;
   /** The return came in another browser: the sign-in waits for its code. */
   waitForCode(stateHash: string, person: Person, codeHash: string): Promise<void>;
-  redeemCode(secretHash: string, codeHash: string, tokenHash: string): Promise<Redeemed | 'full'>;
+  /** The right code signs nobody in yet: the app first shows whose account it is. */
+  redeemCode(secretHash: string, codeHash: string): Promise<Redeemed>;
+  confirm(
+    secretHash: string,
+    tokenHash: string,
+    room: number,
+  ): Promise<{ accountId: string } | 'full' | 'over'>;
   session(tokenHash: string): Promise<{ accountId: string; renewed: boolean } | null>;
   signOut(tokenHash: string, everywhere: boolean): Promise<void>;
 }

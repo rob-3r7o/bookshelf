@@ -3,7 +3,6 @@ import {
   ATTEMPT_MS,
   CODE_MS,
   CODE_TRIES,
-  MAX_ACCOUNTS,
   MAX_ATTEMPTS_PER_ADDRESS,
   MAX_WAITING_ATTEMPTS,
   RENEW_AFTER_MS,
@@ -19,8 +18,6 @@ export type Sql = (query: string, ...values: Value[]) => Record<string, unknown>
 
 /** Every method runs without an `await`, so nothing comes between its reads and its writes. */
 export class DirectoryCore {
-  /** Attempts per network address: in memory only, no address is ever stored. */
-  private readonly recent = new Map<string, number[]>();
   private readonly sql: Sql;
   private readonly now: () => number;
   private readonly newId: () => string;
@@ -36,8 +33,12 @@ export class DirectoryCore {
     sql(`CREATE TABLE IF NOT EXISTS attempts (
       state_hash TEXT PRIMARY KEY, secret_hash TEXT NOT NULL UNIQUE, nonce TEXT NOT NULL,
       verifier TEXT NOT NULL, mark TEXT NOT NULL, claimed INTEGER NOT NULL DEFAULT 0,
-      expires INTEGER NOT NULL, sub TEXT, email TEXT, code_hash TEXT,
+      expires INTEGER NOT NULL, sub TEXT, sealed_email TEXT, code_hash TEXT,
+      code_right INTEGER NOT NULL DEFAULT 0,
       failures INTEGER NOT NULL DEFAULT 0)`);
+    // Sign-ins started per network address, of which only a keyed hash gets here.
+    sql('CREATE TABLE IF NOT EXISTS starts (address_hash TEXT NOT NULL, expires INTEGER NOT NULL)');
+    sql('CREATE INDEX IF NOT EXISTS starts_address ON starts (address_hash)');
     sql(`CREATE TABLE IF NOT EXISTS accounts (
       id TEXT PRIMARY KEY, google_sub TEXT NOT NULL UNIQUE, created INTEGER NOT NULL)`);
     sql(`CREATE TABLE IF NOT EXISTS sessions (
@@ -46,16 +47,21 @@ export class DirectoryCore {
     sql('CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)');
   }
 
-  startAttempt(attempt: NewAttempt, address: string): 'ok' | 'too-many' {
+  startAttempt(attempt: NewAttempt, addressHash: string): 'ok' | 'too-many' {
     const now = this.now();
     this.sweep();
-    for (const [key, times] of this.recent)
-      if (times.every((time) => time <= now - ATTEMPT_MS)) this.recent.delete(key);
-    const times = (this.recent.get(address) ?? []).filter((time) => time > now - ATTEMPT_MS);
+    const starts = this.sql(
+      'SELECT COUNT(*) AS n FROM starts WHERE address_hash = ?',
+      addressHash,
+    )[0]?.n;
     const waiting = Number(this.sql('SELECT COUNT(*) AS n FROM attempts')[0]?.n);
-    if (times.length >= MAX_ATTEMPTS_PER_ADDRESS || waiting >= MAX_WAITING_ATTEMPTS)
+    if (Number(starts) >= MAX_ATTEMPTS_PER_ADDRESS || waiting >= MAX_WAITING_ATTEMPTS)
       return 'too-many';
-    this.recent.set(address, [...times, now]);
+    this.sql(
+      'INSERT INTO starts (address_hash, expires) VALUES (?, ?)',
+      addressHash,
+      now + ATTEMPT_MS,
+    );
     this.sql(
       `INSERT INTO attempts (state_hash, secret_hash, nonce, verifier, mark, expires)
        VALUES (?, ?, ?, ?, ?, ?)`,
@@ -85,18 +91,17 @@ export class DirectoryCore {
     };
   }
 
-  signIn(person: Person, tokenHash: string): { accountId: string } | 'full' {
+  signIn(sub: string, tokenHash: string, room: number): { accountId: string } | 'full' {
     const now = this.now();
     this.sweep();
-    let id = this.sql('SELECT id FROM accounts WHERE google_sub = ?', person.sub)[0]?.id;
+    let id = this.sql('SELECT id FROM accounts WHERE google_sub = ?', sub)[0]?.id;
     if (id === undefined) {
-      if (Number(this.sql('SELECT COUNT(*) AS n FROM accounts')[0]?.n) >= MAX_ACCOUNTS)
-        return 'full';
+      if (Number(this.sql('SELECT COUNT(*) AS n FROM accounts')[0]?.n) >= room) return 'full';
       id = this.newId();
       this.sql(
         'INSERT INTO accounts (id, google_sub, created) VALUES (?, ?, ?)',
         String(id),
-        person.sub,
+        sub,
         now,
       );
     }
@@ -112,20 +117,20 @@ export class DirectoryCore {
 
   waitForCode(stateHash: string, person: Person, codeHash: string): void {
     this.sql(
-      `UPDATE attempts SET sub = ?, email = ?, code_hash = ?, expires = ?
+      `UPDATE attempts SET sub = ?, sealed_email = ?, code_hash = ?, expires = ?
        WHERE state_hash = ? AND claimed = 1 AND code_hash IS NULL`,
       person.sub,
-      person.email,
+      person.sealedEmail,
       codeHash,
       this.now() + CODE_MS,
       stateHash,
     );
   }
 
-  redeemCode(secretHash: string, codeHash: string, tokenHash: string): Redeemed | 'full' {
+  redeemCode(secretHash: string, codeHash: string): Redeemed {
     this.sweep();
     const row = this.sql(
-      'SELECT sub, email, code_hash, failures FROM attempts WHERE secret_hash = ?',
+      'SELECT sealed_email, code_hash, failures FROM attempts WHERE secret_hash = ? AND code_right = 0',
       secretHash,
     )[0];
     if (!row) return { result: 'over' };
@@ -139,11 +144,25 @@ export class DirectoryCore {
       this.sql('UPDATE attempts SET failures = ? WHERE secret_hash = ?', failures, secretHash);
       return { result: 'wrong', left: CODE_TRIES - failures };
     }
-    this.sql('DELETE FROM attempts WHERE secret_hash = ?', secretHash);
-    const person = { sub: String(row.sub), email: String(row.email) };
-    const signedIn = this.signIn(person, tokenHash);
-    if (signedIn === 'full') return 'full';
-    return { result: 'ok', email: person.email, accountId: signedIn.accountId };
+    this.sql(
+      'UPDATE attempts SET code_right = 1, expires = ? WHERE secret_hash = ?',
+      this.now() + CODE_MS,
+      secretHash,
+    );
+    return { result: 'ok', sealedEmail: String(row.sealed_email) };
+  }
+
+  confirm(
+    secretHash: string,
+    tokenHash: string,
+    room: number,
+  ): { accountId: string } | 'full' | 'over' {
+    this.sweep();
+    const row = this.sql(
+      'DELETE FROM attempts WHERE secret_hash = ? AND code_right = 1 RETURNING sub',
+      secretHash,
+    )[0];
+    return row ? this.signIn(String(row.sub), tokenHash, room) : 'over';
   }
 
   session(tokenHash: string): { accountId: string; renewed: boolean } | null {
@@ -174,12 +193,15 @@ export class DirectoryCore {
   /** What has run out goes, the email address of an unfinished sign-in with it. */
   sweep(): void {
     this.sql('DELETE FROM attempts WHERE expires <= ?', this.now());
+    this.sql('DELETE FROM starts WHERE expires <= ?', this.now());
     this.sql('DELETE FROM sessions WHERE expires <= ?', this.now());
   }
 
-  /** When the next attempt runs out; null without any. */
+  /** When the next attempt or start runs out; null without any. */
   nextSweep(): number | null {
-    const next = this.sql('SELECT MIN(expires) AS next FROM attempts')[0]?.next;
+    const next = this.sql(
+      'SELECT MIN(expires) AS next FROM (SELECT expires FROM attempts UNION ALL SELECT expires FROM starts)',
+    )[0]?.next;
     return typeof next === 'number' ? next : null;
   }
 }

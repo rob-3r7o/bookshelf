@@ -1,8 +1,9 @@
 // Everything under /api/. Without its settings (another branch, a copy of the project) and at any
 // other address than the site's own it does not exist: 404.
-import { ATTEMPT_MS, SESSION_MS, type DirectoryApi } from './protocol.ts';
+import { ATTEMPT_MS, CODE_MS, MAX_ACCOUNTS, SESSION_MS, type DirectoryApi } from './protocol.ts';
 import { googleFor, personFrom } from './google.ts';
 import { messagePage } from './pages.ts';
+import { addressHash, seal, unseal } from './seal.ts';
 
 export interface Env {
   DIRECTORY?: { getByName(name: string): unknown };
@@ -28,6 +29,8 @@ const ATTEMPT = '__Host-bookshelf-attempt';
 /** For the app, which keeps it on the device: who has just signed in. Never stored by the server. */
 const WHO = '__Host-bookshelf-who';
 const CALLBACK = '/api/auth/google/callback';
+/** The attempt itself, then the time to type the code, then the time to confirm the account. */
+const ATTEMPT_COOKIE_MS = ATTEMPT_MS + 2 * CODE_MS;
 const MAX_BODY = 1000;
 
 const HEADERS = {
@@ -112,6 +115,7 @@ export async function answer(
     const action = {
       'POST /api/auth/start': start,
       'POST /api/auth/code': code,
+      'POST /api/auth/confirm': confirm,
       'POST /api/auth/sign-out': signOut,
     }[route];
     if (!action) return json(404, { error: 'not-found' });
@@ -130,9 +134,19 @@ export async function answer(
 }
 
 async function bodyOf(request: Request): Promise<Record<string, unknown> | null> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_BODY) return null;
-  const text = await request.text();
-  if (text.length > MAX_BODY) return null;
+  const decoder = new TextDecoder();
+  let text = '';
+  let size = 0;
+  // Read no further than allowed, whatever its length is said to be.
+  const reader = (request.body as ReadableStream<Uint8Array> | null)?.getReader();
+  for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
+    size += part.value.byteLength;
+    if (size > MAX_BODY) {
+      await reader?.cancel();
+      return null;
+    }
+    text += decoder.decode(part.value, { stream: true });
+  }
   try {
     const value: unknown = JSON.parse(text);
     return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -147,7 +161,7 @@ async function start(request: Request, { origin, directory, env }: Site) {
   const [state, own, nonce, verifier, mark] = [secret(), secret(), secret(), secret(), newMark()];
   const answer = await directory.startAttempt(
     { stateHash: await hash(state), secretHash: await hash(own), nonce, verifier, mark },
-    request.headers.get('CF-Connecting-IP') ?? '',
+    await addressHash(request.headers.get('CF-Connecting-IP') ?? '', env.GOOGLE_CLIENT_SECRET),
   );
   if (answer !== 'ok') return json(429, { error: answer });
   const address = new URL(googleFor(origin, env.FAKE_GOOGLE).authorize);
@@ -162,7 +176,7 @@ async function start(request: Request, { origin, directory, env }: Site) {
     code_challenge_method: 'S256',
     prompt: 'select_account',
   }).toString();
-  return json(200, { url: address.href, mark }, [cookie(ATTEMPT, own, ATTEMPT_MS)]);
+  return json(200, { url: address.href, mark }, [cookie(ATTEMPT, own, ATTEMPT_COOKIE_MS)]);
 }
 
 async function callback(request: Request, url: URL, { origin, directory, env, fetcher }: Site) {
@@ -195,11 +209,12 @@ async function callback(request: Request, url: URL, { origin, directory, env, fe
   if (own === null) {
     // An installed iPhone app: Google's page was opened in a browser with other cookies.
     const typed = newCode();
-    await directory.waitForCode(stateHash, person, await hash(typed));
+    const sealedEmail = await seal(person.email, env.GOOGLE_CLIENT_SECRET);
+    await directory.waitForCode(stateHash, { sub: person.sub, sealedEmail }, await hash(typed));
     return messagePage('code', { code: typed, mark: attempt.mark, email: person.email });
   }
   const token = secret();
-  const signedIn = await directory.signIn(person, await hash(token));
+  const signedIn = await directory.signIn(person.sub, await hash(token), roomFor(env));
   if (signedIn === 'full') return messagePage('full');
   const response = new Response(null, {
     status: 303,
@@ -217,22 +232,43 @@ const entered = (token: string, email: string) => [
 
 export function mayEnter(email: string, env: Pick<Env, 'SIGN_IN' | 'ALLOWED_EMAILS'>): boolean {
   if (env.SIGN_IN === 'everyone') return true;
-  const listed = (env.ALLOWED_EMAILS ?? '').split(',').map((one) => one.trim().toLowerCase());
-  return email !== '' && listed.includes(email.toLowerCase());
+  return listedIn(env).includes(email.toLowerCase());
 }
 
-async function code(request: Request, { directory }: Site, body: Record<string, unknown>) {
+/**
+ * While only listed people may sign in, there is one account for each: another Google account that
+ * comes to have a listed address (they can change hands) finds no room.
+ */
+const listedIn = (env: Pick<Env, 'ALLOWED_EMAILS'>) =>
+  (env.ALLOWED_EMAILS ?? '')
+    .split(',')
+    .map((one) => one.trim().toLowerCase())
+    .filter((one) => one !== '');
+const roomFor = (env: Env) =>
+  env.SIGN_IN === 'everyone' ? MAX_ACCOUNTS : new Set(listedIn(env)).size;
+
+async function code(request: Request, { directory, env }: Site, body: Record<string, unknown>) {
   const own = cookieOf(request, ATTEMPT);
   const typed = typeof body.code === 'string' ? body.code.replace(/\s/g, '') : '';
   if (own === null) return json(410, { error: 'over' });
   // A slip of the finger does not cost one of the tries.
   if (!/^\d{8}$/.test(typed)) return json(400, { error: 'digits' });
-  const token = secret();
-  const answer = await directory.redeemCode(await hash(own), await hash(typed), await hash(token));
-  if (answer === 'full') return json(507, { error: 'full' }, [cookie(ATTEMPT, '', 0)]);
+  const answer = await directory.redeemCode(await hash(own), await hash(typed));
   if (answer.result === 'over') return json(410, { error: 'over' }, [cookie(ATTEMPT, '', 0)]);
   if (answer.result === 'wrong') return json(403, { error: 'wrong', left: answer.left });
-  return json(200, { accountId: answer.accountId }, entered(token, answer.email));
+  return json(200, { email: await unseal(answer.sealedEmail, env.GOOGLE_CLIENT_SECRET) });
+}
+
+/** The app has shown whose account it is, and the reader said yes. */
+async function confirm(request: Request, { directory, env }: Site) {
+  const own = cookieOf(request, ATTEMPT);
+  if (own === null) return json(410, { error: 'over' });
+  const token = secret();
+  const answer = await directory.confirm(await hash(own), await hash(token), roomFor(env));
+  const done = cookie(ATTEMPT, '', 0);
+  if (answer === 'over') return json(410, { error: 'over' }, [done]);
+  if (answer === 'full') return json(507, { error: 'full' }, [done]);
+  return json(200, { accountId: answer.accountId }, [cookie(SESSION, token, SESSION_MS), done]);
 }
 
 async function session(request: Request, { directory }: Site) {

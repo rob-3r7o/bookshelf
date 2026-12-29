@@ -53,9 +53,11 @@ beforeEach(() => {
 /** A browser with its cookies. */
 class Browser {
   readonly jar = new Map<string, string>();
+  private readonly until = new Map<string, number>();
 
   async send(path: string, init: RequestInit & { origin?: string | null } = {}) {
     const headers = new Headers(init.headers);
+    for (const [name, end] of this.until) if (end <= now) this.jar.delete(name);
     if (this.jar.size)
       headers.set('Cookie', [...this.jar].map(([name, value]) => `${name}=${value}`).join('; '));
     if (init.method === 'POST') {
@@ -72,7 +74,10 @@ class Browser {
       expect(line).toContain('; Path=/; Secure;');
       const [, name = '', value = ''] = /^([^=]+)=([^;]*)/.exec(line) ?? [];
       if (/Max-Age=0$/.test(line)) this.jar.delete(name);
-      else this.jar.set(name, value);
+      else {
+        this.jar.set(name, value);
+        this.until.set(name, now + Number(/Max-Age=(\d+)/.exec(line)?.[1]) * 1000);
+      }
     }
     return response;
   }
@@ -134,12 +139,13 @@ describe('in one browser', () => {
     expect(await browser.account()).toBeNull();
   });
 
-  test('the same person gets the same account, another one another', async () => {
+  test('the same person gets the same account; one account for each listed address', async () => {
     const accounts: (string | null)[] = [];
     for (const [sub, email] of [
       ['1001', 'ann@example.com'],
       ['1001', 'bob@example.com'],
       ['1002', 'ann@example.com'],
+      ['1003', 'ann@example.com'],
     ]) {
       claims = { sub, email, email_verified: true };
       const browser = new Browser();
@@ -149,6 +155,9 @@ describe('in one browser', () => {
     expect(accounts[0]).not.toBeNull();
     expect(accounts[1]).toBe(accounts[0]);
     expect(accounts[2]).not.toBe(accounts[0]);
+    expect(accounts[2]).not.toBeNull();
+    // Two are listed and two are there: a third Google account does not get in with a listed address.
+    expect(accounts[3]).toBeNull();
   });
 
   test('sign out everywhere ends the other devices of this account only', async () => {
@@ -187,13 +196,21 @@ describe('the return opens in another browser (installed iPhone app)', () => {
 
   test('nobody is signed in until the code is typed where it began', async () => {
     const { app, safari, page, mark, code } = await both();
+    const attempt = app.jar.get('__Host-bookshelf-attempt') ?? '';
+    expect(JSON.stringify(db.prepare('SELECT * FROM attempts').all())).not.toContain('ann@');
     expect(code).toMatch(/^\d{4} \d{4}$/);
     expect(page).toContain(mark);
     expect(page).toContain('ann@example.com');
     expect(await safari.account()).toBeNull();
     expect(await app.account()).toBeNull();
     expect((await new Browser().post('/api/auth/code', { code })).status).toBe(410);
-    expect((await app.post('/api/auth/code', { code })).status).toBe(200);
+    expect((await app.post('/api/auth/confirm')).status).toBe(410);
+    app.jar.set('__Host-bookshelf-attempt', attempt);
+    const right = await app.post('/api/auth/code', { code });
+    expect(await right.json()).toEqual({ email: 'ann@example.com' });
+    // Not before the reader has seen whose account it is and said yes.
+    expect(await app.account()).toBeNull();
+    expect((await app.post('/api/auth/confirm')).status).toBe(200);
     expect(await app.account()).not.toBeNull();
     expect(await safari.account()).toBeNull();
   });
@@ -211,6 +228,17 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     now += CODE_MS + 1;
     expect((await second.app.post('/api/auth/code', { code: second.code })).status).toBe(410);
     expect(db.prepare('SELECT * FROM attempts').all()).toEqual([]);
+  });
+
+  test('a return at the last moment leaves the whole two minutes', async () => {
+    const [app, safari] = [new Browser(), new Browser()];
+    const { back } = await app.start();
+    now += ATTEMPT_MS - 1000;
+    const code = codeOn(await (await safari.send(back)).text());
+    now += CODE_MS - 1000;
+    expect((await app.post('/api/auth/code', { code })).status).toBe(200);
+    now += CODE_MS - 1000;
+    expect((await app.post('/api/auth/confirm')).status).toBe(200);
   });
 
   test('five wrong codes end it; a typing slip does not count', async () => {
@@ -301,6 +329,7 @@ describe('what must not work', () => {
         .status,
     ).toBe(415);
     expect((await browser.post('/api/auth/start', { a: 'x'.repeat(2000) })).status).toBe(400);
+    expect((await browser.post('/api/auth/start', { a: 'é'.repeat(600) })).status).toBe(400);
     expect((await browser.send('/api/auth/start')).status).toBe(404);
     expect((await browser.send('https://abc.books.example/api/auth/session')).status).toBe(404);
     env = { ...env, GOOGLE_CLIENT_SECRET: undefined };
@@ -311,13 +340,20 @@ describe('what must not work', () => {
     const browser = new Browser();
     for (let i = 0; i < MAX_ATTEMPTS_PER_ADDRESS; i++) await browser.start();
     expect((await browser.post('/api/auth/start')).status).toBe(429);
+    // Cloudflare puts the Directory to sleep and wakes a new one: the count is still there.
+    directory = new DirectoryCore(
+      (query, ...values) => db.prepare(query).all(...values),
+      () => now,
+    );
+    expect((await browser.post('/api/auth/start')).status).toBe(429);
     now += ATTEMPT_MS + 1;
+    env.SIGN_IN = 'everyone';
     for (let i = 0; i < MAX_ACCOUNTS; i++)
-      expect(directory.signIn({ sub: `s${i}`, email: '' }, `t${i}`)).not.toBe('full');
+      expect(directory.signIn(`s${i}`, `t${i}`, MAX_ACCOUNTS)).not.toBe('full');
     claims.nonce = undefined;
     expect((await browser.send((await browser.start()).back)).status).toBe(507);
     // Who has an account still gets in.
-    expect(directory.signIn({ sub: 's1', email: '' }, 'more')).not.toBe('full');
+    expect(directory.signIn('s1', 'more', MAX_ACCOUNTS)).not.toBe('full');
   });
 });
 

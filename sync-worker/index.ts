@@ -13,8 +13,8 @@ export class Directory extends DurableObject implements DirectoryApi {
     );
   }
 
-  async startAttempt(attempt: NewAttempt, address: string) {
-    const answer = this.core.startAttempt(attempt, address);
+  async startAttempt(attempt: NewAttempt, addressHash: string) {
+    const answer = this.core.startAttempt(attempt, addressHash);
     await this.planSweep();
     return answer;
   }
@@ -23,8 +23,8 @@ export class Directory extends DurableObject implements DirectoryApi {
     return Promise.resolve(this.core.claimAttempt(stateHash));
   }
 
-  signIn(person: Person, tokenHash: string) {
-    return Promise.resolve(this.core.signIn(person, tokenHash));
+  signIn(sub: string, tokenHash: string, room: number) {
+    return Promise.resolve(this.core.signIn(sub, tokenHash, room));
   }
 
   async waitForCode(stateHash: string, person: Person, codeHash: string) {
@@ -32,8 +32,12 @@ export class Directory extends DurableObject implements DirectoryApi {
     await this.planSweep();
   }
 
-  redeemCode(secretHash: string, codeHash: string, tokenHash: string) {
-    return Promise.resolve(this.core.redeemCode(secretHash, codeHash, tokenHash));
+  redeemCode(secretHash: string, codeHash: string) {
+    return Promise.resolve(this.core.redeemCode(secretHash, codeHash));
+  }
+
+  confirm(secretHash: string, tokenHash: string, room: number) {
+    return Promise.resolve(this.core.confirm(secretHash, tokenHash, room));
   }
 
   session(tokenHash: string) {

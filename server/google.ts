@@ -1,6 +1,11 @@
 // "Sign in with Google": the authorization code flow with PKCE, state and nonce.
 import { createRemoteJWKSet, customFetch, jwtVerify } from 'jose';
-import type { Person } from './protocol.ts';
+
+export interface GooglePerson {
+  /** Google's number for the account; an email address can change hands, this cannot. */
+  sub: string;
+  email: string;
+}
 
 export interface Google {
   issuer: string;
@@ -38,7 +43,7 @@ export async function personFrom(
     redirect: string;
   },
   fetcher: typeof fetch = (input, init) => fetch(input, init),
-): Promise<Person | null> {
+): Promise<GooglePerson | null> {
   const response = await fetcher(google.token, {
     method: 'POST',
     redirect: 'manual',
