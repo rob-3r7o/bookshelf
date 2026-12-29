@@ -7,7 +7,7 @@ import { useContext, useEffect } from 'react';
 import { useLocation, useNavigate, useRouteError } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { AppStoresContext } from './app-stores';
-import { reloadOnce } from './reload-once';
+import { jobsRunning, reloadOnce } from './reload-once';
 import { ScreenAppBar } from './screen-app-bar';
 import { DialogLoadError, ScreenLoadError } from './screen-load-error';
 
@@ -21,15 +21,7 @@ export function ScreenError() {
   useEffect(() => {
     if (!(error instanceof ScreenLoadError)) return undefined;
     let shown = true;
-    const busy = () => {
-      const covers = stores?.missingCovers.getState().phase;
-      return (
-        stores?.jobs.getState().job != null ||
-        covers === 'running' ||
-        covers === 'waiting' ||
-        covers === 'rate-limited'
-      );
-    };
+    const busy = () => jobsRunning(stores);
     if (!busy()) void reloadOnce(() => shown && !busy());
     return () => {
       shown = false;

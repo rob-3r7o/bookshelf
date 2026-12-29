@@ -89,7 +89,7 @@ describe('list card content', () => {
     expect(card.getByText('Pub House, 1999')).toBeTruthy();
     expect(card.getByTitle('Favourite')).toBeTruthy();
     expect(card.getByTitle('Audiobook')).toBeTruthy();
-    expect(card.getByRole('img', { name: '4.5 Stars' })).toBeTruthy();
+    expect(card.getByRole('img', { name: '4.5 out of 5' })).toBeTruthy();
   });
 
   it('has one link to the book, named by the title', () => {
@@ -100,12 +100,12 @@ describe('list card content', () => {
   it('shows the rating as a number when the rating type says so', () => {
     renderCollection({ books: [book] }, (s) => s.ratingType.getState().change(RatingType.number));
     expect(screen.getByTestId('rating-number').textContent).toBe('4.5');
-    expect(screen.queryByRole('img', { name: /Stars/ })).toBeNull();
+    expect(screen.queryByTestId('rating-stars')).toBeNull();
   });
 
   it('shows a rating only for finished books', () => {
     renderCollection({ books: [makeBook(1, { status: BookStatus.inProgress, rating: 40 })] });
-    expect(screen.queryByRole('img', { name: /Stars/ })).toBeNull();
+    expect(screen.queryByRole('img', { name: /out of 5|Not rated/ })).toBeNull();
   });
 
   it('hides format and favourite icons per the display settings', () => {

@@ -1,11 +1,9 @@
 // P5B-4: in a right-to-left page the left and right arrows follow what is drawn.
-import { Rating } from '@mui/material';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { useState } from 'react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { OLSearchType } from '../../src/core/constants/enums/ol-search-type';
 import type { OlSearchTypeChoice } from '../../src/ui/app-shell/routes';
-import { ratingKeyDown } from '../../src/ui/common/rating-keys';
 import { isolate } from '../../src/ui/common/rtl';
 import { SearchTypeChips } from '../../src/ui/search-ol-screen/search-type-chips';
 
@@ -41,29 +39,6 @@ describe.each([
     expect(checked()).toBe('ol-type-author');
     press('ArrowUp');
     expect(checked()).toBe('ol-type-title');
-  });
-
-  it('go from "no rating" to the first star with the forward arrow', () => {
-    document.documentElement.dir = dir;
-    function Stars() {
-      const [stars, setStars] = useState<number | null>(null);
-      return (
-        <Rating
-          name="r"
-          value={stars}
-          precision={0.5}
-          onChange={(_, value) => setStars(value)}
-          onKeyDown={ratingKeyDown(0.5, setStars)}
-        />
-      );
-    }
-    const { container } = render(<Stars />);
-    const radio = (value: string) =>
-      container.querySelector<HTMLInputElement>(`input[value="${value}"]`)!;
-    radio('').focus();
-    expect(fireEvent.keyDown(radio(''), { key: back })).toBe(true);
-    fireEvent.keyDown(radio(''), { key: forward });
-    expect(radio('0.5').checked).toBe(true);
   });
 });
 

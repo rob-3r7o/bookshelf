@@ -126,9 +126,9 @@ describe('parseBookwyrmCsv: synthetic export', () => {
     expect(b.readings).toEqual([]);
   });
 
-  it('stopped-reading: unfinished, the stopped date is the finish date, 2.25 stars -> 25', () => {
+  it('stopped-reading: unfinished, the stopped date is the finish date, 2.25 stars -> 23', () => {
     const b = books[3]!;
-    expect(b).toMatchObject({ status: BookStatus.unfinished, rating: 25, isbn: '9780000000132' });
+    expect(b).toMatchObject({ status: BookStatus.unfinished, rating: 23, isbn: '9780000000132' });
     expect(readings(b)).toEqual([['2024-02-10T00:00:00.000Z', '2024-03-01T00:00:00.000Z']]);
   });
 
@@ -275,15 +275,15 @@ describe('field rules', () => {
     expect(isbn('', ' 978 ')).toBe(' 978 ');
   });
 
-  it('rating: 0 and empty are null; (x * 2).round() * 5', () => {
+  it('rating: 0 and empty are null; others in tenths, half up', () => {
     const rating = (v: string) => book({ rating: v }).rating;
     expect(rating('4.00')).toBe(40);
     expect(rating('4.50')).toBe(45);
-    expect(rating('3.75')).toBe(40);
+    expect(rating('3.75')).toBe(38);
     expect(rating('0.00')).toBeNull();
     expect(rating('')).toBeNull();
     expect(rating('five')).toBeNull();
-    expect(rating('-0.25')).toBe(-5);
+    expect(rating('-0.25')).toBeNull();
   });
 
   it('NaN and Infinity ratings skip the row', () => {
@@ -457,7 +457,7 @@ describe('importBookwyrmCsv', () => {
     const stored = await repo.getAllBooks();
     expect(stored.find((b) => b.title === 'The Unfinished Hour')).toMatchObject({
       status: BookStatus.unfinished,
-      rating: 25,
+      rating: 23,
     });
     // UTC timestamps survive the database round trip.
     expect(stored[0]!.dateAdded.toIso8601String()).toBe('2023-12-30T10:11:12.345678Z');

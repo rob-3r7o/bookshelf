@@ -137,7 +137,7 @@ licences are in Settings.
   otherwise. The last import can be undone for 30 days: its books are removed, except those you have
   changed since or given a cover of your own.
 - **Appearance.** Light, dark or system theme, AMOLED black, an accent colour, 15 fonts and the
-  rating as stars or a number. A font is downloaded when you choose it, then works offline.
+  rating as stars or a number. Ratings go from 0.1 to 5 stars, in tenths. A font is downloaded when you choose it, then works offline.
 - **Missing covers.** Downloaded from Open Library, by edition when the book has one, else by ISBN.
   Open Library allows about 100 requests by ISBN every 5 minutes, so a large library takes a while:
   the app waits and continues by itself while it is open. A switch, off by default, also asks Amazon,

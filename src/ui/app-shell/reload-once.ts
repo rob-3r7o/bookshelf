@@ -1,5 +1,7 @@
 // After an update the files of the version still open in a tab are gone from the server, and its
 // offline copy has been replaced: only a reload helps (P6-5).
+import type { AppStores } from './app-stores';
+
 const KEY = 'bookshelf:reloaded-at';
 const AGAIN_AFTER_MS = 5 * 60_000;
 
@@ -9,6 +11,17 @@ const appIsReachable = () =>
     (response) => response.ok,
     () => false,
   );
+
+/** A restore, an import or covers on the way: a reload would cut it off. */
+export function jobsRunning(stores: AppStores | null): boolean {
+  const covers = stores?.missingCovers.getState().phase;
+  return (
+    stores?.jobs.getState().job != null ||
+    covers === 'running' ||
+    covers === 'waiting' ||
+    covers === 'rate-limited'
+  );
+}
 
 /**
  * Reloads the page if the app can be loaded, unless that was tried a moment ago (then an update is

@@ -114,6 +114,18 @@ describe('computeStatistics', () => {
     }
   });
 
+  it('gives the same average rating whatever the order of the books', () => {
+    const ratings = [31, 31, 31, 33];
+    const readings = [read('2026-01-02')];
+    const averages = ratings.map((_, turn) => {
+      const order = [...ratings.slice(turn), ...ratings.slice(0, turn)];
+      const result = computeStatistics(order.map((rating, i) => book(i + 1, { rating, readings })));
+      return [result.all, statisticsForYear(result, 2026)].map((p) => p.metrics.averageRating);
+    });
+    for (const both of averages)
+      for (const average of both) expect(average).toEqual({ sum: 12.6, count: 4, value: 3.1 });
+  });
+
   it('places books and pages in the exact month and format across years', () => {
     const result = computeStatistics([
       book(1, {

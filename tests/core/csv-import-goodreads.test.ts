@@ -148,7 +148,7 @@ describe('parseGoodreadsCsv: synthetic export', () => {
   it('3: to-read, only the 10-digit ISBN, 3.75 stars, audiobook', () => {
     expect(plain(result.books[2]!)).toMatchObject({
       isbn: '0306406152',
-      rating: 40,
+      rating: 38,
       status: BookStatus.forLater,
       tags: null,
       bookFormat: BookFormat.audiobook,
@@ -173,7 +173,7 @@ describe('parseGoodreadsCsv: synthetic export', () => {
     expect(plain(result.books[4]!)).toMatchObject({
       title: 'Odd, Unquoted "Binding" Tales',
       publisher: 'Press, Ltd.',
-      rating: 45, // 4.4 * 2 = 8.8 -> 9
+      rating: 44,
       status: BookStatus.read,
       tags: 'read|||||shelf-a|||||shelf-a', // List.remove drops one element per name
       bookFormat: BookFormat.paperback,
@@ -274,17 +274,17 @@ describe('field rules', () => {
     expect(only({ Author: '', 'Additional Authors': 'B' }).books[0]!.author).toBe(', B');
   });
 
-  it('rating: 0 and empty are null; others (x * 2).round() * 5', () => {
+  it('rating: 0 and empty are null; others in tenths, half up', () => {
     const rating = (v: string) => only({ 'My Rating': v }).books[0]!.rating;
     expect(rating('0')).toBeNull();
     expect(rating('0.0')).toBeNull();
     expect(rating('')).toBeNull();
     expect(rating('x')).toBeNull();
     expect(rating('5')).toBe(50);
-    expect(rating('3.75')).toBe(40);
-    expect(rating('3.74')).toBe(35);
-    expect(rating('0.25')).toBe(5);
-    expect(rating('-0.25')).toBe(-5);
+    expect(rating('3.75')).toBe(38);
+    expect(rating('3.74')).toBe(37);
+    expect(rating('0.25')).toBe(3);
+    expect(rating('-0.25')).toBeNull();
     expect(rating(' 4 ')).toBe(40);
   });
 

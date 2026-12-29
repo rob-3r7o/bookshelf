@@ -111,10 +111,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_missing_body:
     "Il a été supprimé pendant que vous le modifiiez. Vos modifications sont toujours sur cette page, vous pouvez donc copier ce qu'il vous faut.",
   bookshelf_status_label: 'Statut',
-  bookshelf_rating_star: '1 étoile',
-  bookshelf_rating_stars: '{} étoiles',
+  bookshelf_rating_of_five: '{} sur 5',
   bookshelf_rating_none: 'Aucune note',
-  bookshelf_clear_rating: 'Effacer la note',
   bookshelf_reading_heading: 'Lecture {}',
   bookshelf_remove_reading: 'Retirer la lecture {}',
   bookshelf_clear_named: 'Effacer le champ «\u00a0{}\u00a0»',
@@ -809,4 +807,16 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_discover_shelf_start: 'Pour bien commencer',
   bookshelf_discover_updated: 'Suggestions mises à jour',
   bookshelf_discover_shelf_start_new: 'Nouveautés',
+  // The control that sets a rating, in tenths of a star (rating.ts).
+  bookshelf_rating_optional: 'Votre note (facultative)',
+  bookshelf_rating_field: 'Note sur 5',
+  bookshelf_rating_decrease: 'Diminuer la note de 0,1',
+  bookshelf_rating_increase: 'Augmenter la note de 0,1',
+  bookshelf_rating_clear_short: 'Effacer',
+  bookshelf_clear_rating: 'Effacer la note',
+  bookshelf_rating_reset: 'Réinitialiser',
+  bookshelf_rating_reset_choice: 'Réinitialiser le choix de la note',
+  bookshelf_rating_wrong: 'Saisissez une note de 0,1 à 5, avec une seule décimale au plus.',
+  bookshelf_rating_previous:
+    'Note précédente\u00a0: {}. Si vous ignorez cette étape, elle est conservée.',
 };

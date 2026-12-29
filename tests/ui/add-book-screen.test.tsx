@@ -131,6 +131,14 @@ const type = (label: string, value: string) =>
   fireEvent.change(field(label), { target: { value } });
 const click = (name: string) => fireEvent.click(screen.getByRole('button', { name }));
 const save = () => fireEvent.click(screen.getByTestId('save-button'));
+const ratingField = () =>
+  screen.getByRole<HTMLInputElement>('textbox', { name: 'Rating out of 5' });
+/** Types a rating; with `confirm`, Enter counts it at once. */
+const rate = (text: string, confirm = true) => {
+  act(() => ratingField().focus());
+  fireEvent.change(ratingField(), { target: { value: text } });
+  if (confirm) fireEvent.keyDown(ratingField(), { key: 'Enter' });
+};
 const form = () => screen.findByTestId('book-form');
 
 describe('new book', () => {
@@ -161,7 +169,7 @@ describe('new book', () => {
     type('Enter the subtitle', 'x');
     type('Enter the subtitle', ''); // typed and cleared again: null, not ''
     fireEvent.click(screen.getByRole('radio', { name: 'Finished' }));
-    fireEvent.click(screen.getByLabelText('4.5 Stars'));
+    rate('4.5');
     save();
     await screen.findByTestId('book-page');
     expect(router.state.location.pathname).toBe('/book/1');
@@ -336,6 +344,56 @@ describe('fields', () => {
 });
 
 describe('status and rating', () => {
+  it('stores a rating typed with a comma, also when saved from the field itself', async () => {
+    const { repo } = await setup([{ status: BookStatus.read, rating: 35 }], {
+      path: '/book/1/edit',
+    });
+    await form();
+    expect(ratingField().value).toBe('3.5');
+    rate('3,7', false);
+    fireEvent.keyDown(ratingField(), { key: 'Enter', ctrlKey: true });
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).rating).toBe(37);
+  });
+
+  it('saves nothing while the typed rating is wrong: not by Save, not by Ctrl+Enter', async () => {
+    const { repo } = await setup([{ status: BookStatus.read, rating: 35 }], {
+      path: '/book/1/edit',
+    });
+    await form();
+    type('Enter the title', 'Changed');
+    rate('37', false);
+    for (const press of [
+      save,
+      () => fireEvent.click(screen.getByTestId('save-button-bottom')),
+      () => fireEvent.keyDown(field('Enter the title'), { key: 'Enter', ctrlKey: true }),
+    ]) {
+      act(() => field('Enter the title').focus());
+      press();
+      expect(document.activeElement).toBe(ratingField());
+    }
+    expect(screen.getByRole('alert').textContent).toContain('from 0.1 to 5');
+    await new Promise((r) => setTimeout(r, 50));
+    expect((await stored(repo)).rating).toBe(35);
+    expect(screen.queryByTestId('book-page')).toBeNull();
+    rate('2');
+    save();
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'Changed', rating: 20 });
+  });
+
+  it('drops the wrong text with the rating bar: the book is saved without it', async () => {
+    const { repo } = await setup([{ status: BookStatus.read, rating: 35 }], {
+      path: '/book/1/edit',
+    });
+    await form();
+    rate('37');
+    fireEvent.click(screen.getByRole('radio', { name: 'For later' }));
+    save();
+    await screen.findByTestId('book-page');
+    expect((await stored(repo)).rating).toBe(35);
+  });
+
   it('shows the rating bar for finished books only, and the rating can be cleared', async () => {
     const { repo } = await setup([{ status: BookStatus.read, rating: 35 }], {
       path: '/book/1/edit',
@@ -1015,6 +1073,18 @@ describe('conflicts (contract 3)', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Keep editing' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(field('Enter the title').value).toBe('Mine');
+    expect(screen.queryByTestId('book-page')).toBeNull();
+  });
+
+  it('Overwrite saves nothing while a typed rating is wrong: the dialog gives way', async () => {
+    const { repo, dialog } = await conflicted();
+    fireEvent.click(screen.getByRole('radio', { name: 'Finished', hidden: true }));
+    fireEvent.change(screen.getByRole('textbox', { name: 'Rating out of 5', hidden: true }), {
+      target: { value: '37' },
+    });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Overwrite' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await stored(repo)).toMatchObject({ title: 'Theirs' });
     expect(screen.queryByTestId('book-page')).toBeNull();
   });
 

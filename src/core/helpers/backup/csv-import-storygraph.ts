@@ -34,7 +34,7 @@ import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
 import { dartTrim } from '../dart-string';
-import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
+import { dartDoubleTryParse, dartIntTryParse } from '../csv/dart-number';
 import { htmlFragmentText } from '../html-text';
 import {
   CsvImportError,
@@ -47,6 +47,7 @@ import {
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
+  ratingTenths,
 } from './csv-import-common';
 import { runAtOnce } from '../in-slices';
 
@@ -191,9 +192,9 @@ function getISBN(i: number, csv: string[][]): string | null {
 }
 
 function getRating(i: number, csv: string[][]): number | null {
-  // 5, 4.0, 3.75: the app supports only half stars. NaN/Infinity make round() throw (row skipped).
+  // 5, 4.0, 3.75: to tenths of a star. NaN/Infinity make round() throw (row skipped).
   const rating = dartDoubleTryParse(getField(i, csv, 'Star Rating'));
-  return rating !== null && rating !== 0 ? dartRound(rating * 2) * 5 : null;
+  return rating !== null && rating !== 0 ? ratingTenths(rating) : null;
 }
 
 function getMyReview(i: number, csv: string[][]): string | null {

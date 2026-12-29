@@ -27,7 +27,7 @@ import { DartDateTime } from '../../../model/dart-date-time';
 import { Reading } from '../../../model/reading';
 import type { Repository } from '../../../resources/repository';
 import type { CsvRecords } from '../csv/csv';
-import { dartDoubleTryParse, dartIntTryParse, dartRound } from '../csv/dart-number';
+import { dartDoubleTryParse, dartIntTryParse } from '../csv/dart-number';
 import { runAtOnce } from '../in-slices';
 import {
   decodeCsvBytes,
@@ -39,6 +39,7 @@ import {
   type CsvParseOptions,
   type CsvParseResult,
   type SkippedRow,
+  ratingTenths,
 } from './csv-import-common';
 
 const BOM = String.fromCharCode(0xfeff); // U+FEFF
@@ -189,14 +190,14 @@ function getReadingDates(i: number, csv: string[][]): Reading[] {
 }
 
 /**
- * Dart `(rating * 2).round() * 5` on `double.tryParse`: 4.5 -> 45. NaN/Infinity make `round()`
+ * `double.tryParse`, then to tenths of a star: 4.5 -> 45, and 0 stays 0. NaN/Infinity make `round()`
  * throw, which skips the row.
  */
 function getRating(i: number, csv: string[][], decimalComma: boolean): number | null {
   const value = cell(i, csv, 'rating');
   const rating = dartDoubleTryParse(decimalComma ? value.replace(',', '.') : value);
   if (rating === null) return null;
-  return dartRound(rating * 2) * 5;
+  return ratingTenths(rating);
 }
 
 function getIntField(i: number, csv: string[][], field: string): number | null {

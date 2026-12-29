@@ -161,7 +161,7 @@ describe('undoing an import', () => {
 
   it.each<[string, (repo: Repository, id: number) => Promise<unknown>]>([
     ['the title', (repo, id) => saveInForm(repo, id, (f) => f.setTitle('Other'))],
-    ['the rating', (repo, id) => saveInForm(repo, id, (f) => f.setRating(4))],
+    ['the rating', (repo, id) => saveInForm(repo, id, (f) => f.setRating(37))],
     ['the tags', (repo, id) => saveInForm(repo, id, (f) => f.addTag('new'))],
     ['the readings', (repo, id) => saveInForm(repo, id, (f) => f.addReading())],
     ['favourite', toggleFavourite],

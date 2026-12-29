@@ -92,7 +92,7 @@ describe('new book and duplicate sources', () => {
 });
 
 describe('edit draft (edit_book_cubit.dart)', () => {
-  it('setters follow Dart: empty text → null except title/author; pages int.parse; rating stars×10', () => {
+  it('setters follow Dart: empty text → null except title/author; pages int.parse; rating in tenths as given', () => {
     const draft = createEditBookDraft({
       kind: 'new',
       book: newBookDraftSource(BookStatus.read, BookFormat.paperback, clock),
@@ -103,7 +103,7 @@ describe('edit draft (edit_book_cubit.dart)', () => {
     s.setPublisher('');
     s.setPages('');
     s.setPublicationYear('x');
-    s.setRating(4.5);
+    s.setRating(37);
     s.setISBN('');
     const b = draft.getState().draft;
     expect([
@@ -114,7 +114,7 @@ describe('edit draft (edit_book_cubit.dart)', () => {
       b.publicationYear,
       b.rating,
       b.isbn,
-    ]).toEqual(['', null, null, null, null, 45, null]);
+    ]).toEqual(['', null, null, null, null, 37, null]);
     s.setPages('12');
     expect(draft.getState().draft.pages).toBe(12);
     expect(draft.getState().dirty).toBe(true);

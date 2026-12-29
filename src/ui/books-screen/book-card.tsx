@@ -11,9 +11,8 @@
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import HeadphonesIcon from '@mui/icons-material/Headphones';
 import MenuBookIcon from '@mui/icons-material/MenuBook';
-import StarIcon from '@mui/icons-material/Star';
 import TabletMacIcon from '@mui/icons-material/TabletMac';
-import { Box, Checkbox, Chip, Rating, Typography } from '@mui/material';
+import { Box, Checkbox, Chip, Typography } from '@mui/material';
 import { memo, type KeyboardEvent, type MouseEvent } from 'react';
 import { Link } from 'react-router';
 import { BookFormat } from '../../core/constants/enums/book-format';
@@ -29,8 +28,8 @@ import { sortAttribute, type SortAttribute } from '../../logic/sort/sort-attribu
 import { TAG_SEPARATOR, type Book } from '../../model/book';
 import { paths } from '../app-shell/routes';
 import { BookCover } from './book-cover';
-import { ratingLabels } from '../common/rating-labels';
 import { ProgressLine } from '../common/progress-line';
+import { RatingView } from '../common/rating-view';
 import { seriesText } from '../common/series-text';
 
 export interface BookCardHandlers {
@@ -106,37 +105,6 @@ function FormatIcon({ format, size }: { format: BookFormat; size: number }) {
     default:
       return <MenuBookIcon sx={sx} titleAccess={t('book_format_paperback')} />;
   }
-}
-
-/** Stored ratings are 0..50; shown as 0..5 in half steps (Dart `rating / 10`). */
-function RatingView({
-  rating,
-  type,
-  size,
-}: {
-  rating: number | null;
-  type: RatingType;
-  size: number;
-}) {
-  const stars = rating === null ? 0 : rating / 10;
-  if (type === RatingType.number) {
-    return (
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5 }} data-testid="rating-number">
-        <Typography variant="body2">{rating === null ? '0' : stars.toFixed(1)}</Typography>
-        <StarIcon sx={{ fontSize: size - 2, color: 'primary.main' }} />
-      </Box>
-    );
-  }
-  return (
-    <Rating
-      {...ratingLabels()}
-      value={stars}
-      precision={0.5}
-      readOnly
-      sx={{ fontSize: size + 2, color: 'primary.main' }}
-      emptyIcon={<StarIcon fontSize="inherit" sx={{ color: 'action.disabledBackground' }} />}
-    />
-  );
 }
 
 function sortedTags(book: Book): string[] {
@@ -359,7 +327,7 @@ function BookCardImpl(props: BookCardProps) {
                   <RatingView
                     rating={book.rating}
                     type={props.ratingType}
-                    size={compact ? 16 : 18}
+                    size={compact ? 18 : 20}
                   />
                 ) : (
                   <span />

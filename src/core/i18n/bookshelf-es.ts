@@ -111,10 +111,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_missing_body:
     'Se ha eliminado mientras lo editabas. Tus cambios siguen en esta página, así que puedes copiar lo que necesites.',
   bookshelf_status_label: 'Estado',
-  bookshelf_rating_star: '1 estrella',
-  bookshelf_rating_stars: '{} estrellas',
-  bookshelf_rating_none: 'Sin calificación',
-  bookshelf_clear_rating: 'Quitar calificación',
+  bookshelf_rating_of_five: '{} de 5',
+  bookshelf_rating_none: 'Sin valorar',
   bookshelf_reading_heading: 'Lectura {}',
   bookshelf_remove_reading: 'Quitar lectura {}',
   bookshelf_clear_named: 'Borrar: {}',
@@ -799,4 +797,15 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_discover_shelf_start: 'Para empezar bien',
   bookshelf_discover_updated: 'Sugerencias actualizadas',
   bookshelf_discover_shelf_start_new: 'Novedades',
+  // The control that sets a rating, in tenths of a star (rating.ts).
+  bookshelf_rating_optional: 'Tu valoración (opcional)',
+  bookshelf_rating_field: 'Valoración sobre 5',
+  bookshelf_rating_decrease: 'Bajar la valoración 0,1',
+  bookshelf_rating_increase: 'Subir la valoración 0,1',
+  bookshelf_rating_clear_short: 'Quitar',
+  bookshelf_clear_rating: 'Quitar valoración',
+  bookshelf_rating_reset: 'Restablecer',
+  bookshelf_rating_reset_choice: 'Restablecer la valoración elegida',
+  bookshelf_rating_wrong: 'Escribe una valoración de 0,1 a 5, con un decimal como máximo.',
+  bookshelf_rating_previous: 'Valoración anterior: {}. Si la omites, se mantiene.',
 };

@@ -1,5 +1,6 @@
 // Shared by the CSV importers (not a Dart file): what each Dart `csv_import_*.dart` does inline.
 import type { Book } from '../../../model/book';
+import { dartRound } from '../csv/dart-number';
 import { decodeCsvRecords, type CsvDecodeOptions, type CsvRecords } from '../csv/csv';
 import { BOOK_SEPARATOR } from './backup-general';
 
@@ -62,6 +63,16 @@ export function storable(book: Book): Book {
 /** The cell of `column` in `row`, trimmed; '' when there is none. To name a row by its title. */
 export function readableCell(csv: string[][], row: number, column: string): string {
   return csv[row]?.[csv[0]?.indexOf(column) ?? -1]?.trim() ?? '';
+}
+
+/**
+ * A rating in stars as stored: tenths, half up (4.25 -> 43). Dart rounds to half stars, but a rating
+ * here can be 3.7. Outside 0 to 5 it is no rating of ours. NaN and Infinity throw like Dart's
+ * `round()`, which skips the row.
+ */
+export function ratingTenths(stars: number): number | null {
+  if (Number.isFinite(stars) && (stars < 0 || stars > 5)) return null;
+  return dartRound(stars * 10);
 }
 
 export function skippedRow(row: number, e: unknown, title = ''): SkippedRow {
