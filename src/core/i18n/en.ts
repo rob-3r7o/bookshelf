@@ -15,6 +15,7 @@ import type { RatingTexts } from './rating';
 import type { MergeTexts } from './merge';
 import type { SaveFileTexts } from './save-file';
 import type { ShareCoverTexts } from './share-cover';
+import type { SyncTexts } from './sync';
 
 export const en = {
   // Home shell
@@ -891,7 +892,9 @@ export type BookshelfTexts = {
   readonly [K in keyof SaveFileTexts]: string;
 } & { readonly [K in keyof RatingTexts]: string } & {
   readonly [K in keyof AccountTexts]: string;
-} & { readonly [K in keyof MergeTexts]: string } & Texts;
+} & { readonly [K in keyof MergeTexts]: string } & {
+  readonly [K in keyof SyncTexts]: string;
+} & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;

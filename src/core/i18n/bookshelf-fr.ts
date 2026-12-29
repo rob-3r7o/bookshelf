@@ -827,7 +827,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account: 'Compte',
   bookshelf_privacy: 'Confidentialité',
   bookshelf_account_optional:
-    'Le compte est facultatif : Bookshelf fonctionne sans, et il ne peut pas encore synchroniser vos livres, ce qui viendra ensuite.',
+    'Le compte est facultatif\u00a0: Bookshelf fonctionne sans. Avec un compte, vous pouvez synchroniser vos livres entre vos appareils.',
   bookshelf_account_google: 'Se connecter avec Google',
   bookshelf_account_privacy_link: 'Ce que Bookshelf fait de vos données',
   bookshelf_account_signed_out_title: "Vous n'êtes pas connecté",
@@ -855,8 +855,6 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_confirm_no: 'Non, ne pas me connecter',
   bookshelf_account_signed_in: 'Vous êtes connecté',
   bookshelf_account_email: 'Compte Google : {}',
-  bookshelf_account_sync_later:
-    "Vos livres restent sur cet appareil. La synchronisation n'existe pas encore : elle viendra ensuite.",
   bookshelf_account_sign_out: 'Se déconnecter',
   bookshelf_account_sign_out_all: 'Se déconnecter de tous les appareils',
   bookshelf_account_signed_out: 'Vous êtes déconnecté. Vos livres sont toujours sur cet appareil.',
@@ -871,9 +869,9 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_delete: 'Supprimer le compte',
   bookshelf_account_delete_title: 'Supprimer le compte ?',
   bookshelf_account_delete_body:
-    'Le compte et toutes ses connexions sont retirés du serveur. Les livres de cet appareil restent.',
+    'Le compte, toutes ses connexions et les copies en ligne de votre bibliothèque sont supprimés, et cet appareil ne synchronise plus. Les livres de cet appareil restent.',
   bookshelf_account_deleted:
-    'Votre compte a été supprimé. Vos livres sont toujours sur cet appareil.',
+    'Votre compte a été supprimé, avec les copies en ligne de votre bibliothèque. Vos livres sont toujours sur cet appareil.',
   bookshelf_account_delete_signed_out:
     "Vous êtes déconnecté, et il n'a pas été possible de confirmer que le compte a été supprimé. En vous reconnectant, vous pourrez le supprimer ; s'il l'était déjà, la connexion en crée un nouveau, vide.",
   bookshelf_account_delete_other:
@@ -886,7 +884,7 @@ export const bookshelfFr: BookshelfTexts = {
     "Bookshelf n'a ni publicité ni mesure d'audience. Cette page indique où vont vos données.",
   bookshelf_privacy_device_title: 'Ce qui reste sur votre appareil',
   bookshelf_privacy_device_library:
-    "Vos livres, notes, commentaires, couvertures et réglages sont conservés dans ce navigateur, sur cet appareil. Bookshelf ne les envoie pas à son serveur : la synchronisation n'existe pas encore.",
+    "Vos livres, notes, commentaires, couvertures et réglages sont conservés dans ce navigateur, sur cet appareil. Bookshelf n'envoie votre bibliothèque à son serveur que si vous commencez à synchroniser.",
   bookshelf_privacy_device_files:
     "Les sauvegardes et les exports sont des fichiers que vous enregistrez ou partagez vous-même. Le lecteur de codes-barres analyse l'image de la caméra sur votre appareil.",
   bookshelf_privacy_account_title: 'Si vous vous connectez avec Google',
@@ -904,9 +902,18 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_server_address:
     "votre adresse réseau (IP) seulement sous forme d'empreinte à clé, pendant 10 minutes, pour limiter le nombre de connexions lancées depuis celle-ci",
   bookshelf_privacy_server_not:
-    'Le serveur ne reçoit ni votre nom, ni votre photo, ni aucun de vos livres.',
+    'Le serveur ne reçoit ni votre nom ni votre photo, et aucun de vos livres tant que vous ne commencez pas à synchroniser.',
   bookshelf_privacy_cookies:
     "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (jusqu'à 400 jours). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
+  bookshelf_privacy_sync_title: 'Si vous synchronisez votre bibliothèque',
+  bookshelf_privacy_sync_what:
+    "Chaque fois que vous commencez à synchroniser ou appuyez sur «\u00a0Synchroniser maintenant\u00a0», ce qui a changé est envoyé comme nouvelle copie de votre bibliothèque\u00a0: vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, étiquettes, dates et progression de lecture\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
+  bookshelf_privacy_sync_kept:
+    'Le serveur conserve les trois copies les plus récentes et la dernière de chacun des sept derniers jours\u00a0; les plus anciennes sont supprimées quand une nouvelle est enregistrée. Il conserve aussi un nom aléatoire pour chaque appareil qui synchronise, la date de son dernier passage et le nombre de synchronisations du jour.',
+  bookshelf_privacy_sync_read:
+    "Les copies ne sont pas chiffrées avec une clé que vous seul possédez\u00a0: techniquement, Cloudflare et la personne qui gère Bookshelf pourraient les lire. Elles ne servent qu'à synchroniser vos appareils.",
+  bookshelf_privacy_sync_stop:
+    'Si vous arrêtez de synchroniser sur un appareil ou vous déconnectez, les copies restent en ligne. Elles sont supprimées avec le compte.',
   bookshelf_privacy_host_title: "L'hébergeur : Cloudflare",
   bookshelf_privacy_host:
     'Le site, son serveur et sa base de données fonctionnent chez Cloudflare. Comme tout hébergeur, il voit votre adresse réseau et ce qui est demandé, peut tenir ses propres journaux et pourrait techniquement lire le contenu de la base.',
@@ -929,7 +936,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Google : quand vous vous connectez, sur la page de Google et selon ses règles',
   bookshelf_privacy_delete_title: 'Suppression',
   bookshelf_privacy_delete_account:
-    "« Supprimer le compte », dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google et toutes vos connexions (copies de récupération : 30 jours au maximum). Il faut s'être connecté au cours des 10 dernières minutes.",
+    "«\u00a0Supprimer le compte\u00a0», dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google, toutes vos connexions et les copies de votre bibliothèque (copies de récupération\u00a0: 30 jours au maximum). Il faut s'être connecté au cours des 10 dernières minutes.",
   bookshelf_privacy_delete_google:
     'Vous pouvez aussi retirer Bookshelf des applications associées à votre compte Google.',
   bookshelf_privacy_delete_device:
@@ -1004,4 +1011,123 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_version_readings: 'Lectures',
   bookshelf_version_favourite: 'Favori',
   bookshelf_version_cover: 'Couverture',
+  // Syncing (sync.ts).
+  bookshelf_sync_title: 'Synchronisation',
+  bookshelf_sync_what:
+    "La synchronisation garde votre bibliothèque identique sur vos appareils\u00a0: livres, commentaires, notes, citations et objectifs de lecture. Les couvertures ne sont pas encore synchronisées, et les réglages de l'application restent sur chaque appareil.",
+  bookshelf_sync_consent:
+    'Quand vous commencez, une copie de votre bibliothèque est envoyée au serveur de Bookshelf chez Cloudflare. Techniquement, Cloudflare pourrait la lire.',
+  bookshelf_sync_privacy_link: "Ce qui est envoyé, et combien de temps c'est conservé",
+  bookshelf_sync_start: 'Commencer à synchroniser',
+  bookshelf_sync_by_hand:
+    'Rien ne se synchronise encore tout seul\u00a0: appuyez sur «\u00a0Synchroniser maintenant\u00a0» sur chaque appareil.',
+  bookshelf_sync_last: 'Dernière synchronisation\u00a0: {}',
+  bookshelf_sync_never: 'Pas encore synchronisée',
+  bookshelf_sync_now: 'Synchroniser maintenant',
+  bookshelf_sync_stop: 'Ne plus synchroniser sur cet appareil',
+  bookshelf_sync_running: 'Synchronisation en cours…',
+  bookshelf_sync_comparing: 'Comparaison des deux bibliothèques…',
+  bookshelf_sync_joining: 'Fusion des deux bibliothèques…',
+  bookshelf_sync_stopping: 'Arrêt en cours…',
+  bookshelf_sync_done_nothing: 'Tout est à jour.',
+  bookshelf_sync_done_received:
+    "C'est fait. Les modifications de vos autres appareils sont maintenant ici.",
+  bookshelf_sync_done_sent: "C'est fait. Vos modifications sont maintenant en ligne.",
+  bookshelf_sync_done_both:
+    "C'est fait. Vos modifications sont en ligne, et celles de vos autres appareils sont ici.",
+  bookshelf_sync_stopped:
+    "Cet appareil ne synchronise plus. Vos livres sont toujours ici, et la copie en ligne reste jusqu'à la suppression du compte.",
+  bookshelf_sync_rests:
+    "La bibliothèque de cet appareil est synchronisée avec un compte. La synchronisation est en pause jusqu'à votre prochaine connexion à ce compte.",
+  bookshelf_sync_hint_restored:
+    "La bibliothèque d'ici a été remplacée par une sauvegarde. Appuyez sur «\u00a0Synchroniser maintenant\u00a0»\u00a0: il vous sera demandé ce qui doit compter.",
+  bookshelf_sync_hint_replaced:
+    'La bibliothèque en ligne a été remplacée sur un autre appareil. Appuyez sur «\u00a0Synchroniser maintenant\u00a0» pour décider de la suite ici.',
+  bookshelf_sync_hint_joining:
+    "Cette bibliothèque et celle en ligne n'ont pas encore été fusionnées. Appuyez sur «\u00a0Synchroniser maintenant\u00a0».",
+  bookshelf_sync_again:
+    "Quelque chose a changé depuis votre réponse\u00a0: rien n'a été fait. Veuillez vérifier à nouveau.",
+  bookshelf_sync_not_now: 'Pas maintenant',
+  bookshelf_sync_continue: 'Continuer',
+  bookshelf_sync_join_question:
+    'Cette bibliothèque et celle en ligne contiennent toutes deux des livres',
+  bookshelf_sync_join_how:
+    "Comparez-les d'abord\u00a0: vous verrez ce qui correspond et ce qui s'ajoute. Rien ne change avant votre accord.",
+  bookshelf_sync_compare: 'Comparer les deux bibliothèques',
+  bookshelf_sync_join_title: 'Fusionner les deux bibliothèques',
+  bookshelf_sync_join_action: 'Fusionner',
+  bookshelf_sync_join_again:
+    "L'une des deux bibliothèques a changé depuis le dernier aperçu. Celui-ci est nouveau, et rien n'a encore été fait.",
+  bookshelf_sync_join_sends: "Ce qui n'est que dans cette bibliothèque est aussi mis en ligne.",
+  bookshelf_sync_join_nothing: "La bibliothèque en ligne n'a rien qui ne soit déjà ici.",
+  bookshelf_sync_join_new_trashed: 'Dont dans la corbeille en ligne\u00a0: {}',
+  bookshelf_sync_join_two_versions: 'Livres différents de ceux en ligne\u00a0: {}',
+  bookshelf_sync_join_in_trash:
+    'Livres de votre corbeille utilisés en ligne, qui reviennent sur vos étagères\u00a0: {}',
+  bookshelf_sync_join_deleted:
+    'Livres supprimés sur un autre appareil, qui vont ici dans la corbeille\u00a0: {}',
+  bookshelf_sync_join_goals_theirs: 'Prendre ceux en ligne\u00a0: {}',
+  bookshelf_sync_join_questions_how:
+    'Ces livres en ligne ressemblent à des livres que vous avez. Un livre distinct est ajouté à côté du vôtre.',
+  bookshelf_sync_join_online: 'En ligne\u00a0: {}',
+  bookshelf_sync_join_done: "Les deux bibliothèques n'en font plus qu'une",
+  bookshelf_sync_join_goals_changed:
+    'Objectifs de lecture\u00a0: ajoutés depuis la bibliothèque en ligne.',
+  bookshelf_sync_join_without_copy: 'Fusionner sans copie',
+  bookshelf_sync_restored_title:
+    "La bibliothèque d'ici a été remplacée par une sauvegarde. Qu'est-ce qui doit compter\u00a0?",
+  bookshelf_sync_take_add: 'Les deux ensemble',
+  bookshelf_sync_take_add_how:
+    "La bibliothèque d'ici et celle en ligne sont comparées et n'en font plus qu'une.",
+  bookshelf_sync_take_online: 'La bibliothèque en ligne',
+  bookshelf_sync_take_online_how:
+    "Elle prend la place de celle d'ici, qui est d'abord enregistrée comme copie de sécurité.",
+  bookshelf_sync_take_mine: 'Cette bibliothèque, sur tous les appareils',
+  bookshelf_sync_take_mine_how:
+    'La bibliothèque en ligne est remplacée par celle-ci, et vos autres appareils la prennent en se synchronisant.',
+  bookshelf_sync_replace_title: 'Remplacer la bibliothèque en ligne\u00a0?',
+  bookshelf_sync_replace_body:
+    "La bibliothèque de cet appareil prend sa place. Les livres qui ne sont qu'en ligne en disparaissent, et de vos autres appareils quand ils se synchronisent.",
+  bookshelf_sync_replace: 'Remplacer',
+  bookshelf_sync_replaced_title:
+    'La bibliothèque en ligne a été remplacée sur un autre appareil, et il y a ici des modifications non envoyées',
+  bookshelf_sync_unsent_add: 'La prendre et ajouter mes modifications',
+  bookshelf_sync_unsent_add_how:
+    "Ce qui a été ajouté ou modifié ici depuis la dernière synchronisation y est ajouté. Ce qui a été supprimé ici n'y est pas supprimé.",
+  bookshelf_sync_unsent_drop: 'La prendre telle quelle',
+  bookshelf_sync_unsent_drop_how:
+    "Elle prend la place de celle d'ici. Les modifications non envoyées ne sont alors plus que dans la copie de sécurité.",
+  bookshelf_sync_leaving_title: 'Livres qui quitteraient vos étagères ici\u00a0: {}',
+  bookshelf_sync_leaving_how:
+    "Ils ont été supprimés ou mis à la corbeille sur un autre appareil. Si vous acceptez, votre bibliothèque d'ici est d'abord enregistrée comme copie de sécurité.",
+  bookshelf_sync_leaving_trash: 'à la corbeille',
+  bookshelf_sync_leaving_gone: 'supprimé définitivement',
+  bookshelf_sync_leaving_agree: 'Les retirer ici aussi',
+  bookshelf_sync_newer:
+    'La bibliothèque en ligne a été enregistrée par une version plus récente de Bookshelf. Rechargez la page pour mettre celle-ci à jour.',
+  bookshelf_sync_reload: 'Recharger la page',
+  bookshelf_sync_too_big:
+    'Votre bibliothèque est trop grande pour être envoyée\u00a0: compressée, une copie peut faire 5 Mo. Les commentaires et descriptions très longs prennent le plus de place.',
+  bookshelf_sync_damaged:
+    'La bibliothèque en ligne est illisible. Celle de cet appareil peut prendre sa place.',
+  bookshelf_sync_damaged_here:
+    "Quelque chose dans cette bibliothèque ne peut pas être envoyé. Rien n'a changé, ni ici ni en ligne.",
+  bookshelf_sync_busy:
+    "Votre bibliothèque n'a cessé de changer pendant ce temps. Réessayez dans un instant.",
+  bookshelf_sync_unavailable:
+    "Le serveur est injoignable pour le moment. Rien n'est perdu\u00a0: réessayez plus tard.",
+  bookshelf_sync_too_many:
+    "La limite de synchronisation pour une journée est atteinte. Rien n'est perdu\u00a0: réessayez demain.",
+  bookshelf_sync_signed_out:
+    "Vous n'êtes plus connecté. Reconnectez-vous pour continuer à synchroniser.",
+  bookshelf_sync_elsewhere: 'Bookshelf synchronise déjà dans un autre onglet ou une autre fenêtre.',
+  bookshelf_sync_failed:
+    'Un problème est survenu pendant la synchronisation. Réessayez\u00a0; si cela se reproduit, rechargez la page.',
+  bookshelf_sync_failed_copy:
+    "Une copie de sécurité de votre bibliothèque d'ici n'a pas pu être enregistrée\u00a0: rien n'a été changé.",
+  bookshelf_sync_other:
+    "La bibliothèque de cet appareil est synchronisée avec un autre compte que celui auquel vous êtes connecté. Rien n'est synchronisé avant votre décision.",
+  bookshelf_sync_other_how:
+    "Pour continuer avec l'autre compte, déconnectez-vous et connectez-vous à celui-là. Ou commencez avec ce compte\u00a0: les livres d'ici lui sont alors envoyés et fusionnés avec ceux qu'il a.",
+  bookshelf_sync_other_start: 'Arrêter, et commencer avec ce compte',
 };

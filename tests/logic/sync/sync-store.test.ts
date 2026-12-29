@@ -136,7 +136,12 @@ describe('starting and stopping', () => {
     };
     expect(await a.now().syncNow()).toBe(false);
     expect(await stopped).toBe(true);
-    expect(a.now()).toMatchObject({ synced: null, lastAt: null, running: null, outcome: null });
+    expect(a.now()).toMatchObject({
+      synced: null,
+      lastAt: null,
+      running: null,
+      outcome: { kind: 'stopped' },
+    });
     expect(await titles(a)).toEqual(['B1']);
     expect(localStorage.getItem(SYNCED_KEY)).toBeNull();
     // Beside a restore too: it only waits for its turn.

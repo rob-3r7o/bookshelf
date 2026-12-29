@@ -1,5 +1,5 @@
 // The account page (plans/phase-13.md): sign in with Google, out again, delete the account. An
-// account is optional, and nothing here reads or changes the library. No Dart equivalent.
+// account is optional. Syncing has a part of its own here (sync-section.tsx). No Dart equivalent.
 import {
   Alert,
   Box,
@@ -17,20 +17,34 @@ import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import { Link as RouterLink } from 'react-router';
 import { ta } from '../../core/i18n/account';
 import { t } from '../../core/i18n/en';
+import { ts } from '../../core/i18n/sync';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { Announcer } from './announcer';
 import { GoogleButton } from './google-button';
 import { useAccount } from './use-account';
-import { focusSx, waitingSx } from './waiting-sx';
-
-const buttonSx = [waitingSx, focusSx, { '&.Mui-focusVisible': { outlineOffset: 2 } }];
-const rowSx = { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center', mt: 2 } as const;
+import { SyncSection } from './sync-section';
+import { syncSaid } from './sync-text';
+import { useSyncing, useSyncStore } from './use-syncing';
+import { buttonSx, rowSx } from './waiting-sx';
 
 const leaveFor = (address: string) => window.location.assign(address);
 
 export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string) => void }) {
-  const account = useAccount(go);
+  const syncStore = useSyncStore();
+  const account = useAccount(go, (gone) => {
+    const { synced, stop } = syncStore.getState();
+    // Its library online is gone too. Books that belong to another account go on.
+    if (synced?.account === gone) void stop();
+  });
+  const sync = useSyncing(syncStore, account.accountId);
+  // The server knows better who is signed in.
+  const { checkAgain } = account;
+  const mistaken = sync.outcome?.kind === 'another-account';
+  useEffect(() => {
+    if (mistaken) checkAgain();
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- once for each such answer
+  }, [mistaken]);
   const { view, email, busy, notice, codeError, turn } = account;
   const waiting = busy !== null;
   const [code, setCode] = useState('');
@@ -70,7 +84,12 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   }[view];
 
   const said = notice ? ta(notice.key) : '';
-  const announcement = [said, codeError, busy === 'start' ? ta('bookshelf_account_opening') : '']
+  const announcement = [
+    said,
+    codeError,
+    busy === 'start' ? ta('bookshelf_account_opening') : '',
+    view === 'account' ? syncSaid(sync) : '',
+  ]
     .filter(Boolean)
     .join(' ');
 
@@ -138,6 +157,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
         {view === 'signed-out' && (
           <>
             <Typography>{ta('bookshelf_account_optional')}</Typography>
+            {sync.synced && <Typography sx={{ mt: 1 }}>{ts('bookshelf_sync_rests')}</Typography>}
             <Box sx={rowSx}>
               <GoogleButton waiting={waiting} onClick={account.start} />
             </Box>
@@ -208,7 +228,12 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
             {email !== null && (
               <Typography sx={{ mb: 1 }}>{ta('bookshelf_account_email', [email])}</Typography>
             )}
-            <Typography>{ta('bookshelf_account_sync_later')}</Typography>
+            <SyncSection
+              sync={sync}
+              accountId={account.accountId}
+              busy={waiting}
+              onSignIn={account.start}
+            />
             <Box sx={rowSx}>
               <Button
                 variant="contained"

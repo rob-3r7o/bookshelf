@@ -33,7 +33,8 @@ export interface Notice {
 
 const UNAVAILABLE: Notice = { key: 'bookshelf_account_unavailable', severity: 'warning' };
 
-export function useAccount(go: (address: string) => void) {
+/** `deleted`: is told whose account is gone. */
+export function useAccount(go: (address: string) => void, deleted?: (accountId: string) => void) {
   const [kept, setKept] = useState(readKept);
   // Back from Google in this browser: the sign-in that was under way is over.
   const [returned] = useState(() => readWho() !== null);
@@ -242,6 +243,7 @@ export function useAccount(go: (address: string) => void) {
           action: 'sign-in-again',
         });
       }
+      if (answer.kind === 'ok') deleted?.(kept.accountId);
       keep(null);
       end(
         answer.kind === 'ok'

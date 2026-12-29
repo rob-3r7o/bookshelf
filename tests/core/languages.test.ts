@@ -10,6 +10,7 @@ import { ratingTexts } from '../../src/core/i18n/rating';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
+import { syncTexts } from '../../src/core/i18n/sync';
 import { en, plural, setTexts, t, type Texts } from '../../src/core/i18n/en';
 import { LANGUAGES, OWN_TEXTS, loadTexts, matchLanguage } from '../../src/core/i18n/languages';
 import { DartDateTime } from '../../src/model/dart-date-time';
@@ -53,6 +54,7 @@ describe('language files', () => {
       ...shareCover,
       ...saveFileTexts,
       ...mergeTexts,
+      ...syncTexts,
       ...ratingTexts,
       ...account,
     };
@@ -87,6 +89,7 @@ describe("Bookshelf's own texts", () => {
       'licence_name',
       'privacy',
       'summary_brand',
+      'sync_join_online',
     ],
     'de-DE': [
       'app_name',
@@ -113,6 +116,7 @@ describe("Bookshelf's own texts", () => {
       'stats_chart_format',
       'status_label',
       'summary_brand',
+      'sync_join_online',
     ],
     'es-ES': [
       'app_name',
@@ -162,6 +166,7 @@ describe("Bookshelf's own texts", () => {
         ...shareCover,
         ...saveFileTexts,
         ...mergeTexts,
+        ...syncTexts,
         ...ratingTexts,
         ...account,
       }).filter(([key]) => key.startsWith('bookshelf_'));

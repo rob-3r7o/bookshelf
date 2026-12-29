@@ -12,9 +12,8 @@ import type { MergeChoices } from '../../core/helpers/merge/merge-library';
 import { ACCOUNT_KEY, readKept } from '../account/account-device';
 import type { LibraryJobState } from '../library-job-store';
 import { isRecord } from '../persist';
-import { exchange, type ExchangeOptions, type Outcome } from './exchange';
-import { confirmJoin, JoinOutdatedError, prepareJoin, type PreparedJoin } from './joining';
-import { CopyError } from './online-copy';
+import type { ExchangeOptions, Outcome } from './exchange';
+import type { PreparedJoin } from './joining';
 import {
   newSyncState,
   readSyncState,
@@ -27,6 +26,8 @@ export type SyncOutcome =
   | Outcome
   /** Another tab is at it. */
   | { kind: 'elsewhere' }
+  /** The reader has stopped it here. */
+  | { kind: 'stopped' }
   /** `preview`: what could not be done because no safety copy could be saved. */
   | { kind: 'failed'; error: unknown; preview?: JoinPreview };
 
@@ -60,27 +61,27 @@ export interface SyncStoreState {
   /** What bringing the two libraries together did. */
   report: MergeReport | null;
   /** Reads what is kept in the library: a restore, say, has changed it since. */
-  refresh(): Promise<void>;
+  readonly refresh: () => Promise<void>;
   /** Who is signed in. Whatever runs for somebody else is stopped. */
-  follow(accountId: string | null): void;
+  readonly follow: (accountId: string | null) => void;
   // Each resolves when it has ended; with false when it did not start (something else is running).
   // They never reject: what went wrong is in `outcome`.
   /** `insteadOf`: the link of another account that the reader has agreed to leave. */
-  start(insteadOf?: string): Promise<boolean>;
-  syncNow(answer?: SyncAnswer): Promise<boolean>;
+  readonly start: (insteadOf?: string) => Promise<boolean>;
+  readonly syncNow: (answer?: SyncAnswer) => Promise<boolean>;
   /** The books stay, here and online. */
-  stop(): Promise<boolean>;
+  readonly stop: () => Promise<boolean>;
   /** After the outcome `joining`: makes the preview. */
-  compare(): Promise<boolean>;
-  choose(choices: MergeChoices): void;
-  closePreview(): void;
+  readonly compare: () => Promise<boolean>;
+  readonly choose: (choices: MergeChoices) => void;
+  readonly closePreview: () => void;
   /** After a failure with a `preview`: shows it again, to be done without a safety copy. */
-  withoutCopy(): void;
+  readonly withoutCopy: () => void;
   /** As the preview says, and the exchange after it. */
-  join(): Promise<boolean>;
-  dismissReport(): void;
+  readonly join: () => Promise<boolean>;
+  readonly dismissReport: () => void;
   /** "Not now": the question comes again with the next exchange. */
-  dismissOutcome(): void;
+  readonly dismissOutcome: () => void;
 }
 
 export const SYNC_LOCK_NAME = 'bookshelf:sync';
@@ -114,6 +115,13 @@ function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
     ? locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'))
     : work();
 }
+
+// With the code that reads and writes backups: only for who syncs, not with the page.
+const loadExchange = () => import('./exchange');
+const loadJoining = async () => ({
+  ...(await import('./joining')),
+  ...(await import('./online-copy')),
+});
 
 const suggestedChoices = ({ merge }: PreparedJoin): MergeChoices => ({
   answers: merge.matches.suggested,
@@ -204,6 +212,7 @@ export function createSyncStore(
     }
 
     async function lookOnce(signal: AbortSignal, accountId: string): Promise<Change> {
+      const { exchange } = await loadExchange();
       const outcome = await exchange(lib, accountId, { ...answers, signal });
       if (outcome.kind !== 'done') return { outcome };
       answers = {};
@@ -222,6 +231,7 @@ export function createSyncStore(
       asked: Extract<Outcome, { kind: 'joining' }>,
       again: boolean,
     ): Promise<Change> {
+      const { prepareJoin, CopyError } = await loadJoining();
       try {
         const prepared = await prepareJoin(lib, asked);
         // The question stays: a preview that is closed can be opened again.
@@ -309,7 +319,7 @@ export function createSyncStore(
           answers = {};
           await withLibraryLock(() => lib.db.batch([stopSyncStatement]));
           keepLastAt(null);
-          return { lastAt: null };
+          return { lastAt: null, outcome: { kind: 'stopped' } };
         });
       },
 
@@ -338,6 +348,7 @@ export function createSyncStore(
         if (!preview || accountId === null) return Promise.resolve(false);
         const { asked, prepared, choices, skipSafetyCopy } = preview;
         const work = async (signal: AbortSignal): Promise<Change> => {
+          const { confirmJoin, JoinOutdatedError } = await loadJoining();
           let report: MergeReport;
           try {
             report = await confirmJoin(lib, prepared, choices, { skipSafetyCopy });
