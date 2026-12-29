@@ -846,6 +846,10 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_account_signed_out: 'Has cerrado sesión. Tus libros siguen en este dispositivo.',
   bookshelf_account_signed_out_all:
     'Has cerrado sesión en todos los dispositivos. Tus libros siguen en este dispositivo.',
+  bookshelf_account_sign_out_other:
+    'No se ha cerrado la sesión: este navegador tiene ahora la sesión iniciada en otra cuenta.',
+  bookshelf_account_displaced:
+    'En este navegador se ha empezado un inicio de sesión más reciente, en otra pestaña o ventana.',
   bookshelf_account_delete: 'Eliminar la cuenta',
   bookshelf_account_delete_title: '¿Eliminar la cuenta?',
   bookshelf_account_delete_body:

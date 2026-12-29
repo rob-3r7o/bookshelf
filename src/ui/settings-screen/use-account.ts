@@ -77,8 +77,9 @@ export function useAccount(go: (address: string) => void) {
     const who = readWho();
     if (session.accountId === null) keep(null);
     else {
-      const before = readKept();
-      const email = who ?? (before?.accountId === session.accountId ? before.email : null);
+      // The server's note, else what was kept: in both only for the same account.
+      const email =
+        [who, readKept()].find((known) => known?.accountId === session.accountId)?.email ?? null;
       keep({ accountId: session.accountId, email });
     }
     // Kept above, so the server's note of it can go. Without the note, a sign-in under way stays:
@@ -149,8 +150,9 @@ export function useAccount(go: (address: string) => void) {
       return Promise.resolve();
     }
     return run('code', async () => {
+      if (!pending) return;
       setCodeError('');
-      const answer = await api.sendCode(code);
+      const answer = await api.sendCode(code, pending.mark);
       if (answer.kind === 'ok') {
         // The code is used up: nothing to wait for after a reload.
         wait(null);
@@ -160,7 +162,13 @@ export function useAccount(go: (address: string) => void) {
         setCodeError(ta('bookshelf_account_code_wrong', [answer.left]));
       else if (answer.kind === 'digits') setCodeError(ta('bookshelf_account_code_digits'));
       else if (answer.kind === 'over') end(over);
-      else setNotice(UNAVAILABLE);
+      else if (answer.kind === 'displaced') {
+        // What the device keeps is the newer one's: shown if it can be, and left alone.
+        const newer = readPending();
+        setPending(newer && newer.mark !== pending.mark ? newer : null);
+        setNotice({ key: 'bookshelf_account_displaced', severity: 'warning' });
+        moveFocus();
+      } else setNotice(UNAVAILABLE);
     });
   };
 
@@ -176,9 +184,18 @@ export function useAccount(go: (address: string) => void) {
       else setNotice(UNAVAILABLE);
     });
 
+  /** Another tab has signed somebody else in: show who, and say that nothing was done. */
+  const notTheirs = async (key: AccountKey) => {
+    await check();
+    setNotice({ key, severity: 'warning' });
+    moveFocus();
+  };
+
   const signOut = (everywhere: boolean) =>
     run(everywhere ? 'everywhere' : 'sign-out', async () => {
-      const answer = await api.signOut(everywhere);
+      if (!kept) return;
+      const answer = await api.signOut(kept.accountId, everywhere);
+      if (answer.kind === 'another-account') return notTheirs('bookshelf_account_sign_out_other');
       if (answer.kind !== 'ok') return setNotice(UNAVAILABLE);
       keep(null);
       end({
@@ -192,11 +209,7 @@ export function useAccount(go: (address: string) => void) {
       if (!kept) return;
       const answer = await api.deleteAccount(kept.accountId);
       if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
-      if (answer.kind === 'another-account') {
-        await check(); // shows who it is now
-        setNotice({ key: 'bookshelf_account_delete_other', severity: 'warning' });
-        return moveFocus();
-      }
+      if (answer.kind === 'another-account') return notTheirs('bookshelf_account_delete_other');
       if (answer.kind === 'sign-in-again') {
         return setNotice({
           key: 'bookshelf_account_delete_recent',

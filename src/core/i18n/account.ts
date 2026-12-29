@@ -37,6 +37,10 @@ export const account = {
   bookshelf_account_signed_out: 'You are signed out. Your books are still on this device.',
   bookshelf_account_signed_out_all:
     'You are signed out on all devices. Your books are still on this device.',
+  bookshelf_account_sign_out_other:
+    'You were not signed out: this browser is now signed in to another account.',
+  bookshelf_account_displaced:
+    'A newer sign-in has been started in this browser, in another tab or window.',
   bookshelf_account_delete: 'Delete account',
   bookshelf_account_delete_title: 'Delete the account?',
   bookshelf_account_delete_body:

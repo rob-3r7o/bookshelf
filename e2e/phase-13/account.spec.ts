@@ -57,6 +57,8 @@ async function serve(
       code?: string;
       handle?: string;
       accountId?: string;
+      mark?: string;
+      everywhere?: boolean;
     };
     server.asked.push(path.replace('/api/', ''));
     switch (path) {
@@ -70,7 +72,7 @@ async function serve(
         server.account = 'a1';
         server.old = false;
         // As the server's answer would set it; written by the page, which all engines can do.
-        const note = `__Host-bookshelf-who=${encodeURIComponent(EMAIL)}; Path=/; Secure`;
+        const note = `__Host-bookshelf-who=a1.${encodeURIComponent(EMAIL)}; Path=/; Secure`;
         return route.fulfill({
           contentType: 'text/html',
           body: `<script>document.cookie = ${JSON.stringify(note)};
@@ -78,6 +80,7 @@ location.replace('/settings/account');</script>`,
         });
       }
       case '/api/auth/code':
+        if (sent.mark !== 'K7QF') return answer(route, 409, { error: 'displaced' });
         return sent.code === CODE
           ? answer(route, 200, { email: EMAIL, handle: 'h1' })
           : answer(route, 403, { error: 'wrong', left: 4 });
@@ -87,6 +90,8 @@ location.replace('/settings/account');</script>`,
         server.old = false;
         return answer(route, 200, { accountId: 'a1' });
       case '/api/auth/sign-out':
+        if (sent.accountId !== server.account)
+          return answer(route, 409, { error: 'another-account' });
         server.account = null;
         return answer(route, 200, { accountId: null });
       case '/api/auth/delete-account':

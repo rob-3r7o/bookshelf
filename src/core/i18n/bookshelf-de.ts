@@ -870,6 +870,10 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_account_signed_out: 'Du bist abgemeldet. Deine Bücher sind noch auf diesem Gerät.',
   bookshelf_account_signed_out_all:
     'Du bist auf allen Geräten abgemeldet. Deine Bücher sind noch auf diesem Gerät.',
+  bookshelf_account_sign_out_other:
+    'Du wurdest nicht abgemeldet: Dieser Browser ist jetzt bei einem anderen Konto angemeldet.',
+  bookshelf_account_displaced:
+    'In diesem Browser wurde eine neuere Anmeldung begonnen, in einem anderen Tab oder Fenster.',
   bookshelf_account_delete: 'Konto löschen',
   bookshelf_account_delete_title: 'Konto löschen?',
   bookshelf_account_delete_body:

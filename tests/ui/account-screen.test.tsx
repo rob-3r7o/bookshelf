@@ -178,7 +178,11 @@ describe('waiting for the code', () => {
     expect(said()).toBe('That is not the code. Tries left: 4');
     type(' 1234 5678 ');
     await press('Continue');
-    expect(posts()[1]).toEqual({ path: 'code', method: 'POST', body: { code: '12345678' } });
+    expect(posts()[1]).toEqual({
+      path: 'code',
+      method: 'POST',
+      body: { code: '12345678', mark: 'K7QF' },
+    });
     expect(heading().textContent).toBe('Sign in as ann@example.com?');
     expect(document.activeElement).toBe(heading());
     // Nobody is signed in yet, and neither the address nor the handle is stored.
@@ -242,10 +246,40 @@ describe('waiting for the code', () => {
   });
 });
 
+describe('a newer sign-in in another tab', () => {
+  it.each([
+    ['which the page can show', 'M4RK', 'Waiting for the code'],
+    ['of which the device keeps nothing', null, null],
+  ])('%s', async (_, newer, shown) => {
+    waiting();
+    server.code = [[409, { error: 'displaced' }]];
+    show();
+    type('12345678');
+    if (newer) waiting({ mark: newer });
+    else localStorage.removeItem(PENDING_KEY);
+    await press('Continue');
+    expect(note().textContent).toMatch(/newer sign-in/);
+    if (shown) {
+      expect(heading().textContent).toBe(shown);
+      expect(screen.getByText(`The page with the code shows the same mark: ${newer}`)).toBeTruthy();
+      // The other tab's record is as it was.
+      expect(stored(PENDING_KEY)).toMatchObject({ mark: newer });
+    } else expect(button('Sign in with Google')).toBeTruthy();
+  });
+});
+
 describe('back from Google in the same browser', () => {
+  it('takes no address from the note of another account', async () => {
+    cookies = `${WHO_COOKIE}=a9.eve%40example.com`;
+    server.session = [[200, { accountId: 'a1' }]];
+    show();
+    await waitFor(() => expect(stored(ACCOUNT_KEY)).toEqual({ accountId: 'a1', email: null }));
+    expect(screen.queryByText(/eve@/)).toBeNull();
+  });
+
   it('keeps who it is on the device and deletes the note', async () => {
     waiting();
-    cookies = `other=1; ${WHO_COOKIE}=ann%40example.com`;
+    cookies = `other=1; ${WHO_COOKIE}=a1.ann%40example.com`;
     server.session = [[200, { accountId: 'a1' }]];
     show();
     expect(screen.getByText('Checking whether you are signed in…')).toBeTruthy();
@@ -256,7 +290,7 @@ describe('back from Google in the same browser', () => {
   });
 
   it('keeps the note while the server does not answer', async () => {
-    cookies = `${WHO_COOKIE}=ann%40example.com`;
+    cookies = `${WHO_COOKIE}=a1.ann%40example.com`;
     server.session = ['offline', [200, { accountId: 'a1' }]];
     // Without the second run of StrictMode, which would take the second answer.
     render(
@@ -301,8 +335,8 @@ describe('signed in', () => {
   });
 
   it.each([
-    ['Sign out', {}, /^You are signed out\. /],
-    ['Sign out on all devices', { everywhere: true }, /on all devices/],
+    ['Sign out', { accountId: 'a1' }, /^You are signed out\. /],
+    ['Sign out on all devices', { accountId: 'a1', everywhere: true }, /on all devices/],
   ])('%s', async (name, body, message) => {
     signedIn();
     server['sign-out'] = [[200, { accountId: null }]];
@@ -312,6 +346,21 @@ describe('signed in', () => {
     expect(note().textContent).toMatch(message);
     expect(button('Sign in with Google')).toBeTruthy();
     expect(stored(ACCOUNT_KEY)).toBeNull();
+  });
+
+  it('signs no other account out than the one shown, and then shows who it is', async () => {
+    signedIn();
+    server.session = [
+      [200, { accountId: 'a1' }],
+      [200, { accountId: 'a1' }],
+      [200, { accountId: 'a2' }],
+    ];
+    server['sign-out'] = [[409, { error: 'another-account' }]];
+    show();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await press('Sign out');
+    expect(note().textContent).toMatch(/not signed out: .* another account/);
+    expect(stored(ACCOUNT_KEY)).toEqual({ accountId: 'a2', email: null });
   });
 
   it('stays signed in when signing out fails', async () => {

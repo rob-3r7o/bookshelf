@@ -56,12 +56,15 @@ export function readPending(now = Date.now()): PendingSignIn | null {
 
 export const keepPending = (pending: PendingSignIn | null) => write(PENDING_KEY, pending);
 
-/** Who the server says has just signed in in this browser, or null. */
-export function readWho(): string | null {
+/** Who the server says has just signed in in this browser, as `<account number>.<address>`. */
+export function readWho(): { accountId: string; email: string } | null {
   const found = document.cookie.split('; ').find((part) => part.startsWith(`${WHO_COOKIE}=`));
-  if (!found) return null;
+  const value = found?.slice(WHO_COOKIE.length + 1) ?? '';
+  const dot = value.indexOf('.');
+  if (dot < 1) return null;
   try {
-    return decodeURIComponent(found.slice(WHO_COOKIE.length + 1)) || null;
+    const email = decodeURIComponent(value.slice(dot + 1));
+    return email === '' ? null : { accountId: value.slice(0, dot), email };
   } catch {
     return null;
   }

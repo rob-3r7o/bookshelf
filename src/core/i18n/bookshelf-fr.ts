@@ -857,6 +857,10 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_signed_out: 'Vous êtes déconnecté. Vos livres sont toujours sur cet appareil.',
   bookshelf_account_signed_out_all:
     'Vous êtes déconnecté de tous les appareils. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_sign_out_other:
+    "Vous n'avez pas été déconnecté : ce navigateur est maintenant connecté à un autre compte.",
+  bookshelf_account_displaced:
+    'Une connexion plus récente a été lancée dans ce navigateur, dans un autre onglet ou une autre fenêtre.',
   bookshelf_account_delete: 'Supprimer le compte',
   bookshelf_account_delete_title: 'Supprimer le compte ?',
   bookshelf_account_delete_body:
