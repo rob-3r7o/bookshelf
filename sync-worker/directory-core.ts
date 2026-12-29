@@ -135,13 +135,14 @@ export class DirectoryCore {
     return kept.length === 1;
   }
 
-  redeemCode(secretHash: string, codeHash: string, handleHash: string): Redeemed {
+  redeemCode(secretHash: string, mark: string, codeHash: string, handleHash: string): Redeemed {
     this.sweep();
     const row = this.sql(
-      'SELECT sealed_email, code_hash, failures FROM attempts WHERE secret_hash = ? AND handle_hash IS NULL',
+      'SELECT mark, sealed_email, code_hash, failures FROM attempts WHERE secret_hash = ? AND handle_hash IS NULL',
       secretHash,
     )[0];
     if (!row) return { result: 'over' };
+    if (row.mark !== mark) return { result: 'displaced' };
     // A try before the return from Google counts too: nobody has a reason to make one.
     if (row.code_hash === null || row.code_hash !== codeHash) {
       const failures = Number(row.failures) + 1;
@@ -190,15 +191,17 @@ export class DirectoryCore {
     return { accountId: String(row.account_id), renewed };
   }
 
-  signOut(tokenHash: string, everywhere: boolean): void {
-    if (everywhere)
-      this.sql(
-        `DELETE FROM sessions WHERE account_id =
-           (SELECT account_id FROM sessions WHERE token_hash = ? AND expires > ?)`,
-        tokenHash,
-        this.now(),
-      );
-    this.sql('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
+  signOut(tokenHash: string, accountId: string, everywhere: boolean): boolean {
+    const row = this.sql(
+      'SELECT account_id FROM sessions WHERE token_hash = ? AND expires > ?',
+      tokenHash,
+      this.now(),
+    )[0];
+    if (!row) return true;
+    if (row.account_id !== accountId) return false;
+    if (everywhere) this.sql('DELETE FROM sessions WHERE account_id = ?', accountId);
+    else this.sql('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
+    return true;
   }
 
   /** Who signs in again later gets a new number: nothing of the old account can come back to it. */
