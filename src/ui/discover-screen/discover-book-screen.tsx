@@ -2,12 +2,10 @@
 // is about, and what its readers also liked. For a book of the library (`own-12`) it says what the
 // library knows and shows similar ones. No Dart counterpart.
 import OpenInNewIcon from '@mui/icons-material/OpenInNew';
-import StarIcon from '@mui/icons-material/Star';
-import { Box, Button, Paper, Rating, Typography } from '@mui/material';
+import { Box, Button, Paper, Typography } from '@mui/material';
 import { useCallback, useId, useLayoutEffect, useMemo, useRef, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
-import { RatingType } from '../../core/constants/enums/rating-type';
 import { td } from '../../core/i18n/discover';
 import { t } from '../../core/i18n/en';
 import type { BookPage, DiscoverBook, DiscoverState } from '../../logic/discover/contract';
@@ -18,7 +16,7 @@ import type { ChartCountry } from '../../model/discover/countries';
 import { useAppStores, useDiscoverPrefs, useRatingType } from '../app-shell/app-stores';
 import { bookNewPath, listSlug, openLibraryEditionsPath, paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
-import { ratingLabels } from '../common/rating-labels';
+import { RatingView } from '../common/rating-view';
 import { mirrorInRtl } from '../common/rtl';
 import { useLanguage } from '../language-context';
 import { newBookDefaults } from '../search-ol-screen/new-book-defaults';
@@ -371,36 +369,19 @@ const mainSx = {
   backgroundColor: 'var(--mui-palette-primary-main)',
 } as const;
 
-/** In stars or as a number, as the reader has chosen for the whole app. */
-function OwnRating({ stars }: { stars: number }) {
-  const type = useRatingType((s) => s.ratingType);
-  if (type === RatingType.number)
-    return (
-      <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.5, mt: 0.5 }}>
-        <span>{stars.toFixed(1)}</span>
-        <StarIcon sx={{ fontSize: 18, color: 'primary.main' }} />
-      </Box>
-    );
-  return (
-    <Rating
-      {...ratingLabels()}
-      value={stars}
-      precision={0.5}
-      readOnly
-      sx={{ display: 'flex', mt: 0.5, fontSize: 22, color: 'primary.main' }}
-      emptyIcon={<StarIcon fontSize="inherit" sx={{ color: 'action.disabledBackground' }} />}
-    />
-  );
-}
-
 /** What the library says about its own copy. */
 function OwnCopy({ copy }: { copy: Book }) {
+  const ratingType = useRatingType((s) => s.ratingType);
   return (
     <Paper variant="outlined" data-testid="own-copy" sx={{ p: 2, mt: 2, maxWidth: '44rem' }}>
       <Typography sx={{ fontWeight: 700 }}>
         {td('bookshelf_discover_in_library')} · {statusName(copy.status)}
       </Typography>
-      {copy.rating === null ? null : <OwnRating stars={copy.rating / 10} />}
+      {copy.rating === null ? null : (
+        <Box sx={{ mt: 0.5 }}>
+          <RatingView rating={copy.rating} type={ratingType} size={22} />
+        </Box>
+      )}
       <Button
         component={Link}
         to={paths.book(copy.id!)}

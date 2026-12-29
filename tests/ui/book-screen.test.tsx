@@ -62,6 +62,15 @@ async function setup(
 
 const book = (repo: Repository, id = 1): Promise<Book> => repo.getBook(id).then((b) => b!);
 
+const ratingField = (dialog: HTMLElement) =>
+  within(dialog).getByRole<HTMLInputElement>('textbox', { name: 'Rating out of 5' });
+/** Types a rating in the "Finish" dialog; Enter counts it. */
+function rate(dialog: HTMLElement, text: string) {
+  act(() => ratingField(dialog).focus());
+  fireEvent.change(ratingField(dialog), { target: { value: text } });
+  fireEvent.keyDown(ratingField(dialog), { key: 'Enter' });
+}
+
 async function openMenu() {
   fireEvent.click(await screen.findByTestId('book-menu-button'));
   return screen.findByRole('menu');
@@ -118,7 +127,7 @@ describe('rating and favourite', () => {
   it('shows stars by default and a number for the number rating type', async () => {
     await setup([{ status: BookStatus.read, rating: 35 }]);
     expect(await screen.findByTestId('rating-stars')).toBeTruthy();
-    expect(screen.getByRole('img', { name: '3.5 Stars' })).toBeTruthy();
+    expect(screen.getByRole('img', { name: '3.5 out of 5' })).toBeTruthy();
     cleanup();
     await setup([{ status: BookStatus.read, rating: 40 }], { ratingType: RatingType.number });
     expect((await screen.findByTestId('rating-number')).textContent).toBe('4.0');
@@ -164,7 +173,7 @@ describe('start and finish', () => {
     ]);
     fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
     const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
-    fireEvent.click(within(dialog).getByLabelText('4.5 Stars'));
+    rate(dialog, '4.5');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
     await waitFor(async () => expect((await book(repo)).status).toBe(BookStatus.read));
     expect((await book(repo)).rating).toBe(45);
@@ -184,6 +193,72 @@ describe('start and finish', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Skip' }));
     await waitFor(async () => expect((await book(repo)).status).toBe(BookStatus.read));
     expect((await book(repo)).rating).toBe(20);
+  });
+
+  async function finishing(rating: number | null) {
+    const context = await setup([
+      {
+        status: BookStatus.inProgress,
+        rating,
+        readings: [new Reading(d('2026-01-01T00:00:00.000'))],
+      },
+    ]);
+    fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
+    const press = (name: string) => fireEvent.click(within(dialog).getByRole('button', { name }));
+    return { ...context, dialog, press };
+  }
+  const finished = (repo: Repository) =>
+    waitFor(async () => expect((await book(repo)).status).toBe(BookStatus.read));
+
+  it('starts with no choice and says what Skip keeps', async () => {
+    const { repo, dialog, press } = await finishing(40);
+    expect(dialog.textContent).toContain('Previous rating: 4.0. Skip keeps this rating.');
+    expect(ratingField(dialog).value).toBe('');
+    press('Save');
+    await finished(repo);
+    expect((await book(repo)).rating).toBe(40);
+  });
+
+  it('says nothing of a previous rating when there is none; a tenth is stored as it is', async () => {
+    const { repo, dialog, press } = await finishing(null);
+    expect(dialog.textContent).not.toContain('Previous rating');
+    rate(dialog, '3,7');
+    press('Save');
+    await finished(repo);
+    expect((await book(repo)).rating).toBe(37);
+    expect(await screen.findByRole('img', { name: '3.7 out of 5' })).toBeTruthy();
+  });
+
+  it('Reset takes back the choice made here, not the rating of the book', async () => {
+    const { repo, dialog, press } = await finishing(40);
+    rate(dialog, '2');
+    press('Reset rating choice');
+    expect(ratingField(dialog).value).toBe('');
+    press('Save');
+    await finished(repo);
+    expect((await book(repo)).rating).toBe(40);
+  });
+
+  it('Save is refused while the typed rating is wrong; Skip still finishes', async () => {
+    const { repo, dialog, press } = await finishing(40);
+    rate(dialog, '37');
+    press('Save');
+    expect(document.activeElement).toBe(ratingField(dialog));
+    expect(screen.getByRole('dialog', { name: 'Rate this book' })).toBeTruthy();
+    expect((await book(repo)).status).toBe(BookStatus.inProgress);
+    press('Skip');
+    await finished(repo);
+    expect((await book(repo)).rating).toBe(40);
+  });
+
+  it('Esc in the number field takes back the typing and leaves the dialog open', async () => {
+    const { dialog } = await finishing(null);
+    act(() => ratingField(dialog).focus());
+    fireEvent.change(ratingField(dialog), { target: { value: '9' } });
+    fireEvent.keyDown(ratingField(dialog), { key: 'Escape' });
+    expect(ratingField(dialog).value).toBe('');
+    expect(screen.getByRole('dialog', { name: 'Rate this book' })).toBeTruthy();
   });
 
   it('closing the dialog with Esc cancels: the book stays in progress', async () => {
@@ -350,7 +425,7 @@ describe('stale confirmations', () => {
     ]);
     fireEvent.click(await screen.findByRole('button', { name: 'Finish' }));
     const dialog = await screen.findByRole('dialog', { name: 'Rate this book' });
-    fireEvent.click(within(dialog).getByLabelText('4.5 Stars'));
+    rate(dialog, '4.5');
     // Changed behind the screen's back (no event yet): the dialog is still open.
     lib.sql.select('UPDATE booksTable SET status = 3, rating = 10 WHERE id = 1');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));

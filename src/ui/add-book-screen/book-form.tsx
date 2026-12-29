@@ -50,6 +50,7 @@ import { hasUnsaved } from '../../logic/unfinished/keep-form';
 import { seriesNames } from '../../logic/series';
 import { useLibrary } from '../app-shell/app-stores';
 import { focusAfter } from '../common/focus-after';
+import type { RatingInputHandle } from '../common/rating-input';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useShortcut } from '../app-shell/shortcuts-context';
@@ -249,6 +250,9 @@ export function BookForm({
   const titleRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const authorRef = useRef<HTMLInputElement | HTMLTextAreaElement>(null);
   const saveRef = useRef<HTMLButtonElement>(null);
+  const ratingRef = useRef<RatingInputHandle>(null);
+  /** A rating typed wrong stops a save; its field then says why and takes the focus. */
+  const ratingIsWrong = () => ratingRef.current?.settle() === undefined && !!ratingRef.current;
 
   const unfinishedBook = useUnfinishedBook({
     inForm: true,
@@ -270,6 +274,7 @@ export function BookForm({
 
   async function run(kind: 'save' | 'overwrite', opts: SaveOptions = {}) {
     if (store.getState().saving || running.current || reloadingRef.current) return;
+    if (ratingIsWrong()) return;
     running.current = true;
     try {
       await runGuarded(kind, opts);
@@ -502,9 +507,9 @@ export function BookForm({
             />
             {draft.status === BookStatus.read ? (
               <BookRatingBar
+                ref={ratingRef}
                 rating={draft.rating}
-                onChange={(v) => actions.setRating(v)}
-                onClear={() => actions.clearRating()}
+                onChange={(v) => (v === null ? actions.clearRating() : actions.setRating(v))}
                 readOnly={locked}
               />
             ) : null}
@@ -756,6 +761,8 @@ export function BookForm({
             });
         }}
         onOverwrite={() => {
+          // The conflict dialog lies over the field: it gives way.
+          if (ratingIsWrong()) return setConflict(null);
           setOverwriting(true);
           void run('overwrite');
         }}

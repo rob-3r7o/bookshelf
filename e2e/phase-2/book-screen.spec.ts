@@ -171,7 +171,7 @@ async function tabTo<A>(page: Page, isTarget: (el: Element, arg: A) => boolean, 
 }
 const hasName = (el: Element, label: string) =>
   (el.getAttribute('aria-label') ?? el.textContent ?? '').trim() === label;
-const isRadio = (el: Element) => el instanceof HTMLInputElement && el.type === 'radio';
+const isSlider = (el: Element) => el.getAttribute('role') === 'slider';
 
 const statusBox = (page: Page) => page.getByTestId('status-box');
 
@@ -212,7 +212,7 @@ for (const vp of VIEWPORTS) {
         'May 2, 2025 - May 2, 2025 (1 day)',
       ]);
       await expect(page.getByTestId('read-x-times')).toHaveText('Read 2 times');
-      await expect(page.getByRole('img', { name: '3.5 Stars' })).toBeVisible();
+      await expect(page.getByRole('img', { name: '3.5 out of 5' })).toBeVisible();
       await expect(page.getByTestId('details-card')).toContainText('Open & Co');
       await expect(page.getByTestId('details-card')).toContainText('321');
       await expect(page.getByTestId('details-card')).toContainText('9780000000002');
@@ -232,12 +232,12 @@ for (const vp of VIEWPORTS) {
       await page.getByRole('button', { name: 'Finish' }).click();
       const dialog = page.getByRole('dialog', { name: 'Rate this book' });
       await expect(dialog).toBeVisible();
-      await dialog.locator('label', { hasText: /^4 Stars$/ }).click();
-      await expect(dialog.getByRole('radio', { name: '4 Stars' })).toBeChecked();
+      await dialog.getByRole('slider', { name: 'Your rating' }).press('ArrowRight');
+      await dialog.getByRole('textbox', { name: 'Rating out of 5' }).fill('4');
       await dialog.getByRole('button', { name: 'Save' }).click();
       await expect(dialog).toHaveCount(0);
       await expect(statusBox(page)).toHaveText('Finished');
-      await expect(page.getByRole('img', { name: '4 Stars' })).toBeVisible();
+      await expect(page.getByRole('img', { name: '4.0 out of 5' })).toBeVisible();
       await expect(page.getByTestId('reading')).toContainText(/\(1 day\)$/);
       expect(await stored(page, 1)).toMatchObject({ status: 0, rating: 40 });
     });
@@ -247,7 +247,7 @@ for (const vp of VIEWPORTS) {
       await page.getByRole('button', { name: 'Finish' }).click();
       await page.getByRole('button', { name: 'Skip' }).click();
       await expect(statusBox(page)).toHaveText('Finished');
-      await expect(page.getByRole('img', { name: '2 Stars' })).toBeVisible();
+      await expect(page.getByRole('img', { name: '2.0 out of 5' })).toBeVisible();
       expect(await stored(page, 2)).toMatchObject({ status: 0, rating: 20 });
     });
 
@@ -442,9 +442,9 @@ for (const vp of VIEWPORTS) {
       const dialog = page.getByRole('dialog', { name: 'Rate this book' });
       await expect(dialog).toBeVisible();
       // Into the stars, pick 3 with the arrow keys, then Save.
-      await tabTo(page, isRadio, null);
+      await tabTo(page, isSlider, null);
       for (let i = 0; i < 6; i++) await page.keyboard.press('ArrowRight');
-      await expect(dialog.getByRole('radio', { name: '3 Stars' })).toBeChecked();
+      await expect(dialog.getByRole('slider')).toHaveAttribute('aria-valuetext', '3.0 out of 5');
       await tabTo(page, hasName, 'Save');
       await page.keyboard.press('Enter');
       await expect(dialog).toHaveCount(0);

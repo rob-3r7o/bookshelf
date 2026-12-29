@@ -127,10 +127,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_missing_body:
     'Es wurde gelöscht, während du es bearbeitet hast. Deine Änderungen stehen noch auf dieser Seite, du kannst also kopieren, was du brauchst.',
   bookshelf_status_label: 'Status',
-  bookshelf_rating_star: '1 Stern',
-  bookshelf_rating_stars: '{} Sterne',
+  bookshelf_rating_of_five: '{} von 5',
   bookshelf_rating_none: 'Keine Bewertung',
-  bookshelf_clear_rating: 'Bewertung entfernen',
   bookshelf_reading_heading: 'Lesevorgang {}',
   bookshelf_remove_reading: 'Lesevorgang {} entfernen',
   bookshelf_clear_named: '{} leeren',
@@ -822,4 +820,16 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_discover_shelf_start: 'Gut für den Anfang',
   bookshelf_discover_updated: 'Vorschläge aktualisiert',
   bookshelf_discover_shelf_start_new: 'Neuerscheinungen',
+  // The control that sets a rating, in tenths of a star (rating.ts).
+  bookshelf_rating_optional: 'Deine Bewertung (optional)',
+  bookshelf_rating_field: 'Bewertung, höchstens 5',
+  bookshelf_rating_decrease: 'Bewertung um 0,1 verringern',
+  bookshelf_rating_increase: 'Bewertung um 0,1 erhöhen',
+  bookshelf_rating_clear_short: 'Entfernen',
+  bookshelf_clear_rating: 'Bewertung entfernen',
+  bookshelf_rating_reset: 'Zurücksetzen',
+  bookshelf_rating_reset_choice: 'Gewählte Bewertung zurücksetzen',
+  bookshelf_rating_wrong:
+    'Gib eine Bewertung von 0,1 bis 5 mit höchstens einer Nachkommastelle ein.',
+  bookshelf_rating_previous: 'Bisherige Bewertung: {}. Beim Überspringen bleibt sie.',
 };
