@@ -97,6 +97,28 @@ export function* mergeCopies(
   };
 }
 
+/**
+ * The base when nobody knows whether `sent`, this device's last save, was taken: whatever is online
+ * just as it was sent, both sides have had. For the rest the older `base` stays.
+ */
+export function likelyBase(
+  base: LibraryContent,
+  sent: LibraryContent,
+  theirs: LibraryContent,
+): LibraryContent {
+  const books = byUuid(base.books);
+  const ours = byUuid(sent.books);
+  for (const [uuid, book] of byUuid(theirs.books)) {
+    const own = ours.get(uuid);
+    if (own && sameBook(own, book)) books.set(uuid, own);
+  }
+  const goals = new Map(base.goals.map((goal) => [goal.year, goal]));
+  for (const goal of theirs.goals)
+    if (sent.goals.some((own) => JSON.stringify(own) === JSON.stringify(goal)))
+      goals.set(goal.year, goal);
+  return { ...base, books: [...books.values()], goals: [...goals.values()] };
+}
+
 const sameBook = (a: Book, b: Book) => canonicalBook(a) === canonicalBook(b);
 
 /** `mine` itself when nothing changes here. A side that is as in `base` takes the other exactly. */

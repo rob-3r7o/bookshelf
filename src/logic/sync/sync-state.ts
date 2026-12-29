@@ -6,11 +6,14 @@ import type { PendingSave } from './sync-api';
 
 /**
  * `after-restore`: a backup has taken the place of the library, and the reader has not said yet
- * what that means for the copy online. `ask-generation`: the same was done on another device.
+ * what that means for the copy online. `replacing`: the reader has said that it takes the place of
+ * the one online, and that is being sent. `ask-generation`: the same was done on another device.
  */
-export type SyncMode = 'ok' | 'after-restore' | 'ask-generation';
+export type SyncMode = 'ok' | 'after-restore' | 'replacing' | 'ask-generation';
 
 export interface SyncState {
+  /** Another one each time that syncing is started: what is left of an earlier time never writes. */
+  readonly link: string;
   /** Grows with every write: whoever read an older one begins again. */
   readonly rev: number;
   readonly state: SyncMode;
@@ -23,11 +26,16 @@ export interface SyncState {
   readonly number: number;
   readonly generation: number;
   readonly base: Uint8Array<ArrayBuffer> | null;
-  /** A save that is sent, exactly like this, until its answer is known. */
-  readonly pending: PendingSave | null;
+  /**
+   * A save that is sent, exactly like this, until its answer is known. `orphan`: the server has
+   * forgotten the device meanwhile, so nobody can say any more whether it was taken.
+   */
+  readonly pending: (PendingSave & { orphan?: boolean }) | null;
 }
 
-export const NEW_STATE = {
+export const newSyncState = (account: string): SyncState => ({
+  link: crypto.randomUUID(),
+  account,
   rev: 0,
   state: 'ok',
   device: null,
@@ -36,7 +44,7 @@ export const NEW_STATE = {
   generation: 0,
   base: null,
   pending: null,
-} as const satisfies Omit<SyncState, 'account'>;
+});
 
 const bytesOf = (value: unknown) =>
   value instanceof Uint8Array ? (value as Uint8Array<ArrayBuffer>) : null;
@@ -47,6 +55,7 @@ export async function readSyncState(db: Pick<AsyncDb, 'select'>): Promise<SyncSt
   if (!row) return null;
   const bytes = bytesOf(row.pending_bytes);
   return {
+    link: String(row.link),
     rev: Number(row.rev),
     state: row.state as SyncMode,
     account: String(row.account),
@@ -68,9 +77,10 @@ export function writeSyncStateStatement(state: SyncState): SqlStatement {
   const { bytes = null, ...save } = pending ?? {};
   return {
     sql:
-      'INSERT OR REPLACE INTO web_sync (id, rev, state, account, device, seq, number, generation, ' +
-      'base, pending, pending_bytes) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'INSERT OR REPLACE INTO web_sync (id, link, rev, state, account, device, seq, number, generation, ' +
+      'base, pending, pending_bytes) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     bind: [
+      state.link,
       state.rev + 1,
       state.state,
       state.account,

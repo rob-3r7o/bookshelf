@@ -21,7 +21,7 @@ import {
   parseChallenges,
   saveChallengesStatement,
 } from '../bloc/challenge-bloc/challenge-storage';
-import { mergeCopies, type GoalQuestion, type MergedCopies } from './merge-copies';
+import { likelyBase, mergeCopies, type GoalQuestion, type MergedCopies } from './merge-copies';
 import { canonicalText, CopyError, packCopy, readCopy, type LibraryContent } from './online-copy';
 import {
   fetchCopy,
@@ -32,12 +32,7 @@ import {
   type PendingSave,
   type Refusal,
 } from './sync-api';
-import {
-  readSyncState,
-  writeSyncStateStatement,
-  type SyncMode,
-  type SyncState,
-} from './sync-state';
+import { readSyncState, writeSyncStateStatement, type SyncState } from './sync-state';
 
 export type Outcome =
   /** Both sides say the same. `received`: something was written here; `sent`: online. */
@@ -45,7 +40,7 @@ export type Outcome =
   /** This library is not synced. */
   | { kind: 'off' }
   /** The reader has to say something first (sync-state.ts). */
-  | { kind: Exclude<SyncMode, 'ok'> }
+  | { kind: 'after-restore' | 'ask-generation' }
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
   | { kind: 'ask-leaving'; books: number }
   | { kind: 'ask-goals'; questions: readonly GoalQuestion[] }
@@ -59,8 +54,8 @@ export interface ExchangeOptions {
   signal?: AbortSignal;
   /** The reader has agreed that at most so many books leave the shelves. */
   mayLeave?: number;
-  /** Whose goal is taken where both sides changed it. */
-  goals?: 'mine' | 'theirs';
+  /** Whose goal is taken where both sides changed it, and the questions that this answers. */
+  goals?: { prefer: 'mine' | 'theirs'; questions: readonly GoalQuestion[] };
 }
 
 const MAX_RESTARTS = 5;
@@ -70,6 +65,8 @@ const EMPTY: LibraryContent = { books: [], goals: [], gone: new Map() };
 
 /** What was read is no longer what is there: begin again. */
 class Changed extends Error {}
+/** Signed out, stopped or closed meanwhile: nothing more is written. */
+class Stopped extends Error {}
 
 interface Session {
   lib: Library;
@@ -103,6 +100,7 @@ export async function exchange(
       if (outcome) return outcome;
     } catch (error) {
       if (error instanceof CopyError) return { kind: error.kind };
+      if (error instanceof Stopped) return { kind: 'unavailable' };
       if (!(error instanceof Changed)) throw error;
       if (++restarts > MAX_RESTARTS) return { kind: 'busy' };
     }
@@ -115,29 +113,37 @@ async function step(session: Session): Promise<Outcome | null> {
   const state = await readSyncState(lib.db);
   if (!state) return { kind: 'off' };
   if (state.account !== session.caller.accountId) return { kind: 'another-account' };
-  if (options.signal?.aborted) return { kind: 'unavailable' };
+  if (options.signal?.aborted) throw new Stopped();
 
   if (state.device === null) {
     const joined = await join(session.caller);
     if (joined.kind !== 'ok') return joined;
-    // What was sent under the old name is taken or never will be. Either way the next merge finds
-    // out: what is online already is not a change.
-    await write(lib, state, { device: joined.device, seq: 0, pending: null });
+    // What was sent under the old name is taken or never will be: which, only the copy can tell.
+    await write(session, state, {
+      device: joined.device,
+      seq: 0,
+      pending: state.pending && { ...state.pending, orphan: true },
+    });
     return null;
   }
   const caller = { ...session.caller, device: state.device };
-  if (state.pending) return settle(session, caller, state, state.pending);
+  if (state.pending && !state.pending.orphan) return settle(session, caller, state, state.pending);
+  if (state.state === 'replacing') {
+    // It lost against another save, or nobody knows: the reader is asked again.
+    await write(session, state, { state: 'after-restore', pending: null });
+    return null;
+  }
   if (state.state !== 'ok') return { kind: state.state };
 
   const head = await readHead(caller);
   if (head.kind !== 'ok') return head;
   if (!head.known) {
-    await write(lib, state, { device: null });
+    await write(session, state, { device: null });
     throw new Changed();
   }
   if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
   if (head.generation !== state.generation) {
-    await write(lib, state, { state: 'ask-generation' });
+    await write(session, state, { state: 'ask-generation' });
     return null;
   }
   // Numbers only grow. A smaller one is no answer to build on.
@@ -151,13 +157,18 @@ async function step(session: Session): Promise<Outcome | null> {
     if (copy.generation !== state.generation) throw new Changed();
     online = copy.bytes;
   }
-  const base = state.base ? await readCopy(state.base) : EMPTY;
-  const theirs = online === state.base ? base : await readCopy(online!);
+  const last = state.base ? await readCopy(state.base) : EMPTY;
+  const theirs = online === state.base ? last : await readCopy(online!);
+  const base = state.pending ? likelyBase(last, await readCopy(state.pending.bytes), theirs) : last;
   const mine = await readLibrary(lib);
   const merged = await runInSlices(
-    mergeCopies(base, mine, theirs, lib.now?.() ?? Date.now(), options.goals),
+    mergeCopies(base, mine, theirs, lib.now?.() ?? Date.now(), options.goals?.prefer),
   );
-  if (merged.goalQuestions.length > 0 && options.goals === undefined)
+  // An answer counts for the questions that were shown, not for others that came up since.
+  if (
+    merged.goalQuestions.length > 0 &&
+    JSON.stringify(merged.goalQuestions) !== JSON.stringify(options.goals?.questions)
+  )
     return { kind: 'ask-goals', questions: merged.goalQuestions };
   const leaving = merged.leaving.length;
   const onShelves = mine.books.filter((book) => !book.deleted).length;
@@ -181,14 +192,14 @@ async function step(session: Session): Promise<Outcome | null> {
         bytes: (await packCopy(merged.content, text)) as Uint8Array<ArrayBuffer>,
       };
     } catch (error) {
-      if (!(error instanceof CopyError)) throw error;
+      if (!(error instanceof CopyError) || error.kind !== 'too-big') throw error;
       // What is new online is taken all the same.
       tooBig = true;
     }
   const received = isReceived(mine, merged);
-  if (received || pending || head.number !== state.number) {
+  if (received || pending || state.pending || head.number !== state.number) {
     await write(
-      lib,
+      session,
       state,
       { base: online, number: head.number, pending, seq: pending?.seq ?? state.seq },
       { revision: mine.revision, merged: received ? merged : null, mine, safetyCopy: many },
@@ -206,35 +217,34 @@ async function settle(
   state: SyncState,
   pending: PendingSave,
 ): Promise<Outcome | null> {
-  const { lib } = session;
   const answer = await sendCopy(caller, pending);
   switch (answer.kind) {
     case 'ok':
-      await write(lib, state, {
+      await write(session, state, {
         pending: null,
         base: pending.bytes,
         number: answer.number,
         generation: answer.generation,
-        // A restore that came after an ordinary save still waits for the reader's word.
-        ...(pending.kind === 'replace' && { state: 'ok' as const }),
+        // A restore that came since has set another state, which still waits for the reader's word.
+        ...(state.state === 'replacing' && { state: 'ok' as const }),
       });
       session.sent = true;
       // Ours is the newest now. What was typed since waits for the next exchange: one that went on
       // as long as somebody types would never end. After an older save there is more to look at.
-      return pending.op === session.prepared
+      return pending.op === session.prepared && state.state === 'ok'
         ? { kind: 'done', received: session.received, sent: true }
         : null;
     case 'moved':
-      await write(lib, state, { pending: null });
+      await write(session, state, { pending: null });
       throw new Changed();
     case 'older-app':
-      await write(lib, state, { pending: null });
+      await write(session, state, { pending: null });
       return { kind: 'newer' };
     case 'unknown-device':
-      await write(lib, state, { device: null });
+      await write(session, state, { device: null });
       throw new Changed();
     case 'too-big':
-      await write(lib, state, { pending: null });
+      await write(session, state, { pending: null });
       return answer;
     default:
       // Nobody knows whether it was taken: it stays, and is sent again another time.
@@ -287,16 +297,21 @@ interface LibraryWrite {
 
 /** All in one transaction, or `Changed` when it is no longer about what was read. */
 async function write(
-  lib: Library,
+  { lib, options: { signal } }: Session,
   before: SyncState,
-  change: Partial<Omit<SyncState, 'rev' | 'account'>>,
+  change: Partial<Omit<SyncState, 'link' | 'rev' | 'account'>>,
   library?: LibraryWrite,
 ): Promise<void> {
   const merged = library?.merged ?? null;
   const goals = merged !== null && goalsDiffer(library!.mine, merged);
+  const mayGoOn = () => {
+    if (signal?.aborted) throw new Stopped();
+  };
   await withLibraryLock(async () => {
+    mayGoOn();
     const now = await readSyncState(lib.db);
-    if (now?.rev !== before.rev || now.account !== before.account) throw new Changed();
+    // Every write of the row, also a restore's, makes `rev` larger.
+    if (now?.link !== before.link || now.rev !== before.rev) throw new Changed();
     if (library && (await contentRevision(lib.db)) !== library.revision) throw new Changed();
     const statements: SqlStatement[] = [];
     let copyName: string | null = null;
@@ -321,10 +336,11 @@ async function write(
     }
     statements.push(writeSyncStateStatement({ ...before, ...change }));
     try {
+      mayGoOn();
       await lib.db.batch(statements);
     } catch (error) {
       // The database's worker can die after the commit, before its answer: read what is there.
-      if ((await readSyncState(lib.db))?.rev !== before.rev + 1) {
+      if (error instanceof Stopped || (await readSyncState(lib.db))?.rev !== before.rev + 1) {
         if (copyName !== null) await lib.safetyCopies.remove(copyName).catch(() => undefined);
         throw error;
       }

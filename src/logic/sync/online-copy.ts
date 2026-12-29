@@ -15,6 +15,10 @@ export const MAX_COPY_BYTES = 5 * 1024 * 1024;
 export const MAX_UNPACKED_BYTES = 40 * 1024 * 1024;
 export const MAX_BOOKS = 50_000;
 export const MAX_GONE = 100_000;
+/** Readings, progress, quotes and other versions of all books: each takes far more room when read. */
+export const MAX_ENTRIES = 300_000;
+/** The first schema that was ever sent. A later one must still read the copies from here on. */
+const FIRST_SCHEMA = 9;
 
 export interface LibraryContent {
   /** Each with its own uuid. */
@@ -93,7 +97,10 @@ function copiedGoals(goals: readonly YearlyChallenge[]): YearlyChallenge[] {
     .sort((a, b) => a.year - b.year);
 }
 
-function* canonicalSteps({ books, goals, gone }: LibraryContent): Generator<void, string> {
+function* canonicalSteps(
+  { books, goals, gone }: LibraryContent,
+  schema: number,
+): Generator<void, string> {
   const texts: [uuid: string, text: string][] = [];
   for (const book of books) {
     texts.push([book.uuid?.toLowerCase() ?? '', canonicalBook(book)]);
@@ -102,17 +109,22 @@ function* canonicalSteps({ books, goals, gone }: LibraryContent): Generator<void
   texts.sort(([a], [b]) => compare(a, b));
   const markers = [...gone].sort(([a], [b]) => compare(a, b));
   return (
-    `{"format":${COPY_FORMAT},"schema":${WEB_SCHEMA_VERSION},` +
+    `{"format":${COPY_FORMAT},"schema":${schema},` +
     `"books":[${texts.map(([, text]) => text).join(',')}],` +
     `"goals":${JSON.stringify(copiedGoals(goals))},"gone":${JSON.stringify(markers)}}`
   );
 }
 
 /** The text of the copy. Two libraries say the same exactly when these are equal. */
-export const canonicalText = (content: LibraryContent): Promise<string> =>
-  runInSlices(canonicalSteps(content));
+export const canonicalText = (
+  content: LibraryContent,
+  schema = WEB_SCHEMA_VERSION,
+): Promise<string> => runInSlices(canonicalSteps(content, schema));
 
-/** Throws `CopyError('too-big')` for what no device would read, or the server not take. */
+/**
+ * Throws `CopyError('too-big')` for what no device would read, or the server not take. It is read
+ * back before it leaves: a copy that no device can read would stop them all.
+ */
 export async function packCopy(content: LibraryContent, text: string): Promise<Uint8Array> {
   if (content.books.length > MAX_BOOKS || content.gone.size > MAX_GONE)
     throw new CopyError('too-big');
@@ -123,12 +135,18 @@ export async function packCopy(content: LibraryContent, text: string): Promise<U
     MAX_COPY_BYTES,
   );
   if (packed === null) throw new CopyError('too-big');
+  await readCopy(packed as Uint8Array<ArrayBuffer>);
   return packed;
 }
 
-/** Reads all of a copy or nothing of it: throws `CopyError`. */
+/**
+ * Reads all of a copy or nothing of it: throws `CopyError`. The models forgive what is damaged and
+ * leave it out, which here would delete it on every device. So what was read has to say exactly
+ * what the copy says.
+ */
 export async function readCopy(packed: Uint8Array<ArrayBuffer>): Promise<LibraryContent> {
   if (packed.byteLength > MAX_COPY_BYTES) throw new CopyError('too-big');
+  let text: string;
   let json: unknown;
   try {
     const plain = await readLimited(
@@ -136,7 +154,8 @@ export async function readCopy(packed: Uint8Array<ArrayBuffer>): Promise<Library
       MAX_UNPACKED_BYTES,
     );
     if (plain === null) throw new CopyError('too-big');
-    json = JSON.parse(new TextDecoder('utf-8', { fatal: true }).decode(plain));
+    text = new TextDecoder('utf-8', { fatal: true }).decode(plain);
+    json = JSON.parse(text);
   } catch (error) {
     throw error instanceof CopyError ? error : new CopyError('damaged');
   }
@@ -144,13 +163,16 @@ export async function readCopy(packed: Uint8Array<ArrayBuffer>): Promise<Library
   const { format, schema, books, goals, gone } = json as Record<string, unknown>;
   if (!isCount(format) || !isCount(schema)) throw new CopyError('damaged');
   if (format > COPY_FORMAT || schema > WEB_SCHEMA_VERSION) throw new CopyError('newer');
+  if (format !== COPY_FORMAT || schema < FIRST_SCHEMA) throw new CopyError('damaged');
   if (!Array.isArray(books) || !Array.isArray(goals) || !Array.isArray(gone))
     throw new CopyError('damaged');
   if (books.length > MAX_BOOKS || gone.length > MAX_GONE) throw new CopyError('too-big');
   try {
-    return await runInSlices(contentSteps(books, goals, gone));
-  } catch {
-    throw new CopyError('damaged');
+    const content = await runInSlices(contentSteps(books, goals, gone));
+    if ((await canonicalText(content, schema)) !== text) throw new Error('not as it is written');
+    return content;
+  } catch (error) {
+    throw error instanceof CopyError ? error : new CopyError('damaged');
   }
 }
 
@@ -170,9 +192,13 @@ function* contentSteps(
     return uuid;
   };
   const read: Book[] = [];
+  let entries = 0;
   for (const item of books) {
     const entry = record(item);
     take(entry.uuid);
+    // Before they are read.
+    entries += entriesIn(entry);
+    if (entries > MAX_ENTRIES) throw new CopyError('too-big');
     // Without a date the clock of this device would be asked, and each would say something else.
     if (typeof entry.date_added !== 'string' || typeof entry.date_modified !== 'string')
       throw new Error('date');
@@ -191,6 +217,20 @@ function* contentSteps(
     goals: goals.map((goal) => YearlyChallenge.fromJSON(record(goal))),
     gone: markers,
   };
+}
+
+/** At least as many as the lists of the book have. */
+function entriesIn({ readings, bs_progress, bs_quotes, bs_versions }: Record<string, unknown>) {
+  let count = 0;
+  for (const [list, mark] of [
+    [readings, ';'],
+    [bs_progress, ';'],
+    [bs_quotes, '{'],
+    [bs_versions, '{'],
+  ] as const)
+    if (typeof list === 'string')
+      for (let at = list.indexOf(mark); at >= 0; at = list.indexOf(mark, at + 1)) count++;
+  return count;
 }
 
 function record(value: unknown): Record<string, unknown> {

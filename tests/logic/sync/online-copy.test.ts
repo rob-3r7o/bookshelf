@@ -5,6 +5,7 @@ import {
   canonicalText,
   CopyError,
   MAX_COPY_BYTES,
+  MAX_ENTRIES,
   MAX_UNPACKED_BYTES,
   packCopy,
   readCopy,
@@ -132,7 +133,7 @@ describe('a copy that cannot be used is refused whole', () => {
     expect(await valid(() => undefined)).toBe('read');
     expect(await valid((copy) => Object.assign(copy, { format: 2 }))).toBe('newer');
     expect(await valid((copy) => Object.assign(copy, { schema: 9999 }))).toBe('newer');
-    expect(await valid((copy) => Object.assign(copy, { schema: 7 }))).toBe('read');
+    expect(await valid((copy) => Object.assign(copy, { schema: 8 }))).toBe('damaged');
   });
 
   test.each<[string, (copy: Record<string, unknown[]>) => void]>([
@@ -144,6 +145,13 @@ describe('a copy that cannot be used is refused whole', () => {
     ['a wrong type', (copy) => Object.assign(first(copy), { pages: 'many' })],
     ['a wrong reading', (copy) => Object.assign(first(copy), { readings: 'x|y|z' })],
     ['a text the database refuses', (copy) => Object.assign(first(copy), { notes: 'a@@@@@b' })],
+    ['format 0', (copy) => Object.assign(copy, { format: 0 })],
+    ['notes missing', (copy) => delete first(copy).notes],
+    ['quotes that cannot be read', (copy) => Object.assign(first(copy), { bs_quotes: '[{' })],
+    ['half a quote', (copy) => Object.assign(first(copy), { bs_quotes: '[{"text":1}]' })],
+    ['a version of nothing', (copy) => Object.assign(first(copy), { bs_versions: '[{}]' })],
+    ['progress cut off', (copy) => Object.assign(first(copy), { bs_progress: '2026-01-01|' })],
+    ['something nobody knows', (copy) => Object.assign(first(copy), { extra: 1 })],
     ['a wrong marker', (copy) => copy.gone!.push([uuid(3), 'yesterday'])],
     ['a wrong goal', (copy) => copy.goals!.push({ year: 'x' })],
   ])('%s', async (_name, change) => {
@@ -164,15 +172,18 @@ describe('a copy that cannot be used is refused whole', () => {
     expect(await kindOf(bomb)).toBe('too-big');
   });
 
+  test('one book with endless readings is refused before they are read', async () => {
+    const many = (json: Record<string, unknown[]>) =>
+      Object.assign(first(json), { readings: '||1;'.repeat(MAX_ENTRIES + 1) });
+    expect(await valid(many)).toBe('too-big');
+  });
+
   test('one that is too big is not sent', async () => {
     const library = content({ books: [full()] });
     await expect(packCopy(library, 'x'.repeat(MAX_UNPACKED_BYTES + 1))).rejects.toThrow('too-big');
-    const noise = Buffer.from(crypto.getRandomValues(new Uint8Array(65536))).toString('base64');
-    let text = '';
-    for (let i = 0; i < 80; i++)
-      text += [...noise].sort(() => (i % 2 ? 1 : -1)).join('') + noise.slice(i);
-    const packed = await packCopy(library, text).catch((error: unknown) => error);
-    if (packed instanceof Uint8Array) expect(packed.byteLength).toBeLessThanOrEqual(MAX_COPY_BYTES);
-    else expect(packed).toMatchObject({ kind: 'too-big' });
+    const noise = () =>
+      Buffer.from(crypto.getRandomValues(new Uint8Array(65536))).toString('base64');
+    const long = Array.from({ length: 90 }, noise).join('');
+    await expect(packCopy(library, long)).rejects.toThrow('too-big');
   });
 });

@@ -2,14 +2,16 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
-import { exchange } from '../../../src/logic/sync/exchange';
+import { exchange, type ExchangeOptions } from '../../../src/logic/sync/exchange';
 import { canonicalBook } from '../../../src/logic/sync/online-copy';
 import {
-  NEW_STATE,
+  newSyncState,
   readSyncState,
+  stopSyncStatement,
   writeSyncStateStatement,
 } from '../../../src/logic/sync/sync-state';
 import { Book, type BookInit } from '../../../src/model/book';
+import { restoredStatement } from '../../../src/database/sync-row';
 import { insertBookStatement } from '../../../src/database/database-controler';
 import { setCoverStatements } from '../../../src/resources/covers';
 import { memoryLibrary, type TestLibrary } from '../../helpers/library';
@@ -25,8 +27,15 @@ afterEach(() => vi.unstubAllGlobals());
 class Device {
   constructor(readonly lib: TestLibrary) {}
 
-  sync(options?: Parameters<typeof exchange>[2]) {
+  sync(options?: ExchangeOptions) {
     return exchange(this.lib, site.accountId, options);
+  }
+  /** As a reader who answers every question about goals. */
+  async syncAndAnswer(prefer: 'mine' | 'theirs') {
+    const outcome = await this.sync();
+    return outcome.kind === 'ask-goals'
+      ? this.sync({ goals: { prefer, questions: outcome.questions } })
+      : outcome;
   }
   async books() {
     const rows = await this.lib.db.select('SELECT * FROM booksTable ORDER BY uuid');
@@ -50,7 +59,7 @@ class Device {
 }
 async function device() {
   const lib = await memoryLibrary();
-  await lib.db.batch([writeSyncStateStatement({ ...NEW_STATE, account: site.accountId })]);
+  await lib.db.batch([writeSyncStateStatement(newSyncState(site.accountId))]);
   return new Device(lib);
 }
 const DONE = (received: boolean, sent: boolean) => ({ kind: 'done', received, sent });
@@ -170,6 +179,130 @@ test('a device the server has forgotten joins again and loses nothing', async ()
   expect((await readSyncState(a.lib.db))!.number).toBe(2);
 });
 
+describe('forgotten by the server, and the answer to the last save lost', () => {
+  const forgotten = async () => {
+    const a = await device();
+    await a.add(1, { notes: 'A' });
+    await a.sync();
+    await a.set(1, 'notes', 'B');
+    await a.add(2);
+    site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+    await a.sync();
+    site.wire = () => 'ok';
+    return a;
+  };
+  const forget = async (a: Device) => {
+    const state = (await readSyncState(a.lib.db))!;
+    await a.lib.db.batch([writeSyncStateStatement({ ...state, device: 'long-forgotten' })]);
+  };
+
+  test('what was deleted or changed back since stays so', async () => {
+    const a = await forgotten();
+    await a.set(1, 'notes', 'A');
+    await a.delete(2);
+    await forget(a);
+    expect(await a.sync()).toEqual(DONE(false, true));
+    const books = await a.books();
+    expect(books.map((x) => [x.title, x.notes, x.versions.length])).toEqual([['B1', 'A', 0]]);
+    expect((await readSyncState(a.lib.db))!.pending).toBeNull();
+  });
+
+  test('also when another device has gone on from it', async () => {
+    const a = await forgotten();
+    const b = await device();
+    await b.sync();
+    await b.add(3);
+    await b.sync();
+    await a.delete(2);
+    await forget(a);
+    await a.sync();
+    expect((await a.books()).map((x) => x.title)).toEqual(['B1', 'B3']);
+    await b.sync();
+    expect(await b.say()).toBe(await a.say());
+  });
+});
+
+test('stopped in the middle: nothing is written any more', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1);
+  await a.sync();
+  await b.sync();
+  await a.delete(1);
+  await a.sync();
+  const stop = new AbortController();
+  const select = b.lib.db.select.bind(b.lib.db);
+  b.lib.db.select = (sql, bind) => {
+    if (sql === 'SELECT * FROM booksTable ORDER BY id') stop.abort();
+    return select(sql, bind);
+  };
+  expect(await b.sync({ signal: stop.signal })).toEqual({ kind: 'unavailable' });
+  b.lib.db.select = select;
+  expect(await b.books()).toHaveLength(1);
+});
+
+test('syncing stopped and started again: the exchange from before writes nothing', async () => {
+  const [a, other] = [await device(), await device()];
+  await a.add(1);
+  await a.sync();
+  const before = (await readSyncState(a.lib.db))!;
+  await other.sync();
+  await other.add(2);
+  await other.sync();
+  site.before = async (path) => {
+    if (!path.includes('copy?')) return;
+    site.before = () => undefined;
+    // The same account and the same `rev` as the exchange has read.
+    const again = { ...newSyncState(site.accountId), rev: before.rev - 1 };
+    await a.lib.db.batch([
+      stopSyncStatement,
+      writeSyncStateStatement({ ...again, state: 'after-restore' }),
+    ]);
+  };
+  await a.sync();
+  expect(await a.books()).toHaveLength(1);
+  expect(await readSyncState(a.lib.db)).toMatchObject({ number: 0, state: 'after-restore' });
+});
+
+describe('a restore while something is being sent', () => {
+  const restoreMeanwhile = (a: Device) => {
+    site.before = async (_path, method) => {
+      if (method !== 'PUT') return;
+      site.before = () => undefined;
+      await a.lib.db.batch([{ sql: 'DELETE FROM booksTable' }, restoredStatement]);
+    };
+  };
+
+  test('an ordinary save: settled, and the reader is asked', async () => {
+    const a = await device();
+    await a.add(1);
+    restoreMeanwhile(a);
+    expect(await a.sync()).toEqual({ kind: 'after-restore' });
+    expect(await readSyncState(a.lib.db)).toMatchObject({ number: 1, pending: null });
+  });
+
+  test.each([false, true])('a replacement; restored once more: %s', async (again) => {
+    const a = await device();
+    await a.add(1);
+    await a.sync();
+    const state = (await readSyncState(a.lib.db))!;
+    const pending = {
+      op: crypto.randomUUID(),
+      seq: state.seq + 1,
+      kind: 'replace' as const,
+      number: state.number,
+      generation: state.generation,
+      schema: 9,
+      bytes: state.base!,
+    };
+    await a.lib.db.batch([
+      writeSyncStateStatement({ ...state, state: 'replacing', seq: pending.seq, pending }),
+    ]);
+    if (again) restoreMeanwhile(a);
+    expect(await a.sync()).toEqual(again ? { kind: 'after-restore' } : DONE(false, true));
+    expect(await readSyncState(a.lib.db)).toMatchObject({ generation: 1, pending: null });
+  });
+});
+
 test('many books would leave: asked first, then with a safety copy', async () => {
   const [a, b] = [await device(), await device()];
   for (let n = 1; n <= 24; n++) await a.add(n);
@@ -192,8 +325,16 @@ test('a goal changed on both sides: asked', async () => {
   await a.lib.challenges.change(2026, 6, null);
   await b.lib.challenges.change(2026, 7, null);
   await a.sync();
-  expect(await b.sync()).toMatchObject({ kind: 'ask-goals', questions: [{ year: 2026 }] });
-  expect(await b.sync({ goals: 'mine' })).toEqual(DONE(false, true));
+  const asked = await b.sync();
+  if (asked.kind !== 'ask-goals') throw new Error(asked.kind);
+  expect(asked.questions.map((q) => q.year)).toEqual([2026]);
+  const goals = { prefer: 'mine', questions: asked.questions } as const;
+  // Another one comes up before the answer: it has not been asked about.
+  await a.lib.challenges.change(2027, 1, null);
+  await b.lib.challenges.change(2027, 2, null);
+  await a.sync();
+  expect(await b.sync({ goals })).toMatchObject({ kind: 'ask-goals' });
+  expect(await b.syncAndAnswer('mine')).toEqual(DONE(false, true));
   await a.sync();
   expect((await a.lib.challenges.list())[0]).toMatchObject({ books: 7 });
 });
@@ -257,7 +398,7 @@ test('random histories over a bad network', async () => {
       else if (what === 3 && i % 3 === 0) {
         deleted.add(uuid(n));
         await one.delete(n);
-      } else await one.sync({ goals: 'theirs' });
+      } else await one.syncAndAnswer('theirs');
     }
     site.wire = () => 'ok';
     for (let round = 0; round < 2; round++) for (const one of devices) await one.sync();
