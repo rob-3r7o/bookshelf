@@ -56,6 +56,8 @@ for (const key of [
   'src/ui/settings-screen/settings-apperance-screen.tsx',
   'src/ui/settings-screen/settings-accent-screen.tsx',
   'src/ui/settings-screen/settings-licences-screen.tsx',
+  'src/ui/settings-screen/settings-account-screen.tsx',
+  'src/ui/settings-screen/settings-privacy-screen.tsx',
   'src/core/themes/font-loader.ts',
   'src/core/helpers/backup/backup-import.ts',
   'src/core/helpers/backup/backup-export.ts',

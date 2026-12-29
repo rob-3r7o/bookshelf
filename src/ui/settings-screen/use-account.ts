@@ -1,0 +1,229 @@
+// What the account page knows and does. The server says who is signed in (its cookie cannot be read
+// here); the device keeps what to show meanwhile. None of it touches the library.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ta, type AccountKey } from '../../core/i18n/account';
+import * as api from '../../logic/account/account-api';
+import {
+  forgetWho,
+  keepAccount,
+  keepPending,
+  readKept,
+  readPending,
+  readWho,
+  type KeptAccount,
+  type PendingSignIn,
+} from '../../logic/account/account-device';
+
+/**
+ * How long the page stays as it is after the browser was sent to Google. It usually leaves at once;
+ * an installed iPhone app opens Google on top of itself, and the field for the code must be there
+ * when the reader comes back.
+ */
+export const LEAVING_MS = 1000;
+
+export type Busy = 'start' | 'code' | 'confirm' | 'sign-out' | 'everywhere' | 'delete';
+
+export interface Notice {
+  key: AccountKey;
+  severity: 'success' | 'info' | 'warning';
+  /** What the reader can do about it. */
+  action?: 'check-again' | 'sign-in-again';
+}
+
+const UNAVAILABLE: Notice = { key: 'bookshelf_account_unavailable', severity: 'warning' };
+
+export function useAccount(go: (address: string) => void) {
+  const [kept, setKept] = useState(readKept);
+  // Back from Google in this browser: the sign-in that was under way is over.
+  const [returned] = useState(() => readWho() !== null);
+  const [pending, setPending] = useState(() => (returned ? null : readPending()));
+  const [checking, setChecking] = useState(returned);
+  const [busy, setBusy] = useState<Busy | null>(null);
+  const [notice, setNotice] = useState<Notice | null>(null);
+  const [codeError, setCodeError] = useState('');
+  /** Counts the changes of what the page shows after which the keyboard focus goes to its heading. */
+  const [turn, setTurn] = useState(0);
+  const working = useRef(false);
+  /** Only the newest check of the session counts, and none that an action has overtaken. */
+  const latest = useRef(0);
+
+  const keep = useCallback((account: KeptAccount | null) => {
+    keepAccount(account);
+    setKept(account);
+  }, []);
+  const wait = useCallback((next: PendingSignIn | null) => {
+    keepPending(next);
+    setPending(next);
+    setCodeError('');
+  }, []);
+  const moveFocus = () => setTurn((n) => n + 1);
+
+  const check = useCallback(async () => {
+    const mine = ++latest.current;
+    const session = await api.readSession();
+    if (mine !== latest.current) return;
+    setChecking(false);
+    if (session.kind === 'unavailable') {
+      setNotice({ ...UNAVAILABLE, action: 'check-again' });
+      return;
+    }
+    setNotice((shown) => (shown?.action === 'check-again' ? null : shown));
+    const who = readWho();
+    if (session.accountId === null) keep(null);
+    else {
+      const before = readKept();
+      const email = who ?? (before?.accountId === session.accountId ? before.email : null);
+      keep({ accountId: session.accountId, email });
+    }
+    // Kept above, so the server's note of it can go. Without the note, a sign-in under way stays:
+    // its code may still be typed, also to sign in anew.
+    if (who !== null) {
+      forgetWho();
+      wait(null);
+    }
+  }, [keep, wait]);
+
+  useEffect(() => {
+    void check();
+    // Back from a page that an installed app opened on top: it may have signed in by itself.
+    const seen = () => {
+      if (document.visibilityState === 'visible' && !working.current && readPending() !== null)
+        void check();
+    };
+    document.addEventListener('visibilitychange', seen);
+    return () => document.removeEventListener('visibilitychange', seen);
+  }, [check]);
+
+  const run = async (kind: Busy, job: () => Promise<void>) => {
+    if (working.current) return;
+    working.current = true;
+    latest.current++;
+    setChecking(false);
+    setBusy(kind);
+    setNotice(null);
+    try {
+      await job();
+    } finally {
+      working.current = false;
+      setBusy(null);
+    }
+  };
+
+  const start = () =>
+    run('start', async () => {
+      const answer = await api.startSignIn();
+      if (answer.kind !== 'ok') {
+        setNotice(
+          answer.kind === 'too-many'
+            ? { key: 'bookshelf_account_too_many', severity: 'warning' }
+            : UNAVAILABLE,
+        );
+        return;
+      }
+      const next = { mark: answer.mark, at: Date.now() };
+      // Before leaving: the app may be closed and opened again before the code is typed.
+      keepPending(next);
+      go(answer.url);
+      await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
+      wait(next);
+      moveFocus();
+    });
+
+  const end = (next?: Notice) => {
+    wait(null);
+    if (next) setNotice(next);
+    moveFocus();
+  };
+  const over: Notice = { key: 'bookshelf_account_over', severity: 'warning' };
+
+  const sendCode = (typed: string) => {
+    const code = typed.replace(/\s/g, '');
+    if (!/^\d{8}$/.test(code)) {
+      setCodeError(ta('bookshelf_account_code_digits'));
+      return Promise.resolve();
+    }
+    return run('code', async () => {
+      setCodeError('');
+      const answer = await api.sendCode(code);
+      if (answer.kind === 'ok' && pending) {
+        wait({ ...pending, email: answer.email, handle: answer.handle });
+        moveFocus();
+      } else if (answer.kind === 'wrong')
+        setCodeError(ta('bookshelf_account_code_wrong', [answer.left]));
+      else if (answer.kind === 'digits') setCodeError(ta('bookshelf_account_code_digits'));
+      else if (answer.kind === 'over') end(over);
+      else setNotice(UNAVAILABLE);
+    });
+  };
+
+  const confirm = () =>
+    run('confirm', async () => {
+      const answer = await api.confirmSignIn(pending?.handle ?? null);
+      if (answer.kind === 'ok') {
+        keep({ accountId: answer.accountId, email: pending?.email ?? null });
+        end();
+      } else if (answer.kind === 'over') end(over);
+      else if (answer.kind === 'full') end({ key: 'bookshelf_account_full', severity: 'warning' });
+      else setNotice(UNAVAILABLE);
+    });
+
+  const signOut = (everywhere: boolean) =>
+    run(everywhere ? 'everywhere' : 'sign-out', async () => {
+      const answer = await api.signOut(everywhere);
+      if (answer.kind !== 'ok') return setNotice(UNAVAILABLE);
+      keep(null);
+      end({
+        key: everywhere ? 'bookshelf_account_signed_out_all' : 'bookshelf_account_signed_out',
+        severity: 'success',
+      });
+    });
+
+  const remove = () =>
+    run('delete', async () => {
+      const answer = await api.deleteAccount();
+      if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
+      if (answer.kind === 'sign-in-again') {
+        return setNotice({
+          key: 'bookshelf_account_delete_recent',
+          severity: 'info',
+          action: 'sign-in-again',
+        });
+      }
+      keep(null);
+      end(
+        answer.kind === 'ok'
+          ? { key: 'bookshelf_account_deleted', severity: 'success' }
+          : { key: 'bookshelf_account_delete_signed_out', severity: 'warning' },
+      );
+    });
+
+  const view = pending
+    ? pending.email === undefined
+      ? ('code' as const)
+      : ('confirm' as const)
+    : kept
+      ? ('account' as const)
+      : checking
+        ? ('checking' as const)
+        : ('signed-out' as const);
+
+  return {
+    view,
+    email: (pending ? pending.email : kept?.email) ?? null,
+    mark: pending?.mark ?? '',
+    busy,
+    notice,
+    codeError,
+    turn,
+    checkAgain: () => void check(),
+    start: () => void start(),
+    sendCode: (typed: string) => void sendCode(typed),
+    confirm: () => void confirm(),
+    // Not while an answer is on its way, which would bring back what was left.
+    cancel: () => {
+      if (!working.current) end();
+    },
+    signOut: (everywhere: boolean) => void signOut(everywhere),
+    remove: () => void remove(),
+  };
+}

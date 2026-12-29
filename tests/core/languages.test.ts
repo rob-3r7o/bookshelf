@@ -4,6 +4,7 @@ import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, setDateLanguage } from '../../src/core/i18n/dates';
 import { coverSearch } from '../../src/core/i18n/cover-search';
+import { account } from '../../src/core/i18n/account';
 import { discover } from '../../src/core/i18n/discover';
 import { ratingTexts } from '../../src/core/i18n/rating';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
@@ -51,6 +52,7 @@ describe('language files', () => {
       ...shareCover,
       ...saveFileTexts,
       ...ratingTexts,
+      ...account,
     };
     for (const { tag } of LANGUAGES)
       for (const [key, value] of Object.entries(await loadTexts(tag))) {
@@ -66,6 +68,7 @@ describe("Bookshelf's own texts", () => {
   /** The same word in the other language, on purpose (without `bookshelf_`). */
   const SAME: Record<string, string[]> = {
     'it-IT': [
+      'account',
       'app_name',
       'color_lime',
       'crop_ratio_1_1',
@@ -80,6 +83,7 @@ describe("Bookshelf's own texts", () => {
       'discover_genre_youngadult',
       'goal_percentage',
       'licence_name',
+      'privacy',
       'summary_brand',
     ],
     'de-DE': [
@@ -136,6 +140,7 @@ describe("Bookshelf's own texts", () => {
       'discover_genre_youngadult',
       'discover_genres',
       'licence_name',
+      'privacy_contact_title',
       'progress_page',
       'progress_unit_page',
       'stats_chart_format',
@@ -155,6 +160,7 @@ describe("Bookshelf's own texts", () => {
         ...shareCover,
         ...saveFileTexts,
         ...ratingTexts,
+        ...account,
       }).filter(([key]) => key.startsWith('bookshelf_'));
       const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);
       for (const [key] of ours) expect(texts[key], key).toBeTruthy();

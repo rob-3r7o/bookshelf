@@ -48,6 +48,9 @@ export const paths = {
   settingsAccent: '/settings/accent',
   settingsLicences: '/settings/licences',
   settingsDiagnostics: '/settings/diagnostics',
+  /** Signing in with Google; the server sends the browser back here (server/api.ts). */
+  settingsAccount: '/settings/account',
+  settingsPrivacy: '/settings/privacy',
 } as const;
 
 /** Router state of the backup page: the button to focus (the welcome screen's choices). */

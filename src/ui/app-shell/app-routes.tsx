@@ -187,6 +187,16 @@ export const appRoutes: RouteObject[] = [
               (await import('../settings-screen/settings-diagnostics-screen'))
                 .SettingsDiagnosticsScreen,
           ),
+          settingsScreen(
+            'account',
+            async () =>
+              (await import('../settings-screen/settings-account-screen')).SettingsAccountScreen,
+          ),
+          settingsScreen(
+            'privacy',
+            async () =>
+              (await import('../settings-screen/settings-privacy-screen')).SettingsPrivacyScreen,
+          ),
           { path: '*', element: <NotFoundScreen /> },
         ],
       },

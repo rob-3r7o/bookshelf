@@ -409,6 +409,16 @@ const ROUTES: readonly (readonly [string, string, (page: Page) => Locator])[] = 
     '-diagnostics',
     (p) => p.getByRole('button', { name: 'Check the database' }),
   ],
+  [
+    paths.settingsAccount,
+    '-account',
+    (p) => p.getByRole('button', { name: 'Sign in with Google' }),
+  ],
+  [
+    paths.settingsPrivacy,
+    '-privacy',
+    (p) => p.getByRole('link', { name: 'Issues of Bookshelf on GitHub' }),
+  ],
 ];
 
 test.describe('offline, production build', () => {

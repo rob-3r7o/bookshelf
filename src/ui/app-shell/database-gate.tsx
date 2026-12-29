@@ -1,7 +1,15 @@
 // Opens the database before rendering the app. Shows why when it can't: another tab owns it,
 // or the browser lacks the storage APIs we need. Never falls back to a temporary database.
 import { Alert, Button, CircularProgress, Stack, Typography } from '@mui/material';
-import { lazy, Suspense, useCallback, useEffect, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useCallback,
+  useEffect,
+  useState,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { t } from '../../core/i18n/en';
 import { DatabaseContext } from '../../database/database-context';
 import {
@@ -18,6 +26,16 @@ import { paths } from './routes';
 /** Offers a shared picture to the window that has the library; without its code, only what is said today. */
 const SharedElsewhere = lazy(() =>
   import('../share-cover-screen/shared-elsewhere').catch(() => ({
+    default: ({ children }: { children: ReactNode }) => children,
+  })),
+);
+
+/**
+ * The privacy page is read without the library too: in a second tab, or where the books cannot be
+ * stored (Google links to it). Without its code, only what is said today.
+ */
+const PrivacyAlone = lazy<ComponentType<{ children: ReactNode }>>(() =>
+  import('../settings-screen/privacy-alone').catch(() => ({
     default: ({ children }: { children: ReactNode }) => children,
   })),
 );
@@ -67,6 +85,14 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
       <CircularProgress aria-label={t('bookshelf_db_opening')} />
     </Stack>
   );
+  const unlessPrivacy = (said: ReactNode) =>
+    location.pathname === paths.settingsPrivacy ? (
+      <Suspense fallback={loading}>
+        <PrivacyAlone>{said}</PrivacyAlone>
+      </Suspense>
+    ) : (
+      said
+    );
   switch (state.kind) {
     case 'loading':
       return loading;
@@ -89,15 +115,15 @@ export function DatabaseGate({ children }: { children: ReactNode }) {
           <SharedElsewhere onRetry={retry}>{inUse}</SharedElsewhere>
         </Suspense>
       ) : (
-        inUse
+        unlessPrivacy(inUse)
       );
     }
     case 'unavailable':
     case 'failed':
-      return (
+      return unlessPrivacy(
         <Stack sx={{ p: 3 }} data-testid={`db-${state.kind}`}>
           <Alert severity="error">{state.message}</Alert>
-        </Stack>
+        </Stack>,
       );
   }
 }
