@@ -1,0 +1,381 @@
+// Who calls the syncing, and what the account page shows of it (plans/sync/screens.md): one thing at
+// a time, over all tabs, and the reader's answers exactly for what was asked. Loaded with the
+// account page. Nothing starts by itself. No Dart counterpart.
+import { createStore, type StoreApi } from 'zustand/vanilla';
+import {
+  BackupError,
+  withLibraryLock,
+  type Library,
+} from '../../core/helpers/backup/backup-general';
+import type { MergeReport } from '../../core/helpers/backup/backup-merge';
+import type { MergeChoices } from '../../core/helpers/merge/merge-library';
+import { ACCOUNT_KEY, readKept } from '../account/account-device';
+import type { LibraryJobState } from '../library-job-store';
+import { isRecord } from '../persist';
+import { exchange, type ExchangeOptions, type Outcome } from './exchange';
+import { confirmJoin, JoinOutdatedError, prepareJoin, type PreparedJoin } from './joining';
+import { CopyError } from './online-copy';
+import {
+  newSyncState,
+  readSyncState,
+  stopSyncStatement,
+  writeSyncStateStatement,
+  type SyncMode,
+} from './sync-state';
+
+export type SyncOutcome =
+  | Outcome
+  /** Another tab is at it. */
+  | { kind: 'elsewhere' }
+  /** `preview`: what could not be done because no safety copy could be saved. */
+  | { kind: 'failed'; error: unknown; preview?: JoinPreview };
+
+export type SyncTask = 'start' | 'sync' | 'compare' | 'join' | 'stop';
+
+/** What the reader says to a question, with the question as it was shown. */
+export type SyncAnswer = Pick<ExchangeOptions, 'mayLeave' | 'choice' | 'goals'>;
+
+/** The two libraries side by side, before they become one. */
+export interface JoinPreview {
+  readonly asked: Extract<Outcome, { kind: 'joining' }>;
+  readonly prepared: PreparedJoin;
+  readonly choices: MergeChoices;
+  /** An earlier preview did not count any more: one of the libraries had changed. */
+  readonly again: boolean;
+  readonly skipSafetyCopy: boolean;
+}
+
+export interface SyncStoreState {
+  /** Undefined: not read yet. Null: this library is not synced. */
+  synced:
+    { readonly link: string; readonly account: string; readonly mode: SyncMode } | null | undefined;
+  running: SyncTask | null;
+  /** When both sides last said the same (ms); known only on this device. */
+  lastAt: number | null;
+  /** What came of the last exchange, until something else is started. */
+  outcome: SyncOutcome | null;
+  /** The reader has answered, but what was asked about had changed: it is asked anew. */
+  askedAgain: boolean;
+  preview: JoinPreview | null;
+  /** What bringing the two libraries together did. */
+  report: MergeReport | null;
+  /** Reads what is kept in the library: a restore, say, has changed it since. */
+  refresh(): Promise<void>;
+  /** Who is signed in. Whatever runs for somebody else is stopped. */
+  follow(accountId: string | null): void;
+  // Each resolves when it has ended; with false when it did not start (something else is running).
+  // They never reject: what went wrong is in `outcome`.
+  /** `insteadOf`: the link of another account that the reader has agreed to leave. */
+  start(insteadOf?: string): Promise<boolean>;
+  syncNow(answer?: SyncAnswer): Promise<boolean>;
+  /** The books stay, here and online. */
+  stop(): Promise<boolean>;
+  /** After the outcome `joining`: makes the preview. */
+  compare(): Promise<boolean>;
+  choose(choices: MergeChoices): void;
+  closePreview(): void;
+  /** After a failure with a `preview`: shows it again, to be done without a safety copy. */
+  withoutCopy(): void;
+  /** As the preview says, and the exchange after it. */
+  join(): Promise<boolean>;
+  dismissReport(): void;
+  /** "Not now": the question comes again with the next exchange. */
+  dismissOutcome(): void;
+}
+
+export const SYNC_LOCK_NAME = 'bookshelf:sync';
+export const SYNCED_KEY = 'bookshelf:synced:v1';
+
+/** `link`: another start of syncing, or another library, knows nothing of this date. */
+function readLastAt(link: string): number | null {
+  try {
+    const kept: unknown = JSON.parse(localStorage.getItem(SYNCED_KEY) ?? 'null');
+    return isRecord(kept) && kept.link === link && typeof kept.at === 'number' ? kept.at : null;
+  } catch {
+    return null;
+  }
+}
+function keepLastAt(kept: { link: string; at: number } | null) {
+  try {
+    if (kept) localStorage.setItem(SYNCED_KEY, JSON.stringify(kept));
+    else localStorage.removeItem(SYNCED_KEY);
+  } catch {
+    // Known until the app is closed.
+  }
+}
+
+/**
+ * Taken once for all of a task, at its beginning: a page that is being closed must not ask for it
+ * any more (withLibraryLock says why). Without Web Locks (Node tests) the store itself is enough.
+ */
+function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  return locks
+    ? locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'))
+    : work();
+}
+
+const suggestedChoices = ({ merge }: PreparedJoin): MergeChoices => ({
+  answers: merge.matches.suggested,
+  goals: 'mine',
+});
+
+type Change = Partial<
+  Pick<SyncStoreState, 'outcome' | 'askedAgain' | 'preview' | 'report' | 'lastAt'>
+>;
+
+export function createSyncStore(
+  lib: Library,
+  jobs: Pick<StoreApi<LibraryJobState>, 'getState'>,
+): StoreApi<SyncStoreState> {
+  let account: string | null = null;
+  /** What runs; `done` settles when nothing of it is left. */
+  let current: { controller: AbortController; done: Promise<unknown> } | null = null;
+  /** The answers so far to the questions of one exchange: one can lead to the next. */
+  let answers: SyncAnswer = {};
+  let reading = 0;
+
+  return createStore<SyncStoreState>((set, get) => {
+    async function refresh() {
+      const mine = ++reading;
+      const state = await readSyncState(lib.db);
+      if (mine !== reading) return;
+      const synced = state && { link: state.link, account: state.account, mode: state.state };
+      const last = get();
+      set({
+        synced,
+        // In storage that refuses, the date is known only here.
+        lastAt:
+          synced &&
+          (readLastAt(synced.link) ?? (last.synced?.link === synced.link ? last.lastAt : null)),
+      });
+    }
+
+    /** `work` gives what to show; whoever stops it shows something else. */
+    async function run(
+      task: SyncTask,
+      work: (signal: AbortSignal) => Promise<Change>,
+      before: Change = {},
+    ): Promise<boolean> {
+      // A restore, a merge or an import first. Stopping only waits for its turn.
+      if (current !== null || (task !== 'stop' && jobs.getState().job !== null)) return false;
+      const controller = new AbortController();
+      const { signal } = controller;
+      const forWhom = account;
+      // Another tab signs out, or somebody else in.
+      const changed = ({ key }: StorageEvent) => {
+        if ((key === ACCOUNT_KEY || key === null) && readKept()?.accountId !== forWhom)
+          controller.abort();
+      };
+      const target = globalThis as Partial<
+        Pick<Window, 'addEventListener' | 'removeEventListener'>
+      >;
+      const doWork = async () => {
+        target.addEventListener?.('storage', changed);
+        let end: Change;
+        try {
+          end = await work(signal);
+        } catch (error) {
+          if (!signal.aborted) console.warn(`Syncing failed: ${task}`, error);
+          end = { outcome: { kind: 'failed', error } };
+        } finally {
+          target.removeEventListener?.('storage', changed);
+        }
+        await refresh().catch(() => undefined);
+        return end;
+      };
+      set({ running: task, outcome: null, askedAgain: false, report: null, ...before });
+      const done = doWork();
+      const mine = (current = { controller, done });
+      const end = await done;
+      if (current !== mine) return false;
+      current = null;
+      set({ running: null, ...(signal.aborted ? {} : end) });
+      return !signal.aborted;
+    }
+
+    /** Stops what runs, and waits until it writes nothing more. */
+    async function interrupt() {
+      const running = current;
+      if (!running) return;
+      running.controller.abort();
+      await running.done;
+      if (current === running) current = null;
+    }
+
+    async function lookOnce(signal: AbortSignal, accountId: string): Promise<Change> {
+      const outcome = await exchange(lib, accountId, { ...answers, signal });
+      if (outcome.kind !== 'done') return { outcome };
+      answers = {};
+      const link = (await readSyncState(lib.db))?.link;
+      const at = lib.now?.() ?? Date.now();
+      if (link !== undefined && !signal.aborted) keepLastAt({ link, at });
+      return { outcome, lastAt: at };
+    }
+
+    async function look(signal: AbortSignal, accountId: string): Promise<Change> {
+      const change = await holdingSyncLock(() => lookOnce(signal, accountId));
+      return change === 'elsewhere' ? { outcome: { kind: 'elsewhere' } } : change;
+    }
+
+    async function makePreview(
+      asked: Extract<Outcome, { kind: 'joining' }>,
+      again: boolean,
+    ): Promise<Change> {
+      try {
+        const prepared = await prepareJoin(lib, asked);
+        // The question stays: a preview that is closed can be opened again.
+        return {
+          outcome: asked,
+          preview: {
+            asked,
+            prepared,
+            choices: suggestedChoices(prepared),
+            again,
+            skipSafetyCopy: false,
+          },
+        };
+      } catch (error) {
+        if (!(error instanceof CopyError)) throw error;
+        const { kind } = error;
+        return { outcome: kind === 'damaged' ? { kind, question: null } : { kind } };
+      }
+    }
+
+    return {
+      synced: undefined,
+      running: null,
+      lastAt: null,
+      outcome: null,
+      askedAgain: false,
+      preview: null,
+      report: null,
+
+      async refresh() {
+        const before = get().synced;
+        try {
+          await refresh();
+        } catch (error) {
+          console.warn('Syncing: the state was not read', error);
+          set({ outcome: { kind: 'failed', error } });
+          return;
+        }
+        // A question from before a restore, or before syncing was stopped, asks for nothing now.
+        const now = get().synced;
+        if (current === null && before && (before.link !== now?.link || before.mode !== now.mode))
+          set({ outcome: null, askedAgain: false, preview: null });
+      },
+
+      follow(accountId) {
+        if (accountId === account) return;
+        account = accountId;
+        answers = {};
+        void interrupt();
+        set({ outcome: null, askedAgain: false, preview: null, report: null });
+      },
+
+      start(insteadOf) {
+        const accountId = account;
+        if (accountId === null) return Promise.resolve(false);
+        answers = {};
+        return run('start', async (signal) => {
+          await withLibraryLock(async () => {
+            const state = await readSyncState(lib.db);
+            if (signal.aborted || (state && state.link !== insteadOf)) return;
+            await lib.db.batch([writeSyncStateStatement(newSyncState(accountId))]);
+          });
+          return look(signal, accountId);
+        });
+      },
+
+      syncNow(answer) {
+        const accountId = account;
+        if (accountId === null) return Promise.resolve(false);
+        const asked = get().outcome?.kind;
+        return run('sync', async (signal) => {
+          answers = answer ? { ...answers, ...answer } : {};
+          const change = await look(signal, accountId);
+          return answer && change.outcome?.kind === asked
+            ? { ...change, askedAgain: true }
+            : change;
+        });
+      },
+
+      async stop() {
+        if (get().running === 'stop') return false;
+        set({ running: 'stop', outcome: null, askedAgain: false, preview: null, report: null });
+        await interrupt();
+        return run('stop', async () => {
+          answers = {};
+          await withLibraryLock(() => lib.db.batch([stopSyncStatement]));
+          keepLastAt(null);
+          return { lastAt: null };
+        });
+      },
+
+      compare() {
+        const { outcome } = get();
+        if (outcome?.kind !== 'joining') return Promise.resolve(false);
+        return run('compare', () => makePreview(outcome, false), { outcome });
+      },
+
+      choose: (choices) =>
+        set(({ preview }) => (preview ? { preview: { ...preview, choices } } : {})),
+      closePreview: () => set({ preview: null }),
+      withoutCopy: () =>
+        set(({ outcome }) =>
+          outcome?.kind === 'failed' && outcome.preview
+            ? {
+                outcome: outcome.preview.asked,
+                preview: { ...outcome.preview, skipSafetyCopy: true },
+              }
+            : {},
+        ),
+
+      join() {
+        const { preview } = get();
+        const accountId = account;
+        if (!preview || accountId === null) return Promise.resolve(false);
+        const { asked, prepared, choices, skipSafetyCopy } = preview;
+        const work = async (signal: AbortSignal): Promise<Change> => {
+          let report: MergeReport;
+          try {
+            report = await confirmJoin(lib, prepared, choices, { skipSafetyCopy });
+          } catch (error) {
+            // Something was typed here meanwhile: the same copy online, compared once more.
+            if (error instanceof BackupError && error.code === 'library-changed')
+              return makePreview(asked, true);
+            if (error instanceof BackupError && error.code === 'safety-copy-failed')
+              return { outcome: { kind: 'failed', error, preview } };
+            if (!(error instanceof JoinOutdatedError)) throw error;
+            const change = await lookOnce(signal, accountId);
+            return change.outcome?.kind === 'joining' ? makePreview(change.outcome, true) : change;
+          }
+          return { report, ...(await lookOnce(signal, accountId)) };
+        };
+        return run(
+          'join',
+          async (signal) => {
+            const change = await holdingSyncLock(() => work(signal));
+            return change === 'elsewhere' ? { outcome: { kind: 'elsewhere' } } : change;
+          },
+          { preview: null },
+        );
+      },
+
+      dismissReport: () => set({ report: null }),
+      dismissOutcome: () => set({ outcome: null, askedAgain: false }),
+    };
+  });
+}
+
+const stores = new WeakMap<Library, StoreApi<SyncStoreState>>();
+/** The one of this library: an exchange goes on when the page is left. */
+export function syncStoreOf(
+  lib: Library,
+  jobs: Pick<StoreApi<LibraryJobState>, 'getState'>,
+): StoreApi<SyncStoreState> {
+  const store = stores.get(lib) ?? createSyncStore(lib, jobs);
+  stores.set(lib, store);
+  return store;
+}
