@@ -118,12 +118,12 @@ function Panel({
 }
 
 const explained = (name: string, how: string) => (
-  <>
+  <Box component="span" sx={{ display: 'block', py: 0.75 }}>
     {name}
     <Typography component="span" variant="body2" color="text.secondary" sx={{ display: 'block' }}>
       {how}
     </Typography>
-  </>
+  </Box>
 );
 
 /** After a restore, here or on another device. What loses nothing is chosen at first. */

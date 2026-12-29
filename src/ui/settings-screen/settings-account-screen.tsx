@@ -234,9 +234,9 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
               busy={waiting}
               onSignIn={account.start}
             />
-            <Box sx={rowSx}>
+            <Box sx={{ ...rowSx, mt: 4 }}>
               <Button
-                variant="contained"
+                variant="outlined"
                 aria-disabled={waiting || undefined}
                 onClick={() => account.signOut(false)}
                 sx={buttonSx}
@@ -252,7 +252,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
                 {ta('bookshelf_account_sign_out_all')}
               </Button>
             </Box>
-            <Box sx={{ ...rowSx, mt: 4 }}>
+            <Box sx={rowSx}>
               <Button
                 variant="outlined"
                 color="error"
