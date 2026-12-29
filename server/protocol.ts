@@ -87,7 +87,7 @@ export const SESSION_MS = 400 * 86_400_000;
 export const RENEW_AFTER_MS = 7 * 86_400_000;
 export const DELETE_WITHIN_MS = 10 * 60_000;
 export const MAX_ACCOUNTS = 200;
-/** Of one account; the oldest goes when there are more. */
-export const MAX_SESSIONS = 30;
+/** Of one account; the oldest goes when there are more. A browser that signs in anew leaves one behind. */
+export const MAX_SESSIONS = 100;
 export const MAX_WAITING_ATTEMPTS = 500;
 export const MAX_ATTEMPTS_PER_ADDRESS = 20;

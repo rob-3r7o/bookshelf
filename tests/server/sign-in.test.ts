@@ -208,7 +208,7 @@ describe('in one browser', () => {
     expect((await one.post('/api/auth/sign-out', { accountId })).status).toBe(200);
   });
 
-  test('an account has at most 30 sessions: the oldest goes', async () => {
+  test('an account has only so many sessions: the oldest goes', async () => {
     const [first, second] = [new Browser(), new Browser()];
     await first.send((await first.start()).back);
     now += 1000;
