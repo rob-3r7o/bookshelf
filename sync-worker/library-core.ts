@@ -11,6 +11,8 @@ import {
   type Save,
   type Saved,
 } from '../server/sync-protocol.ts';
+import type { Health } from '../server/protocol.ts';
+import { REVISION } from '../server/revision.ts';
 import type { Sql } from './sql.ts';
 
 const DAY_MS = 86_400_000;
@@ -53,9 +55,9 @@ export class LibraryCore {
     sql('CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
   }
 
-  health(): true {
+  health(): Health {
     this.sql('SELECT COUNT(*) AS n FROM facts');
-    return true;
+    return { role: 'library', revision: REVISION };
   }
 
   join(): (Head & { device: string }) | 'too-many' | 'closed' {
@@ -74,7 +76,8 @@ export class LibraryCore {
   head(device: string): (Head & { known: boolean }) | 'closed' {
     if (this.closed()) return 'closed';
     const row = this.sql('SELECT seen FROM devices WHERE id = ?', device)[0];
-    // Within the hour it does not matter which device was seen last.
+    // Exact to the hour, which spares most of the writing. A device that was retired too early joins
+    // again and has lost nothing.
     if (row && Number(row.seen) < this.now() - HOUR_MS)
       this.sql('UPDATE devices SET seen = ? WHERE id = ?', this.now(), device);
     return { ...this.current(), known: row !== undefined };

@@ -1,6 +1,8 @@
 // What the Pages Function (server/sync-api.ts) asks the Durable Object `Library`: one for each
 // account, with whole copies of a library that only the devices can read (plans/sync/protocol.md).
 
+import type { Health } from './protocol.ts';
+
 export interface Head {
   /** 0: there is no copy yet. Only ever grows. */
   number: number;
@@ -37,7 +39,7 @@ export interface CopyInfo extends Head {
 
 export interface LibraryApi {
   /** Answers when the database behind it can be read. */
-  health(): Promise<true>;
+  health(): Promise<Health>;
   /**
    * Makes a device: from now on its last save is remembered. Its name is the server's, new each time,
    * so that a request from before it was retired can never count again.
@@ -57,9 +59,11 @@ export const MAX_LIBRARY_BYTES = 18 * 1024 * 1024;
 export const MAX_DEVICES = 30;
 /**
  * The free plan (100,000 requests to objects and 100,000 written rows a day) is shared by everybody:
- * an account gone wild stops at these, until midnight (UTC).
+ * an account gone wild stops at these, until midnight (UTC). A sync that saves asks the site three
+ * times (head, save, head), which is six requests to objects, and writes five or six rows: if every
+ * one of 200 accounts went to the limit, 60,000 requests and 60,000 rows.
  */
-export const MAX_SAVES_PER_DAY = 100;
-export const MAX_JOINS_PER_DAY = 20;
+export const MAX_SAVES_PER_DAY = 50;
+export const MAX_JOINS_PER_DAY = 10;
 export const NEWEST_KEPT = 3;
 export const DAYS_KEPT = 7;

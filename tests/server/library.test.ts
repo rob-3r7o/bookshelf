@@ -1,5 +1,5 @@
 // The library online: server/sync-api.ts with the rules of the Durable Objects on a real SQLite.
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { answer, type Env } from '../../server/api';
 import {
   MAX_COPY_BYTES,
@@ -158,9 +158,9 @@ describe('saving', () => {
     const lost = a.prepare('one');
     await a.send(lost);
     b.head = { number: 1, generation: 0, schema: 8 };
-    for (let i = 0; i < 90; i++) await b.save(`b${i}`);
+    for (let i = 0; i < 45; i++) await b.save(`b${i}`);
     expect(await a.send(lost)).toMatchObject({ status: 200, number: 1 });
-    expect((await b.numbers())[0]).toBe(91);
+    expect((await b.numbers())[0]).toBe(46);
   });
 
   test('a save that arrives after a newer one of the same device is not taken', async () => {
@@ -257,6 +257,7 @@ describe('whose library', () => {
     }
     const head: unknown = await (await first.ask('GET', 'head')).json();
     expect(head).toEqual({ number: 1, generation: 0, schema: 8, known: false });
+    now += DAY;
     await first.join();
     // What it sent before it was retired must not count now.
     Object.assign(late.headers, before);
@@ -268,7 +269,7 @@ describe('whose library', () => {
     const busy = await device('ann', 'busy');
     const quiet = await device('ann', 'quiet');
     for (let i = 0; i < MAX_DEVICES - 1; i++) {
-      now += DAY / 10;
+      now += DAY / 5;
       await busy.ask('GET', 'head');
       await device('ann', `more-${i}`);
     }
@@ -290,6 +291,17 @@ describe('whose library', () => {
     now += 8 * DAY;
     const [line] = (await a.ask('GET', 'head')).headers.getSetCookie();
     expect(line).toMatch(/^__Host-bookshelf-session=token-ann-laptop; .*Max-Age=34560000$/);
+
+    // Also when the library behind it fails.
+    now += 8 * DAY;
+    const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    vi.spyOn(libraries.get(a.accountId)!, 'head').mockImplementationOnce(() => {
+      throw new Error('out of order');
+    });
+    const broken = await a.ask('GET', 'head');
+    expect(broken.status).toBe(503);
+    expect(broken.headers.getSetCookie()).toHaveLength(1);
+    log.mockRestore();
   });
 
   test('a deleted account: emptied, closed to saves on their way, new when it comes back', async () => {
