@@ -30,9 +30,15 @@ export type Redeemed =
   /** Another tab has begun a newer sign-in, which this code does not belong to. */
   | { result: 'displaced' };
 
+/** Which object answered, and the version of the project it was deployed with. */
+export interface Health {
+  role: string;
+  revision: string;
+}
+
 export interface DirectoryApi {
   /** Answers when the database behind it can be read. */
-  health(): Promise<true>;
+  health(): Promise<Health>;
   startAttempt(attempt: NewAttempt, addressHash: string): Promise<'ok' | 'too-many'>;
   /** Once only: a second return with the same state finds nothing. */
   claimAttempt(stateHash: string): Promise<ClaimedAttempt | null>;

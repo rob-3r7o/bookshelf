@@ -114,8 +114,10 @@ export async function answer(
   const route = `${request.method} ${url.pathname}`;
   try {
     if (route === `GET ${CALLBACK}`) return await callback(request, url, site);
-    if (route === 'GET /api/health')
-      return json(200, { ok: await site.directory.health(), revision: REVISION });
+    if (route === 'GET /api/health') {
+      const { role, revision } = await site.directory.health();
+      return json(200, { ok: role === 'directory' && revision === REVISION, revision: REVISION });
+    }
     if (route === 'GET /api/auth/session') return await session(request, site);
     const action = {
       'POST /api/auth/start': start,

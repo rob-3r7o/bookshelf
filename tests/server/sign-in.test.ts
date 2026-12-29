@@ -263,7 +263,7 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     await first.app.typeCode(first.code);
     const again = new Browser();
     for (const [name, value] of attempt) again.jar.set(name, value);
-    expect((await again.typeCode(first.code)).status).toBe(410);
+    expect((await again.typeCode(first.code, first.app.mark)).status).toBe(410);
 
     claims = { sub: '1001', email: 'ann@example.com', email_verified: true };
     const second = await both();
@@ -302,7 +302,12 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     const second = await app.start();
     for (let i = 0; i < 6; i++) expect((await app.typeCode(code, first.mark)).status).toBe(409);
     const right = codeOn(await (await safari.send(second.back)).text());
-    expect((await app.typeCode(right)).status).toBe(200);
+    const typed = await app.typeCode(right);
+    expect(typed.status).toBe(200);
+    // Nor does it end the second, which waits for the yes now.
+    expect((await app.typeCode(code, first.mark)).status).toBe(409);
+    const { handle } = (await typed.json()) as { handle: string };
+    expect((await app.post('/api/auth/confirm', { handle })).status).toBe(200);
   });
 
   test('two tabs: "yes" to Ann never signs in Bob', async () => {
@@ -459,6 +464,10 @@ test('says that it is well only when the database answers', async () => {
   const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
   const response = await new Browser().send('/api/health');
   expect(await response.json()).toEqual({ ok: true, revision: 'local' });
+  // The Worker behind it is still an older one.
+  vi.spyOn(directory, 'health').mockReturnValueOnce({ role: 'directory', revision: 'older' });
+  const older = await new Browser().send('/api/health');
+  expect(await older.json()).toEqual({ ok: false, revision: 'local' });
   db.exec('DROP TABLE accounts');
   expect((await new Browser().send('/api/health')).status).toBe(503);
   log.mockRestore();
