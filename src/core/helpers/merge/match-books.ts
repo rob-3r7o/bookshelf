@@ -30,6 +30,10 @@ export interface Matches {
 }
 
 const isbnOf = (book: Book) => canonicalIsbn(book.isbn);
+const otherIsbns = (book: Book) =>
+  book.versions.map(({ values: { isbn } }) =>
+    canonicalIsbn(typeof isbn === 'string' ? isbn : null),
+  );
 const uuidOf = (book: Book) => book.uuid?.toLowerCase() ?? null;
 
 /** What books are looked up by, computed once for each book. */
@@ -92,6 +96,24 @@ export function* matchBooks(
 
   const byIsbn = group(library, (book) => keys(book).isbn);
   const byName = group(library, (book) => keys(book).name);
+  // 2. An ISBN that is there once on each side. Before the next step, which could give its book away
+  // to one that says less. One that a book has as its other version counts too: the merge of the same
+  // backup can have put it there, and must not make another book the only one that shows it.
+  const holders = (books: readonly Book[]) => {
+    const found = new Map<string, number>();
+    for (const book of books)
+      for (const isbn of new Set([keys(book).isbn, ...otherIsbns(book)]))
+        if (isbn !== null) found.set(isbn, (found.get(isbn) ?? 0) + 1);
+    return found;
+  };
+  const [here, there] = [holders(library), holders(backup)];
+  for (const book of [...left]) {
+    const { isbn } = keys(book);
+    if (isbn === null || here.get(isbn) !== 1 || there.get(isbn) !== 1) continue;
+    const mine = byIsbn.get(isbn)?.[0];
+    if (mine && free.has(mine)) pair(book, mine);
+  }
+
   const candidatesOf = (book: Book, needsName: boolean): Book[] => {
     const { isbn, name, named } = keys(book);
     const found = new Set([
@@ -101,7 +123,7 @@ export function* matchBooks(
     return [...found].filter((mine) => free.has(mine));
   };
 
-  // 2. Books that the library has in full: as many of them as can be (augmenting paths), so that a
+  // 3. Books that the library has in full: as many of them as can be (augmenting paths), so that a
   // backup merged a second time finds each of its books again.
   const inFull = new Map<Book, Book[]>();
   for (const book of left) {
@@ -129,15 +151,6 @@ export function* matchBooks(
     yield;
   }
   for (const [mine, book] of takenBy) pair(book, mine);
-
-  // 3. An ISBN that is there once on each side.
-  const backupByIsbn = group(backup, (book) => keys(book).isbn);
-  for (const book of [...left]) {
-    const { isbn } = keys(book);
-    if (isbn === null || backupByIsbn.get(isbn)!.length > 1) continue;
-    const mine = byIsbn.get(isbn);
-    if (mine?.length === 1 && free.has(mine[0]!)) pair(book, mine[0]!);
-  }
 
   // 4. The rest is asked, or new.
   const rate = (mine: Book, theirs: Book): number => {

@@ -161,6 +161,20 @@ function run(seed: number) {
     const plan = planMerge(matches, { answers, goals: prefer }, goals, Date.UTC(2026, 5, 1));
     const after = apply(library, plan);
 
+    // An ISBN that each side has once names one book, unless the uuid says otherwise.
+    const uuidsOf = (books: readonly Book[]) => new Set(books.map((b) => b.uuid));
+    const [here, there] = [uuidsOf(library), uuidsOf(backup)];
+    for (const number of [isbn(1), isbn(2)]) {
+      const [own, its] = [library, backup].map((books) =>
+        books.filter((b) => b.isbn === number || b.versions.some((v) => v.values.isbn === number)),
+      );
+      if (own!.length !== 1 || its!.length !== 1) continue;
+      const [mine, source] = [own![0]!, its![0]!];
+      if (mine.isbn !== number || source.isbn !== number) continue; // only an other version
+      if (there.has(mine.uuid) || (source.uuid !== null && here.has(source.uuid))) continue;
+      expect(matches.sure.get(source), `${where} ISBN`).toBe(mine);
+    }
+
     // Every book is one of these, once; a book of the library is the same as one book at most.
     const matched = [...plan.changed.map((c) => c.mine), ...plan.equal];
     expect(new Set(matched).size, where).toBe(matched.length);

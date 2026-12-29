@@ -32,6 +32,23 @@ describe('sure matches', () => {
     expect(places(library, [book({ isbn: '0-306-40615-2', title: 'New' })])).toEqual([0]);
   });
 
+  it('that one is not given away to a book that says less', () => {
+    // Two editions here; there one of them, corrected, and an entry with nothing but the names.
+    const library = [book({ isbn: isbn(1) }), book({ isbn: isbn(2) })];
+    const sparse = book();
+    const corrected = book({ isbn: isbn(1), title: 'Dune, corrected' });
+    expect(places(library, [sparse, corrected])).toEqual([1, 0]);
+    expect(places(library, [corrected, sparse])).toEqual([0, 1]);
+  });
+
+  it('an ISBN that another book has as its other version is not the only one', () => {
+    const versions = [{ values: { isbn: isbn(1) }, changed: day(1).toIso8601String() }];
+    const merged = book({ isbn: isbn(2), versions });
+    const library = [book({ isbn: isbn(1), title: 'Emma' }), merged];
+    // It was merged into the second one before.
+    expect(places(library, [book({ isbn: isbn(1) })])).toEqual([1]);
+  });
+
   it('a book the library has in full is never asked about', () => {
     const library = [book({ notes: 'more', tags: 'a' })];
     expect(places(library, [book({ tags: 'a' })])).toEqual([0]);

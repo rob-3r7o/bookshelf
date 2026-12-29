@@ -840,6 +840,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_merge_freed: 'Ora è un libro separato: {}',
   bookshelf_merge_show_more: 'Mostra altri ({})',
   bookshelf_merge_changed: 'Libri modificati: {}',
+  bookshelf_merge_other_versions: 'Libri con altre versioni: {}',
   bookshelf_merge_goals_changed: 'Obiettivi di lettura: aggiunti dal backup.',
   bookshelf_merge_without_copy: 'Unisci senza copia',
   bookshelf_merge_error_safety_copy:
