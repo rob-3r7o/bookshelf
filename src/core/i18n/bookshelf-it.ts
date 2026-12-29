@@ -1066,6 +1066,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_replaced_only: 'I libri online sono stati sostituiti da un altro dispositivo',
   bookshelf_sync_replaced_only_how:
     'Prendono il posto di quelli qui. Qui non ci sono modifiche da inviare.',
+  bookshelf_sync_replaces_copy:
+    'Prima, i libri che hai qui vengono salvati come copia di sicurezza. Una copia di sicurezza precedente viene sostituita.',
   bookshelf_sync_unsent_add: 'Usa i libri online e aggiungi le mie modifiche',
   bookshelf_sync_unsent_add_how:
     "Si aggiunge ciò che qui è stato aggiunto o modificato dopo l'ultima sincronizzazione. Ciò che è stato eliminato qui non viene eliminato online.",

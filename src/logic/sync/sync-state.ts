@@ -2,7 +2,6 @@
 // 9), so that it is written in the same transaction as the books. No Dart counterpart.
 import type { AsyncDb } from '../../core/helpers/backup/backup-general';
 import type { SqlStatement } from '../../database/sql-db';
-import { isRecord } from '../persist';
 import type { PendingSave } from './sync-api';
 
 /**
@@ -24,15 +23,19 @@ export interface SyncState {
   readonly device: string | null;
   /** Of the last save that was prepared. */
   readonly seq: number;
-  /** The copy that this library was last brought together with; 0 and null: none yet. */
+  /**
+   * The copy that this library was last brought together with; 0 and null: none yet. In `joining` it
+   * is only the last one that could be read: the two libraries come from nothing common.
+   */
   readonly number: number;
   readonly generation: number;
   readonly base: Uint8Array<ArrayBuffer> | null;
   /**
    * A save that is sent, exactly like this, until its answer is known. `orphan`: the server has
-   * forgotten the device meanwhile, so nobody can say any more whether it was taken.
+   * forgotten the device meanwhile, so nobody can say any more whether it was taken. `from`: of one
+   * that replaces the library online, the state to go back to when it does not get there.
    */
-  readonly pending: (PendingSave & { orphan?: boolean }) | null;
+  readonly pending: (PendingSave & { orphan?: boolean; from?: SyncMode }) | null;
 }
 
 export const newSyncState = (account: string): SyncState => ({
@@ -51,58 +54,66 @@ export const newSyncState = (account: string): SyncState => ({
 const bytesOf = (value: unknown) =>
   value instanceof Uint8Array ? (value as Uint8Array<ArrayBuffer>) : null;
 
+/** The length, and the last bytes: of a packed copy they are its checksum (gzip). */
+const tailOf = (bytes: Uint8Array | null) => bytes && [bytes.length, ...bytes.subarray(-8)];
+
+/**
+ * All that the row says once more. A row that was damaged must not be believed: an older library
+ * could take the place of the one online. Without `state` and `rev`, which a restore writes alone.
+ */
+const sealOf = (state: Omit<SyncState, 'state' | 'rev'>, pending: string | null): string =>
+  JSON.stringify([
+    state.link,
+    state.account,
+    state.device,
+    state.seq,
+    state.number,
+    state.generation,
+    tailOf(state.base),
+    pending,
+    tailOf(state.pending?.bytes ?? null),
+  ]);
+
 /** Null: this library is not synced. */
 export async function readSyncState(db: Pick<AsyncDb, 'select'>): Promise<SyncState | null> {
   const row = (await db.select('SELECT * FROM web_sync'))[0];
   if (!row) return null;
-  const state = {
-    link: String(row.link),
-    rev: Number(row.rev),
+  const { link, account } = row;
+  const known = { link: String(link), account: String(account), rev: Number(row.rev) };
+  const text = typeof row.pending === 'string' ? row.pending : null;
+  const bytes = bytesOf(row.pending_bytes);
+  const state: SyncState = {
+    ...known,
     state: row.state as SyncMode,
-    account: String(row.account),
     device: typeof row.device === 'string' ? row.device : null,
     seq: Number(row.seq),
     number: Number(row.number),
     generation: Number(row.generation),
     base: bytesOf(row.base),
+    pending: bytes && { ...parsed(text), bytes },
   };
-  const pending = pendingOf(row.pending, bytesOf(row.pending_bytes));
-  if (pending !== undefined && state.number > 0 === (state.base !== null))
-    return { ...state, pending };
-  // A damaged row must not pass for a library without books. The two sides are compared anew;
-  // what the reader still has to say after a restore stays a question.
-  const asks = state.state === 'after-restore' || state.state === 'replacing';
-  const mode = asks ? 'after-restore' : 'joining';
-  return { ...state, state: mode, number: 0, base: null, pending: null };
+  if (row.seal === sealOf(state, text)) return state;
+  // As if syncing had just begun; but what the reader has to say after a restore stays a question.
+  const mode = state.state === 'after-restore' ? state.state : 'joining';
+  return { ...newSyncState(known.account), ...known, state: mode };
 }
-
-/** Undefined: damaged. */
-function pendingOf(
-  text: unknown,
-  bytes: Uint8Array<ArrayBuffer> | null,
-): SyncState['pending'] | undefined {
-  if (text === null && bytes === null) return null;
-  if (typeof text !== 'string' || !bytes) return undefined;
+function parsed(text: string | null): Omit<PendingSave, 'bytes'> {
   try {
-    const save: unknown = JSON.parse(text);
-    if (!isRecord(save) || typeof save.op !== 'string' || !SAVES.has(save.kind)) return undefined;
-    const numbers = [save.seq, save.number, save.generation, save.schema];
-    if (!numbers.every(Number.isSafeInteger)) return undefined;
-    return { ...(save as unknown as Omit<PendingSave, 'bytes'>), bytes };
+    return JSON.parse(text ?? '') as Omit<PendingSave, 'bytes'>;
   } catch {
-    return undefined;
+    return {} as Omit<PendingSave, 'bytes'>; // Its seal is broken too.
   }
 }
-const SAVES = new Set<unknown>(['save', 'replace']);
 
 /** The caller holds the library lock and has compared `rev` in it. */
 export function writeSyncStateStatement(state: SyncState): SqlStatement {
   const { pending } = state;
   const { bytes = null, ...save } = pending ?? {};
+  const text = pending && JSON.stringify(save);
   return {
     sql:
       'INSERT OR REPLACE INTO web_sync (id, link, rev, state, account, device, seq, number, generation, ' +
-      'base, pending, pending_bytes) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      'base, pending, pending_bytes, seal) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
     bind: [
       state.link,
       state.rev + 1,
@@ -113,8 +124,9 @@ export function writeSyncStateStatement(state: SyncState): SqlStatement {
       state.number,
       state.generation,
       state.base,
-      pending && JSON.stringify(save),
+      text,
       bytes,
+      sealOf(state, text),
     ],
   };
 }

@@ -164,7 +164,7 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
       'CREATE TABLE IF NOT EXISTS web_sync (id INTEGER PRIMARY KEY CHECK (id = 1), ' +
         'link TEXT NOT NULL, rev INTEGER NOT NULL, state TEXT NOT NULL, account TEXT NOT NULL, device TEXT, ' +
         'seq INTEGER NOT NULL, number INTEGER NOT NULL, generation INTEGER NOT NULL, base BLOB, ' +
-        'pending TEXT, pending_bytes BLOB)',
+        'pending TEXT, pending_bytes BLOB, seal TEXT NOT NULL)',
     );
   },
 };

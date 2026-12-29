@@ -41,7 +41,12 @@ import {
   type PendingSave,
   type Refusal,
 } from './sync-api';
-import { readSyncState, writeSyncStateStatement, type SyncState } from './sync-state';
+import {
+  readSyncState,
+  writeSyncStateStatement,
+  type SyncMode,
+  type SyncState,
+} from './sync-state';
 
 export type Outcome =
   /** Both sides say the same. `received`: something was written here; `sent`: online. */
@@ -187,15 +192,15 @@ async function step(session: Session): Promise<Outcome | null> {
   if (state.pending && !state.pending.orphan) {
     // One from earlier can have been damaged here meanwhile: it must not become the copy online.
     if (state.pending.op !== session.prepared && (await readKept(state.pending.bytes)) === null) {
-      const asks = state.state === 'replacing' || state.state === 'after-restore';
-      await write(session, state, asks ? { state: 'after-restore', pending: null } : ANEW);
+      const next = state.state === 'after-restore' ? state.state : backFrom(state, 'joining');
+      await write(session, state, { state: next, pending: null });
       return null;
     }
     return settle(session, caller, state, state.pending);
   }
   if (state.state === 'replacing') {
     // It lost against another save, or nobody knows: the reader is asked again.
-    await write(session, state, { state: 'after-restore', pending: null });
+    await write(session, state, { state: backFrom(state), pending: null });
     return null;
   }
   const { state: mode } = state;
@@ -218,12 +223,15 @@ async function step(session: Session): Promise<Outcome | null> {
     if (choice === 'add' || head.number === 0) {
       // If it cannot be read, this library may have to replace it: what it knows of deleted books
       // is needed for that, so it is not given up before.
-      if (head.number !== state.number) {
-        const copy = await newestCopy(caller, state, head);
+      let next: Partial<SyncState> = { ...ANEW, generation };
+      if (number > 0) {
+        const own = await readKept(state.base);
+        const copy = await newestCopy(caller, own ? state : { ...state, number: -1 }, head);
         if (copy.kind !== 'ok') return copy;
         if ((await readKept(copy.bytes)) === null) return { kind: 'damaged', question };
+        next = { state: 'joining', base: copy.bytes, number, generation, pending: null };
       }
-      await write(session, state, { ...ANEW, generation }, { revision, merged: null });
+      await write(session, state, next, { revision, merged: null });
       return null;
     }
     if (choice !== 'online') return { kind: mode, question };
@@ -250,7 +258,8 @@ async function step(session: Session): Promise<Outcome | null> {
       : { kind: 'damaged', question };
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
-  const base = state.pending ? await runInSlices(likelyBase(last, sent, theirs, mine)) : last;
+  const common = mode === 'joining' ? EMPTY : last;
+  const base = state.pending ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
   if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
     return {
       kind: 'joining',
@@ -367,6 +376,10 @@ async function newestCopy(
   return copy;
 }
 
+/** What a replacement that did not get there goes back to. */
+const backFrom = ({ state, pending }: SyncState, unknown: SyncMode = 'after-restore'): SyncMode =>
+  state === 'replacing' ? (pending?.from ?? unknown) : unknown;
+
 /** Null: it cannot be read. */
 async function readKept(bytes: Uint8Array<ArrayBuffer> | null): Promise<LibraryContent | null> {
   try {
@@ -397,14 +410,15 @@ async function replaceOnline(
   const gone = new Map(before?.gone);
   for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
   const content = { books: mine.books, goals: mine.goals, gone };
-  const pending: PendingSave = {
+  const pending = {
     op: crypto.randomUUID(),
     seq: state.seq + 1,
-    kind: 'replace',
+    kind: 'replace' as const,
     number: head.number,
     generation: head.generation,
     schema: WEB_SCHEMA_VERSION,
     bytes: (await packCopy(content, await canonicalText(content))) as Uint8Array<ArrayBuffer>,
+    from: state.state,
   };
   await write(
     session,
@@ -428,6 +442,10 @@ async function settle(
   state: SyncState,
   pending: PendingSave,
 ): Promise<Outcome | null> {
+  const notTaken = {
+    pending: null,
+    ...(state.state === 'replacing' && { state: backFrom(state) }),
+  };
   const answer = await sendCopy(caller, pending);
   switch (answer.kind) {
     case 'ok':
@@ -448,16 +466,16 @@ async function settle(
         ? { kind: 'done', received: session.received, sent: true }
         : null;
     case 'moved':
-      await write(session, state, { pending: null });
+      await write(session, state, notTaken);
       throw new Changed();
     case 'older-app':
-      await write(session, state, { pending: null });
+      await write(session, state, notTaken);
       return { kind: 'newer' };
     case 'unknown-device':
       await write(session, state, { device: null });
       throw new Changed();
     case 'too-big':
-      await write(session, state, { pending: null });
+      await write(session, state, notTaken);
       return answer;
     default:
       // Nobody knows whether it was taken: it stays, and is sent again another time.

@@ -191,11 +191,9 @@ function OnlyTheCopy({ outcome, ...props }: Props & { outcome: Of<'ask-generatio
       onAction={() => props.onAnswer({ choice: { question: outcome.question, take: 'online' } })}
     >
       <Typography variant="body2">{ts('bookshelf_sync_replaced_only_how')}</Typography>
-      {props.copyNote !== null && (
-        <Typography variant="body2" sx={{ fontWeight: 'bold', mt: 1 }}>
-          {props.copyNote}
-        </Typography>
-      )}
+      <Typography variant="body2" sx={{ fontWeight: 'bold', mt: 1 }}>
+        {props.copyNote ?? ts('bookshelf_sync_replaces_copy')}
+      </Typography>
     </Panel>
   );
 }
