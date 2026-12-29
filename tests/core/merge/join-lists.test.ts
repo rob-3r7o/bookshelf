@@ -303,3 +303,27 @@ describe('progress', () => {
     expect(joinProgress(a, b, a)).toBe(b);
   });
 });
+
+describe('what a second look at the same backup must not change', () => {
+  it('one that fits only one reading gets it, though another could have it too', () => {
+    const joined = joinLists(READINGS, readings('1-1', '1-2'), readings('-1', '1-', '20-21'));
+    expect(joined.map(String).sort()).toEqual(readings('1-1', '1-2', '20-21').map(String).sort());
+  });
+
+  it('marks of one day on both sides of an end', () => {
+    const backup = progress('1:10', '1:10', '1:20');
+    const first = joinProgress(progress('1:20', '1:10', '1:end', '1:10'), backup);
+    expect(joinProgress(first, backup)).toBe(first);
+    expect(progressTexts({ progress: first })).toEqual(['1:10', '1:20', '1:end', '1:10']);
+  });
+
+  it('pages and percent of one day: the furthest is last, when the pages are known', () => {
+    const [page, percent] = [progress('1:10'), progress('1:90%')];
+    const texts = (a: typeof page, b: typeof page, pages: number | null) =>
+      progressTexts({ progress: joinProgress(a, b, undefined, pages) });
+    expect(texts(page, percent, 100)).toEqual(['1:10', '1:90%']);
+    expect(texts(percent, page, 100)).toEqual(['1:10', '1:90%']);
+    expect(texts(progress('1:95'), percent, 100)).toEqual(['1:90%', '1:95']);
+    expect(texts(page, percent, null)).toEqual(texts(percent, page, null));
+  });
+});

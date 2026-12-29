@@ -31,14 +31,16 @@ export interface Matches {
 
 const isbnOf = (book: Book) => canonicalIsbn(book.isbn);
 const otherIsbns = (book: Book) =>
-  book.versions.map(({ values: { isbn } }) =>
-    canonicalIsbn(typeof isbn === 'string' ? isbn : null),
+  book.versions.flatMap(
+    ({ values: { isbn } }) => canonicalIsbn(typeof isbn === 'string' ? isbn : null) ?? [],
   );
 const uuidOf = (book: Book) => book.uuid?.toLowerCase() ?? null;
 
 /** What books are looked up by, computed once for each book. */
 interface Keys {
   isbn: string | null;
+  /** With those of its other versions: the ISBN shown can have been corrected since. */
+  isbns: ReadonlySet<string>;
   /** Of title and author, also when they are empty. */
   name: string;
   /** Title and author are both there, so the name says something. */
@@ -53,8 +55,10 @@ export function* matchBooks(
   const known = new Map<Book, Keys>();
   for (const book of [...library, ...backup]) {
     const [title, author] = [foldName(book.title), foldName(book.author)];
+    const isbn = isbnOf(book);
     known.set(book, {
-      isbn: isbnOf(book),
+      isbn,
+      isbns: new Set([...(isbn === null ? [] : [isbn]), ...otherIsbns(book)]),
       name: JSON.stringify([title, author]),
       named: title !== '' && author !== '',
     });
@@ -94,30 +98,33 @@ export function* matchBooks(
     }
   }
 
-  const byIsbn = group(library, (book) => keys(book).isbn);
-  const byName = group(library, (book) => keys(book).name);
+  const byIsbn = group(library, (book) => keys(book).isbns);
+  const byName = group(library, (book) => [keys(book).name]);
   // 2. An ISBN that is there once on each side. Before the next step, which could give its book away
   // to one that says less. One that a book has as its other version counts too: the merge of the same
   // backup can have put it there, and must not make another book the only one that shows it.
-  const holders = (books: readonly Book[]) => {
-    const found = new Map<string, number>();
-    for (const book of books)
-      for (const isbn of new Set([keys(book).isbn, ...otherIsbns(book)]))
-        if (isbn !== null) found.set(isbn, (found.get(isbn) ?? 0) + 1);
-    return found;
-  };
-  const [here, there] = [holders(library), holders(backup)];
+  const there = group(backup, (book) => keys(book).isbns);
+  const theOne = (isbn: string): Book | null =>
+    there.get(isbn)?.length === 1 && byIsbn.get(isbn)?.length === 1 ? byIsbn.get(isbn)![0]! : null;
   for (const book of [...left]) {
     const { isbn } = keys(book);
-    if (isbn === null || here.get(isbn) !== 1 || there.get(isbn) !== 1) continue;
-    const mine = byIsbn.get(isbn)?.[0];
-    if (mine && free.has(mine)) pair(book, mine);
+    const mine = isbn === null ? null : theOne(isbn);
+    if (mine && keys(mine).isbn === isbn && free.has(mine)) pair(book, mine);
   }
+  // Then by an ISBN that one of them shows no more, unless that says two different things.
+  const meant = new Map<Book, Book[]>();
+  for (const book of left) {
+    const found = new Set([...keys(book).isbns].flatMap((isbn) => theOne(isbn) ?? []));
+    const [mine] = found;
+    if (mine && found.size === 1 && free.has(mine))
+      meant.set(mine, [...(meant.get(mine) ?? []), book]);
+  }
+  for (const [mine, [book, another]] of meant) if (!another) pair(book!, mine);
 
   const candidatesOf = (book: Book, needsName: boolean): Book[] => {
-    const { isbn, name, named } = keys(book);
+    const { isbns, name, named } = keys(book);
     const found = new Set([
-      ...((isbn !== null && byIsbn.get(isbn)) || []),
+      ...[...isbns].flatMap((isbn) => byIsbn.get(isbn) ?? []),
       ...((!needsName || named) && byName.get(name) ? byName.get(name)! : []),
     ]);
     return [...found].filter((mine) => free.has(mine));
@@ -153,10 +160,11 @@ export function* matchBooks(
   for (const [mine, book] of takenBy) pair(book, mine);
 
   // 4. The rest is asked, or new.
+  const shareIsbn = (a: Keys, b: Keys) => [...a.isbns].some((isbn) => b.isbns.has(isbn));
   const rate = (mine: Book, theirs: Book): number => {
     const [a, b] = [keys(mine), keys(theirs)];
     return (
-      (a.isbn !== null && a.isbn === b.isbn ? 8 : 0) +
+      (shareIsbn(a, b) ? 8 : 0) +
       (mine.dateAdded.compareTo(theirs.dateAdded) === 0 ? 4 : 0) +
       (a.name === b.name ? 2 : 0) +
       (mine.bookFormat === theirs.bookFormat ? 1 : 0)
@@ -172,7 +180,7 @@ export function* matchBooks(
   const suggested = assign(questions, (mine, theirs) => {
     const [a, b] = [keys(mine), keys(theirs)];
     // Another edition.
-    if (a.isbn !== null && b.isbn !== null && a.isbn !== b.isbn) return null;
+    if (a.isbn !== null && b.isbn !== null && !shareIsbn(a, b)) return null;
     // Its twin was found by the uuid, so this one would have been too, were it in the library.
     if (theirs.uuid !== null && (twins.has(b.name) || (b.isbn !== null && twins.has(b.isbn))))
       return null;
@@ -181,15 +189,17 @@ export function* matchBooks(
   return { sure, questions, suggested, merged };
 }
 
-function group(books: readonly Book[], key: (book: Book) => string | null): Map<string, Book[]> {
+function group(
+  books: readonly Book[],
+  names: (book: Book) => Iterable<string>,
+): Map<string, Book[]> {
   const groups = new Map<string, Book[]>();
-  for (const book of books) {
-    const name = key(book);
-    if (name === null) continue;
-    const others = groups.get(name);
-    if (others) others.push(book);
-    else groups.set(name, [book]);
-  }
+  for (const book of books)
+    for (const name of names(book)) {
+      const others = groups.get(name);
+      if (others) others.push(book);
+      else groups.set(name, [book]);
+    }
   return groups;
 }
 

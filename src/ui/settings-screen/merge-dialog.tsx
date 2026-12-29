@@ -125,10 +125,11 @@ function Preview({
     <>
       <DialogContent sx={{ overflowWrap: 'anywhere' }}>
         <DialogContentText>{prepared.name}</DialogContentText>
-        {nothing && plan.otherCovers.length > 0 ? (
+        {nothing && plan.otherCovers.length + plan.inTrash.length > 0 ? (
           <Stack spacing={2} sx={{ mt: 2 }}>
             <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
             <OtherCovers plan={plan} />
+            <InTrash plan={plan} />
           </Stack>
         ) : nothing ? (
           <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>
@@ -154,12 +155,7 @@ function Preview({
             )}
             <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
             <OtherCovers plan={plan} />
-            {plan.inTrash.length > 0 && (
-              <Part
-                title={tm('bookshelf_merge_in_trash', [plan.inTrash.length])}
-                lines={plan.inTrash.map(nameOf)}
-              />
-            )}
+            <InTrash plan={plan} />
             <Goals plan={plan} choices={choices} onChoose={onChoose} />
             {questions.length > 0 && (
               <Questions
@@ -234,6 +230,13 @@ function OtherCovers({ plan: { otherCovers } }: { plan: MergePlan }) {
       title={tm('bookshelf_merge_other_covers', [otherCovers.length])}
       lines={otherCovers.map(nameOf)}
     />
+  );
+}
+
+function InTrash({ plan: { inTrash } }: { plan: MergePlan }) {
+  if (inTrash.length === 0) return null;
+  return (
+    <Part title={tm('bookshelf_merge_in_trash', [inTrash.length])} lines={inTrash.map(nameOf)} />
   );
 }
 
@@ -329,6 +332,13 @@ function Questions({
   const headingId = useId();
   const [shown, setShown] = useState(PAGE);
   const { questions } = matches;
+  /** The questions whose book looks like that of another question. */
+  const alike = useMemo(() => {
+    const labels = questions.map(({ book }) => `${nameOf(book)} ${detailsOf(book)}`);
+    const count = new Map<string, number>();
+    for (const label of labels) count.set(label, (count.get(label) ?? 0) + 1);
+    return labels.map((label) => count.get(label)! > 1);
+  }, [questions]);
   const all = [
     ['bookshelf_merge_all_suggested', () => matches.suggested],
     ['bookshelf_merge_all_same', () => answerAll(matches, 'same')],
@@ -367,6 +377,7 @@ function Questions({
           <li key={i}>
             <SameBook
               question={question}
+              number={alike[i] ? i + 1 : null}
               mine={answers.get(question.book) ?? null}
               onAnswer={(mine) => {
                 const next = answer(answers, question.book, mine);
@@ -387,10 +398,13 @@ function Questions({
 
 function SameBook({
   question: { book, candidates },
+  number,
   mine,
   onAnswer,
 }: {
   question: Question;
+  /** Of this copy in the backup, when another there looks the same. */
+  number: number | null;
   mine: Book | null;
   onAnswer: (mine: Book | null) => void;
 }) {
@@ -403,7 +417,11 @@ function SameBook({
     <Choice
       label={nameOf(book)}
       about={tm('bookshelf_merge_in_backup', [
-        [detailsOf(book), ...(more ? contentsOf(book) : [])].join(', '),
+        [
+          detailsOf(book),
+          ...(more || number !== null ? contentsOf(book) : []),
+          ...(number === null ? [] : [`#${book.id ?? number}`]),
+        ].join(', '),
       ])}
       value={mine === null ? 'separate' : String(candidates.indexOf(mine))}
       onChange={(value) => onAnswer(value === 'separate' ? null : candidates[Number(value)]!)}

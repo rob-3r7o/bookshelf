@@ -222,10 +222,11 @@ export function mergeBook(mine: Book, theirs: Book, base?: Book): MergedBook | n
   if (tags) lists.tags = tags.length > 0 ? tags.join(TAG_SEPARATOR) : null;
   const readings = join('readings', READINGS, (book) => book.readings, inOneOrder);
   if (readings) lists.readings = [...readings];
+  const pages = Number((taken.pages === undefined ? own : taken).pages ?? 0) || null;
   const progress =
     settled(['bs_progress']) === 'mine'
       ? mine.progress
-      : joinProgress(mine.progress, theirs.progress, base?.progress);
+      : joinProgress(mine.progress, theirs.progress, base?.progress, pages);
   if (progress !== mine.progress) {
     lists.progress = progress;
     gained.push('bs_progress');

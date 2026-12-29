@@ -229,12 +229,34 @@ describe('copies that look alike', () => {
     expect(within(dialog).getByText(/^In the backup: .*Notes: from there/)).toBeTruthy();
   });
 
+  it('two of them in the backup: each question shows what its copy holds', async () => {
+    await show([plain(1, { title: 'Twin' })]);
+    const dialog = await pick([
+      plain(1, { title: 'Twin', notes: 'first copy' }),
+      plain(1, { id: 8, title: 'Twin', notes: 'second copy' }),
+    ]);
+    const about = within(dialog)
+      .getAllByText(/^In the backup: /)
+      .map((text) => text.textContent);
+    expect(about).toHaveLength(2);
+    expect(about[0]).toMatch(/Notes: first copy.*#1/);
+    expect(about[1]).toMatch(/Notes: second copy.*#8/);
+  });
+
   it('need no more than usual when they differ anyway', async () => {
     await show([twins[0]!, plain(1, { id: 2, title: 'Twin', book_type: 'ebook' })]);
     const dialog = await pick([plain(1, { title: 'Twin', notes: 'from there' })]);
     expect(dialog.textContent).not.toContain('#');
     expect(dialog.textContent).not.toContain('lent to Anna');
   });
+});
+
+it('a book that is in the trash here is named also when there is nothing to do', async () => {
+  await show([plain(1, { deleted: 1 })]);
+  const dialog = await pick([plain(1)]);
+  expect(dialog.textContent).toMatch(/trash.*Book 1/);
+  expect(dialog.textContent).not.toContain('already has everything');
+  expect(within(dialog).queryByRole('button', { name: 'Merge' })).toBeNull();
 });
 
 describe('different covers', () => {

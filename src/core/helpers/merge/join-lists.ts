@@ -138,6 +138,8 @@ const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 const PAIR_BUDGET = 10_000;
 /** The same for the steps of `coversAll`, which are lighter. */
 const COVER_BUDGET = 50_000;
+/** The same for the steps of `asManyAsCanBe`. */
+const MOVE_BUDGET = 100_000;
 
 /** Which entry is which, each once, as places in both lists. The same whichever list is first. */
 function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<number, number> {
@@ -173,6 +175,7 @@ function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<numbe
       key,
       entry: list[places[0]!]!,
       places,
+      rank: 0,
       used: 0,
     })),
   ) as [Group<T>[], Group<T>[]];
@@ -182,6 +185,7 @@ function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<numbe
       .sort(byText)
       .map((key, n) => [key, n]),
   );
+  for (const one of [...groupsA, ...groupsB]) one.rank = rank.get(one.key)!;
   const byName = (groups: Group<T>[]) =>
     placesBy(groups, groups.keys(), ({ entry }) => kind.about(entry));
   const others = byName(groupsB);
@@ -191,7 +195,7 @@ function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<numbe
       return b ? [{ name, a, b, size: a.length * b.length }] : [];
     })
     .sort((x, y) => x.size - y.size || byText(x.name, y.name));
-  const possible = new Map<string, { a: Group<T>; b: Group<T>; low: number; high: number }>();
+  const possible = new Map<string, Edge<T>>();
   let looked = 0;
   for (const { a, b, size } of shared) {
     // Too many that could be each other: they stay entries of their own, which loses nothing.
@@ -201,14 +205,99 @@ function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<numbe
       for (const j of b) {
         const [x, y] = [groupsA[i]!, groupsB[j]!];
         if (kind.unite(x.entry, y.entry) === null) continue;
-        const [p, q] = [rank.get(x.key)!, rank.get(y.key)!];
-        possible.set(`${i} ${j}`, { a: x, b: y, low: Math.min(p, q), high: Math.max(p, q) });
+        const [p, q] = [x.rank, y.rank];
+        possible.set(`${i} ${j}`, {
+          a: x,
+          b: y,
+          low: Math.min(p, q),
+          high: Math.max(p, q),
+          many: 0,
+        });
       }
   }
-  for (const { a, b } of [...possible.values()].sort((x, y) => x.low - y.low || x.high - y.high))
-    while (a.used < a.places.length && b.used < b.places.length)
-      pair(a.places[a.used++]!, b.places[b.used++]!);
+  const edges = [...possible.values()].sort((x, y) => x.low - y.low || x.high - y.high);
+  asManyAsCanBe(edges);
+  for (const { a, b, many } of edges)
+    for (let n = 0; n < many; n++) pair(a.places[--a.used]!, b.places[--b.used]!);
   return pairs;
+}
+
+/** Entries that can be each other, and how many of them are. */
+interface Edge<T> {
+  a: Group<T>;
+  b: Group<T>;
+  /** Their places in the order of all, the same whichever list is first. */
+  low: number;
+  high: number;
+  many: number;
+}
+
+/**
+ * Sets `many`: first each with the first it can be, then others move over for those that are left
+ * alone, so that as few entries as possible stay. Ends with `used` as large as all its `many`.
+ */
+function asManyAsCanBe<T>(edges: readonly Edge<T>[]) {
+  const roomOf = (group: Group<T>) => group.places.length - group.used;
+  for (const edge of edges) {
+    edge.many = Math.min(roomOf(edge.a), roomOf(edge.b));
+    edge.a.used += edge.many;
+    edge.b.used += edge.many;
+  }
+  if (edges.length === 0) return;
+  // From the side that has the first entry of all, so that it does not matter which list is first.
+  const first = edges.reduce((x, y) => (y.low < x.low ? y : x));
+  const [from, to] = first.a.rank < first.b.rank ? (['a', 'b'] as const) : (['b', 'a'] as const);
+  const [out, back] = [from, to].map((side) => {
+    const found = new Map<Group<T>, Edge<T>[]>();
+    for (const edge of edges) {
+      const others = found.get(edge[side]);
+      if (others) others.push(edge);
+      else found.set(edge[side], [edge]);
+    }
+    return found;
+  }) as [Map<Group<T>, Edge<T>[]>, Map<Group<T>, Edge<T>[]>];
+  let steps = 0;
+  for (const alone of out.keys())
+    while (roomOf(alone) > 0) {
+      // The shortest way to one with room.
+      const reached = new Map<Group<T>, Edge<T>>();
+      const leaves = new Map<Group<T>, Edge<T>>();
+      const queue = [alone];
+      let free: Group<T> | null = null;
+      search: for (const one of queue)
+        for (const edge of out.get(one)!) {
+          if (++steps > MOVE_BUDGET) return;
+          const other = edge[to];
+          if (reached.has(other)) continue;
+          reached.set(other, edge);
+          if (roomOf(other) > 0) {
+            free = other;
+            break search;
+          }
+          for (const taken of back.get(other)!) {
+            const mover = taken[from];
+            if (taken.many === 0 || mover === alone || leaves.has(mover)) continue;
+            leaves.set(mover, taken);
+            queue.push(mover);
+          }
+        }
+      if (free === null) break;
+      const joins: Edge<T>[] = [];
+      const parts: Edge<T>[] = [];
+      for (let edge = reached.get(free)!; ; edge = reached.get(parts.at(-1)![to])!) {
+        joins.push(edge);
+        if (edge[from] === alone) break;
+        parts.push(leaves.get(edge[from])!);
+      }
+      const many = parts.reduce(
+        (least, edge) => Math.min(least, edge.many),
+        Math.min(roomOf(alone), roomOf(free)),
+      );
+      for (const edge of joins) edge.many += many;
+      for (const edge of parts) edge.many -= many;
+      alone.used += many;
+      free.used += many;
+    }
 }
 
 /** Entries of one list that say the same. */
@@ -216,6 +305,8 @@ interface Group<T> {
   key: string;
   entry: T;
   places: number[];
+  /** Its place in the order of all. */
+  rank: number;
   /** How many of them have a partner. */
   used: number;
 }
@@ -412,43 +503,43 @@ function commonTable(a: readonly ProgressEntry[], b: readonly ProgressEntry[]) {
   return (i: number, j: number) => table[i * width + j]!;
 }
 
-/** Of one day the furthest comes last: it is where the reader is. */
-const byValue = (a: ProgressEntry, b: ProgressEntry) =>
-  a.unit === b.unit ? a.value - b.value : byText(b.unit, a.unit);
+/**
+ * Of one day the furthest comes last: it is where the reader is. Pages and percent can only be
+ * compared when it is known how many pages the book has.
+ */
+const byValue = (pages: number | null) => (a: ProgressEntry, b: ProgressEntry) => {
+  const share = ({ unit, value }: ProgressEntry) => value / (unit === 'percent' ? 100 : pages!);
+  const order = a.unit === b.unit ? a.value - b.value : pages ? share(a) - share(b) : 0;
+  return order || byText(b.unit, a.unit);
+};
 
-/** The marks of one day in one reading: both lists in their order, what they share once. */
-function joinDay(a: readonly ProgressEntry[], b: readonly ProgressEntry[]) {
-  if (hasProgress(a, b)) return a;
-  if (hasProgress(b, a)) return b;
-  const common = commonTable(a, b);
-  if (!common) {
-    // Too many to compare in their order: all of them, the furthest last.
-    const left = new Map<string, number>();
-    for (const entry of a) left.set(entryKey(entry), (left.get(entryKey(entry)) ?? 0) + 1);
-    const more = b.filter((entry) => {
-      const n = left.get(entryKey(entry)) ?? 0;
-      left.set(entryKey(entry), n - 1);
-      return n <= 0;
-    });
-    return [...a, ...more].sort(byValue);
-  }
-  const out: ProgressEntry[] = [];
-  let i = 0;
-  let j = 0;
-  while (i < a.length && j < b.length) {
-    const [own, other] = [a[i]!, b[j]!];
-    if (sameEntry(own, other)) {
-      out.push(own);
-      i++;
-      j++;
-      continue;
-    }
-    // Never past an entry that both have.
-    const order = common(i + 1, j) - common(i, j + 1) || byValue(other, own);
-    if (order > 0) out.push(a[i++]!);
-    else out.push(b[j++]!);
-  }
-  return [...out, ...a.slice(i), ...b.slice(j)];
+const countOf = (marks: readonly ProgressEntry[]) => {
+  const count = new Map<string, number>();
+  for (const mark of marks) count.set(entryKey(mark), (count.get(entryKey(mark)) ?? 0) + 1);
+  return count;
+};
+
+/**
+ * The marks of one day in one reading, each as often as on the side that has it more often. Two
+ * orders of one day can contradict each other, so where a side does not have them all, they stand in
+ * the order of their values: that way joining the same once more changes nothing.
+ */
+function joinDay(
+  a: readonly ProgressEntry[],
+  b: readonly ProgressEntry[],
+  pages: number | null,
+): readonly ProgressEntry[] {
+  if (sameLog(a, b)) return a;
+  const inA = countOf(a);
+  const more = b.filter((mark) => {
+    const key = entryKey(mark);
+    const n = inA.get(key) ?? 0;
+    inA.set(key, n - 1);
+    return n <= 0;
+  });
+  if (more.length === 0 && a.length > b.length) return a;
+  if (a.length + more.length === b.length && a.length < b.length) return b;
+  return [...a, ...more].sort(byValue(pages));
 }
 
 /** The entries of each day, for a list that is in the order of its days. */
@@ -507,13 +598,15 @@ const inOrder = (log: readonly ProgressEntry[]): readonly ProgressEntry[] =>
  * begins. So first the ends of both sides are put together; then each mark goes to its reading: not
  * across an end that its own side has, and as to one that only the other side has, up to and with
  * its day to the reading before it. But a mark of that very day that the other side has after the end
- * is that one: each mark for itself, the others of its side stay before. Within a reading the marks are in the order of their days, and
- * within a day in the order of each side.
+ * is that one: each mark for itself, the others of its side stay before. Within a reading the marks
+ * are in the order of their days.
  */
 export function joinProgress(
   mine: readonly ProgressEntry[],
   theirs: readonly ProgressEntry[],
   base?: readonly ProgressEntry[],
+  /** Of the book. */
+  pages: number | null = null,
 ): readonly ProgressEntry[] {
   if (sameLog(mine, theirs)) return mine;
   if (base) {
@@ -591,7 +684,7 @@ export function joinProgress(
   const out: ProgressEntry[] = [];
   readings.forEach((marks, n) => {
     for (const [x, y] of daysOf(...marks) as Generator<[ProgressEntry[], ProgressEntry[]]>)
-      for (const entry of joinDay(x, y)) out.push(entry);
+      for (const entry of joinDay(x, y, pages)) out.push(entry);
     if (ends[n]) out.push(ends[n]);
   });
   return sameLog(out, mine) ? mine : out;
