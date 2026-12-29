@@ -48,17 +48,34 @@ export type Outcome =
   /** This library is not synced. */
   | { kind: 'off' }
   /** The reader has to say something first (sync-state.ts). */
-  | { kind: 'after-restore' | 'ask-generation'; rev: number }
+  | { kind: 'after-restore' | 'ask-generation'; question: Question }
   /** Both libraries have books: the reader looks at what belongs together (joining.ts). */
-  | { kind: 'joining'; rev: number; online: OnlineCopy }
+  | { kind: 'joining'; link: string; rev: number; online: OnlineCopy }
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
-  | { kind: 'ask-leaving'; books: number }
+  | { kind: 'ask-leaving'; books: readonly Leaving[] }
   | { kind: 'ask-goals'; questions: readonly GoalQuestion[] }
   /** The copy online was written by a later version of the app, cannot be read, or got too big. */
   | { kind: 'newer' | 'damaged' | 'too-big' }
   /** The library or the copy online kept changing meanwhile. */
   | { kind: 'busy' }
   | Refusal;
+
+/** What the reader was asked about. An answer counts only while all of it is still so. */
+export interface Question {
+  readonly link: string;
+  readonly rev: number;
+  /** Of the library here: what was typed since would be lost with the rest, unseen. */
+  readonly revision: number;
+  /** Of the one online: it may have been replaced once more. */
+  readonly generation: number;
+}
+
+/** A book of the shelves here that goes to the trash or, `gone`, is deleted. */
+export interface Leaving {
+  readonly uuid: string;
+  readonly title: string;
+  readonly gone: boolean;
+}
 
 export interface OnlineCopy {
   readonly number: number;
@@ -68,14 +85,11 @@ export interface OnlineCopy {
 
 export interface ExchangeOptions {
   signal?: AbortSignal;
-  /** The reader has agreed that at most so many books leave the shelves. */
-  mayLeave?: number;
+  /** The books that the reader has agreed to see leave the shelves. */
+  mayLeave?: readonly Leaving[];
+  /** What to do after a restore, here or on another device. */
+  choice?: { question: Question; take: Choice };
   /** Whose goal is taken where both sides changed it, and the questions that this answers. */
-  /**
-   * What to do after a restore, here or on another device, with the `rev` of the question: it does
-   * not count for a restore that came later.
-   */
-  choice?: { rev: number; take: Choice };
   goals?: { prefer: 'mine' | 'theirs'; questions: readonly GoalQuestion[] };
 }
 
@@ -161,7 +175,6 @@ async function step(session: Session): Promise<Outcome | null> {
     await write(session, state, { state: 'after-restore', pending: null });
     return null;
   }
-  const choice = options.choice?.rev === state.rev ? options.choice.take : null;
   const { state: mode } = state;
 
   const head = await readHead(caller);
@@ -171,8 +184,11 @@ async function step(session: Session): Promise<Outcome | null> {
     throw new Changed();
   }
   if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
+  const revision = await contentRevision(lib.db);
+  const question = { link: state.link, rev: state.rev, revision, generation: head.generation };
+  const choice = isSame(options.choice?.question, question) ? options.choice!.take : null;
   if (mode === 'after-restore') {
-    if (choice === 'mine') return replaceOnline(session, state, head);
+    if (choice === 'mine') return replaceOnline(session, caller, state, head, revision);
     if (choice === 'add') {
       await write(session, state, {
         state: 'joining',
@@ -183,7 +199,7 @@ async function step(session: Session): Promise<Outcome | null> {
       });
       return null;
     }
-    if (choice !== 'online' || head.number === 0) return { kind: mode, rev: state.rev };
+    if (choice !== 'online' || head.number === 0) return { kind: mode, question };
   } else if (mode === 'ok' && head.generation !== state.generation) {
     await write(session, state, { state: 'ask-generation' });
     return null;
@@ -191,21 +207,24 @@ async function step(session: Session): Promise<Outcome | null> {
   // Numbers only grow. A smaller one is no answer to build on.
   if (head.number < state.number) return { kind: 'damaged' };
 
-  let online = state.base;
-  if (head.number !== state.number) {
-    const copy = await fetchCopy(caller, head.number);
-    if (copy.kind === 'pruned') throw new Changed();
-    if (copy.kind !== 'ok') return copy;
-    if (copy.generation !== head.generation) throw new Changed();
-    online = copy.bytes;
-  }
+  const newest = await newestCopy(caller, state, head);
+  if (newest.kind !== 'ok') return newest;
+  const online = newest.bytes;
   const last = state.base ? await readCopy(state.base) : EMPTY;
   const theirs = online === state.base ? last : await readCopy(online!);
-  const base = state.pending ? likelyBase(last, await readCopy(state.pending.bytes), theirs) : last;
   const mine = await readLibrary(lib);
+  if (mine.revision !== revision) throw new Changed();
+  const base = state.pending
+    ? await runInSlices(likelyBase(last, await readCopy(state.pending.bytes), theirs, mine))
+    : last;
   const { number, generation } = head;
   if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
-    return { kind: 'joining', rev: state.rev, online: { number, generation, bytes: online! } };
+    return {
+      kind: 'joining',
+      link: state.link,
+      rev: state.rev,
+      online: { number, generation, bytes: online! },
+    };
   const now = lib.now?.() ?? Date.now();
   let merged: MergedCopies;
   if (mode === 'ok' || mode === 'joining' || choice === 'add') {
@@ -214,7 +233,7 @@ async function step(session: Session): Promise<Outcome | null> {
   } else {
     // Nothing here that was not sent: there is nothing to ask.
     if (choice !== 'online' && !(await saysTheSame(base, mine, now)))
-      return { kind: 'ask-generation', rev: state.rev };
+      return { kind: 'ask-generation', question };
     merged = takeOnline(mine, theirs);
   }
   // An answer counts for the questions that were shown, not for others that came up since.
@@ -227,8 +246,16 @@ async function step(session: Session): Promise<Outcome | null> {
   const onShelves = mine.books.filter((book) => !book.deleted).length;
   const many = leaving > MANY || (onShelves > MANY && leaving > onShelves / 4);
   // Whoever was asked which library it shall be has said so already.
-  if ((mode === 'ok' || mode === 'joining') && many && leaving > (options.mayLeave ?? 0))
-    return { kind: 'ask-leaving', books: leaving };
+  if ((mode === 'ok' || mode === 'joining') && many) {
+    const removed = new Set(merged.removed);
+    const books = merged.leaving.map((book) => ({
+      uuid: book.uuid!.toLowerCase(),
+      title: book.title,
+      gone: removed.has(book),
+    }));
+    const agreed = (options.mayLeave ?? []).map(leavingText);
+    if (!isSubset(books.map(leavingText), new Set(agreed))) return { kind: 'ask-leaving', books };
+  }
 
   const text = await canonicalText(merged.content);
   const nothingToSend = head.number > 0 && text === (await canonicalText(theirs));
@@ -278,10 +305,52 @@ async function step(session: Session): Promise<Outcome | null> {
   return pending ? null : { kind: 'done', received: session.received, sent: session.sent };
 }
 
+const isSame = (answered: Question | undefined, now: Question) =>
+  answered?.link === now.link &&
+  answered.rev === now.rev &&
+  answered.revision === now.revision &&
+  answered.generation === now.generation;
+
+const leavingText = ({ uuid, gone }: Leaving) => `${uuid} ${gone}`;
+const isSubset = (some: readonly string[], all: ReadonlySet<string>) =>
+  some.every((one) => all.has(one));
+
+/** The copy that `head` is about; null: there is none yet. */
+async function newestCopy(
+  caller: Caller,
+  state: SyncState,
+  head: Head,
+): Promise<{ kind: 'ok'; bytes: Uint8Array<ArrayBuffer> | null } | Refusal> {
+  if (head.number === state.number) return { kind: 'ok', bytes: state.base };
+  const copy = await fetchCopy(caller, head.number);
+  if (copy.kind === 'pruned') throw new Changed();
+  if (copy.kind === 'ok' && copy.generation !== head.generation) throw new Changed();
+  return copy;
+}
+
+/** What was deleted for good stays so; a copy that cannot be read must not keep its successor out. */
+async function goneIn(bytes: Uint8Array<ArrayBuffer> | null) {
+  try {
+    return bytes && (await readCopy(bytes)).gone;
+  } catch (error) {
+    if (error instanceof CopyError && error.kind === 'damaged') return null;
+    throw error;
+  }
+}
+
 /** The library of here, as it was restored, takes the place of the one online. */
-async function replaceOnline(session: Session, state: SyncState, head: Head): Promise<null> {
+async function replaceOnline(
+  session: Session,
+  caller: Caller,
+  state: SyncState,
+  head: Head,
+  revision: number,
+): Promise<Outcome | null> {
+  const newest = head.number === 0 ? null : await newestCopy(caller, state, head);
+  if (newest && newest.kind !== 'ok') return newest;
   const mine = await readLibrary(session.lib);
-  const gone = new Map(state.base ? (await readCopy(state.base)).gone : []);
+  if (mine.revision !== revision) throw new Changed();
+  const gone = new Map((await goneIn(newest?.bytes ?? null)) ?? (await goneIn(state.base)) ?? []);
   for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
   const content = { books: mine.books, goals: mine.goals, gone };
   const pending: PendingSave = {
@@ -329,7 +398,9 @@ async function settle(
       session.sent = true;
       // Ours is the newest now. What was typed since waits for the next exchange: one that went on
       // as long as somebody types would never end. After an older save there is more to look at.
-      return pending.op === session.prepared && (state.state === 'ok' || pending.kind === 'replace')
+      // After a restore meanwhile the reader is asked.
+      return pending.op === session.prepared &&
+        (state.state === 'ok' || state.state === 'replacing')
         ? { kind: 'done', received: session.received, sent: true }
         : null;
     case 'moved':

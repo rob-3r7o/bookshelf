@@ -58,7 +58,8 @@ export function* mergeCopies(
     const before = old.get(uuid);
     let next: Book | null = book;
     if (other) next = mergeOne(before, book, other);
-    else if (theirs.gone.has(uuid)) {
+    // Unless it was known here as deleted: then it has been added again since.
+    else if (theirs.gone.has(uuid) && (before || !base.gone.has(uuid))) {
       // Deleted for good elsewhere. What was changed here since is not lost with it.
       if (before && sameBook(before, book)) next = null;
       else if (!book.deleted) next = book.copyWith({ deleted: true });
@@ -158,14 +159,23 @@ export function* addUnsent(
     now,
     prefer,
   );
-  return result;
+  // The markers that were only made up for this are none for the new library.
+  const { content } = result;
+  const kept = [...content.gone].filter(([uuid]) => theirs.gone.has(uuid));
+  return { ...result, content: { ...content, gone: new Map(kept) } };
 }
 
 /** `base` without the list entries that `mine` has no more. */
 function withoutRemoved(base: Book, mine: Book): Book {
   const kept = <T>(before: readonly T[], after: readonly T[], text: (entry: T) => string) => {
-    const left = new Set(after.map(text));
-    return before.filter((entry) => left.has(text(entry)));
+    // One for one: two that are the same are still two.
+    const left = new Map<string, number>();
+    for (const entry of after) left.set(text(entry), (left.get(text(entry)) ?? 0) + 1);
+    return before.filter((entry) => {
+      const count = left.get(text(entry)) ?? 0;
+      left.set(text(entry), count - 1);
+      return count > 0;
+    });
   };
   const tags = kept(base.tagList, mine.tagList, String);
   return base.copyWith({
@@ -178,25 +188,56 @@ function withoutRemoved(base: Book, mine: Book): Book {
 }
 
 /**
- * The base when nobody knows whether `sent`, this device's last save, was taken: whatever is online
- * just as it was sent, both sides have had. For the rest the older `base` stays.
+ * The base when nobody knows whether `sent`, this device's last save, was taken. What is online just
+ * as it was sent, both sides have had. What is still as in the older `base`, or was not changed by
+ * the save, is told by that one. For the rest nobody can say what came from where: without a base
+ * both sides are kept. Yields between books.
  */
-export function likelyBase(
+export function* likelyBase(
   base: LibraryContent,
   sent: LibraryContent,
   theirs: LibraryContent,
-): LibraryContent {
-  const books = byUuid(base.books);
+  mine: OwnLibrary,
+): Generator<void, LibraryContent> {
+  const old = byUuid(base.books);
   const ours = byUuid(sent.books);
-  for (const [uuid, book] of byUuid(theirs.books)) {
-    const own = ours.get(uuid);
-    if (own && sameBook(own, book)) books.set(uuid, own);
+  const online = byUuid(theirs.books);
+  const own = byUuid(mine.books);
+  const books: Book[] = [];
+  const gone = new Map(base.gone);
+  for (const uuid of new Set([...old.keys(), ...ours.keys()])) {
+    yield;
+    const [before, after, other] = [old.get(uuid), ours.get(uuid), online.get(uuid)];
+    const when = theirs.gone.get(uuid);
+    if (after && other && sameBook(after, other)) books.push(after);
+    else if (!after && when !== undefined) gone.set(uuid, when);
+    else if (before && (!after || sameBook(before, after) || (other && sameBook(before, other))))
+      books.push(before);
+    // Deleted here since: online it is something else, so it comes back in the trash.
+    else if (after && !own.has(uuid)) books.push(after);
   }
-  const goals = new Map(base.goals.map((goal) => [goal.year, goal]));
-  for (const goal of theirs.goals)
-    if (sent.goals.some((own) => JSON.stringify(own) === JSON.stringify(goal)))
-      goals.set(goal.year, goal);
-  return { ...base, books: [...books.values()], goals: [...goals.values()] };
+
+  const [was, had, has, now] = [base, sent, theirs, mine].map(({ goals }) => targetsOf(goals)) as [
+    Years,
+    Years,
+    Years,
+    Years,
+  ];
+  const goals: YearlyChallenge[] = [];
+  for (const year of new Set([...was.keys(), ...had.keys()])) {
+    const [before, after, other, here] = [was, had, has, now].map(
+      (years) => years.get(year) ?? NONE,
+    );
+    const pick = (i: number) => {
+      const [a, b, c] = [before![i]!, after![i]!, other![i]!];
+      if (c === b) return b;
+      if (a === b || c === a) return a;
+      // Neither side may look unchanged: the reader is asked.
+      return here![i] === b ? a : b;
+    };
+    goals.push(goalOf(year, [pick(0), pick(1), pick(2), pick(3)]));
+  }
+  return { books, goals, gone };
 }
 
 const sameBook = (a: Book, b: Book) => canonicalBook(a) === canonicalBook(b);
@@ -226,6 +267,7 @@ type Targets = readonly [
   monthlyBooks: number | null,
   monthlyPages: number | null,
 ];
+type Years = Map<number, Targets>;
 const NONE: Targets = [null, null, null, null];
 
 const targetsOf = (goals: readonly YearlyChallenge[]) => {

@@ -143,6 +143,11 @@ export interface MergeOptions extends RestoreOptions {
    * then nothing is written. With it there is something to write even when the plan is empty.
    */
   within?: (plan: MergePlan) => Promise<readonly SqlStatement[]>;
+  /**
+   * Whether that transaction was written, asked when the database gave no answer. Needed when
+   * `within` may be all there is to write: that does not raise the content revision.
+   */
+  committed?: () => Promise<boolean>;
 }
 
 /** What was prepared, with the reader's answers, all or nothing. */
@@ -239,16 +244,18 @@ async function write(
     await lib.db.batch(statements);
   } catch (e) {
     // A rejected call does not prove that nothing was committed: the worker can die after the
-    // commit, before its reply. Every merge that is written raises the content revision.
-    const now = await contentRevision(lib.db).catch(() => null);
-    if (now === null)
+    // commit, before its reply. Every merge of a backup that is written raises the content revision.
+    const isCommitted =
+      opts.committed ?? (async () => (await contentRevision(lib.db)) !== revision);
+    const committed = await isCommitted().catch(() => null);
+    if (committed === null)
       throw new BackupError(
         'result-unknown',
         `The database stopped during the merge: ${e instanceof Error ? e.message : String(e)}`,
         [],
         { cause: e },
       );
-    if (now === revision) {
+    if (!committed) {
       const error = await notRestored(e);
       await discard();
       throw error;

@@ -4,7 +4,7 @@ import { createBackup } from '../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
 import { exchange, type ExchangeOptions, type Outcome } from '../../../src/logic/sync/exchange';
 import { confirmJoin, JoinOutdatedError, prepareJoin } from '../../../src/logic/sync/joining';
-import { canonicalBook } from '../../../src/logic/sync/online-copy';
+import { canonicalBook, readCopy } from '../../../src/logic/sync/online-copy';
 import {
   newSyncState,
   readSyncState,
@@ -210,6 +210,36 @@ describe('forgotten by the server, and the answer to the last save lost', () => 
     expect((await readSyncState(a.lib.db))!.pending).toBeNull();
   });
 
+  test('changed back here, and something else of the book changed elsewhere: nothing is lost', async () => {
+    const a = await forgotten();
+    const b = await device();
+    await b.sync();
+    await b.set(1, 'pages', 321);
+    await b.sync();
+    await a.set(1, 'notes', 'A');
+    await forget(a);
+    await a.sync();
+    const [one] = (await a.books()) as [Book];
+    expect(one.pages).toBe(321);
+    expect([one.notes, ...one.versions.map((v) => v.values.notes)].sort()).toEqual(['A', 'B']);
+    await b.sync();
+    expect(await b.say()).toBe(await a.say());
+  });
+
+  test('deleted, and added again since: it stays', async () => {
+    const a = await device();
+    await a.add(1);
+    await a.sync();
+    await a.delete(1);
+    site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+    await a.sync();
+    site.wire = () => 'ok';
+    await a.add(1);
+    await forget(a);
+    await a.sync();
+    expect((await a.books()).map((x) => x.deleted)).toEqual([false]);
+  });
+
   test('also when another device has gone on from it', async () => {
     const a = await forgotten();
     const b = await device();
@@ -306,6 +336,20 @@ describe('a restore while something is being sent', () => {
   });
 });
 
+test('deleted, synced, and the deletion undone: back on the shelves of every device', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1);
+  await a.sync();
+  await b.sync();
+  await a.delete(1);
+  await a.sync();
+  await b.sync();
+  await a.add(1);
+  await a.sync();
+  await b.sync();
+  for (const one of [a, b]) expect((await one.books()).map((x) => x.deleted)).toEqual([false]);
+});
+
 test('many books would leave: asked first, then with a safety copy', async () => {
   const [a, b] = [await device(), await device()];
   for (let n = 1; n <= 24; n++) await a.add(n);
@@ -313,9 +357,20 @@ test('many books would leave: asked first, then with a safety copy', async () =>
   await b.sync();
   for (let n = 1; n <= 7; n++) await a.delete(n);
   await a.sync();
-  expect(await b.sync()).toEqual({ kind: 'ask-leaving', books: 7 });
+  const asked = await b.sync();
+  if (asked.kind !== 'ask-leaving') throw new Error(asked.kind);
+  expect(asked.books).toHaveLength(7);
+  expect(asked.books[0]).toEqual({ uuid: uuid(1), title: 'B1', gone: true });
   expect(await b.books()).toHaveLength(24);
-  expect(await b.sync({ mayLeave: 7 })).toEqual(DONE(true, false));
+  // As many, but not the same ones: nobody has agreed to that.
+  await a.add(1);
+  await a.delete(8);
+  await a.sync();
+  const mayLeave = asked.books;
+  const others = await b.sync({ mayLeave });
+  if (others.kind !== 'ask-leaving') throw new Error(others.kind);
+  expect(others.books.map((x) => x.uuid)).toContain(uuid(8));
+  expect(await b.sync({ mayLeave: others.books })).toEqual(DONE(true, false));
   expect(await b.books()).toHaveLength(17);
   expect(b.lib.safetyCopies.files.size).toBe(1);
 });
@@ -433,11 +488,31 @@ describe('joining when both have books', () => {
     await b.lib.db.batch([stopSyncStatement]);
     await expect(confirmJoin(b.lib, prepared, choices)).rejects.toThrow(JoinOutdatedError);
     expect(await b.say()).toBe(before);
+    // Started anew, perhaps with another account, and by chance as far as before.
     await b.lib.db.batch([
       writeSyncStateStatement({ ...newSyncState(site.accountId), rev: asked.rev - 1 }),
     ]);
+    await expect(confirmJoin(b.lib, prepared, choices)).rejects.toThrow(JoinOutdatedError);
+    expect(await b.say()).toBe(before);
     await b.set(12, 'notes', 'x');
     await expect(confirmJoin(b.lib, prepared, choices)).rejects.toThrow('changed');
+  });
+
+  test('the same library on both, and the answer of the database lost: the safety copy stays', async () => {
+    const [a, b] = [await device('joining'), await device('joining')];
+    for (const one of [a, b]) await one.add(1);
+    await a.sync();
+    const asked = await b.sync();
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    const batch = b.lib.db.batch.bind(b.lib.db);
+    b.lib.db.batch = async (statements) => {
+      b.lib.db.batch = batch;
+      await batch(statements);
+      throw new Error('worker died');
+    };
+    expect(await joinWith(b, asked)).toMatchObject({ added: 0, changed: 0 });
+    expect(b.lib.safetyCopies.files.size).toBe(1);
+    expect(await readSyncState(b.lib.db)).toMatchObject({ state: 'ok', number: 1 });
   });
 
   test('after a restore: both together', async () => {
@@ -450,7 +525,7 @@ describe('joining when both have books', () => {
     await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
     const restored = await a.sync();
     if (restored.kind !== 'after-restore') throw new Error(restored.kind);
-    const asked = await a.sync({ choice: { rev: restored.rev, take: 'add' } });
+    const asked = await a.sync({ choice: { question: restored.question, take: 'add' } });
     if (asked.kind !== 'joining') throw new Error(asked.kind);
     await joinWith(a, asked);
     expect(await a.sync()).toEqual(DONE(false, false));
@@ -473,13 +548,13 @@ describe('which library it shall be', () => {
     await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
     const asked = await a.sync();
     if (asked.kind !== 'after-restore') throw new Error(asked.kind);
-    return { a, b, rev: asked.rev };
+    return { a, b, question: asked.question };
   };
   const titles = async (one: Device) => (await one.books()).map((x) => x.title);
 
   test('after a restore: the one online', async () => {
-    const { a, b, rev } = await restored();
-    expect(await a.sync({ choice: { rev, take: 'online' } })).toEqual(DONE(true, false));
+    const { a, b, question } = await restored();
+    expect(await a.sync({ choice: { question, take: 'online' } })).toEqual(DONE(true, false));
     expect(await titles(a)).toEqual(['B1', 'B2']);
     expect(a.lib.safetyCopies.files.size).toBe(1);
     expect(await b.sync()).toEqual(DONE(false, false));
@@ -487,8 +562,8 @@ describe('which library it shall be', () => {
   });
 
   test('after a restore: this one everywhere; who has nothing unsent just gets it', async () => {
-    const { a, b, rev } = await restored();
-    expect(await a.sync({ choice: { rev, take: 'mine' } })).toEqual(DONE(false, true));
+    const { a, b, question } = await restored();
+    expect(await a.sync({ choice: { question, take: 'mine' } })).toEqual(DONE(false, true));
     expect(await titles(a)).toEqual(['B1', 'B9']);
     expect(await b.sync()).toEqual(DONE(true, false));
     expect(b.lib.safetyCopies.files.size).toBe(1);
@@ -497,9 +572,9 @@ describe('which library it shall be', () => {
   });
 
   test('an answer does not count for the next restore, nor when another save was faster', async () => {
-    const { a, b, rev } = await restored();
+    const { a, b, question } = await restored();
     await a.lib.db.batch([restoredStatement]);
-    const again = await a.sync({ choice: { rev, take: 'mine' } });
+    const again = await a.sync({ choice: { question, take: 'mine' } });
     if (again.kind !== 'after-restore') throw new Error(again.kind);
     await b.add(3);
     site.before = async (_path, method) => {
@@ -507,7 +582,7 @@ describe('which library it shall be', () => {
       site.before = () => undefined;
       await b.sync();
     };
-    expect(await a.sync({ choice: { rev: again.rev, take: 'mine' } })).toMatchObject({
+    expect(await a.sync({ choice: { question: again.question, take: 'mine' } })).toMatchObject({
       kind: 'after-restore',
     });
     expect(await titles(b)).toEqual(['B1', 'B2', 'B3']);
@@ -515,26 +590,77 @@ describe('which library it shall be', () => {
   });
 
   const unsent = async () => {
-    const { a, b, rev } = await restored();
+    const { a, b, question } = await restored();
     await b.set(1, 'publisher', 'typed on b');
     await b.set(2, 'notes', 'changed on b');
     await b.add(3);
-    await a.sync({ choice: { rev, take: 'mine' } });
+    await a.sync({ choice: { question, take: 'mine' } });
     const asked = await b.sync();
     if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
-    return { a, b, rev: asked.rev };
+    return { a, b, question: asked.question };
   };
 
+  test('an answer does not count for what was typed since, nor for the next replacement', async () => {
+    const { a, b, question } = await unsent();
+    await b.add(4);
+    const second = await b.sync({ choice: { question, take: 'online' } });
+    if (second.kind !== 'ask-generation') throw new Error(second.kind);
+    expect(await titles(b)).toContain('B4');
+    await a.lib.db.batch([restoredStatement]);
+    const restoredAgain = await a.sync();
+    if (restoredAgain.kind !== 'after-restore') throw new Error(restoredAgain.kind);
+    await a.sync({ choice: { question: restoredAgain.question, take: 'mine' } });
+    const third = await b.sync({ choice: { question: second.question, take: 'online' } });
+    if (third.kind !== 'ask-generation') throw new Error(third.kind);
+    expect(await b.sync({ choice: { question: third.question, take: 'online' } })).toEqual(
+      DONE(true, false),
+    );
+  });
+
+  test('a replacement keeps what was deleted for good, also what this device had not heard of', async () => {
+    const [a, b, c] = [await device(), await device(), await device()];
+    await a.add(1);
+    await a.add(2);
+    await a.sync();
+    await b.sync();
+    await c.sync();
+    await a.delete(2);
+    await a.sync();
+    await b.lib.db.batch([
+      { sql: 'DELETE FROM booksTable WHERE uuid = ?', bind: [uuid(2)] },
+      restoredStatement,
+    ]);
+    const asked = await b.sync();
+    if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+    await b.sync({ choice: { question: asked.question, take: 'mine' } });
+    const base = (await readSyncState(b.lib.db))!.base!;
+    expect([...(await readCopy(base)).gone.keys()]).toEqual([uuid(2)]);
+    await c.sync();
+    expect(await titles(c)).toEqual(['B1']);
+  });
+
+  test('restored again while the replacement is sent: asked, not done', async () => {
+    const { a, question } = await restored();
+    site.before = async (_path, method) => {
+      if (method !== 'PUT') return;
+      site.before = () => undefined;
+      await a.lib.db.batch([restoredStatement]);
+    };
+    expect(await a.sync({ choice: { question, take: 'mine' } })).toMatchObject({
+      kind: 'after-restore',
+    });
+  });
+
   test('restored elsewhere: unsent changes dropped', async () => {
-    const { a, b, rev } = await unsent();
-    expect(await b.sync({ choice: { rev, take: 'online' } })).toEqual(DONE(true, false));
+    const { a, b, question } = await unsent();
+    expect(await b.sync({ choice: { question, take: 'online' } })).toEqual(DONE(true, false));
     expect(await b.say()).toBe(await a.say());
     expect(b.lib.safetyCopies.files.size).toBe(1);
   });
 
   test('restored elsewhere: unsent changes added', async () => {
-    const { a, b, rev } = await unsent();
-    expect(await b.sync({ choice: { rev, take: 'add' } })).toEqual(DONE(true, true));
+    const { a, b, question } = await unsent();
+    expect(await b.sync({ choice: { question, take: 'add' } })).toEqual(DONE(true, true));
     const books = await b.books();
     expect(books.map((x) => [x.title, x.deleted])).toEqual([
       ['B1', false],
@@ -560,10 +686,10 @@ describe('which library it shall be', () => {
     await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
     const first = await a.sync();
     if (first.kind !== 'after-restore') throw new Error(first.kind);
-    await a.sync({ choice: { rev: first.rev, take: 'mine' } });
+    await a.sync({ choice: { question: first.question, take: 'mine' } });
     const asked = await b.sync();
     if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
-    await b.sync({ choice: { rev: asked.rev, take: 'add' } });
+    await b.sync({ choice: { question: asked.question, take: 'add' } });
     const books = await b.books();
     expect(books.map((x) => x.title)).toEqual(['B1', 'B2']);
     expect([...books[0]!.tagList].sort()).toEqual(['x', 'y', 'z']);

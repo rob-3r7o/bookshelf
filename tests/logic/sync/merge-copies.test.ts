@@ -1,12 +1,13 @@
 import { describe, expect, test } from 'vitest';
 import { runAtOnce } from '../../../src/core/helpers/in-slices';
-import { mergeCopies } from '../../../src/logic/sync/merge-copies';
+import { addUnsent, likelyBase, mergeCopies } from '../../../src/logic/sync/merge-copies';
 import {
   canonicalBook,
   canonicalText,
   type LibraryContent,
 } from '../../../src/logic/sync/online-copy';
 import type { Book } from '../../../src/model/book';
+import { Reading } from '../../../src/model/reading';
 import { YearlyChallenge } from '../../../src/model/yearly-challenge';
 import { book, uuid } from '../../core/merge/books';
 
@@ -223,5 +224,45 @@ describe('random histories', () => {
         expect(left.has(id) || deleted.has(id), `seed ${seed}: ${id} is lost`).toBe(true);
       for (const id of online.content.gone.keys()) expect(left.has(id)).toBe(false);
     }
+  });
+});
+
+describe('unsent changes added to a library that took the place of the one online', () => {
+  const add = (base: LibraryContent, mine: Book[], theirs: LibraryContent) =>
+    runAtOnce(addUnsent(base, { books: mine, goals: [] }, theirs, NOW)).content;
+  const read = (times: number) => dune().copyWith({ readings: Array(times).fill(reading) });
+  const reading = Reading.fromString('||60000');
+
+  test('one of two equal readings taken out here: the new library keeps both', () => {
+    const { books } = add(copy([read(2)]), [read(1)], copy([read(2)]));
+    expect(books[0]!.readings).toHaveLength(2);
+  });
+
+  test('a book that is not in it leaves no marker there; its own markers stay', () => {
+    const other = book({ uuid: uuid(2), title: 'Ubik' });
+    const { books, gone } = add(copy([dune()]), [dune(), other], copy([], [[uuid(3), 7]]));
+    expect(books.map((x) => x.title)).toEqual(['Ubik']);
+    expect([...gone]).toEqual([[uuid(3), 7]]);
+  });
+});
+
+describe('goals, when nobody knows whether the last save was taken', () => {
+  const goals = (books: number | null): LibraryContent => ({
+    ...copy(),
+    goals: books === null ? [] : [new YearlyChallenge(2026, books, null)],
+  });
+  // before, sent, online, here: asked, and the goal without an answer.
+  test.each([
+    ['taken, changed back here', 1, 2, 2, 1, false, 1],
+    ['not taken', 1, 2, 1, 2, false, 2],
+    ['changed elsewhere, changed back here', 1, 2, 3, 1, true, 3],
+    ['changed elsewhere, as it was sent here', 1, 2, 3, 2, true, 3],
+    ['not changed by the save', 1, 1, 3, 1, false, 3],
+  ])('%s', (_name, before, sent, online, here, asked, result) => {
+    const mine = goals(here);
+    const base = runAtOnce(likelyBase(goals(before), goals(sent), goals(online), mine));
+    const merged = runAtOnce(mergeCopies(base, mine, goals(online), NOW));
+    expect(merged.goalQuestions).toHaveLength(asked ? 1 : 0);
+    expect(merged.content.goals[0]!.books).toBe(result);
   });
 });

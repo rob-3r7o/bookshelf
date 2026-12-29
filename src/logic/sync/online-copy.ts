@@ -15,7 +15,7 @@ export const MAX_COPY_BYTES = 5 * 1024 * 1024;
 export const MAX_UNPACKED_BYTES = 40 * 1024 * 1024;
 export const MAX_BOOKS = 50_000;
 export const MAX_GONE = 100_000;
-/** Readings, progress, quotes and other versions of all books: each takes far more room when read. */
+/** Tags, readings, progress, quotes and other versions of all books: each takes far more room when read. */
 export const MAX_ENTRIES = 300_000;
 /** The first schema that was ever sent. A later one must still read the copies from here on. */
 const FIRST_SCHEMA = 9;
@@ -220,16 +220,25 @@ function* contentSteps(
 }
 
 /** At least as many as the lists of the book have. */
-function entriesIn({ readings, bs_progress, bs_quotes, bs_versions }: Record<string, unknown>) {
+function entriesIn({
+  tags,
+  readings,
+  bs_progress,
+  bs_quotes,
+  bs_versions,
+}: Record<string, unknown>) {
   let count = 0;
+  // Between entries: there is one more than marks.
+  for (const list of [tags, readings, bs_progress]) if (typeof list === 'string' && list) count++;
   for (const [list, mark] of [
+    [tags, TAG_SEPARATOR],
     [readings, ';'],
     [bs_progress, ';'],
     [bs_quotes, '{'],
     [bs_versions, '{'],
   ] as const)
     if (typeof list === 'string')
-      for (let at = list.indexOf(mark); at >= 0; at = list.indexOf(mark, at + 1)) count++;
+      for (let at = list.indexOf(mark); at >= 0; at = list.indexOf(mark, at + mark.length)) count++;
   return count;
 }
 

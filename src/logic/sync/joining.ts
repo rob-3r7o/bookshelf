@@ -23,6 +23,7 @@ import { readSyncState, writeSyncStateStatement } from './sync-state';
 export interface PreparedJoin {
   readonly merge: PreparedMerge;
   readonly online: OnlineCopy;
+  readonly link: string;
   readonly rev: number;
 }
 
@@ -32,7 +33,7 @@ export class JoinOutdatedError extends Error {}
 /** `asked`: what an exchange answered. Throws `CopyError` for a copy that cannot be read. */
 export async function prepareJoin(
   lib: Library,
-  { online, rev }: Extract<Outcome, { kind: 'joining' }>,
+  { online, link, rev }: Extract<Outcome, { kind: 'joining' }>,
 ): Promise<PreparedJoin> {
   const theirs = await readCopy(online.bytes);
   const { books, mine, revision } = await withLibraryLock(
@@ -57,6 +58,7 @@ export async function prepareJoin(
       coverDiffers: () => false,
     },
     online,
+    link,
     rev,
   };
 }
@@ -64,13 +66,15 @@ export async function prepareJoin(
 /** All or nothing; the next exchange sends what the copy online does not have. */
 export function confirmJoin(
   lib: Library,
-  { merge, online, rev }: PreparedJoin,
+  { merge, online, link, rev }: PreparedJoin,
   choices: MergeChoices,
 ): Promise<MergeReport> {
   return mergeBackup(lib, merge, choices, {
     within: async (plan) => {
       const state = await readSyncState(lib.db);
-      if (state?.rev !== rev || state.state !== 'joining') throw new JoinOutdatedError();
+      // Another link: started anew since, perhaps with another account.
+      if (state?.link !== link || state.rev !== rev || state.state !== 'joining')
+        throw new JoinOutdatedError();
       return [
         ...sameNames(merge, choices),
         ...inUse(plan),
@@ -83,6 +87,10 @@ export function confirmJoin(
           pending: null,
         }),
       ];
+    },
+    committed: async () => {
+      const state = await readSyncState(lib.db);
+      return state?.link === link && state.rev > rev;
     },
   });
 }

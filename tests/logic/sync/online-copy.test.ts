@@ -176,6 +176,18 @@ describe('a copy that cannot be used is refused whole', () => {
     const many = (json: Record<string, unknown[]>) =>
       Object.assign(first(json), { readings: '||1;'.repeat(MAX_ENTRIES + 1) });
     expect(await valid(many)).toBe('too-big');
+    // The last one has no mark behind it.
+    const oneMore = (json: Record<string, unknown[]>) =>
+      Object.assign(first(json), {
+        readings: Array(MAX_ENTRIES + 1)
+          .fill('||1')
+          .join(';'),
+        tags: null,
+        bs_progress: null,
+        bs_quotes: null,
+        bs_versions: null,
+      });
+    expect(await valid(oneMore)).toBe('too-big');
   });
 
   test('one that is too big is not sent', async () => {
