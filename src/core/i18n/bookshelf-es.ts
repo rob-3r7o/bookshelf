@@ -812,6 +812,128 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_rating_reset_choice: 'Restablecer la valoración elegida',
   bookshelf_rating_wrong: 'Escribe una valoración de 0,1 a 5, con un decimal como máximo.',
   bookshelf_rating_previous: 'Valoración anterior: {}. Si la omites, se mantiene.',
+  // The account and the privacy page (account.ts); the two first are the tiles that lead there.
+  bookshelf_account: 'Cuenta',
+  bookshelf_privacy: 'Privacidad',
+  bookshelf_account_optional:
+    'La cuenta es opcional: Bookshelf funciona sin ella. Con una cuenta puedes sincronizar tus libros entre tus dispositivos.',
+  bookshelf_account_google: 'Iniciar sesión con Google',
+  bookshelf_account_privacy_link: 'Qué hace Bookshelf con tus datos',
+  bookshelf_account_signed_out_title: 'No has iniciado sesión',
+  bookshelf_account_checking: 'Comprobando la sesión…',
+  bookshelf_account_opening: 'Abriendo Google…',
+  bookshelf_account_code_title: 'Esperando el código',
+  bookshelf_account_code_how:
+    'Si la página de Google muestra un código de 8 cifras, escríbelo aquí. El código vale 2 minutos.',
+  bookshelf_account_code_mark: 'La página con el código muestra la misma marca: {}',
+  bookshelf_account_code_warning: 'No le des nunca este código a nadie.',
+  bookshelf_account_code_field: 'Código de 8 cifras',
+  bookshelf_account_code_send: 'Continuar',
+  bookshelf_account_code_digits: 'El código tiene 8 cifras.',
+  bookshelf_account_code_wrong: 'Ese no es el código. Intentos restantes: {}',
+  bookshelf_account_over: 'Este inicio de sesión ya no es válido. Empieza de nuevo.',
+  bookshelf_account_full:
+    'Ahora mismo no se pueden crear cuentas nuevas. Bookshelf funciona sin cuenta.',
+  bookshelf_account_too_many:
+    'Se han iniciado demasiadas sesiones. Inténtalo de nuevo dentro de unos minutos.',
+  bookshelf_account_unavailable:
+    'El servicio de cuentas no está disponible ahora. Bookshelf funciona como siempre.',
+  bookshelf_account_confirm_title: '¿Iniciar sesión como {}?',
+  bookshelf_account_confirm_how: 'Continúa solo si es tu propia cuenta de Google.',
+  bookshelf_account_confirm_yes: 'Sí, iniciar sesión',
+  bookshelf_account_confirm_no: 'No, no iniciar sesión',
+  bookshelf_account_signed_in: 'Has iniciado sesión',
+  bookshelf_account_email: 'Cuenta de Google: {}',
+  bookshelf_account_sign_out: 'Cerrar sesión',
+  bookshelf_account_sign_out_all: 'Cerrar sesión en todos los dispositivos',
+  bookshelf_account_signed_out: 'Has cerrado sesión. Tus libros siguen en este dispositivo.',
+  bookshelf_account_signed_out_here:
+    'Has cerrado sesión en este dispositivo, pero no en los demás: aquí la sesión ya había terminado. Vuelve a iniciar sesión para cerrarla en ellos.',
+  bookshelf_account_signed_out_all:
+    'Has cerrado sesión en todos los dispositivos. Tus libros siguen en este dispositivo.',
+  bookshelf_account_sign_out_other:
+    'No se ha cerrado la sesión: este navegador tiene ahora la sesión iniciada en otra cuenta.',
+  bookshelf_account_displaced:
+    'En este navegador se ha empezado un inicio de sesión más reciente, en otra pestaña o ventana. No has perdido ningún intento. Sigue allí o empieza de nuevo aquí.',
+  bookshelf_account_delete: 'Eliminar la cuenta',
+  bookshelf_account_delete_title: '¿Eliminar la cuenta?',
+  bookshelf_account_delete_body:
+    'Se eliminan la cuenta, todos sus inicios de sesión y las copias en línea de tu biblioteca, y este dispositivo deja de sincronizar. Los libros de este dispositivo se quedan.',
+  bookshelf_account_deleted:
+    'Tu cuenta se ha eliminado, con las copias en línea de tu biblioteca. Tus libros siguen en este dispositivo.',
+  bookshelf_account_delete_signed_out:
+    'Has cerrado sesión y no se ha podido confirmar si la cuenta se eliminó. Si vuelves a iniciar sesión podrás eliminarla; si ya estaba eliminada, al iniciar sesión se crea una nueva y vacía.',
+  bookshelf_account_delete_other:
+    'No se ha eliminado nada: este navegador tiene ahora la sesión iniciada en otra cuenta.',
+  bookshelf_account_delete_recent:
+    'No se ha eliminado nada: tu último inicio de sesión tiene más de 10 minutos. Vuelve a iniciar sesión y luego elimina la cuenta.',
+  bookshelf_account_sign_in_again: 'Volver a iniciar sesión',
+  bookshelf_privacy_updated: 'Última actualización: 29 de diciembre de 2026',
+  bookshelf_privacy_intro:
+    'Bookshelf no tiene anuncios ni analítica. Esta página explica adónde van tus datos.',
+  bookshelf_privacy_device_title: 'Lo que se queda en tu dispositivo',
+  bookshelf_privacy_device_library:
+    'Tus libros, valoraciones, notas, portadas y ajustes se guardan en este navegador, en este dispositivo. Bookshelf solo envía tu biblioteca a su servidor si empiezas a sincronizar.',
+  bookshelf_privacy_device_files:
+    'Las copias de seguridad y las exportaciones son archivos que tú guardas o compartes. El lector de códigos de barras analiza la imagen de la cámara en tu dispositivo.',
+  bookshelf_privacy_account_title: 'Si inicias sesión con Google',
+  bookshelf_privacy_account_asked:
+    'La cuenta es opcional. Bookshelf pide a Google solo tu dirección de correo y el número con el que Google identifica tu cuenta, y no guarda ningún token de Google.',
+  bookshelf_privacy_server: 'El servidor guarda:',
+  bookshelf_privacy_server_number:
+    'el número con el que Google identifica tu cuenta y un número de cuenta aleatorio propio, con la fecha en que se creó la cuenta',
+  bookshelf_privacy_server_sessions:
+    'por cada inicio de sesión, el hash de un token aleatorio (no el token), con las fechas en que se creó y en que termina',
+  bookshelf_privacy_server_attempt:
+    'para un inicio de sesión en curso, algunos valores de un solo uso, durante unos minutos',
+  bookshelf_privacy_server_email:
+    'en un inicio de sesión que necesita un código, tu dirección de correo cifrada, mientras espera el código o tu confirmación (unos minutos); las copias de recuperación de la base de datos pueden conservar esa forma cifrada hasta 30 días',
+  bookshelf_privacy_server_address:
+    'tu dirección de red (IP) solo como hash con clave, durante 10 minutos, para limitar cuántos inicios de sesión pueden empezarse desde ella',
+  bookshelf_privacy_server_not:
+    'El servidor no recibe ni tu nombre ni tu foto, y ninguno de tus libros si no empiezas a sincronizar.',
+  bookshelf_privacy_cookies:
+    'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (hasta 400 días). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
+  bookshelf_privacy_sync_title: 'Si sincronizas tu biblioteca',
+  bookshelf_privacy_sync_what:
+    'Cada vez que empiezas a sincronizar o pulsas «Sincronizar ahora», si algo ha cambiado se envía una copia completa de tu biblioteca: todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
+  bookshelf_privacy_sync_kept:
+    'El servidor guarda hasta tres de las copias más recientes y la última de cada uno de los últimos siete días, 18 MB en total: cuando no hay sitio, las más antiguas se eliminan primero. Las copias superadas se eliminan cuando se guarda una nueva. También guarda un nombre aleatorio para cada dispositivo que sincroniza, cuándo se vio por última vez y cuántas veces se sincronizó ese día.',
+  bookshelf_privacy_sync_read:
+    'Las copias no están cifradas con una clave que solo tengas tú: técnicamente, Cloudflare y quien gestiona Bookshelf podrían leerlas. Solo sirven para sincronizar tus dispositivos.',
+  bookshelf_privacy_sync_stop:
+    'Si dejas de sincronizar en un dispositivo o cierras sesión, las copias siguen en línea. Se eliminan con la cuenta.',
+  bookshelf_privacy_host_title: 'El alojamiento: Cloudflare',
+  bookshelf_privacy_host:
+    'El sitio, su servidor y su base de datos funcionan en Cloudflare. Como todo alojamiento, ve tu dirección de red y lo que se pide, puede llevar sus propios registros y técnicamente podría leer lo que contiene la base de datos.',
+  bookshelf_privacy_host_copies:
+    'Además, conserva copias de recuperación de la base de datos durante un máximo de 30 días: lo borrado puede seguir en ellas ese tiempo, también la dirección de correo cifrada de un inicio de sesión que necesitó un código.',
+  bookshelf_privacy_outside_title: 'Otros servicios',
+  bookshelf_privacy_outside_how:
+    'Algunas cosas llegan a tu dispositivo directamente desde otros servicios. Cada uno ve tu dirección de red y lo que se le pide.',
+  bookshelf_privacy_outside_ol:
+    'Open Library e Internet Archive: búsquedas de libros (las palabras o el ISBN que escribes o escaneas), ediciones, descripciones y portadas',
+  bookshelf_privacy_outside_apple:
+    'Apple: búsquedas de portadas en línea (ISBN, título y autor, o tus palabras), y las portadas y descripciones que se muestran en Descubrir',
+  bookshelf_privacy_outside_shops:
+    'Amazon, Penguin Random House y Casa del Libro: una portada por el ISBN del libro, cuando buscas una portada en línea o descargas las portadas que faltan con las librerías activadas',
+  bookshelf_privacy_outside_data:
+    'El sitio de datos de Bookshelf (data.bookshelf-1ep.pages.dev): el catálogo y las listas de éxitos de Descubrir, archivos iguales para todos los lectores',
+  bookshelf_privacy_outside_web:
+    'DuckDuckGo, Google o Bing: solo cuando pulsas el botón que busca una portada en la web; tus palabras se abren allí en una pestaña nueva',
+  bookshelf_privacy_outside_google:
+    'Google: cuando inicias sesión, en la propia página de Google y según sus normas',
+  bookshelf_privacy_delete_title: 'Borrado',
+  bookshelf_privacy_delete_account:
+    '«Eliminar la cuenta», en Ajustes y después Cuenta, quita del servidor tu número de cuenta, el número de Google, todos tus inicios de sesión y las copias de tu biblioteca (copias de recuperación: hasta 30 días). Pide haber iniciado sesión en los últimos 10 minutos.',
+  bookshelf_privacy_delete_google:
+    'También puedes quitar Bookshelf de las aplicaciones conectadas de tu cuenta de Google.',
+  bookshelf_privacy_delete_device:
+    'Eliminar la cuenta no toca los libros de tus dispositivos. Para quitarlos, borra los datos de este sitio en el navegador o elimina la aplicación instalada junto con sus datos.',
+  bookshelf_privacy_contact_title: 'Contacto',
+  bookshelf_privacy_contact:
+    'Las preguntas y peticiones van a la página de incidencias (issues) del proyecto en GitHub. Es pública: no escribas allí nada privado.',
+  bookshelf_privacy_contact_link: 'Incidencias de Bookshelf en GitHub',
   // Merging a backup, and a book's other versions (merge.ts).
   bookshelf_merge_action: 'Combinar',
   bookshelf_merge_hint:
@@ -873,118 +995,125 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_version_readings: 'Lecturas',
   bookshelf_version_favourite: 'Favorito',
   bookshelf_version_cover: 'Portada',
-  // The account and the privacy page (account.ts); the two first are the tiles that lead there.
-  bookshelf_account: 'Cuenta',
-  bookshelf_privacy: 'Privacidad',
-  bookshelf_account_optional:
-    'La cuenta es opcional: Bookshelf funciona sin ella, y todavía no puede sincronizar tus libros; eso llegará después.',
-  bookshelf_account_google: 'Iniciar sesión con Google',
-  bookshelf_account_privacy_link: 'Qué hace Bookshelf con tus datos',
-  bookshelf_account_signed_out_title: 'No has iniciado sesión',
-  bookshelf_account_checking: 'Comprobando la sesión…',
-  bookshelf_account_opening: 'Abriendo Google…',
-  bookshelf_account_code_title: 'Esperando el código',
-  bookshelf_account_code_how:
-    'Si la página de Google muestra un código de 8 cifras, escríbelo aquí. El código vale 2 minutos.',
-  bookshelf_account_code_mark: 'La página con el código muestra la misma marca: {}',
-  bookshelf_account_code_warning: 'No le des nunca este código a nadie.',
-  bookshelf_account_code_field: 'Código de 8 cifras',
-  bookshelf_account_code_send: 'Continuar',
-  bookshelf_account_code_digits: 'El código tiene 8 cifras.',
-  bookshelf_account_code_wrong: 'Ese no es el código. Intentos restantes: {}',
-  bookshelf_account_over: 'Este inicio de sesión ya no es válido. Empieza de nuevo.',
-  bookshelf_account_full:
-    'Ahora mismo no se pueden crear cuentas nuevas. Bookshelf funciona sin cuenta.',
-  bookshelf_account_too_many:
-    'Se han iniciado demasiadas sesiones. Inténtalo de nuevo dentro de unos minutos.',
-  bookshelf_account_unavailable:
-    'El servicio de cuentas no está disponible ahora. Bookshelf funciona como siempre.',
-  bookshelf_account_confirm_title: '¿Iniciar sesión como {}?',
-  bookshelf_account_confirm_how: 'Continúa solo si es tu propia cuenta de Google.',
-  bookshelf_account_confirm_yes: 'Sí, iniciar sesión',
-  bookshelf_account_confirm_no: 'No, no iniciar sesión',
-  bookshelf_account_signed_in: 'Has iniciado sesión',
-  bookshelf_account_email: 'Cuenta de Google: {}',
-  bookshelf_account_sync_later:
-    'Tus libros se quedan en este dispositivo. La sincronización aún no existe: llegará después.',
-  bookshelf_account_sign_out: 'Cerrar sesión',
-  bookshelf_account_sign_out_all: 'Cerrar sesión en todos los dispositivos',
-  bookshelf_account_signed_out: 'Has cerrado sesión. Tus libros siguen en este dispositivo.',
-  bookshelf_account_signed_out_here:
-    'Has cerrado sesión en este dispositivo, pero no en los demás: aquí la sesión ya había terminado. Vuelve a iniciar sesión para cerrarla en ellos.',
-  bookshelf_account_signed_out_all:
-    'Has cerrado sesión en todos los dispositivos. Tus libros siguen en este dispositivo.',
-  bookshelf_account_sign_out_other:
-    'No se ha cerrado la sesión: este navegador tiene ahora la sesión iniciada en otra cuenta.',
-  bookshelf_account_displaced:
-    'En este navegador se ha empezado un inicio de sesión más reciente, en otra pestaña o ventana. No has perdido ningún intento. Sigue allí o empieza de nuevo aquí.',
-  bookshelf_account_delete: 'Eliminar la cuenta',
-  bookshelf_account_delete_title: '¿Eliminar la cuenta?',
-  bookshelf_account_delete_body:
-    'La cuenta y todos sus inicios de sesión se quitan del servidor. Los libros de este dispositivo se quedan.',
-  bookshelf_account_deleted: 'Tu cuenta se ha eliminado. Tus libros siguen en este dispositivo.',
-  bookshelf_account_delete_signed_out:
-    'Has cerrado sesión y no se ha podido confirmar si la cuenta se eliminó. Si vuelves a iniciar sesión podrás eliminarla; si ya estaba eliminada, al iniciar sesión se crea una nueva y vacía.',
-  bookshelf_account_delete_other:
-    'No se ha eliminado nada: este navegador tiene ahora la sesión iniciada en otra cuenta.',
-  bookshelf_account_delete_recent:
-    'No se ha eliminado nada: tu último inicio de sesión tiene más de 10 minutos. Vuelve a iniciar sesión y luego elimina la cuenta.',
-  bookshelf_account_sign_in_again: 'Volver a iniciar sesión',
-  bookshelf_privacy_updated: 'Última actualización: 29 de diciembre de 2026',
-  bookshelf_privacy_intro:
-    'Bookshelf no tiene anuncios ni analítica. Esta página explica adónde van tus datos.',
-  bookshelf_privacy_device_title: 'Lo que se queda en tu dispositivo',
-  bookshelf_privacy_device_library:
-    'Tus libros, valoraciones, notas, portadas y ajustes se guardan en este navegador, en este dispositivo. Bookshelf no los envía a su servidor: la sincronización aún no existe.',
-  bookshelf_privacy_device_files:
-    'Las copias de seguridad y las exportaciones son archivos que tú guardas o compartes. El lector de códigos de barras analiza la imagen de la cámara en tu dispositivo.',
-  bookshelf_privacy_account_title: 'Si inicias sesión con Google',
-  bookshelf_privacy_account_asked:
-    'La cuenta es opcional. Bookshelf pide a Google solo tu dirección de correo y el número con el que Google identifica tu cuenta, y no guarda ningún token de Google.',
-  bookshelf_privacy_server: 'El servidor guarda:',
-  bookshelf_privacy_server_number:
-    'el número con el que Google identifica tu cuenta y un número de cuenta aleatorio propio, con la fecha en que se creó la cuenta',
-  bookshelf_privacy_server_sessions:
-    'por cada inicio de sesión, el hash de un token aleatorio (no el token), con las fechas en que se creó y en que termina',
-  bookshelf_privacy_server_attempt:
-    'para un inicio de sesión en curso, algunos valores de un solo uso, durante unos minutos',
-  bookshelf_privacy_server_email:
-    'en un inicio de sesión que necesita un código, tu dirección de correo cifrada, mientras espera el código o tu confirmación (unos minutos); las copias de recuperación de la base de datos pueden conservar esa forma cifrada hasta 30 días',
-  bookshelf_privacy_server_address:
-    'tu dirección de red (IP) solo como hash con clave, durante 10 minutos, para limitar cuántos inicios de sesión pueden empezarse desde ella',
-  bookshelf_privacy_server_not:
-    'El servidor no recibe ni tu nombre, ni tu foto, ni ninguno de tus libros.',
-  bookshelf_privacy_cookies:
-    'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (hasta 400 días). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
-  bookshelf_privacy_host_title: 'El alojamiento: Cloudflare',
-  bookshelf_privacy_host:
-    'El sitio, su servidor y su base de datos funcionan en Cloudflare. Como todo alojamiento, ve tu dirección de red y lo que se pide, puede llevar sus propios registros y técnicamente podría leer lo que contiene la base de datos.',
-  bookshelf_privacy_host_copies:
-    'Además, conserva copias de recuperación de la base de datos durante un máximo de 30 días: lo borrado puede seguir en ellas ese tiempo, también la dirección de correo cifrada de un inicio de sesión que necesitó un código.',
-  bookshelf_privacy_outside_title: 'Otros servicios',
-  bookshelf_privacy_outside_how:
-    'Algunas cosas llegan a tu dispositivo directamente desde otros servicios. Cada uno ve tu dirección de red y lo que se le pide.',
-  bookshelf_privacy_outside_ol:
-    'Open Library e Internet Archive: búsquedas de libros (las palabras o el ISBN que escribes o escaneas), ediciones, descripciones y portadas',
-  bookshelf_privacy_outside_apple:
-    'Apple: búsquedas de portadas en línea (ISBN, título y autor, o tus palabras), y las portadas y descripciones que se muestran en Descubrir',
-  bookshelf_privacy_outside_shops:
-    'Amazon, Penguin Random House y Casa del Libro: una portada por el ISBN del libro, cuando buscas una portada en línea o descargas las portadas que faltan con las librerías activadas',
-  bookshelf_privacy_outside_data:
-    'El sitio de datos de Bookshelf (data.bookshelf-1ep.pages.dev): el catálogo y las listas de éxitos de Descubrir, archivos iguales para todos los lectores',
-  bookshelf_privacy_outside_web:
-    'DuckDuckGo, Google o Bing: solo cuando pulsas el botón que busca una portada en la web; tus palabras se abren allí en una pestaña nueva',
-  bookshelf_privacy_outside_google:
-    'Google: cuando inicias sesión, en la propia página de Google y según sus normas',
-  bookshelf_privacy_delete_title: 'Borrado',
-  bookshelf_privacy_delete_account:
-    '«Eliminar la cuenta», en Ajustes y después Cuenta, quita del servidor tu número de cuenta, el número de Google y todos tus inicios de sesión (copias de recuperación: hasta 30 días). Pide haber iniciado sesión en los últimos 10 minutos.',
-  bookshelf_privacy_delete_google:
-    'También puedes quitar Bookshelf de las aplicaciones conectadas de tu cuenta de Google.',
-  bookshelf_privacy_delete_device:
-    'Eliminar la cuenta no toca los libros de tus dispositivos. Para quitarlos, borra los datos de este sitio en el navegador o elimina la aplicación instalada junto con sus datos.',
-  bookshelf_privacy_contact_title: 'Contacto',
-  bookshelf_privacy_contact:
-    'Las preguntas y peticiones van a la página de incidencias (issues) del proyecto en GitHub. Es pública: no escribas allí nada privado.',
-  bookshelf_privacy_contact_link: 'Incidencias de Bookshelf en GitHub',
+  // Syncing (sync.ts).
+  bookshelf_sync_title: 'Sincronización',
+  bookshelf_sync_what:
+    'La sincronización mantiene tu biblioteca igual en tus dispositivos: libros, notas, valoraciones, citas y objetivos de lectura. Las portadas aún no se sincronizan, y los ajustes de la aplicación se quedan en cada dispositivo.',
+  bookshelf_sync_consent:
+    'Al empezar, se envía una copia de tu biblioteca al servidor de Bookshelf en Cloudflare. Técnicamente, Cloudflare podría leerla.',
+  bookshelf_sync_privacy_link: 'Qué se envía y cuánto tiempo se guarda',
+  bookshelf_sync_start: 'Empezar a sincronizar',
+  bookshelf_sync_by_hand:
+    'Todavía nada se sincroniza solo: pulsa «Sincronizar ahora» en cada dispositivo.',
+  bookshelf_sync_last: 'Última sincronización: {}',
+  bookshelf_sync_never: 'Aún sin sincronizar',
+  bookshelf_sync_now: 'Sincronizar ahora',
+  bookshelf_sync_stop: 'Dejar de sincronizar en este dispositivo',
+  bookshelf_sync_running: 'Sincronizando…',
+  bookshelf_sync_comparing: 'Comparando las dos bibliotecas…',
+  bookshelf_sync_joining: 'Combinando las dos bibliotecas…',
+  bookshelf_sync_stopping: 'Deteniendo…',
+  bookshelf_sync_done_nothing: 'Todo está al día.',
+  bookshelf_sync_done_received: 'Hecho. Los cambios de tus otros dispositivos ya están aquí.',
+  bookshelf_sync_done_sent: 'Hecho. Tus cambios ya están en línea.',
+  bookshelf_sync_done_both:
+    'Hecho. Tus cambios ya están en línea, y los de tus otros dispositivos están aquí.',
+  bookshelf_sync_stopped:
+    'Este dispositivo ya no sincroniza. Tus libros siguen aquí, y la copia en línea se queda hasta que elimines la cuenta.',
+  bookshelf_sync_rests:
+    'La biblioteca de este dispositivo se sincroniza con una cuenta. La sincronización queda en pausa hasta que vuelvas a iniciar sesión en ella.',
+  bookshelf_sync_hint_restored:
+    'Una copia de seguridad ha sustituido la biblioteca de aquí. Pulsa «Sincronizar ahora» y se te preguntará qué debe valer.',
+  bookshelf_sync_hint_replaced:
+    'La biblioteca en línea se sustituyó en otro dispositivo. Pulsa «Sincronizar ahora» para decidir qué pasa aquí.',
+  bookshelf_sync_hint_joining:
+    'Esta biblioteca y la que está en línea aún no se han combinado. Pulsa «Sincronizar ahora».',
+  bookshelf_sync_again:
+    'Algo ha cambiado desde tu respuesta, así que no se ha hecho nada. Vuelve a mirarlo.',
+  bookshelf_sync_not_now: 'Ahora no',
+  bookshelf_sync_continue: 'Continuar',
+  bookshelf_sync_join_question: 'Tanto esta biblioteca como la que está en línea tienen libros',
+  bookshelf_sync_join_how:
+    'Compáralas primero: verás qué coincide y qué se añade. Nada cambia hasta que estés de acuerdo.',
+  bookshelf_sync_compare: 'Comparar las dos bibliotecas',
+  bookshelf_sync_join_title: 'Combinar las dos bibliotecas',
+  bookshelf_sync_join_action: 'Combinar',
+  bookshelf_sync_join_again:
+    'Una de las dos bibliotecas ha cambiado desde la última vista previa. Esta es nueva y aún no se ha hecho nada.',
+  bookshelf_sync_join_sends: 'Lo que solo está en esta biblioteca también pasa a estar en línea.',
+  bookshelf_sync_join_nothing: 'La biblioteca en línea no tiene nada que no esté ya aquí.',
+  bookshelf_sync_join_new_trashed: 'De ellos, en la papelera en línea: {}',
+  bookshelf_sync_join_two_versions: 'Libros distintos de los que están en línea: {}',
+  bookshelf_sync_join_in_trash:
+    'Libros de tu papelera que en línea están en uso y vuelven a tus estanterías: {}',
+  bookshelf_sync_join_deleted:
+    'Libros eliminados en otro dispositivo, que aquí van a la papelera: {}',
+  bookshelf_sync_join_goals_theirs: 'Usar los que están en línea: {}',
+  bookshelf_sync_join_questions_how:
+    'Estos libros en línea se parecen a libros que tienes. Un libro aparte se añade junto al tuyo.',
+  bookshelf_sync_join_online: 'En línea: {}',
+  bookshelf_sync_join_done: 'Las dos bibliotecas son ahora una',
+  bookshelf_sync_join_goals_changed: 'Objetivos de lectura: añadidos desde la biblioteca en línea.',
+  bookshelf_sync_join_without_copy: 'Combinar sin copia',
+  bookshelf_sync_restored_title:
+    'Una copia de seguridad ha sustituido la biblioteca de aquí. ¿Qué debe valer?',
+  bookshelf_sync_take_add: 'Las dos juntas',
+  bookshelf_sync_take_add_how:
+    'La biblioteca de aquí y la que está en línea se comparan y se convierten en una.',
+  bookshelf_sync_take_online: 'La biblioteca en línea',
+  bookshelf_sync_take_online_how:
+    'Ocupa el lugar de la biblioteca de aquí, que antes se guarda como copia previa.',
+  bookshelf_sync_take_mine: 'Esta biblioteca, en todos los dispositivos',
+  bookshelf_sync_take_mine_how:
+    'Esta sustituye a la biblioteca en línea, y tus otros dispositivos la toman al sincronizarse.',
+  bookshelf_sync_replace_title: '¿Sustituir la biblioteca en línea?',
+  bookshelf_sync_replace_body:
+    'La biblioteca de este dispositivo ocupa su lugar. Los libros que solo están en línea desaparecen de allí, y de tus otros dispositivos cuando se sincronicen.',
+  bookshelf_sync_replace: 'Sustituir',
+  bookshelf_sync_replaced_title:
+    'La biblioteca en línea se sustituyó en otro dispositivo, y aquí hay cambios sin enviar',
+  bookshelf_sync_replaced_only: 'La biblioteca en línea se sustituyó en otro dispositivo',
+  bookshelf_sync_replaced_only_how:
+    'Ocupa el lugar de la biblioteca de aquí. Aquí no hay cambios sin enviar.',
+  bookshelf_sync_replaces_copy:
+    'Antes, la biblioteca de aquí se guarda como copia previa. Sustituye a una copia previa anterior.',
+  bookshelf_sync_unsent_add: 'Tomarla y añadir mis cambios',
+  bookshelf_sync_unsent_add_how:
+    'Se le añade lo que aquí se añadió o cambió desde la última sincronización. Lo que se eliminó aquí no se elimina allí.',
+  bookshelf_sync_unsent_drop: 'Tomarla tal como está',
+  bookshelf_sync_unsent_drop_how:
+    'Ocupa el lugar de la biblioteca de aquí. Los cambios sin enviar quedan entonces solo en la copia previa.',
+  bookshelf_sync_leaving_title: 'Libros que saldrían de tus estanterías aquí: {}',
+  bookshelf_sync_leaving_how:
+    'Se eliminaron o se pusieron en la papelera en otro dispositivo. Si estás de acuerdo, antes se guarda tu biblioteca de aquí como copia previa.',
+  bookshelf_sync_leaving_trash: 'a la papelera',
+  bookshelf_sync_leaving_gone: 'eliminado para siempre',
+  bookshelf_sync_leaving_agree: 'Quitarlos también aquí',
+  bookshelf_sync_newer:
+    'La biblioteca en línea la guardó una versión más reciente de Bookshelf. Recarga la página para actualizar esta.',
+  bookshelf_sync_reload: 'Recargar la página',
+  bookshelf_sync_too_big:
+    'Tu biblioteca es demasiado grande para enviarla: comprimida, una copia puede tener 5 MB. Las notas y descripciones muy largas son lo que más ocupa.',
+  bookshelf_sync_damaged:
+    'La biblioteca en línea no se puede leer. La de este dispositivo puede ocupar su lugar.',
+  bookshelf_sync_damaged_here:
+    'Algo de esta biblioteca no se puede enviar. No ha cambiado nada, ni aquí ni en línea.',
+  bookshelf_sync_busy:
+    'Tu biblioteca no dejaba de cambiar mientras tanto. Inténtalo de nuevo en un momento.',
+  bookshelf_sync_unavailable:
+    'Ahora mismo no se puede contactar con el servidor. No se ha perdido nada: inténtalo más tarde.',
+  bookshelf_sync_too_many:
+    'Se ha alcanzado el límite de sincronización de un día. No se ha perdido nada: inténtalo mañana.',
+  bookshelf_sync_signed_out:
+    'Ya no has iniciado sesión. Vuelve a iniciarla para seguir sincronizando.',
+  bookshelf_sync_elsewhere: 'Bookshelf ya está sincronizando en otra pestaña o ventana.',
+  bookshelf_sync_failed:
+    'Algo ha fallado al sincronizar. Inténtalo de nuevo; si vuelve a pasar, recarga la página.',
+  bookshelf_sync_failed_copy:
+    'No se ha podido guardar una copia previa de tu biblioteca de aquí, así que no ha cambiado nada.',
+  bookshelf_sync_other:
+    'La biblioteca de este dispositivo se sincroniza con otra cuenta, no con la que tienes iniciada. No se sincroniza nada hasta que decidas.',
+  bookshelf_sync_other_how:
+    'Para seguir con la otra cuenta, cierra sesión e inicia sesión con ella. O empieza con esta cuenta: los libros de aquí se le envían y se combinan con los que tiene.',
+  bookshelf_sync_other_start: 'Dejarlo y empezar con esta cuenta',
 };

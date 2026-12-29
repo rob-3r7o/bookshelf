@@ -1,12 +1,19 @@
-// The Worker behind the site: it only holds the Durable Object and answers nobody else.
+// The Worker behind the site: it only holds the Durable Objects and answers nobody else.
 import { DurableObject } from 'cloudflare:workers';
 import type { DirectoryApi, NewAttempt, Person } from '../server/protocol.ts';
+import type { LibraryApi, Save } from '../server/sync-protocol.ts';
 import { DirectoryCore } from './directory-core.ts';
+import { LibraryCore } from './library-core.ts';
 
-export class Directory extends DurableObject implements DirectoryApi {
+interface WorkerEnv {
+  DIRECTORY: DurableObjectNamespace<Directory>;
+  LIBRARY: DurableObjectNamespace<Library>;
+}
+
+export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi {
   private readonly core: DirectoryCore;
 
-  constructor(state: DurableObjectState, env: object) {
+  constructor(state: DurableObjectState, env: WorkerEnv) {
     super(state, env);
     this.core = new DirectoryCore((query, ...values) =>
       state.storage.sql.exec(query, ...values).toArray(),
@@ -53,13 +60,45 @@ export class Directory extends DurableObject implements DirectoryApi {
     return Promise.resolve(this.core.signOut(tokenHash, accountId, everywhere));
   }
 
-  deleteAccount(tokenHash: string, accountId: string) {
-    return Promise.resolve(this.core.deleteAccount(tokenHash, accountId));
+  async deleteAccount(tokenHash: string, accountId: string) {
+    const answer = this.ctx.storage.transactionSync(() =>
+      this.core.deleteAccount(tokenHash, accountId),
+    );
+    if (answer === 'deleted') {
+      // The alarm first: should this object stop in the middle, it goes on from there.
+      await this.planSweep();
+      await this.emptyLibraries();
+    }
+    return answer;
   }
 
   override async alarm() {
+    // First the next one, in case this one fails altogether: Cloudflare gives up after six tries.
+    await this.ctx.storage.setAlarm(Date.now() + 3_600_000);
+    await this.tidy();
+    if (this.core.nextSweep() === null) await this.ctx.storage.deleteAlarm();
+  }
+
+  /** What the alarm does; the Worker's own clock asks for it too, should an alarm ever be lost. */
+  async tidy() {
     this.core.sweep();
+    await this.emptyLibraries();
     await this.planSweep();
+  }
+
+  private async emptyLibraries() {
+    for (const accountId of this.core.dueDeletions()) {
+      try {
+        await this.env.LIBRARY.getByName(accountId).close();
+        this.core.deletionDone(accountId);
+      } catch (error) {
+        console.error(
+          'A library could not be emptied',
+          error instanceof Error ? error.message : '',
+        );
+        this.core.deletionFailed(accountId);
+      }
+    }
   }
 
   private async planSweep() {
@@ -71,6 +110,51 @@ export class Directory extends DurableObject implements DirectoryApi {
   }
 }
 
+export class Library extends DurableObject implements LibraryApi {
+  private readonly core: LibraryCore;
+
+  constructor(state: DurableObjectState, env: object) {
+    super(state, env);
+    this.core = new LibraryCore((query, ...values) =>
+      state.storage.sql.exec(query, ...values).toArray(),
+    );
+  }
+
+  health() {
+    return this.whole(() => this.core.health());
+  }
+
+  join() {
+    return this.whole(() => this.core.join());
+  }
+
+  head(device: string) {
+    return this.whole(() => this.core.head(device));
+  }
+
+  copies() {
+    return this.whole(() => this.core.copies());
+  }
+
+  copy(number: number) {
+    return this.whole(() => this.core.copy(number));
+  }
+
+  save(save: Save, bytes: ArrayBuffer) {
+    return this.whole(() => this.core.save(save, bytes));
+  }
+
+  close() {
+    return this.whole(() => this.core.close());
+  }
+
+  /** All of it or, when something fails (no room), nothing. */
+  private whole<T>(work: () => T): Promise<T> {
+    return Promise.resolve(this.ctx.storage.transactionSync(work));
+  }
+}
+
 export default {
   fetch: () => new Response(null, { status: 404 }),
-};
+  scheduled: (_event, env) => env.DIRECTORY.getByName('directory').tidy(),
+} satisfies ExportedHandler<WorkerEnv>;

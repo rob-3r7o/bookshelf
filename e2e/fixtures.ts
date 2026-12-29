@@ -41,7 +41,7 @@ const withoutSaveWindow = (context: BrowserContext) =>
  * What the site's Content-Security-Policy (public/_headers) stopped. The browsers only write it to the
  * console, and the app may go on without the picture or the answer; so each test looks at its end.
  */
-function stoppedByPolicy(context: BrowserContext): string[] {
+export function stoppedByPolicy(context: BrowserContext): string[] {
   const stopped: string[] = [];
   context.on('console', (message) => {
     if (message.type() === 'error' && /content[ -]security[ -]policy/i.test(message.text()))

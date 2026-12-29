@@ -262,7 +262,7 @@ test('deletes the account after a fresh sign-in', async ({
 
   await opener.click();
   await dialog.getByRole('button', { name: 'Delete account' }).click();
-  await expect(note(page)).toContainText('Your account has been deleted.');
+  await expect(note(page)).toContainText('Your account has been deleted');
   await expect(google(page)).toBeVisible();
 });
 

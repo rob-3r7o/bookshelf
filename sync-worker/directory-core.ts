@@ -17,9 +17,7 @@ import {
   type SignedOut,
 } from '../server/protocol.ts';
 import { REVISION } from '../server/revision.ts';
-
-type Value = string | number | null;
-export type Sql = (query: string, ...values: Value[]) => Record<string, unknown>[];
+import type { Sql } from './sql.ts';
 
 /** Every method runs without an `await`, so nothing comes between its reads and its writes. */
 export class DirectoryCore {
@@ -50,6 +48,10 @@ export class DirectoryCore {
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, created INTEGER NOT NULL,
       expires INTEGER NOT NULL)`);
     sql('CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)');
+    // Accounts whose library online still has to be emptied.
+    sql(
+      'CREATE TABLE IF NOT EXISTS deletions (account_id TEXT PRIMARY KEY, next INTEGER NOT NULL)',
+    );
     // Strangers may knock as often as they like: nothing they cause reads a whole table.
     for (const table of ['attempts', 'starts', 'sessions'])
       sql(`CREATE INDEX IF NOT EXISTS ${table}_expires ON ${table} (expires)`);
@@ -108,7 +110,11 @@ export class DirectoryCore {
     const now = this.now();
     let id = this.sql('SELECT id FROM accounts WHERE google_sub = ?', sub)[0]?.id;
     if (id === undefined) {
-      if (Number(this.sql('SELECT COUNT(*) AS n FROM accounts')[0]?.n) >= room) return 'full';
+      // A deleted account takes up its place until its library is empty.
+      const taken = this.sql(
+        'SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM deletions) AS n',
+      )[0]?.n;
+      if (Number(taken) >= room) return 'full';
       id = this.newId();
       this.sql(
         'INSERT INTO accounts (id, google_sub, created) VALUES (?, ?, ?)',
@@ -233,9 +239,31 @@ export class DirectoryCore {
     if (!row) return 'signed-out';
     if (row.account_id !== accountId) return 'another-account';
     if (Number(row.created) < now - DELETE_WITHIN_MS) return 'sign-in-again';
+    // In the same transaction: whatever happens now, the library will be emptied.
+    this.sql('INSERT INTO deletions (account_id, next) VALUES (?, ?)', accountId, now);
     this.sql('DELETE FROM sessions WHERE account_id = ?', String(row.account_id));
     this.sql('DELETE FROM accounts WHERE id = ?', String(row.account_id));
     return 'deleted';
+  }
+
+  /** The libraries to empty now. */
+  dueDeletions(): string[] {
+    return this.sql('SELECT account_id FROM deletions WHERE next <= ? LIMIT 20', this.now()).map(
+      (row) => String(row.account_id),
+    );
+  }
+
+  deletionDone(accountId: string): void {
+    this.sql('DELETE FROM deletions WHERE account_id = ?', accountId);
+  }
+
+  /** It did not work: again in an hour, as often as it takes. */
+  deletionFailed(accountId: string): void {
+    this.sql(
+      'UPDATE deletions SET next = ? WHERE account_id = ?',
+      this.now() + 3_600_000,
+      accountId,
+    );
   }
 
   /** What has run out goes, the email address of an unfinished sign-in with it. */
@@ -245,11 +273,11 @@ export class DirectoryCore {
     this.sql('DELETE FROM sessions WHERE expires <= ?', this.now());
   }
 
-  /** When the next attempt or start runs out; null without any. */
+  /** When there is something to do next; null without anything. */
   nextSweep(): number | null {
     const next = this.sql(
       `SELECT MIN(next) AS next FROM (SELECT MIN(expires) AS next FROM attempts
-       UNION ALL SELECT MIN(expires) FROM starts)`,
+       UNION ALL SELECT MIN(expires) FROM starts UNION ALL SELECT MIN(next) FROM deletions)`,
     )[0]?.next;
     return typeof next === 'number' ? next : null;
   }

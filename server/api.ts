@@ -3,11 +3,15 @@
 import { ATTEMPT_MS, CODE_MS, MAX_ACCOUNTS, SESSION_MS, type DirectoryApi } from './protocol.ts';
 import { googleFor, personFrom } from './google.ts';
 import { messagePage } from './pages.ts';
+import { syncAnswer } from './sync-api.ts';
+import type { LibraryApi } from './sync-protocol.ts';
 import { REVISION } from './revision.ts';
 import { addressHash, seal, unseal } from './seal.ts';
 
 export interface Env {
   DIRECTORY?: { getByName(name: string): unknown };
+  /** One object for each account, by its number. */
+  LIBRARY?: { getByName(name: string): unknown };
   SITE_ORIGIN?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -95,10 +99,11 @@ export async function answer(
   env: Env,
   fetcher?: typeof fetch,
 ): Promise<Response> {
-  const { DIRECTORY, SITE_ORIGIN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = env;
+  const { DIRECTORY, LIBRARY, SITE_ORIGIN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = env;
   const url = new URL(request.url);
   if (
     !DIRECTORY ||
+    !LIBRARY ||
     !SITE_ORIGIN ||
     !GOOGLE_CLIENT_ID ||
     !GOOGLE_CLIENT_SECRET ||
@@ -114,9 +119,30 @@ export async function answer(
   const route = `${request.method} ${url.pathname}`;
   try {
     if (route === `GET ${CALLBACK}`) return await callback(request, url, site);
+    if (url.pathname.startsWith('/api/sync/')) {
+      const token = cookieOf(request, SESSION);
+      const found = token === null ? null : await site.directory.session(await hash(token));
+      const response = await syncAnswer(request, url, {
+        origin: SITE_ORIGIN,
+        accountId: found?.accountId ?? null,
+        libraryOf: (accountId) => LIBRARY.getByName(accountId) as LibraryApi,
+        json,
+      }).catch((error: unknown) => failed(url, error));
+      // The session was just given its 400 days anew: the browser has to know, whatever came of the rest.
+      if (token !== null && found?.renewed)
+        response.headers.append('Set-Cookie', cookie(SESSION, token, SESSION_MS));
+      return response;
+    }
     if (route === 'GET /api/health') {
-      const { role, revision } = await site.directory.health();
-      return json(200, { ok: role === 'directory' && revision === REVISION, revision: REVISION });
+      const answers = await Promise.all([
+        site.directory.health(),
+        // An object of its own, which belongs to no account.
+        (LIBRARY.getByName('health') as LibraryApi).health(),
+      ]);
+      const ok = answers.every(
+        ({ role, revision }, i) => role === ['directory', 'library'][i] && revision === REVISION,
+      );
+      return json(200, { ok, revision: REVISION });
     }
     if (route === 'GET /api/auth/session') return await session(request, site);
     const action = {
@@ -135,10 +161,14 @@ export async function answer(
     if (body === null) return json(400, { error: 'body' });
     return await action(request, site, body);
   } catch (error) {
-    // Never the address or the body: they hold codes.
-    console.error(url.pathname, error instanceof Error ? error.message : 'unknown error');
-    return url.pathname === CALLBACK ? messagePage('failed') : json(503, { error: 'unavailable' });
+    return failed(url, error);
   }
+}
+
+function failed(url: URL, error: unknown): Response {
+  // Never the address or the body: they hold codes.
+  console.error(url.pathname, error instanceof Error ? error.message : 'unknown error');
+  return url.pathname === CALLBACK ? messagePage('failed') : json(503, { error: 'unavailable' });
 }
 
 async function bodyOf(request: Request): Promise<Record<string, unknown> | null> {

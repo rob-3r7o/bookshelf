@@ -1,0 +1,128 @@
+// The English texts of syncing (the part of the account page, plans/sync/screens.md), loaded with that
+// page: the app's first script has no room for them. The other languages have theirs with
+// Bookshelf's own (bookshelf-<language>.ts).
+import { textOr } from './en';
+
+export const syncTexts = {
+  bookshelf_sync_title: 'Syncing',
+  bookshelf_sync_what:
+    'Syncing keeps your library the same on your devices: books, notes, ratings, quotes and reading goals. Covers are not synced yet, and the app’s settings stay on each device.',
+  bookshelf_sync_consent:
+    'When you start, a copy of your library is sent to Bookshelf’s server at Cloudflare. Cloudflare could technically read it.',
+  bookshelf_sync_privacy_link: 'What is sent, and how long it is kept',
+  bookshelf_sync_start: 'Start syncing',
+  bookshelf_sync_by_hand: 'Nothing is synced by itself yet: press “Sync now” on each device.',
+  bookshelf_sync_last: 'Last synced: {}',
+  bookshelf_sync_never: 'Not synced yet',
+  bookshelf_sync_now: 'Sync now',
+  bookshelf_sync_stop: 'Stop syncing on this device',
+  bookshelf_sync_running: 'Syncing…',
+  bookshelf_sync_comparing: 'Comparing the two libraries…',
+  bookshelf_sync_joining: 'Bringing the two libraries together…',
+  bookshelf_sync_stopping: 'Stopping…',
+  bookshelf_sync_done_nothing: 'Everything is up to date.',
+  bookshelf_sync_done_received: 'Done. The changes from your other devices are here now.',
+  bookshelf_sync_done_sent: 'Done. Your changes are online now.',
+  bookshelf_sync_done_both:
+    'Done. Your changes are online now, and those from your other devices are here.',
+  bookshelf_sync_stopped:
+    'This device does not sync any more. Your books are still here, and the copy online stays until you delete the account.',
+  bookshelf_sync_rests:
+    'The library on this device is synced with an account. Syncing rests until you sign in to it again.',
+  bookshelf_sync_hint_restored:
+    'The library here was replaced by a backup. Press “Sync now”, and you are asked what shall count.',
+  bookshelf_sync_hint_replaced:
+    'The library online was replaced on another device. Press “Sync now” to decide what happens here.',
+  bookshelf_sync_hint_joining:
+    'This library and the one online have not been brought together yet. Press “Sync now”.',
+  bookshelf_sync_again:
+    'Something has changed since you answered, so nothing was done. Please look again.',
+  bookshelf_sync_not_now: 'Not now',
+  bookshelf_sync_continue: 'Continue',
+  bookshelf_sync_join_question: 'Both this library and the one online have books',
+  bookshelf_sync_join_how:
+    'Compare them first: you see what belongs together and what is added. Nothing changes before you agree.',
+  bookshelf_sync_compare: 'Compare the two libraries',
+  bookshelf_sync_join_title: 'Bring the two libraries together',
+  bookshelf_sync_join_action: 'Bring together',
+  bookshelf_sync_join_again:
+    'One of the two libraries has changed since the last preview. This is a new one, and nothing has been done yet.',
+  bookshelf_sync_join_sends: 'What is only in this library goes online too.',
+  bookshelf_sync_join_nothing: 'The library online has nothing that is not here already.',
+  bookshelf_sync_join_new_trashed: 'Of these, in the trash online: {}',
+  bookshelf_sync_join_two_versions: 'Books that differ from those online: {}',
+  bookshelf_sync_join_in_trash:
+    'Books in your trash that are in use online and come back to your shelves: {}',
+  bookshelf_sync_join_deleted: 'Books deleted on another device, which go to the trash here: {}',
+  bookshelf_sync_join_goals_theirs: 'Take those online: {}',
+  bookshelf_sync_join_questions_how:
+    'These books online look like books you have. A separate book is added beside yours.',
+  bookshelf_sync_join_online: 'Online: {}',
+  bookshelf_sync_join_done: 'The two libraries are one now',
+  bookshelf_sync_join_goals_changed: 'Reading goals: added from the library online.',
+  bookshelf_sync_join_without_copy: 'Bring together without a copy',
+  bookshelf_sync_restored_title: 'The library here was replaced by a backup. What shall count?',
+  bookshelf_sync_take_add: 'Both together',
+  bookshelf_sync_take_add_how: 'The library here and the one online are compared and become one.',
+  bookshelf_sync_take_online: 'The library online',
+  bookshelf_sync_take_online_how:
+    'It takes the place of the library here, which is saved as the safety copy first.',
+  bookshelf_sync_take_mine: 'This library, on all devices',
+  bookshelf_sync_take_mine_how:
+    'The library online is replaced by this one, and your other devices take it when they sync.',
+  bookshelf_sync_replace_title: 'Replace the library online?',
+  bookshelf_sync_replace_body:
+    'The library on this device takes its place. Books that are only online disappear from there, and from your other devices when they sync.',
+  bookshelf_sync_replace: 'Replace',
+  bookshelf_sync_replaced_title:
+    'The library online was replaced on another device, and here are changes that were not sent',
+  bookshelf_sync_replaced_only: 'The library online was replaced on another device',
+  bookshelf_sync_replaced_only_how:
+    'It takes the place of the library here, where nothing is waiting to be sent.',
+  bookshelf_sync_replaces_copy:
+    'The library here is saved as the safety copy first. A safety copy from before is replaced by it.',
+  bookshelf_sync_unsent_add: 'Take it, and add my changes',
+  bookshelf_sync_unsent_add_how:
+    'What was added or changed here since the last sync is added to it. What was deleted here is not deleted there.',
+  bookshelf_sync_unsent_drop: 'Take it as it is',
+  bookshelf_sync_unsent_drop_how:
+    'It takes the place of the library here. The changes that were not sent are then only in the safety copy.',
+  bookshelf_sync_leaving_title: 'Books that would leave your shelves here: {}',
+  bookshelf_sync_leaving_how:
+    'They were deleted or put in the trash on another device. If you agree, your library here is saved as the safety copy first.',
+  bookshelf_sync_leaving_trash: 'to the trash',
+  bookshelf_sync_leaving_gone: 'deleted for good',
+  bookshelf_sync_leaving_agree: 'Remove them here too',
+  bookshelf_sync_newer:
+    'The library online was saved by a newer version of Bookshelf. Reload the page to update this one.',
+  bookshelf_sync_reload: 'Reload the page',
+  bookshelf_sync_too_big:
+    'Your library is too big to be sent: packed, a copy can have 5 MB. Very long notes and descriptions take the most room.',
+  bookshelf_sync_damaged:
+    'The library online cannot be read. The one on this device can take its place.',
+  bookshelf_sync_damaged_here:
+    'Something in this library cannot be sent. Nothing was changed, here or online.',
+  bookshelf_sync_busy: 'Your library kept changing meanwhile. Try again in a moment.',
+  bookshelf_sync_unavailable:
+    'The server cannot be reached right now. Nothing is lost: try again later.',
+  bookshelf_sync_too_many:
+    'That is as much as can be synced in one day. Nothing is lost: try again tomorrow.',
+  bookshelf_sync_signed_out: 'You are no longer signed in. Sign in again to go on syncing.',
+  bookshelf_sync_elsewhere: 'Bookshelf is already syncing in another tab or window.',
+  bookshelf_sync_failed:
+    'Something went wrong while syncing. Try again; if it happens again, reload the page.',
+  bookshelf_sync_failed_copy:
+    'A safety copy of your library here could not be saved, so nothing was changed.',
+  bookshelf_sync_other:
+    'The library on this device is synced with another account, not with the one you are signed in to. Nothing is synced until you decide.',
+  bookshelf_sync_other_how:
+    'To go on with the other account, sign out and sign in with it. Or start with this account: the books here are then sent to it and brought together with those it has.',
+  bookshelf_sync_other_start: 'Stop, and start with this account',
+} as const;
+
+export type SyncTexts = typeof syncTexts;
+export type SyncKey = keyof SyncTexts;
+
+/** `t` for the texts of this file. */
+export const ts = (key: SyncKey, args?: readonly (string | number)[]): string =>
+  textOr(key, syncTexts[key], args);

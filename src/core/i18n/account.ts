@@ -5,7 +5,7 @@ import { textOr } from './en';
 
 export const account = {
   bookshelf_account_optional:
-    'An account is optional and Bookshelf works without one; syncing your books is not there yet, it comes next.',
+    'An account is optional and Bookshelf works without one. With an account you can sync your books between your devices.',
   bookshelf_account_google: 'Sign in with Google',
   bookshelf_account_privacy_link: 'How Bookshelf handles your data',
   bookshelf_account_signed_out_title: 'You are not signed in',
@@ -31,8 +31,6 @@ export const account = {
   bookshelf_account_confirm_no: 'No, do not sign in',
   bookshelf_account_signed_in: 'You are signed in',
   bookshelf_account_email: 'Google account: {}',
-  bookshelf_account_sync_later:
-    'Your books stay on this device. Syncing them is not there yet: it comes next.',
   bookshelf_account_sign_out: 'Sign out',
   bookshelf_account_sign_out_all: 'Sign out on all devices',
   bookshelf_account_signed_out: 'You are signed out. Your books are still on this device.',
@@ -47,8 +45,9 @@ export const account = {
   bookshelf_account_delete: 'Delete account',
   bookshelf_account_delete_title: 'Delete the account?',
   bookshelf_account_delete_body:
-    'The account and all its sign-ins are removed from the server. The books on this device stay.',
-  bookshelf_account_deleted: 'Your account has been deleted. Your books are still on this device.',
+    'The account, all its sign-ins and the copies of your library online are deleted, and this device stops syncing. The books on this device stay.',
+  bookshelf_account_deleted:
+    'Your account has been deleted, with the copies of your library online. Your books are still on this device.',
   bookshelf_account_delete_signed_out:
     'You are signed out, and whether the account was deleted could not be confirmed. If you sign in again you can delete it; if it was already deleted, signing in makes a new, empty one.',
   bookshelf_account_delete_other:
@@ -62,7 +61,7 @@ export const account = {
     'Bookshelf has no ads and no analytics. This page says where your data goes.',
   bookshelf_privacy_device_title: 'What stays on your device',
   bookshelf_privacy_device_library:
-    'Your books, ratings, notes, covers and settings are kept in this browser, on this device. Bookshelf does not send them to its server: syncing does not exist yet.',
+    'Your books, ratings, notes, covers and settings are kept in this browser, on this device. Bookshelf sends your library to its server only if you start syncing.',
   bookshelf_privacy_device_files:
     'Backups and exports are files that you save or share yourself. The barcode scanner reads the camera picture on your device.',
   bookshelf_privacy_account_title: 'If you sign in with Google',
@@ -79,9 +78,19 @@ export const account = {
     'for a sign-in that needs a code, your email address in sealed (encrypted) form, while it waits for the code or for your yes (a few minutes); recovery copies of the database can hold that sealed form for up to 30 days',
   bookshelf_privacy_server_address:
     'your network (IP) address only as a keyed hash, for 10 minutes, to limit how many sign-ins can be started from it',
-  bookshelf_privacy_server_not: 'The server gets no name, no picture and none of your books.',
+  bookshelf_privacy_server_not:
+    'The server gets no name and no picture, and none of your books unless you start syncing.',
   bookshelf_privacy_cookies:
     'Signing in uses only cookies that it needs: one for the sign-in under way (a few minutes), one that hands your email address to the app (5 minutes) and one that keeps you signed in (up to 400 days). The app keeps your email address on this device until you sign out, to show it to you.',
+  bookshelf_privacy_sync_title: 'If you sync your library',
+  bookshelf_privacy_sync_what:
+    'Each time you start syncing or press “Sync now”, a complete copy of your library is sent if anything has changed: all your books, also those in the trash, with ratings, notes, reviews, quotes, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
+  bookshelf_privacy_sync_kept:
+    'The server keeps up to three of the newest copies and the last one of each of the last seven days, 18 MB in all: when that is full, the oldest go first. Older ones are deleted when a new one is saved. It also keeps a random name for each device that syncs, when it was last seen, and how often was synced that day.',
+  bookshelf_privacy_sync_read:
+    'The copies are not encrypted with a key that only you have: Cloudflare and whoever runs Bookshelf could technically read them. They serve only to sync your devices.',
+  bookshelf_privacy_sync_stop:
+    'If you stop syncing on a device or sign out, the copies stay online. They are deleted with the account.',
   bookshelf_privacy_host_title: 'The host: Cloudflare',
   bookshelf_privacy_host:
     'The site, its server and its database run at Cloudflare. Like every host, it sees your network address and what is asked for, may keep its own logs, and could technically read what the database holds.',
@@ -104,7 +113,7 @@ export const account = {
     'Google: when you sign in, on Google’s own page and under its rules',
   bookshelf_privacy_delete_title: 'Deleting',
   bookshelf_privacy_delete_account:
-    '“Delete account”, under Settings and then Account, removes your account number, Google’s number and all your sign-ins from the server (recovery copies: up to 30 days). It asks for a sign-in of the last 10 minutes.',
+    '“Delete account”, under Settings and then Account, removes your account number, Google’s number, all your sign-ins and the copies of your library from the server (recovery copies: up to 30 days). It asks for a sign-in of the last 10 minutes.',
   bookshelf_privacy_delete_google:
     'You can also remove Bookshelf from the connected apps in your Google Account.',
   bookshelf_privacy_delete_device:

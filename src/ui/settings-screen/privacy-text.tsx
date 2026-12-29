@@ -60,6 +60,13 @@ export function PrivacyText() {
         <Text id="bookshelf_privacy_cookies" />
       </Part>
 
+      <Part title="bookshelf_privacy_sync_title">
+        <Text id="bookshelf_privacy_sync_what" />
+        <Text id="bookshelf_privacy_sync_kept" />
+        <Text id="bookshelf_privacy_sync_read" />
+        <Text id="bookshelf_privacy_sync_stop" />
+      </Part>
+
       <Part title="bookshelf_privacy_host_title">
         <Text id="bookshelf_privacy_host" />
         <Text id="bookshelf_privacy_host_copies" />

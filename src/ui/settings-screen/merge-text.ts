@@ -2,7 +2,9 @@
 import { BackupError, type BackupErrorCode } from '../../core/helpers/backup/backup-general';
 import { t } from '../../core/i18n/en';
 import { tm, type MergeKey } from '../../core/i18n/merge';
+import type { Book } from '../../model/book';
 import type { YearlyChallenge } from '../../model/yearly-challenge';
+import { isolate } from '../common/rtl';
 import { backupErrorText } from './backup-errors';
 
 /** Where the text of a restore would say "restored". */
@@ -27,5 +29,9 @@ export function goalText({ year, books, pages, monthly }: YearlyChallenge): stri
     monthly?.books != null && `${t('bookshelf_goal_books_a_month')} ${monthly.books}`,
     monthly?.pages != null && `${t('bookshelf_goal_pages_a_month')} ${monthly.pages}`,
   ];
-  return `${year} (${amounts.filter((amount) => amount !== false).join(', ')})`;
+  // A goal that was taken away on one side has none.
+  return `${year} (${amounts.filter((amount) => amount !== false).join(', ') || '–'})`;
 }
+
+export const nameOf = ({ title, author }: Book): string =>
+  isolate([title, author].filter((text) => text !== '').join(', '));

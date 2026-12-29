@@ -1,6 +1,7 @@
 // The preview of a merge (plans/sync/merge.md): what the library would get, which books the reader
 // has to tell apart, and whose reading goals count. Nothing is written before "Merge". Bookshelf
-// only: Openreads knows only the restore.
+// only: Openreads knows only the restore. Also the preview when a library meets the one online
+// (sync-joining.tsx), with other words.
 import {
   Button,
   Dialog,
@@ -16,7 +17,7 @@ import {
   Stack,
   Typography,
 } from '@mui/material';
-import { useId, useMemo, useState } from 'react';
+import { createContext, useContext, useId, useMemo, useState, type ReactNode } from 'react';
 import type { PreparedMerge } from '../../core/helpers/backup/backup-merge';
 import { answer, answerAll, type Question } from '../../core/helpers/merge/match-books';
 import { isKnown, type MergedField } from '../../core/helpers/merge/merge-book';
@@ -36,15 +37,43 @@ import { formatRating } from '../common/rating-text';
 import { isolate } from '../common/rtl';
 import { Announcer } from './announcer';
 import { JobProgress, Lines } from './backup-result';
-import { goalText } from './merge-text';
+import { goalText, nameOf } from './merge-text';
+import { useShowMore } from './use-show-more';
 
-/** The questions shown at first, and with each "Show more". */
-const PAGE = 20;
 /** The letters of a note that are shown to tell two copies apart. */
 const EXCERPT = 60;
 
+/** What names the other library: a backup, or the one online. */
+export interface MergeWords {
+  title: string;
+  nothing: string;
+  newTrashed: (count: number) => string;
+  twoVersions: (count: number) => string;
+  inTrash: (count: number) => string;
+  goalsTheirs: (goals: string) => string;
+  questionsHow: string;
+  inOther: (details: string) => string;
+}
+const backupWords = (): MergeWords => ({
+  title: tm('bookshelf_merge_title'),
+  nothing: tm('bookshelf_merge_nothing'),
+  newTrashed: (count) => tm('bookshelf_merge_new_trashed', [count]),
+  twoVersions: (count) => tm('bookshelf_merge_two_versions', [count]),
+  inTrash: (count) => tm('bookshelf_merge_in_trash', [count]),
+  goalsTheirs: (goals) => tm('bookshelf_merge_goals_theirs', [goals]),
+  questionsHow: tm('bookshelf_merge_questions_how'),
+  inOther: (details) => tm('bookshelf_merge_in_backup', [details]),
+});
+const Words = createContext<MergeWords | null>(null);
+const useWords = () => useContext(Words) ?? backupWords();
+
 interface Props {
   open: boolean;
+  words?: MergeWords;
+  /** More that will happen, below what the books get. */
+  more?: ReactNode;
+  /** There is something to agree to even when no book changes. */
+  always?: boolean;
   /** Null while the backup is being read. */
   request: MergeRequest | null;
   onChoose: (choices: MergeChoices) => void;
@@ -60,34 +89,43 @@ interface Props {
   onClosed: () => void;
 }
 
-export function MergeDialog({ open, request, onCancel, onClosed, ...rest }: Props) {
+export function MergeDialog({
+  open,
+  words = backupWords(),
+  request,
+  onCancel,
+  onClosed,
+  ...rest
+}: Props) {
   const titleId = useId();
   return (
-    <Dialog
-      open={open}
-      onClose={onCancel}
-      aria-labelledby={titleId}
-      slotProps={{ transition: { onExited: onClosed } }}
-      fullWidth
-      maxWidth="sm"
-      data-testid="merge-dialog"
-    >
-      <DialogTitle id={titleId}>{tm('bookshelf_merge_title')}</DialogTitle>
-      {request ? (
-        <Preview request={request} onCancel={onCancel} {...rest} />
-      ) : (
-        <>
-          <DialogContent role="status">
-            <JobProgress label="bookshelf_reading_file" />
-          </DialogContent>
-          <DialogActions>
-            <Button autoFocus onClick={onCancel}>
-              {t('cancel')}
-            </Button>
-          </DialogActions>
-        </>
-      )}
-    </Dialog>
+    <Words.Provider value={words}>
+      <Dialog
+        open={open}
+        onClose={onCancel}
+        aria-labelledby={titleId}
+        slotProps={{ transition: { onExited: onClosed } }}
+        fullWidth
+        maxWidth="sm"
+        data-testid="merge-dialog"
+      >
+        <DialogTitle id={titleId}>{words.title}</DialogTitle>
+        {request ? (
+          <Preview request={request} onCancel={onCancel} {...rest} />
+        ) : (
+          <>
+            <DialogContent role="status">
+              <JobProgress label="bookshelf_reading_file" />
+            </DialogContent>
+            <DialogActions>
+              <Button autoFocus onClick={onCancel}>
+                {t('cancel')}
+              </Button>
+            </DialogActions>
+          </>
+        )}
+      </Dialog>
+    </Words.Provider>
   );
 }
 
@@ -110,8 +148,11 @@ function Preview({
   blocked,
   onCancel,
   onConfirm,
-}: Omit<Props, 'open' | 'request' | 'onClosed'> & { request: MergeRequest }) {
+  more,
+  always = false,
+}: Omit<Props, 'open' | 'words' | 'request' | 'onClosed'> & { request: MergeRequest }) {
   const { prepared, choices } = request;
+  const words = useWords();
   const plan = usePlan(prepared, choices);
   const [freed, setFreed] = useState<Book | null>(null);
   const { questions } = prepared.matches;
@@ -119,12 +160,13 @@ function Preview({
   const gained = plan.changed.filter((change) => change.gained.length > 0);
   const trashed = plan.added.filter(({ book }) => book.deleted).length;
   // Not what is empty now: an answer can change that.
-  const nothing = plan.empty && questions.length === 0 && plan.goals.different.length === 0;
+  const nothing =
+    !always && plan.empty && questions.length === 0 && plan.goals.different.length === 0;
 
   return (
     <>
       <DialogContent sx={{ overflowWrap: 'anywhere' }}>
-        <DialogContentText>{prepared.name}</DialogContentText>
+        {prepared.name !== '' && <DialogContentText>{prepared.name}</DialogContentText>}
         {nothing && plan.otherCovers.length + plan.inTrash.length > 0 ? (
           <Stack spacing={2} sx={{ mt: 2 }}>
             <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
@@ -132,14 +174,13 @@ function Preview({
             <InTrash plan={plan} />
           </Stack>
         ) : nothing ? (
-          <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>
-            {tm('bookshelf_merge_nothing')}
-          </DialogContentText>
+          <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>{words.nothing}</DialogContentText>
         ) : (
           <Stack spacing={2} sx={{ mt: 2 }}>
+            {plan.empty && questions.length === 0 && <Part title={words.nothing} />}
             <Part
               title={tm('bookshelf_merge_new', [plan.added.length])}
-              note={trashed > 0 ? tm('bookshelf_merge_new_trashed', [trashed]) : null}
+              note={trashed > 0 ? words.newTrashed(trashed) : null}
               lines={plan.added.map(({ book }) => nameOf(book))}
             />
             <Part
@@ -148,7 +189,7 @@ function Preview({
             />
             {twoVersions.length > 0 && (
               <Part
-                title={tm('bookshelf_merge_two_versions', [twoVersions.length])}
+                title={words.twoVersions(twoVersions.length)}
                 note={tm('bookshelf_merge_two_versions_how')}
                 lines={twoVersions.map((change) => withFields(change.book, change.twoVersions))}
               />
@@ -156,6 +197,7 @@ function Preview({
             <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
             <OtherCovers plan={plan} />
             <InTrash plan={plan} />
+            {more}
             <Goals plan={plan} choices={choices} onChoose={onChoose} />
             {questions.length > 0 && (
               <Questions
@@ -187,7 +229,10 @@ function Preview({
           {t(nothing ? 'bookshelf_close' : 'cancel')}
         </Button>
         {!nothing && (
-          <Button disabled={blocked !== null || plan.empty} onClick={() => onConfirm(request)}>
+          <Button
+            disabled={blocked !== null || (plan.empty && !always)}
+            onClick={() => onConfirm(request)}
+          >
             {action}
           </Button>
         )}
@@ -196,12 +241,19 @@ function Preview({
   );
 }
 
-const nameOf = ({ title, author }: Book): string =>
-  isolate([title, author].filter((text) => text !== '').join(', '));
 const withFields = (book: Book, fields: readonly MergedField[]) =>
   `${nameOf(book)} (${fields.map(fieldName).join(', ')})`;
 
-function Part({ title, note, lines }: { title: string; note?: string | null; lines?: string[] }) {
+/** A heading, and the books it is about. */
+export function Part({
+  title,
+  note,
+  lines,
+}: {
+  title: string;
+  note?: string | null;
+  lines?: string[];
+}) {
   return (
     <div>
       <Typography component="h3" sx={{ fontWeight: 'bold' }}>
@@ -234,10 +286,9 @@ function OtherCovers({ plan: { otherCovers } }: { plan: MergePlan }) {
 }
 
 function InTrash({ plan: { inTrash } }: { plan: MergePlan }) {
+  const words = useWords();
   if (inTrash.length === 0) return null;
-  return (
-    <Part title={tm('bookshelf_merge_in_trash', [inTrash.length])} lines={inTrash.map(nameOf)} />
-  );
+  return <Part title={words.inTrash(inTrash.length)} lines={inTrash.map(nameOf)} />;
 }
 
 function Goals({
@@ -250,6 +301,7 @@ function Goals({
   onChoose: (choices: MergeChoices) => void;
 }) {
   const { different, gained } = goals;
+  const words = useWords();
   return (
     <>
       {gained.length > 0 && (
@@ -267,12 +319,7 @@ function Goals({
               'mine',
               tm('bookshelf_merge_goals_mine', [different.map((d) => goalText(d.mine)).join(', ')]),
             ],
-            [
-              'theirs',
-              tm('bookshelf_merge_goals_theirs', [
-                different.map((d) => goalText(d.theirs)).join(', '),
-              ]),
-            ],
+            ['theirs', words.goalsTheirs(different.map((d) => goalText(d.theirs)).join(', '))],
           ]}
         />
       )}
@@ -280,34 +327,41 @@ function Goals({
   );
 }
 
-function Choice({
+/** One question with its answers. */
+export function Choice({
   label,
+  hideLabel = false,
   about,
   value,
   options,
   onChange,
 }: {
   label: string;
+  /** It is written above already. */
+  hideLabel?: boolean;
   /** Read with the label. */
   about?: string;
   value: string;
-  options: readonly (readonly [value: string, text: string])[];
+  options: readonly (readonly [value: string, text: ReactNode])[];
   onChange: (value: string) => void;
 }) {
   const labelId = useId();
   const aboutId = useId();
   return (
     <FormControl sx={{ minWidth: 0, display: 'flex' }}>
-      <FormLabel id={labelId} component="div" sx={{ fontWeight: 'bold', color: 'text.primary' }}>
-        {label}
-      </FormLabel>
+      {!hideLabel && (
+        <FormLabel id={labelId} component="div" sx={{ fontWeight: 'bold', color: 'text.primary' }}>
+          {label}
+        </FormLabel>
+      )}
       {about !== undefined && (
         <DialogContentText id={aboutId} variant="body2">
           {about}
         </DialogContentText>
       )}
       <RadioGroup
-        aria-labelledby={labelId}
+        aria-labelledby={hideLabel ? undefined : labelId}
+        aria-label={hideLabel ? label : undefined}
         aria-describedby={about === undefined ? undefined : aboutId}
         value={value}
         onChange={(_, next) => onChange(next)}
@@ -330,7 +384,8 @@ function Questions({
   onChoose: (answers: MergeChoices['answers'], freed: Book | null) => void;
 }) {
   const headingId = useId();
-  const [shown, setShown] = useState(PAGE);
+  const words = useWords();
+  const { shown, list, more } = useShowMore<HTMLUListElement>();
   const { questions } = matches;
   /** The questions whose book looks like that of another question. */
   const alike = useMemo(() => {
@@ -349,7 +404,7 @@ function Questions({
       <Typography id={headingId} component="h3" sx={{ fontWeight: 'bold' }}>
         {tm('bookshelf_merge_questions', [questions.length])}
       </Typography>
-      <DialogContentText variant="body2">{tm('bookshelf_merge_questions_how')}</DialogContentText>
+      <DialogContentText variant="body2">{words.questionsHow}</DialogContentText>
       {questions.length > 1 && (
         <Stack
           direction="row"
@@ -372,9 +427,9 @@ function Questions({
           ))}
         </Stack>
       )}
-      <Stack component="ul" spacing={2} sx={{ listStyle: 'none', p: 0, mt: 2, mb: 0 }}>
+      <Stack component="ul" ref={list} spacing={2} sx={{ listStyle: 'none', p: 0, mt: 2, mb: 0 }}>
         {questions.slice(0, shown).map((question, i) => (
-          <li key={i}>
+          <li key={i} tabIndex={-1}>
             <SameBook
               question={question}
               number={alike[i] ? i + 1 : null}
@@ -388,7 +443,7 @@ function Questions({
         ))}
       </Stack>
       {questions.length > shown && (
-        <Button sx={{ mt: 1 }} onClick={() => setShown(shown + PAGE)}>
+        <Button sx={{ mt: 1 }} onClick={more}>
           {tm('bookshelf_merge_show_more', [questions.length - shown])}
         </Button>
       )}
@@ -408,6 +463,7 @@ function SameBook({
   mine: Book | null;
   onAnswer: (mine: Book | null) => void;
 }) {
+  const words = useWords();
   const details = candidates.map(detailsOf);
   const names = candidates.map((candidate, i) => `${nameOf(candidate)} (${details[i]!})`);
   /** Copies that all this does not tell apart: what they hold does, or at last their number. */
@@ -416,13 +472,13 @@ function SameBook({
   return (
     <Choice
       label={nameOf(book)}
-      about={tm('bookshelf_merge_in_backup', [
+      about={words.inOther(
         [
           detailsOf(book),
           ...(more || number !== null ? contentsOf(book) : []),
           ...(number === null ? [] : [`#${book.id ?? number}`]),
         ].join(', '),
-      ])}
+      )}
       value={mine === null ? 'separate' : String(candidates.indexOf(mine))}
       onChange={(value) => onAnswer(value === 'separate' ? null : candidates[Number(value)]!)}
       options={[

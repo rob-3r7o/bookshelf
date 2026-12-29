@@ -137,23 +137,39 @@ export const planOf = (
   now: number = Date.now(),
 ): MergePlan => planMerge(matches, choices, goals, now, coverDiffers);
 
+export interface MergeOptions extends RestoreOptions {
+  /**
+   * More that belongs in the same transaction, asked for under the library lock; it may throw, and
+   * then nothing is written. With it there is something to write even when the plan is empty.
+   */
+  within?: (plan: MergePlan) => Promise<readonly SqlStatement[]>;
+  /**
+   * Whether that transaction was written, asked when the database gave no answer. Needed when
+   * `within` may be all there is to write: that does not raise the content revision.
+   */
+  committed?: () => Promise<boolean>;
+  /** Asked last right before the transaction: after it nothing is written. */
+  signal?: AbortSignal;
+}
+
 /** What was prepared, with the reader's answers, all or nothing. */
 export async function mergeBackup(
   lib: Library,
   prepared: PreparedMerge,
   choices: MergeChoices,
-  opts: RestoreOptions = {},
+  opts: MergeOptions = {},
 ): Promise<MergeReport> {
   const plan = planOf(prepared, choices, lib.now?.());
+  const writes = !plan.empty || opts.within !== undefined;
   let addedWithVersions: readonly Book[] = [];
-  if (!plan.empty)
+  if (writes)
     addedWithVersions = await withLibraryLock(async () => {
       // Another tab: what the reader agreed to was about another library.
       if ((await contentRevision(lib.db)) !== prepared.revision)
         throw new BackupError('library-changed', 'The library changed since it was compared');
       return write(lib, prepared, plan, opts);
     });
-  if (!plan.empty) lib.events.emit({ kind: 'books' });
+  if (writes) lib.events.emit({ kind: 'books' });
   const goals = plan.goals.raw !== prepared.goals.mine;
   if (goals) lib.events.emit({ kind: 'challenges' });
   return {
@@ -182,8 +198,9 @@ async function write(
   lib: Library,
   { coverOf, goals, revision }: PreparedMerge,
   plan: MergePlan,
-  opts: RestoreOptions,
+  opts: MergeOptions,
 ): Promise<Book[]> {
+  const more = (await opts.within?.(plan)) ?? [];
   const copyName = opts.skipSafetyCopy ? null : newSafetyCopyName(lib.now?.());
   /** Undo our own file writes; anything left is removed at the next startup. */
   const discard = async () => {
@@ -233,21 +250,28 @@ async function write(
   );
   if (plan.goals.raw !== goals.mine) statements.push(saveChallengesStatement(plan.goals.raw));
   if (copyName !== null) statements.push(setSafetyCopyStatement(copyName));
+  for (const statement of more) statements.push(statement);
+  if (opts.signal?.aborted) {
+    await discard();
+    opts.signal.throwIfAborted();
+  }
   let ids: number[] | null = null;
   try {
     ids = (await lib.db.batch(statements)).lastInsertRowids;
   } catch (e) {
     // A rejected call does not prove that nothing was committed: the worker can die after the
-    // commit, before its reply. Every merge that is written raises the content revision.
-    const now = await contentRevision(lib.db).catch(() => null);
-    if (now === null)
+    // commit, before its reply. Every merge of a backup that is written raises the content revision.
+    const isCommitted =
+      opts.committed ?? (async () => (await contentRevision(lib.db)) !== revision);
+    const committed = await isCommitted().catch(() => null);
+    if (committed === null)
       throw new BackupError(
         'result-unknown',
         `The database stopped during the merge: ${e instanceof Error ? e.message : String(e)}`,
         [],
         { cause: e },
       );
-    if (now === revision) {
+    if (!committed) {
       const error = await notRestored(e);
       await discard();
       throw error;

@@ -99,9 +99,21 @@ export const layoutProblems = (page: Page): Promise<string[]> =>
       }
       return null;
     };
+    /** What of it can be seen: the rest is scrolled away, under the buttons of a dialog, say. */
+    const visibleBox = (el: Element) => {
+      const { left, right, top, bottom } = el.getBoundingClientRect();
+      const box = { left, right, top, bottom };
+      for (let a = el.parentElement; a && a !== document.body; a = a.parentElement) {
+        if (!/auto|scroll/.test(getComputedStyle(a).overflowY)) continue;
+        const clip = a.getBoundingClientRect();
+        box.top = Math.max(box.top, clip.top);
+        box.bottom = Math.min(box.bottom, clip.bottom);
+      }
+      return box;
+    };
     const items = controls
       .filter((el) => !el.matches('.MuiFormLabel-root'))
-      .map((el) => ({ el, box: el.getBoundingClientRect(), layer: floating(el) }));
+      .map((el) => ({ el, box: visibleBox(el), layer: floating(el) }));
     for (let i = 0; i < items.length; i++) {
       for (let j = i + 1; j < items.length; j++) {
         const a = items[i]!;

@@ -61,8 +61,13 @@ for (const key of [
   'src/core/helpers/backup/backup-import.ts',
   'src/core/helpers/backup/backup-export.ts',
 ]) {
-  assert(manifest[key]?.isDynamicEntry, key + ' must remain a chunk of its own');
-  assert(!initialKeys.has(key), key + ' loaded eagerly');
+  // Code that several chunks share has no entry under its source, only a file with its name.
+  const name = key.match(/([^/]+)\.tsx?$/)[1];
+  const chunk = manifest[key]?.isDynamicEntry
+    ? key
+    : Object.keys(manifest).find((k) => k.startsWith('_') && manifest[k].name === name);
+  assert(chunk, key + ' must remain a chunk of its own');
+  assert(!initialKeys.has(chunk), key + ' loaded eagerly');
 }
 
 const firstLoad = ['index.html', ...chunks.flatMap(({ file, css = [] }) => [file, ...css])];

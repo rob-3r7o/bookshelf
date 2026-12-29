@@ -9,6 +9,7 @@ import { ratingTexts } from '../../src/core/i18n/rating';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
+import { syncTexts } from '../../src/core/i18n/sync';
 import { allStringKeys, en, plural, setTexts, t, type StringKey } from '../../src/core/i18n/en';
 import { DartDateTime } from '../../src/model/dart-date-time';
 
@@ -45,6 +46,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
       ...Object.keys(mergeTexts),
+      ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
       ...Object.keys(account),
     ])
@@ -177,6 +179,7 @@ describe('t', () => {
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
       ...Object.keys(mergeTexts),
+      ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
       ...Object.keys(account),
     ];

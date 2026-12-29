@@ -10,7 +10,14 @@ import {
   PENDING_MS,
   WHO_COOKIE,
 } from '../../src/logic/account/account-device';
+import type { Library } from '../../src/core/helpers/backup/backup-general';
+import {
+  AppLibraryContext,
+  AppStoresContext,
+  type AppStores,
+} from '../../src/ui/app-shell/app-stores';
 import { SettingsAccountScreen } from '../../src/ui/settings-screen/settings-account-screen';
+import { stubLibrary, stubStores } from './helpers/app-harness';
 
 type Reply = [status: number, body: unknown] | 'offline' | 'html';
 
@@ -19,9 +26,13 @@ let server: Record<string, Reply[]>;
 let asked: { path: string; method: string; body: unknown }[];
 let go: ReturnType<typeof vi.fn<(address: string) => void>>;
 let cookies: string;
+let lib: Library;
+let stores: AppStores;
 
 beforeEach(() => {
   localStorage.clear();
+  lib = stubLibrary();
+  stores = stubStores(lib);
   server = { session: [[200, { accountId: null }]] };
   asked = [];
   go = vi.fn();
@@ -52,14 +63,16 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const show = () =>
-  render(
-    <StrictMode>
-      <MemoryRouter>
+const page = () => (
+  <MemoryRouter>
+    <AppLibraryContext.Provider value={lib}>
+      <AppStoresContext.Provider value={stores}>
         <SettingsAccountScreen go={go} />
-      </MemoryRouter>
-    </StrictMode>,
-  );
+      </AppStoresContext.Provider>
+    </AppLibraryContext.Provider>
+  </MemoryRouter>
+);
+const show = () => render(<StrictMode>{page()}</StrictMode>);
 
 const button = (name: string | RegExp) => screen.getByRole('button', { name });
 /** A click, with the answers it brings. */
@@ -360,11 +373,7 @@ describe('back from Google in the same browser', () => {
     cookies = `${WHO_COOKIE}=a1.K7QF.ann%40example.com`;
     server.session = ['offline', [200, { accountId: 'a1' }]];
     // Without the second run of StrictMode, which would take the second answer.
-    render(
-      <MemoryRouter>
-        <SettingsAccountScreen go={go} />
-      </MemoryRouter>,
-    );
+    render(page());
     await screen.findByText(/not available right now/);
     expect(cookies).not.toBe('');
     await press('Try again');

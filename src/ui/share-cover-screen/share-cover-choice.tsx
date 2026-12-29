@@ -123,14 +123,22 @@ function Row({
 /** Some of the books, and a button for more. */
 function BookRows({
   books,
+  query = '',
   label,
   onChoose,
 }: {
   books: readonly Book[];
+  /** Another one begins with the first rows again; a row that stays keeps the focus. */
+  query?: string;
   label: { 'aria-label': string } | { 'aria-labelledby': string };
   onChoose: (book: Book) => void;
 }) {
   const [limit, setLimit] = useState(FIRST_ROWS);
+  const [limitFor, setLimitFor] = useState(query);
+  if (limitFor !== query) {
+    setLimitFor(query);
+    setLimit(FIRST_ROWS);
+  }
   const list = useRef<HTMLUListElement>(null);
   // The button can go away when it is used; the first of the new books comes next.
   useEffect(() => {
@@ -347,8 +355,8 @@ export function ShareCoverChoice({
                 : t('bookshelf_book_count', [found.length])}
           </Typography>
           <BookRows
-            key={query}
             books={found}
+            query={query}
             label={{ 'aria-label': t('bookshelf_search_results') }}
             onChoose={(book) => open(paths.bookEdit(book.id!))}
           />
