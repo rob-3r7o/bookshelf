@@ -79,7 +79,8 @@ describe('Accent screen', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Teal' }));
     expect(theme.getState().primaryColor).toBe(0x009688);
     const field = screen.getByRole<HTMLInputElement>('textbox', { name: 'Color code' });
-    expect(field.value).toBe('#009688');
+    // The page may still be connecting to the store when it is first seen.
+    await waitFor(() => expect(field.value).toBe('#009688'));
 
     fireEvent.change(field, { target: { value: '12ab' } });
     expect(theme.getState().primaryColor).toBe(0x009688);
