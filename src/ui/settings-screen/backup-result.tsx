@@ -223,10 +223,13 @@ export function RestoreDone({ report, onClose }: { report: RestoreReport; onClos
 
 export function JobFailed({
   error,
+  text = backupErrorText(error),
   onClose,
   children,
 }: {
   error: unknown;
+  /** Another wording of the error. */
+  text?: string;
   onClose: () => void;
   /** What can be done about it. */
   children?: ReactNode;
@@ -241,7 +244,7 @@ export function JobFailed({
       sx={{ '& .MuiAlert-message': { minWidth: 0, flex: 1 } }}
     >
       <Lines>
-        <div>{backupErrorText(error)}</div>
+        <div>{text}</div>
         {entries.map((line) => (
           <div key={line}>{line}</div>
         ))}

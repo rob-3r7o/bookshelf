@@ -8,6 +8,7 @@ import {
   type BookType,
 } from '../core/constants/enums/enums';
 import { DartDateTime } from './dart-date-time';
+import { parseVersions, versionsToString, type OtherVersion } from './other-version';
 import { parseProgress, progressToString, type ProgressEntry } from './progress-entry';
 import { parseQuotes, quotesToString, type Quote } from './quote';
 import { Reading } from './reading';
@@ -44,14 +45,17 @@ export interface BookJSON {
   bs_series_number?: number;
   bs_progress?: string;
   bs_quotes?: string;
+  /** Web schema 8. */
+  bs_versions?: string;
 }
 
-/** The columns of web schema 7, in the order they are written. */
+/** The columns of web schemas 7 and 8, in the order they are written. */
 export const EXTRA_COLUMNS = [
   'bs_series',
   'bs_series_number',
   'bs_progress',
   'bs_quotes',
+  'bs_versions',
 ] as const satisfies readonly (keyof BookJSON)[];
 
 /** Tags are stored as one string joined by this separator. */
@@ -86,6 +90,7 @@ export interface BookInit {
   seriesNumber?: number | null;
   progress?: readonly ProgressEntry[];
   quotes?: readonly Quote[];
+  versions?: readonly OtherVersion[];
 }
 
 export class Book {
@@ -118,6 +123,8 @@ export class Book {
   seriesNumber: number | null;
   progress: readonly ProgressEntry[];
   quotes: readonly Quote[];
+  /** What a merged library said differently. */
+  versions: readonly OtherVersion[];
 
   constructor(init: BookInit) {
     this.id = init.id ?? null;
@@ -148,6 +155,7 @@ export class Book {
     this.seriesNumber = init.seriesNumber ?? null;
     this.progress = init.progress ?? [];
     this.quotes = init.quotes ?? [];
+    this.versions = init.versions ?? [];
   }
 
   static empty(
@@ -207,6 +215,7 @@ export class Book {
       seriesNumber: seriesNumberOrNull(json.bs_series_number),
       progress: parseProgress(json.bs_progress),
       quotes: parseQuotes(json.bs_quotes),
+      versions: parseVersions(json.bs_versions),
     });
   }
 
@@ -244,10 +253,12 @@ export class Book {
     if (progress !== null) json.bs_progress = progress;
     const quotes = quotesToString(this.quotes);
     if (quotes !== null) json.bs_quotes = quotes;
+    const versions = versionsToString(this.versions);
+    if (versions !== null) json.bs_versions = versions;
     return json;
   }
 
-  /** `toJSON()` with every column of web schema 7, null when empty: an update must clear them. */
+  /** `toJSON()` with every column of web schemas 7 and 8, null when empty: an update must clear them. */
   toRow(): Record<string, string | number | null> {
     const none = Object.fromEntries(EXTRA_COLUMNS.map((column) => [column, null]));
     return { ...none, ...this.toJSON() };
@@ -291,6 +302,7 @@ export class Book {
       seriesNumber: this.seriesNumber,
       progress: this.progress,
       quotes: this.quotes,
+      versions: this.versions,
     };
   }
 }

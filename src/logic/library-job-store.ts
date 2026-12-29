@@ -5,21 +5,30 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { backupFileName, type Library } from '../core/helpers/backup/backup-general';
 import type { ExportReport } from '../core/helpers/backup/backup-export';
 import type { RestoreReport } from '../core/helpers/backup/backup-import';
+import type { MergeReport, PreparedMerge } from '../core/helpers/backup/backup-merge';
+import type { MergeChoices } from '../core/helpers/merge/merge-library';
 import type { SkippedRow } from '../core/helpers/backup/csv-import-common';
 import type { Book } from '../model/book';
 import { contentRevision } from '../resources/content-revision';
 import { Repository } from '../resources/repository';
 import type { BackupReminderState } from './backup-reminder-store';
 
-export type JobKind = 'backup' | 'csv-export' | 'restore' | 'csv-import' | 'undo-import';
+export type JobKind = 'backup' | 'csv-export' | 'restore' | 'merge' | 'csv-import' | 'undo-import';
 
 /** What a restore reads; a `File` is only a handle, so keeping it costs nothing. */
 export type RestoreSource = { from: 'file'; file: File } | { from: 'safety-copy' };
+
+/** A merge as the reader agreed to it. */
+export interface MergeRequest {
+  prepared: PreparedMerge;
+  choices: MergeChoices;
+}
 
 export type JobResult =
   | { kind: 'backup'; name: string; report: ExportReport }
   | { kind: 'csv-export'; name: string }
   | { kind: 'restore'; from: 'file' | 'safety-copy'; report: RestoreReport }
+  | { kind: 'merge'; report: MergeReport }
   | {
       kind: 'csv-import';
       ids: readonly number[];
@@ -34,11 +43,12 @@ export type JobResult =
 export type JobReport =
   | ({ status: 'done' } & JobResult)
   /** `error` is a `BackupError` with a code, or anything else: a generic text. */
-  | { status: 'failed'; kind: Exclude<JobKind, 'restore'>; error: unknown }
+  | { status: 'failed'; kind: Exclude<JobKind, 'restore' | 'merge'>; error: unknown }
   /** `source`: to offer the same restore again without a safety copy. */
-  | { status: 'failed'; kind: 'restore'; error: unknown; source: RestoreSource };
+  | { status: 'failed'; kind: 'restore'; error: unknown; source: RestoreSource }
+  | { status: 'failed'; kind: 'merge'; error: unknown; request: MergeRequest };
 
-/** A finished backup or CSV file, kept in memory until the screen is left, or a build or restore starts. */
+/** A finished backup or CSV file, kept in memory until the screen is left, or a build, restore or merge starts. */
 export interface ReadyFile {
   kind: 'backup' | 'csv-export';
   name: string;
@@ -50,7 +60,7 @@ export interface ReadyFile {
   revision?: number;
 }
 
-/** A running restore must not look finished: with the page closed now, it might not happen. */
+/** A running restore or merge must not look finished: with the page closed now, it might not happen. */
 export interface UnloadTarget {
   addEventListener(type: 'beforeunload', listener: (e: Event) => void): void;
   removeEventListener(type: 'beforeunload', listener: (e: Event) => void): void;
@@ -65,6 +75,7 @@ export interface LibraryJobState {
   buildBackup(): Promise<boolean>;
   buildCsv(): Promise<boolean>;
   restore(source: RestoreSource, opts?: { skipSafetyCopy?: boolean }): Promise<boolean>;
+  merge(request: MergeRequest, opts?: { skipSafetyCopy?: boolean }): Promise<boolean>;
   importBooks(
     books: Book[],
     opts: { skipPresent: boolean; skipped: readonly SkippedRow[] },
@@ -84,6 +95,8 @@ const fileOf = (bytes: Uint8Array, name: string, type: string) =>
   new File([bytes as Uint8Array<ArrayBuffer>], name, { type });
 
 const BUILDS: readonly JobKind[] = ['backup', 'csv-export'];
+/** These hold a whole backup, and must not be cut off. */
+const WHOLE: readonly JobKind[] = ['restore', 'merge'];
 
 export function createLibraryJobStore(
   lib: Library,
@@ -106,9 +119,9 @@ export function createLibraryJobStore(
       if (current !== null) return false;
       const token = (current = new AbortController());
       // A new build replaces the file; a restore needs the memory (a backup can be 180 MB).
-      const dropped = BUILDS.includes(kind) || kind === 'restore' ? { file: null } : {};
+      const dropped = BUILDS.includes(kind) || WHOLE.includes(kind) ? { file: null } : {};
       set({ job: { kind }, report: null, ...dropped });
-      if (kind === 'restore') unloadTarget?.addEventListener('beforeunload', warnBeforeClosing);
+      if (WHOLE.includes(kind)) unloadTarget?.addEventListener('beforeunload', warnBeforeClosing);
       let end: Partial<LibraryJobState>;
       try {
         const { result, file } = await work(token.signal);
@@ -117,7 +130,7 @@ export function createLibraryJobStore(
         if (current === token) console.warn(`Library job failed: ${kind}`, error);
         end = { report: failed(error) };
       } finally {
-        if (kind === 'restore')
+        if (WHOLE.includes(kind))
           unloadTarget?.removeEventListener('beforeunload', warnBeforeClosing);
       }
       if (current !== token) return false;
@@ -127,7 +140,7 @@ export function createLibraryJobStore(
     }
 
     const runOther = (
-      kind: Exclude<JobKind, 'restore'>,
+      kind: Exclude<JobKind, 'restore' | 'merge'>,
       work: (signal: AbortSignal) => Promise<{ result: JobResult; file?: ReadyFile }>,
     ) => run(kind, work, (error) => ({ status: 'failed', kind, error }));
 
@@ -188,6 +201,16 @@ export function createLibraryJobStore(
             return { result: { kind: 'restore', from: source.from, report } };
           },
           (error) => ({ status: 'failed', kind: 'restore', error, source }),
+        ),
+      merge: (request, opts = {}) =>
+        run(
+          'merge',
+          async () => {
+            const { mergeBackup } = await import('../core/helpers/backup/backup-merge');
+            const report = await mergeBackup(lib, request.prepared, request.choices, opts);
+            return { result: { kind: 'merge', report } };
+          },
+          (error) => ({ status: 'failed', kind: 'merge', error, request }),
         ),
       importBooks: (books, { skipPresent, skipped }) =>
         runOther('csv-import', async () => {

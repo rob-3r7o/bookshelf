@@ -366,6 +366,10 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_creating_backup: 'Creando la copia de seguridad…',
   bookshelf_exporting_csv: 'Creando el archivo CSV…',
   bookshelf_restoring: 'Restaurando. No cierres esta página.',
+  bookshelf_merging: 'Combinando. No cierres esta página.',
+  bookshelf_merged: 'Copia de seguridad combinada',
+  bookshelf_merge_failed:
+    'No se ha podido combinar. La página de copias de seguridad explica por qué.',
   bookshelf_reading_file: 'Leyendo el archivo…',
   bookshelf_importing: 'Importando. No cierres esta página.',
   bookshelf_backup_created:
@@ -400,7 +404,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_restore_without_copy_warning: 'No podrás recuperar tu biblioteca actual.',
   bookshelf_safety_copy: 'Copia previa',
   bookshelf_safety_copy_description:
-    'Tu biblioteca tal como estaba antes de una restauración, guardada el {}. Solo se conserva en este navegador.',
+    'Tu biblioteca tal como estaba antes de la última restauración o combinación, guardada el {}. Solo se conserva en este navegador.',
   bookshelf_download_safety_copy: 'Descargar copia previa',
   bookshelf_restore_safety_copy: 'Restaurar copia previa',
   bookshelf_restore_missing_covers: 'Portadas que faltan en el archivo: {}',
@@ -808,6 +812,67 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_rating_reset_choice: 'Restablecer la valoración elegida',
   bookshelf_rating_wrong: 'Escribe una valoración de 0,1 a 5, con un decimal como máximo.',
   bookshelf_rating_previous: 'Valoración anterior: {}. Si la omites, se mantiene.',
+  // Merging a backup, and a book's other versions (merge.ts).
+  bookshelf_merge_action: 'Combinar',
+  bookshelf_merge_hint:
+    'O combina: se añade de la copia lo que aquí falta y no se elimina nada. Antes ves qué va a cambiar.',
+  bookshelf_merge_title: 'Combinar la copia de seguridad',
+  bookshelf_merge_nothing: 'Tu biblioteca ya tiene todo lo que hay en esta copia de seguridad.',
+  bookshelf_merge_new: 'Libros nuevos: {}',
+  bookshelf_merge_new_trashed: 'De ellos, ya en la papelera en la copia: {}',
+  bookshelf_merge_gained: 'Libros a los que se añade algo: {}',
+  bookshelf_merge_two_versions: 'Libros distintos en la copia: {}',
+  bookshelf_merge_two_versions_how:
+    'Se muestra la versión modificada en último lugar. La otra queda en la página del libro, donde puedes elegirla.',
+  bookshelf_merge_equal: 'Libros a los que no les falta nada: {}',
+  bookshelf_merge_other_covers: 'Portadas de la copia que son distintas y no se toman: {}',
+  bookshelf_merge_in_trash: 'Libros de la copia que tienes en la papelera y se quedan allí: {}',
+  bookshelf_merge_goals_added: 'Objetivos de lectura añadidos para: {}',
+  bookshelf_merge_goals_question: 'Objetivos de lectura distintos',
+  bookshelf_merge_goals_mine: 'Conservar los míos: {}',
+  bookshelf_merge_goals_theirs: 'Usar los de la copia: {}',
+  bookshelf_merge_settings_stay: 'Los ajustes de la aplicación no cambian.',
+  bookshelf_merge_copy: 'Antes se guarda tu biblioteca actual como copia previa.',
+  bookshelf_merge_questions: '¿El mismo libro u otro ejemplar? Libros por revisar: {}',
+  bookshelf_merge_questions_how:
+    'Estos libros de la copia se parecen a libros que ya tienes. Un libro aparte se añade junto al tuyo.',
+  bookshelf_merge_all: 'Para todos',
+  bookshelf_merge_all_same: 'El mismo libro',
+  bookshelf_merge_all_separate: 'Libros aparte',
+  bookshelf_merge_all_suggested: 'Como se sugiere',
+  bookshelf_merge_in_backup: 'En la copia: {}',
+  bookshelf_merge_same_as: 'El mismo libro que: {}',
+  bookshelf_merge_separate: 'Libro aparte',
+  bookshelf_merge_added_on: 'añadido el {}',
+  bookshelf_merge_freed: 'Ahora es un libro aparte: {}',
+  bookshelf_merge_show_more: 'Mostrar más ({})',
+  bookshelf_merge_changed: 'Libros modificados: {}',
+  bookshelf_merge_other_versions: 'Libros con otras versiones: {}',
+  bookshelf_merge_goals_changed: 'Objetivos de lectura: añadidos de la copia.',
+  bookshelf_merge_without_copy: 'Combinar sin copia',
+  bookshelf_merge_error_safety_copy:
+    'No se ha podido guardar una copia previa de tu biblioteca actual, así que no se ha combinado nada.',
+  bookshelf_merge_error_write:
+    'No se ha podido guardar la biblioteca combinada. Tu biblioteca no ha cambiado.',
+  bookshelf_merge_error_unknown:
+    'La aplicación ha perdido el contacto con su almacenamiento, así que puede que la combinación se haya completado o no. Recarga la página y vuelve a combinar la copia: lo que ya está no se añade dos veces.',
+  bookshelf_merge_error_changed:
+    'Tu biblioteca ha cambiado mientras mirabas la vista previa, así que no se ha combinado nada. Vuelve a elegir la copia de seguridad.',
+  bookshelf_merge_error_entries:
+    'Libros de esta copia que no se pueden leer: {}. No se ha combinado nada y tu biblioteca no ha cambiado.',
+  bookshelf_version_title: 'Otras versiones',
+  bookshelf_version_how:
+    'Una copia de seguridad combinada decía otra cosa. Tu libro muestra la versión modificada en último lugar.',
+  bookshelf_version_changed: 'de un libro modificado el {}',
+  bookshelf_version_use: 'Usar esta versión',
+  bookshelf_version_used: 'Versión cambiada',
+  bookshelf_version_delete: 'Eliminar esta versión',
+  bookshelf_version_deleted: 'Versión eliminada',
+  bookshelf_version_subtitle: 'Subtítulo',
+  bookshelf_version_status: 'Estado',
+  bookshelf_version_readings: 'Lecturas',
+  bookshelf_version_favourite: 'Favorito',
+  bookshelf_version_cover: 'Portada',
   // The account and the privacy page (account.ts); the two first are the tiles that lead there.
   bookshelf_account: 'Cuenta',
   bookshelf_privacy: 'Privacidad',

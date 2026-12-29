@@ -7,6 +7,7 @@ import { coverSearch } from '../../src/core/i18n/cover-search';
 import { account } from '../../src/core/i18n/account';
 import { discover } from '../../src/core/i18n/discover';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
 import { en, plural, setTexts, t, type Texts } from '../../src/core/i18n/en';
@@ -51,6 +52,7 @@ describe('language files', () => {
       ...coverSearch,
       ...shareCover,
       ...saveFileTexts,
+      ...mergeTexts,
       ...ratingTexts,
       ...account,
     };
@@ -159,6 +161,7 @@ describe("Bookshelf's own texts", () => {
         ...coverSearch,
         ...shareCover,
         ...saveFileTexts,
+        ...mergeTexts,
         ...ratingTexts,
         ...account,
       }).filter(([key]) => key.startsWith('bookshelf_'));

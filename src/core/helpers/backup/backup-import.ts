@@ -165,11 +165,13 @@ export function* splitBookEntries(bytes: Uint8Array): Generator<Uint8Array> {
  * The book entries of a `books.backup` file (v4 and v5), validated as a whole: any unreadable
  * entry throws `UnreadableEntriesError` (contract 7). `coverOf` returns the entry's cover bytes,
  * `null` for no cover, or `'missing'` when the entry claims a cover the archive lacks; it may
- * throw to mark the entry unreadable. Yields between entries (see in-slices.ts).
+ * throw to mark the entry unreadable. `clock`: the date of a book that has none. Yields between
+ * entries (see in-slices.ts).
  */
 export function* parseBookEntries(
   bytes: Uint8Array,
   coverOf: (book: Book, json: Record<string, unknown>) => Uint8Array | null | 'missing',
+  clock?: () => number,
 ): Generator<void, ParsedBackup> {
   const parsed: ParsedBackup = {
     books: [],
@@ -196,7 +198,7 @@ export function* parseBookEntries(
       if (typeof json !== 'object' || json === null || Array.isArray(json)) {
         throw new Error('not a JSON object');
       }
-      book = Book.fromJSON(json as Record<string, unknown>);
+      book = Book.fromJSON(json as Record<string, unknown>, clock);
       cover = coverOf(book, json as Record<string, unknown>);
     } catch (e) {
       parsed.skipped.push(unreadableEntry(index, e));
@@ -265,7 +267,7 @@ function parseSettingsFile(files: ZipFiles): Readonly<Record<string, unknown>> |
 }
 
 /** Parse and validate the files of a v5 archive. Throws `BackupError`. */
-function* parseBackupFiles(files: ZipFiles): Generator<void, ParsedBackup> {
+function* parseBackupFiles(files: ZipFiles, clock?: () => number): Generator<void, ParsedBackup> {
   const infoBytes = files[INFO_FILE];
   const version = parseInfoVersion(infoBytes ? strFromU8(infoBytes) : undefined);
   if (version !== BACKUP_VERSION) {
@@ -281,11 +283,15 @@ function* parseBackupFiles(files: ZipFiles): Generator<void, ParsedBackup> {
   const booksBytes = files[BOOKS_FILE];
   if (!booksBytes) throw new BackupError('books-missing', 'This backup has no books.backup file.');
 
-  const parsed = yield* parseBookEntries(booksBytes, (book) => {
-    if (!book.hasCover) return null;
-    const cover = book.id !== null ? files[coverFileName(book.id)] : undefined;
-    return cover && cover.length > 0 ? cover : 'missing';
-  });
+  const parsed = yield* parseBookEntries(
+    booksBytes,
+    (book) => {
+      if (!book.hasCover) return null;
+      const cover = book.id !== null ? files[coverFileName(book.id)] : undefined;
+      return cover && cover.length > 0 ? cover : 'missing';
+    },
+    clock,
+  );
 
   parsed.challenges = parseChallengesFile(files);
   parsed.settings = parseSettingsFile(files);
@@ -330,30 +336,38 @@ export function restoreBackup(
   );
 }
 
-/**
- * Restore a backup file the way Openreads on Android picks the format: a name containing
- * `Openreads-4-` is v4, `openreads_3_` is v3, anything else must be v5 (info.txt). A picked file
- * is best passed as the `Blob` it is: only the zip worker then reads it into memory.
- */
-export async function restoreBackupFile(
-  lib: Library,
-  file: { name: string; bytes: Uint8Array | Blob },
-  opts: RestoreOptions = {},
-): Promise<RestoreReport> {
-  const v4 = file.name.includes('Openreads-4-');
-  if (!v4 && !file.name.includes('openreads_3_')) return restoreBackup(lib, file.bytes, opts);
-  const legacy = await import('./backup-import-legacy');
-  return restoreParsed(
-    lib,
-    async () => {
-      const files = await unzipBackup(file.bytes, LEGACY_LIMITS);
-      return v4
-        ? runInSlices(legacy.parseBackupV4Files(files))
-        : legacy.parseBackupV3Files(lib, files, lib.now);
-    },
-    opts,
-  );
+/** A picked backup file. Best passed as the `Blob` it is: only the zip worker then reads it into memory. */
+export interface BackupFile {
+  name: string;
+  bytes: Uint8Array | Blob;
 }
+
+/**
+ * Reads a backup file the way Openreads on Android picks the format: a name containing
+ * `Openreads-4-` is v4, `openreads_3_` is v3, anything else must be v5 (info.txt). `clock`: the date
+ * of the books that have none.
+ */
+export async function readBackupFile(
+  lib: Library,
+  { name, bytes }: BackupFile,
+  clock?: () => number,
+): Promise<ParsedBackup> {
+  const v4 = name.includes('Openreads-4-');
+  if (!v4 && !name.includes('openreads_3_'))
+    return runInSlices(parseBackupFiles(await unzipBackup(bytes), clock));
+  const legacy = await import('./backup-import-legacy');
+  const files = await unzipBackup(bytes, LEGACY_LIMITS);
+  return v4
+    ? runInSlices(legacy.parseBackupV4Files(files, clock))
+    : legacy.parseBackupV3Files(lib, files, clock ?? lib.now);
+}
+
+/** Replace the whole library with a backup file's content, of any format. */
+export const restoreBackupFile = (
+  lib: Library,
+  file: BackupFile,
+  opts: RestoreOptions = {},
+): Promise<RestoreReport> => restoreParsed(lib, () => readBackupFile(lib, file), opts);
 
 /**
  * Ids for books without one, as Dart's inserts after `removeAllBooks` would get them: SQLite's
@@ -406,7 +420,7 @@ async function restoreParsed(
 const FULL_BELOW_BYTES = 20 * 1024 ** 2;
 
 /** The library is unchanged: why the new one could not be written. */
-async function notRestored(e: unknown): Promise<BackupError> {
+export async function notRestored(e: unknown): Promise<BackupError> {
   if (e instanceof BackupError) return e;
   const message = e instanceof Error ? e.message : String(e);
   let full =

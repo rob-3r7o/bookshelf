@@ -12,6 +12,7 @@ import type { AccountTexts } from './account';
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
 import type { RatingTexts } from './rating';
+import type { MergeTexts } from './merge';
 import type { SaveFileTexts } from './save-file';
 import type { ShareCoverTexts } from './share-cover';
 
@@ -660,6 +661,10 @@ export const en = {
   bookshelf_creating_backup: 'Creating the backup…',
   bookshelf_exporting_csv: 'Creating the CSV file…',
   bookshelf_restoring: 'Restoring. Keep this page open.',
+  // Merging a backup; the other texts of it are in merge.ts.
+  bookshelf_merging: 'Merging. Keep this page open.',
+  bookshelf_merged: 'Backup merged',
+  bookshelf_merge_failed: 'Merging did not work. The backup page says why.',
   bookshelf_reading_file: 'Reading the file…',
   bookshelf_importing: 'Importing. Keep this page open.',
   // The ready file. Browsers do not say whether it was really kept.
@@ -683,7 +688,7 @@ export const en = {
   bookshelf_restore_without_copy_warning: 'You will not be able to get your current library back.',
   bookshelf_safety_copy: 'Safety copy',
   bookshelf_safety_copy_description:
-    'Your library as it was before a restore, saved on {}. It is kept only in this browser.',
+    'Your library as it was before the last restore or merge, saved on {}. It is kept only in this browser.',
   bookshelf_download_safety_copy: 'Download safety copy',
   bookshelf_restore_safety_copy: 'Restore safety copy',
   bookshelf_restore_missing_covers: 'Covers missing from the file: {}',
@@ -884,7 +889,9 @@ export type BookshelfTexts = {
   readonly [K in keyof CoverSearchTexts]: string;
 } & { readonly [K in keyof ShareCoverTexts]: string } & {
   readonly [K in keyof SaveFileTexts]: string;
-} & { readonly [K in keyof RatingTexts]: string } & {
+} & { readonly [K in keyof MergeTexts]: string } & {
+  readonly [K in keyof RatingTexts]: string;
+} & {
   readonly [K in keyof AccountTexts]: string;
 } & Texts;
 

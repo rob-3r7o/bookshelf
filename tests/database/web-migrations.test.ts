@@ -99,3 +99,29 @@ describe('web migration 2 on a schema-1 database that already has the guard', ()
     expect(() => db.exec("INSERT INTO booksTable (title) VALUES ('a@@@@@b')")).toThrow(/@@@@@/);
   });
 });
+
+describe('web migration 8: other versions', () => {
+  it('adds the column to a library of schema 7, which counts and guards it like the others', async () => {
+    const db = await memoryDb();
+    open(db);
+    // As schema 7 left it.
+    for (const { name } of db.select("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+      if (/book/i.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
+    db.exec('ALTER TABLE booksTable DROP COLUMN bs_versions');
+    db.exec("INSERT INTO booksTable (id, title) VALUES (1, 'kept')");
+    db.exec("UPDATE web_meta SET value = '6' WHERE key = 'web_schema_version'");
+    open(db);
+    expect(getWebSchemaVersion(db)).toBe(WEB_SCHEMA_VERSION);
+    expect(db.select('SELECT title, bs_versions FROM booksTable')).toEqual([
+      { title: 'kept', bs_versions: null },
+    ]);
+    const revision = () =>
+      Number(db.select("SELECT value FROM web_meta WHERE key = 'content_revision'")[0]!.value);
+    const before = revision();
+    db.exec("UPDATE booksTable SET bs_versions = '[]' WHERE id = 1");
+    expect(revision()).toBe(before + 1);
+    expect(() => db.exec("UPDATE booksTable SET bs_versions = 'a@@@@@b' WHERE id = 1")).toThrow(
+      /@@@@@/,
+    );
+  });
+});

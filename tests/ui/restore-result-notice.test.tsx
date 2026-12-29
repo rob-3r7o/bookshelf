@@ -69,3 +69,20 @@ describe('the end of a restore', () => {
     expect(screen.queryByRole('dialog')).toBeNull();
   });
 });
+
+it('the end of a merge is a message on another screen, and only the report on the backup page', async () => {
+  const failed = { status: 'failed', kind: 'merge', error: new Error('x') } as unknown as JobReport;
+  const ends = (app: ReturnType<typeof renderRoutes>, report: JobReport) => {
+    act(() => app.stores.jobs.setState({ job: { kind: 'merge' }, report: null }));
+    act(() => app.stores.jobs.setState({ job: null, report }));
+  };
+  const app = renderRoutes(['/trash']);
+  ends(app, failed);
+  expect(await screen.findByText('Merging did not work. The backup page says why.')).toBeTruthy();
+  cleanup();
+  const page = renderRoutes(['/settings/backup']);
+  await screen.findByRole('heading', { level: 1 });
+  ends(page, failed);
+  expect(await screen.findByTestId('job-error')).toBeTruthy();
+  expect(screen.queryByText('Merging did not work. The backup page says why.')).toBeNull();
+});

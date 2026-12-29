@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { withLibraryLock } from '../../src/core/helpers/backup/backup-general';
 import { parseBackup } from '../../src/core/helpers/backup/backup-import';
+import { prepareMerge } from '../../src/core/helpers/backup/backup-merge';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import {
   BACKUP_MAX_AGE_MS,
@@ -151,6 +152,41 @@ describe('library jobs', () => {
     expect(closingIsWarned()).toBe(false);
     expect((await repo.getAllBooks()).map((b) => b.id)).toEqual([5]);
     expect(jobs.getState().report).toMatchObject({ kind: 'restore', from: 'file' });
+  });
+
+  it('a merge: warns before closing while it runs, drops a ready file; a failure can go on without a copy', async () => {
+    const { jobs, lib, repo, closingIsWarned } = await setup();
+    const prepared = await prepareMerge(lib, { name: 'mine.backup', bytes: pickedFile(9) });
+    const request = {
+      prepared,
+      choices: { answers: prepared.matches.suggested, goals: 'mine' as const },
+    };
+    await jobs.getState().buildCsv();
+    lib.safetyCopies.beforeWrite = () => {
+      throw new Error('full');
+    };
+    const release = await holdLock();
+    const merging = jobs.getState().merge(request);
+    expect(jobs.getState()).toMatchObject({ job: { kind: 'merge' }, file: null });
+    expect(closingIsWarned()).toBe(true);
+    jobs.getState().leaveScreen();
+    expect(jobs.getState().job).toEqual({ kind: 'merge' });
+    await release();
+    expect(await merging).toBe(false);
+    expect(closingIsWarned()).toBe(false);
+    expect(jobs.getState().report).toMatchObject({
+      status: 'failed',
+      kind: 'merge',
+      error: { code: 'safety-copy-failed' },
+      request,
+    });
+    expect(await jobs.getState().merge(request, { skipSafetyCopy: true })).toBe(true);
+    expect(jobs.getState().report).toMatchObject({
+      status: 'done',
+      kind: 'merge',
+      report: { added: 1, changed: 0 },
+    });
+    expect(await repo.getAllBooks()).toHaveLength(2);
   });
 
   it('a failure is a report with the error; the next job clears it', async () => {

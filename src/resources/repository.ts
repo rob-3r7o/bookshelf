@@ -374,8 +374,8 @@ export class Repository {
   /**
    * The conflict dialog's explicit "Overwrite": save without the revision check, returning the
    * revision this write produced — read under the same lock, so it can't belong to a later write —
-   * and the book as it was saved: progress and quotes stay as stored, since the form does not show
-   * them and its user cannot know that they changed.
+   * and the book as it was saved: progress, quotes and other versions stay as stored, since the form
+   * does not show them and its user cannot know that they changed.
    */
   overwriteBook = async (
     input: Book,
@@ -390,7 +390,11 @@ export class Repository {
     await withLibraryLock(async () => {
       const stored = await this.dbController.getBook(id);
       if (stored === null) return;
-      const book = draft.copyWith({ progress: stored.progress, quotes: stored.quotes });
+      const book = draft.copyWith({
+        progress: stored.progress,
+        quotes: stored.quotes,
+        versions: stored.versions,
+      });
       await this.lib.db.batch([
         updateBookStatement(book, keepsHash(cover)),
         ...(await this.coverStatements(id, cover)),
