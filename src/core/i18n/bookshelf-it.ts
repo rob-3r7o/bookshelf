@@ -366,6 +366,9 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_creating_backup: 'Creazione del backup…',
   bookshelf_exporting_csv: 'Creazione del file CSV…',
   bookshelf_restoring: 'Ripristino in corso. Tieni aperta questa pagina.',
+  bookshelf_merging: 'Unione in corso. Tieni aperta questa pagina.',
+  bookshelf_merged: 'Backup unito',
+  bookshelf_merge_failed: "L'unione non è riuscita. La pagina del backup spiega perché.",
   bookshelf_reading_file: 'Lettura del file…',
   bookshelf_importing: 'Importazione in corso. Tieni aperta questa pagina.',
   bookshelf_backup_created:
@@ -399,7 +402,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_restore_without_copy_warning: 'Non potrai recuperare i libri che hai adesso.',
   bookshelf_safety_copy: 'Copia di sicurezza',
   bookshelf_safety_copy_description:
-    "I tuoi libri com'erano prima di un ripristino, salvati in data {}. La copia è solo in questo browser.",
+    "I tuoi libri com'erano prima dell'ultimo ripristino o dell'ultima unione, salvati in data {}. La copia è solo in questo browser.",
   bookshelf_download_safety_copy: 'Scarica la copia di sicurezza',
   bookshelf_restore_safety_copy: 'Ripristina la copia di sicurezza',
   bookshelf_restore_missing_covers: 'Copertine che mancano nel file: {}',
@@ -910,4 +913,63 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_privacy_contact:
     'Domande e richieste vanno nella pagina delle segnalazioni (issues) del progetto su GitHub. È pubblica: non scrivervi nulla di privato.',
   bookshelf_privacy_contact_link: 'Segnalazioni di Bookshelf su GitHub',
+  // Merging a backup, and a book's other versions (merge.ts).
+  bookshelf_merge_action: 'Unisci',
+  bookshelf_merge_hint:
+    'Oppure unisci: dal backup si aggiunge quello che qui manca e non si elimina nulla. Prima vedi che cosa cambia.',
+  bookshelf_merge_title: 'Unisci il backup',
+  bookshelf_merge_nothing: "Hai già tutto quello che c'è in questo backup.",
+  bookshelf_merge_new: 'Libri nuovi: {}',
+  bookshelf_merge_new_trashed: 'Di questi, già nel cestino nel backup: {}',
+  bookshelf_merge_gained: 'Libri a cui si aggiunge qualcosa: {}',
+  bookshelf_merge_two_versions: 'Libri diversi dal backup: {}',
+  bookshelf_merge_two_versions_how:
+    "Si vede la versione modificata per ultima. L'altra resta nella pagina del libro, dove puoi sceglierla.",
+  bookshelf_merge_equal: 'Libri a cui non manca nulla: {}',
+  bookshelf_merge_other_covers: 'Copertine del backup che sono diverse e non vengono prese: {}',
+  bookshelf_merge_in_trash: 'Libri del backup che da te sono nel cestino e ci restano: {}',
+  bookshelf_merge_goals_added: 'Obiettivi di lettura aggiunti per: {}',
+  bookshelf_merge_goals_question: 'Obiettivi di lettura diversi',
+  bookshelf_merge_goals_mine: 'Tieni i miei: {}',
+  bookshelf_merge_goals_theirs: 'Prendi quelli del backup: {}',
+  bookshelf_merge_settings_stay: "Le impostazioni dell'app restano come sono.",
+  bookshelf_merge_copy: 'Prima si salvano i tuoi libri di adesso come copia di sicurezza.',
+  bookshelf_merge_questions: "Lo stesso libro o un'altra copia? Libri da controllare: {}",
+  bookshelf_merge_questions_how:
+    'Questi libri del backup somigliano a libri che hai già. Un libro separato si aggiunge accanto al tuo.',
+  bookshelf_merge_all: 'Per tutti',
+  bookshelf_merge_all_same: 'Stesso libro',
+  bookshelf_merge_all_separate: 'Libri separati',
+  bookshelf_merge_all_suggested: 'Come suggerito',
+  bookshelf_merge_in_backup: 'Nel backup: {}',
+  bookshelf_merge_same_as: 'Stesso libro di: {}',
+  bookshelf_merge_separate: 'Libro separato',
+  bookshelf_merge_added_on: 'aggiunto il {}',
+  bookshelf_merge_freed: 'Ora è un libro separato: {}',
+  bookshelf_merge_show_more: 'Mostra altri ({})',
+  bookshelf_merge_changed: 'Libri modificati: {}',
+  bookshelf_merge_goals_changed: 'Obiettivi di lettura: aggiunti dal backup.',
+  bookshelf_merge_without_copy: 'Unisci senza copia',
+  bookshelf_merge_error_safety_copy:
+    'Impossibile salvare una copia di sicurezza dei tuoi libri attuali, quindi non è stato unito nulla.',
+  bookshelf_merge_error_write: 'Impossibile salvare i libri uniti. I tuoi libri non sono cambiati.',
+  bookshelf_merge_error_unknown:
+    "L'app ha perso il contatto con il suo archivio, quindi l'unione potrebbe essere riuscita oppure no. Ricarica la pagina e unisci di nuovo il backup: quello che c'è già non si aggiunge due volte.",
+  bookshelf_merge_error_changed:
+    "I tuoi libri sono cambiati mentre guardavi l'anteprima, quindi non è stato unito nulla. Scegli di nuovo il backup.",
+  bookshelf_merge_error_entries:
+    'Libri di questo backup che non si possono leggere: {}. Non è stato unito nulla e i tuoi libri non sono cambiati.',
+  bookshelf_version_title: 'Altre versioni',
+  bookshelf_version_how:
+    'Un backup unito diceva questo in modo diverso. Il libro mostra la versione modificata per ultima.',
+  bookshelf_version_changed: 'da un libro modificato il {}',
+  bookshelf_version_use: 'Usa questa versione',
+  bookshelf_version_used: 'Versione cambiata',
+  bookshelf_version_delete: 'Elimina questa versione',
+  bookshelf_version_deleted: 'Versione eliminata',
+  bookshelf_version_subtitle: 'Sottotitolo',
+  bookshelf_version_status: 'Stato',
+  bookshelf_version_readings: 'Letture',
+  bookshelf_version_favourite: 'Preferito',
+  bookshelf_version_cover: 'Copertina',
 };

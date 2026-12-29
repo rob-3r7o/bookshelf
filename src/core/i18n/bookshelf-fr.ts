@@ -371,6 +371,10 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_creating_backup: 'Création de la sauvegarde…',
   bookshelf_exporting_csv: 'Création du fichier CSV…',
   bookshelf_restoring: 'Restauration en cours. Gardez cette page ouverte.',
+  bookshelf_merging: 'Fusion en cours. Gardez cette page ouverte.',
+  bookshelf_merged: 'Sauvegarde fusionnée',
+  bookshelf_merge_failed:
+    "La fusion n'a pas fonctionné. La page des sauvegardes explique pourquoi.",
   bookshelf_reading_file: 'Lecture du fichier…',
   bookshelf_importing: 'Importation en cours. Gardez cette page ouverte.',
   bookshelf_backup_created:
@@ -406,7 +410,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Vous ne pourrez pas récupérer votre bibliothèque actuelle.',
   bookshelf_safety_copy: 'Copie de sécurité',
   bookshelf_safety_copy_description:
-    "Votre bibliothèque telle qu'elle était avant une restauration, enregistrée le {}. Elle n'est conservée que dans ce navigateur.",
+    "Votre bibliothèque telle qu'elle était avant la dernière restauration ou fusion, enregistrée le {}. Elle n'est conservée que dans ce navigateur.",
   bookshelf_download_safety_copy: 'Télécharger la copie de sécurité',
   bookshelf_restore_safety_copy: 'Restaurer la copie de sécurité',
   bookshelf_restore_missing_covers: 'Couvertures absentes du fichier\u00a0: {}',
@@ -927,4 +931,69 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_contact:
     "Les questions et demandes vont sur la page des tickets (issues) du projet sur GitHub. Elle est publique : n'y écrivez rien de privé.",
   bookshelf_privacy_contact_link: 'Tickets de Bookshelf sur GitHub',
+  // Merging a backup, and a book's other versions (merge.ts).
+  bookshelf_merge_action: 'Fusionner',
+  bookshelf_merge_hint:
+    "Ou fusionnez\u00a0: ce qui manque ici est ajouté depuis la sauvegarde, et rien n'est supprimé. Vous voyez d'abord ce qui va changer.",
+  bookshelf_merge_title: 'Fusionner la sauvegarde',
+  bookshelf_merge_nothing:
+    'Votre bibliothèque contient déjà tout ce qui est dans cette sauvegarde.',
+  bookshelf_merge_new: 'Nouveaux livres\u00a0: {}',
+  bookshelf_merge_new_trashed: 'Dont déjà dans la corbeille dans la sauvegarde\u00a0: {}',
+  bookshelf_merge_gained: 'Livres complétés\u00a0: {}',
+  bookshelf_merge_two_versions: 'Livres différents dans la sauvegarde\u00a0: {}',
+  bookshelf_merge_two_versions_how:
+    "La version modifiée en dernier est affichée. L'autre reste sur la page du livre, où vous pouvez la choisir.",
+  bookshelf_merge_equal: 'Livres auxquels il ne manque rien\u00a0: {}',
+  bookshelf_merge_other_covers:
+    'Couvertures de la sauvegarde qui sont différentes et ne sont pas reprises\u00a0: {}',
+  bookshelf_merge_in_trash:
+    'Livres de la sauvegarde qui sont dans votre corbeille et y restent\u00a0: {}',
+  bookshelf_merge_goals_added: 'Objectifs de lecture ajoutés pour\u00a0: {}',
+  bookshelf_merge_goals_question: 'Objectifs de lecture différents',
+  bookshelf_merge_goals_mine: 'Garder les miens\u00a0: {}',
+  bookshelf_merge_goals_theirs: 'Prendre ceux de la sauvegarde\u00a0: {}',
+  bookshelf_merge_settings_stay: "Les paramètres de l'application ne changent pas.",
+  bookshelf_merge_copy:
+    "Votre bibliothèque actuelle est d'abord enregistrée comme copie de sécurité.",
+  bookshelf_merge_questions:
+    'Le même livre ou un autre exemplaire\u00a0? Livres à vérifier\u00a0: {}',
+  bookshelf_merge_questions_how:
+    'Ces livres de la sauvegarde ressemblent à des livres que vous avez. Un livre distinct est ajouté à côté du vôtre.',
+  bookshelf_merge_all: 'Pour tous',
+  bookshelf_merge_all_same: 'Même livre',
+  bookshelf_merge_all_separate: 'Livres distincts',
+  bookshelf_merge_all_suggested: 'Comme suggéré',
+  bookshelf_merge_in_backup: 'Dans la sauvegarde\u00a0: {}',
+  bookshelf_merge_same_as: 'Même livre que\u00a0: {}',
+  bookshelf_merge_separate: 'Livre distinct',
+  bookshelf_merge_added_on: 'ajouté le {}',
+  bookshelf_merge_freed: 'Devient un livre distinct\u00a0: {}',
+  bookshelf_merge_show_more: 'Afficher plus ({})',
+  bookshelf_merge_changed: 'Livres modifiés\u00a0: {}',
+  bookshelf_merge_goals_changed: 'Objectifs de lecture\u00a0: ajoutés depuis la sauvegarde.',
+  bookshelf_merge_without_copy: 'Fusionner sans copie',
+  bookshelf_merge_error_safety_copy:
+    "Impossible d'enregistrer une copie de sécurité de votre bibliothèque actuelle\u00a0: rien n'a été fusionné.",
+  bookshelf_merge_error_write:
+    "Impossible d'enregistrer la bibliothèque fusionnée. Votre bibliothèque n'a pas été modifiée.",
+  bookshelf_merge_error_unknown:
+    "L'application a perdu le contact avec son stockage\u00a0: la fusion a peut-être abouti, ou non. Rechargez la page et fusionnez à nouveau la sauvegarde\u00a0: ce qui est déjà là n'est pas ajouté deux fois.",
+  bookshelf_merge_error_changed:
+    "Votre bibliothèque a été modifiée pendant que vous regardiez l'aperçu\u00a0: rien n'a été fusionné. Choisissez à nouveau la sauvegarde.",
+  bookshelf_merge_error_entries:
+    "Livres illisibles dans cette sauvegarde\u00a0: {}. Rien n'a été fusionné et votre bibliothèque n'a pas été modifiée.",
+  bookshelf_version_title: 'Autres versions',
+  bookshelf_version_how:
+    'Une sauvegarde fusionnée disait autre chose. Votre livre affiche la version modifiée en dernier.',
+  bookshelf_version_changed: "d'un livre modifié le {}",
+  bookshelf_version_use: 'Utiliser cette version',
+  bookshelf_version_used: 'Version changée',
+  bookshelf_version_delete: 'Supprimer cette version',
+  bookshelf_version_deleted: 'Version supprimée',
+  bookshelf_version_subtitle: 'Sous-titre',
+  bookshelf_version_status: 'Statut',
+  bookshelf_version_readings: 'Lectures',
+  bookshelf_version_favourite: 'Favori',
+  bookshelf_version_cover: 'Couverture',
 };

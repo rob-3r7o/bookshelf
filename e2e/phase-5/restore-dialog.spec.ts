@@ -56,6 +56,35 @@ test('a restore waits for a job that is running, and says which', async ({ page 
   await expect(button).toBeEnabled();
 });
 
+// Safari rejects the lock of a page that goes away; its screen then took one for the next page.
+test('after a restore that was cut off by a reload, the next page can write', async ({ page }) => {
+  await openBackup(page);
+  await page.evaluate(() => {
+    const db = window.__bookshelf!.library.db as { batch: unknown };
+    db.batch = () => {
+      (window as unknown as { reached: boolean }).reached = true;
+      return new Promise(() => undefined);
+    };
+  });
+  await restoreInput(page).setInputFiles(file);
+  await dialog(page).getByRole('button', { name: 'Restore backup' }).click();
+  await page.waitForFunction(() => (window as unknown as { reached?: boolean }).reached);
+  page.on('dialog', (question) => void question.accept()); // "Leave the page?"
+  await page.reload();
+  await expect(screenOf(page)).toBeVisible();
+  await expect
+    .poll(() =>
+      page.evaluate(async () => {
+        const { held = [], pending = [] } = await navigator.locks.query();
+        return [...held, ...pending].filter(({ name }) => name === 'bookshelf:library').length;
+      }),
+    )
+    .toBe(0);
+  await restoreInput(page).setInputFiles(file);
+  await dialog(page).getByRole('button', { name: 'Restore backup' }).click();
+  await expect(page.getByText('Restoration successful')).toBeVisible();
+});
+
 test('a failed "Restore without a copy" leaves the focus on the restore tile', async ({ page }) => {
   await openBackup(page);
   await page.evaluate(() => {

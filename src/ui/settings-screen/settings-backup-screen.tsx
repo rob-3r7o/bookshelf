@@ -3,7 +3,8 @@
 // Deviations (plans/phase-5a.md): a backup is built first, then downloaded or shared (contract 6;
 // "Create cloud backup" is the Share button, decision 9); the file is picked before the question
 // (decision 8); a copy of the library is kept before every restore (contract 7); storage status
-// and the backup reminder switch are new; the v1 to v2 migration is not ported.
+// and the backup reminder switch are new; a picked file can be merged instead of restored
+// (plans/sync/merge.md); the v1 to v2 migration is not ported.
 import RestoreIcon from '@mui/icons-material/Restore';
 import SaveIcon from '@mui/icons-material/Save';
 import { Box, Button, ListItem, ListItemText, Stack, Switch, Typography } from '@mui/material';
@@ -12,7 +13,13 @@ import { useLocation, useNavigate } from 'react-router';
 import { t, type StringKey } from '../../core/i18n/en';
 import { tf } from '../../core/i18n/save-file';
 import { formatDateTime } from '../../core/i18n/dates';
-import { BACKUP_MIME, type JobKind, type RestoreSource } from '../../logic/library-job-store';
+import { tm } from '../../core/i18n/merge';
+import {
+  BACKUP_MIME,
+  type JobKind,
+  type MergeRequest,
+  type RestoreSource,
+} from '../../logic/library-job-store';
 import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy, type SafetyCopyFile } from '../../resources/safety-copy';
 import {
@@ -31,6 +38,9 @@ import { CsvSection } from './csv-section';
 import { canChoosePlace } from './save-file';
 import { useSaveFile } from './use-save-file';
 import { RUNNING } from './job-running';
+import { MergeDialog } from './merge-dialog';
+import { MergeDone } from './merge-result';
+import { mergeErrorText } from './merge-text';
 import { RestoreConfirmDialog } from './restore-confirm-dialog';
 import { Section, Tile } from './settings-parts';
 import { waitingSx } from './waiting-sx';
@@ -39,6 +49,7 @@ const DONE: Readonly<Record<JobKind, StringKey>> = {
   backup: 'bookshelf_backup_created',
   'csv-export': 'bookshelf_csv_created',
   restore: 'restore_successfull',
+  merge: 'bookshelf_merged',
   'csv-import': 'import_successful',
   'undo-import': 'bookshelf_import_undone',
 };
@@ -47,6 +58,13 @@ const DONE: Readonly<Record<JobKind, StringKey>> = {
 interface Question {
   source: RestoreSource;
   books: number;
+  skipSafetyCopy: boolean;
+}
+
+/** The preview of a merge that is open. */
+interface Merging {
+  /** Null while the backup is being read. */
+  request: MergeRequest | null;
   skipSafetyCopy: boolean;
 }
 
@@ -98,11 +116,17 @@ export function SettingsBackupScreen() {
   const [question, setQuestion] = useState<Question | null>(null);
   const [confirmOpen, setConfirmOpen] = useState(false);
   /** Something other than a job went wrong, e.g. the database is gone after a crash. */
-  const [problem, setProblem] = useState<{ error: unknown } | null>(null);
+  const [problem, setProblem] = useState<{ error: unknown; merge?: boolean } | null>(null);
   const input = useRef<HTMLInputElement>(null);
   const createTile = useRef<HTMLButtonElement>(null);
   const restoreTile = useRef<HTMLButtonElement>(null);
-  /** "Restore without a copy" goes away: the focus moves once the dialog has let go of it. */
+  const [merging, setMerging] = useState<Merging | null>(null);
+  const [mergeOpen, setMergeOpen] = useState(false);
+  /** To be merged once the question before it is gone. */
+  const mergeNext = useRef<File | null>(null);
+  /** Which reading of a backup is still wanted. */
+  const mergeReading = useRef(0);
+  /** "Restore (or merge) without a copy" goes away: the focus moves once the dialog has let go of it. */
   const focusRestoreTile = useRef(false);
   const reminderId = useId();
   /** A CSV file is being read: not a job, but the other actions wait all the same. */
@@ -115,8 +139,14 @@ export function SettingsBackupScreen() {
     if (arrival === 'restore') focusOnArrival(restoreTile.current);
   }, [arrival]);
 
-  // A build is cancelled and a ready file dropped with the screen; a restore goes on.
+  // A build is cancelled and a ready file dropped with the screen; a restore or merge goes on.
   useEffect(() => () => jobs.getState().leaveScreen(), [jobs]);
+  useEffect(
+    () => () => {
+      mergeReading.current++;
+    },
+    [],
+  );
 
   // Home with a message, only for a user who is still here when the restore ends.
   useEffect(
@@ -170,6 +200,24 @@ export function SettingsBackupScreen() {
     if (picked) void ask({ from: 'file', file: picked });
   };
 
+  const readForMerge = async (file: File) => {
+    const reading = ++mergeReading.current;
+    setMerging({ request: null, skipSafetyCopy: false });
+    setMergeOpen(true);
+    try {
+      const { prepareMerge } = await import('../../core/helpers/backup/backup-merge');
+      const prepared = await prepareMerge(lib, { name: file.name, bytes: file });
+      if (reading !== mergeReading.current) return;
+      const choices = { answers: prepared.matches.suggested, goals: 'mine' } as const;
+      setMerging({ request: { prepared, choices }, skipSafetyCopy: false });
+    } catch (error) {
+      if (reading !== mergeReading.current) return;
+      setMergeOpen(false);
+      console.warn('Backup not read', error);
+      setProblem({ error, merge: true });
+    }
+  };
+
   const { saving, save, message } = useSaveFile();
   const saveCopy = async () => {
     setProblem(null);
@@ -190,11 +238,16 @@ export function SettingsBackupScreen() {
       ? t('bookshelf_restore_confirm_file', [question.source.file.name, question.books])
       : t('bookshelf_restore_confirm_safety_copy', [copyDate, question.books]);
   // Only one copy is kept: a second restore would lose the library from before the first.
+  const replacesCopy = copy ? t('bookshelf_restore_replaces_copy', [copyDate]) : null;
   const questionNote = question?.skipSafetyCopy
     ? t('bookshelf_restore_without_copy_warning')
-    : question?.source.from === 'file' && copy
-      ? t('bookshelf_restore_replaces_copy', [copyDate])
+    : question?.source.from === 'file'
+      ? replacesCopy
       : null;
+
+  const mergeNote = merging?.skipSafetyCopy
+    ? t('bookshelf_restore_without_copy_warning')
+    : replacesCopy;
 
   const done = report?.status === 'done' ? report : null;
   const announcement = job
@@ -243,7 +296,7 @@ export function SettingsBackupScreen() {
         <input ref={input} type="file" hidden onChange={pick} data-testid="restore-input" />
 
         <Stack spacing={1} sx={{ px: 2, minWidth: 0 }}>
-          {(job?.kind === 'backup' || job?.kind === 'restore') && (
+          {(job?.kind === 'backup' || job?.kind === 'restore' || job?.kind === 'merge') && (
             <JobProgress label={RUNNING[job.kind]} />
           )}
           {done?.kind === 'backup' && (
@@ -260,6 +313,32 @@ export function SettingsBackupScreen() {
           )}
           {done?.kind === 'restore' && (
             <RestoreDone report={done.report} onClose={() => dismiss(restoreTile.current)} />
+          )}
+          {done?.kind === 'merge' && (
+            <MergeDone report={done.report} onClose={() => dismiss(restoreTile.current)} />
+          )}
+          {report?.status === 'failed' && report.kind === 'merge' && (
+            <JobFailed
+              error={report.error}
+              text={mergeErrorText(report.error)}
+              onClose={() => dismiss(restoreTile.current)}
+            >
+              {(report.error as { code?: unknown }).code === 'safety-copy-failed' && (
+                <Button
+                  variant="outlined"
+                  color="inherit"
+                  aria-haspopup="dialog"
+                  sx={{ mt: 1 }}
+                  onClick={(e) => {
+                    e.currentTarget.focus();
+                    setMerging({ request: report.request, skipSafetyCopy: true });
+                    setMergeOpen(true);
+                  }}
+                >
+                  {tm('bookshelf_merge_without_copy')}
+                </Button>
+              )}
+            </JobFailed>
           )}
           {report?.status === 'failed' &&
             (report.kind === 'backup' || report.kind === 'restore') && (
@@ -289,6 +368,7 @@ export function SettingsBackupScreen() {
           {problem && (
             <JobFailed
               error={problem.error}
+              text={problem.merge ? mergeErrorText(problem.error) : undefined}
               onClose={() => {
                 restoreTile.current?.focus();
                 setProblem(null);
@@ -368,8 +448,20 @@ export function SettingsBackupScreen() {
         onClosed={() => {
           if (focusRestoreTile.current) restoreTile.current?.focus();
           focusRestoreTile.current = false;
+          // Only now: two open dialogs would fight over the focus.
+          if (mergeNext.current) void readForMerge(mergeNext.current);
+          mergeNext.current = null;
         }}
         onCancel={() => setConfirmOpen(false)}
+        onMerge={
+          question?.source.from === 'file' && !question.skipSafetyCopy
+            ? () => {
+                if (!confirmOpen || question.source.from !== 'file') return;
+                mergeNext.current = question.source.file;
+                setConfirmOpen(false);
+              }
+            : null
+        }
         onConfirm={() => {
           if (!question || !confirmOpen) return; // a second click while the dialog fades out
           setConfirmOpen(false);
@@ -377,6 +469,34 @@ export function SettingsBackupScreen() {
           void jobs
             .getState()
             .restore(question.source, { skipSafetyCopy: question.skipSafetyCopy });
+        }}
+      />
+      <MergeDialog
+        open={mergeOpen}
+        request={merging?.request ?? null}
+        onChoose={(choices) =>
+          setMerging((now) =>
+            now?.request ? { ...now, request: { ...now.request, choices } } : now,
+          )
+        }
+        note={mergeNote}
+        action={tm(
+          merging?.skipSafetyCopy ? 'bookshelf_merge_without_copy' : 'bookshelf_merge_action',
+        )}
+        blocked={mergeOpen && job ? RUNNING[job.kind] : null}
+        onClosed={() => {
+          // By itself it would go back to a button of the question before it, which is gone.
+          restoreTile.current?.focus();
+          setMerging(null); // a whole backup
+        }}
+        onCancel={() => {
+          mergeReading.current++;
+          setMergeOpen(false);
+        }}
+        onConfirm={(request) => {
+          if (!merging || !mergeOpen) return; // a second click while the dialog fades out
+          setMergeOpen(false);
+          void jobs.getState().merge(request, { skipSafetyCopy: merging.skipSafetyCopy });
         }}
       />
     </>

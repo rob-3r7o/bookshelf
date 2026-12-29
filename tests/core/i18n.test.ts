@@ -6,6 +6,7 @@ import { account } from '../../src/core/i18n/account';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
 import { allStringKeys, en, plural, setTexts, t, type StringKey } from '../../src/core/i18n/en';
@@ -43,6 +44,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
+      ...Object.keys(mergeTexts),
       ...Object.keys(ratingTexts),
       ...Object.keys(account),
     ])
@@ -157,7 +159,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(467);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(470);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
@@ -174,6 +176,7 @@ describe('t', () => {
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
+      ...Object.keys(mergeTexts),
       ...Object.keys(ratingTexts),
       ...Object.keys(account),
     ];

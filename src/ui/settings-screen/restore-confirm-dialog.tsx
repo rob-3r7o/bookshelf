@@ -1,6 +1,7 @@
 // Port of lib/ui/settings_screen/settings_backup_screen.dart, its "are you sure" dialog
 // (`_buildRestoreBackup`). The file is picked first, so the dialog can name it
-// (plans/phase-5a.md, decision 8), and says how many books are there now.
+// (plans/phase-5a.md, decision 8), and says how many books are there now. A picked file can be merged
+// instead (plans/sync/merge.md).
 import {
   Button,
   Dialog,
@@ -11,6 +12,7 @@ import {
 } from '@mui/material';
 import { useId } from 'react';
 import { t, type StringKey } from '../../core/i18n/en';
+import { tm } from '../../core/i18n/merge';
 
 export function RestoreConfirmDialog({
   open,
@@ -20,6 +22,7 @@ export function RestoreConfirmDialog({
   blocked,
   onCancel,
   onConfirm,
+  onMerge,
   onClosed,
 }: {
   open: boolean;
@@ -33,6 +36,8 @@ export function RestoreConfirmDialog({
   blocked: StringKey | null;
   onCancel: () => void;
   onConfirm: () => void;
+  /** Offers to merge instead; nothing is written before the preview of it. */
+  onMerge: (() => void) | null;
   /** The dialog is gone, and with it its hold on the focus. */
   onClosed: () => void;
 }) {
@@ -56,6 +61,9 @@ export function RestoreConfirmDialog({
           {note !== null && (
             <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>{note}</DialogContentText>
           )}
+          {onMerge && (
+            <DialogContentText sx={{ mt: 1 }}>{tm('bookshelf_merge_hint')}</DialogContentText>
+          )}
         </div>
         {blocked && (
           <DialogContentText role="status" sx={{ mt: 1 }}>
@@ -67,6 +75,7 @@ export function RestoreConfirmDialog({
         <Button autoFocus onClick={onCancel}>
           {t('cancel')}
         </Button>
+        {onMerge && <Button onClick={onMerge}>{tm('bookshelf_merge_action')}</Button>}
         <Button color="error" disabled={blocked !== null} onClick={onConfirm}>
           {action}
         </Button>

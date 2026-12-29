@@ -41,15 +41,22 @@ function embeddedCover(value: unknown): Uint8Array | null {
  * its cover as a `cover` byte list; `challenges.backup` replaces the challenges, its absence
  * clears them. No info.txt check (Android picks v4 by file name). Ids are kept as in the file.
  */
-export function* parseBackupV4Files(files: ZipFiles): Generator<void, ParsedBackup> {
+export function* parseBackupV4Files(
+  files: ZipFiles,
+  clock?: () => number,
+): Generator<void, ParsedBackup> {
   const booksBytes = files[BOOKS_FILE];
   if (!booksBytes) throw new BackupError('books-missing', 'This backup has no books.backup file.');
   // Dart: a non-null `cover` makes hasCover true; has_cover in the JSON is otherwise kept, but a
   // flag without bytes would point at no file, so we store has_cover = 0 then (contract 3).
-  const parsed = yield* parseBookEntries(booksBytes, (_book, json) => {
-    const cover = embeddedCover(json.cover);
-    return cover && cover.length > 0 ? cover : null;
-  });
+  const parsed = yield* parseBookEntries(
+    booksBytes,
+    (_book, json) => {
+      const cover = embeddedCover(json.cover);
+      return cover && cover.length > 0 ? cover : null;
+    },
+    clock,
+  );
   parsed.challenges = parseChallengesFile(files);
   return parsed;
 }

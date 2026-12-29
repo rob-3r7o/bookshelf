@@ -40,7 +40,8 @@ export function newBookDraftSource(status: BookStatus, bookFormat: BookFormat, c
 /**
  * Duplicate (decision 5): title + " copy" (Dart `copy_book` key), readings emptied, rating null
  * (Dart stored 0), not deleted (duplicating from Trash gives a normal book), new uuid, dates now;
- * status, favourite and tags kept; progress and quotes stay with the original. The cover is copied by the caller with a `set` action.
+ * status, favourite and tags kept; progress, quotes and other versions stay with the original. The
+ * cover is copied by the caller with a `set` action.
  */
 export function duplicateDraftSource(source: Book, clock: Clock): Book {
   const now = DartDateTime.now(clock);
@@ -52,6 +53,7 @@ export function duplicateDraftSource(source: Book, clock: Clock): Book {
     rating: null,
     progress: [],
     quotes: [],
+    versions: [],
     deleted: false,
     hasCover: false,
     dateAdded: now,
@@ -70,7 +72,7 @@ function today(clock: Clock): DartDateTime {
  * `change` returned null (the stored row no longer fits the action: nothing is written). The
  * revision check at write time makes that decision hold when the write happens.
  */
-async function applyToCurrent(
+export async function applyToCurrent(
   repo: Repository,
   id: number,
   change: (b: Book) => Book | null,
