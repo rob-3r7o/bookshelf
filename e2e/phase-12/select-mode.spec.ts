@@ -108,6 +108,18 @@ for (const vp of [
       await page.keyboard.press('Escape');
       await expect(count(page)).toHaveCount(0);
     });
+
+    test('a tag that has the focus is no link any more once books are chosen', async ({ page }) => {
+      const tag = page.getByRole('link', { name: 'sea', exact: true });
+      await tag.focus();
+      await page.keyboard.press('ControlOrMeta+a');
+      await expect(count(page)).toHaveText('3 selected');
+      await expect(tag).toHaveCount(0);
+      await expect(page.locator('[data-book-link]:focus')).toHaveCount(1); // the focus went to a book
+      await page.keyboard.press('Enter');
+      await expect(count(page)).toHaveText('2 selected');
+      await expect(page).toHaveURL(/\/$/);
+    });
   });
 }
 

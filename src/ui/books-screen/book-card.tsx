@@ -179,9 +179,9 @@ function TagChips({
           key={`${i}:${tag}`}
           label={tag}
           size="small"
-          clickable={tag !== selectedTag}
-          component={tag === selectedTag ? 'div' : Link}
-          {...(tag === selectedTag
+          clickable={!choosing && tag !== selectedTag}
+          component={choosing || tag === selectedTag ? 'div' : Link}
+          {...(choosing || tag === selectedTag
             ? {}
             : { to: paths.similar('tag', tag), tabIndex: focusable ? 0 : -1 })}
           color={tag === selectedTag ? 'primary' : 'default'}
@@ -372,7 +372,7 @@ function BookCardImpl(props: BookCardProps) {
                 book={book}
                 selectedTag={props.selectedTag}
                 choosing={selectionActive}
-                focusable={props.tabStop && !selectionActive}
+                focusable={props.tabStop}
               />
             ) : null}
           </Box>
