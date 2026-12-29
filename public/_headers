@@ -16,7 +16,10 @@
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
 
+# Content-Security-Policy: the script's hash is that of the one in index.html (tests/scripts/
+# site-headers.test.ts says the new one). Covers of Open Library come from archive.org by redirect.
 /*
   X-Content-Type-Options: nosniff
   Referrer-Policy: no-referrer
   Permissions-Policy: camera=(self)
+  Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' 'sha256-uM3HRzTLQ2qieY6Tzp4330c1Hgq2KrLbj96Mut/9sJc='; style-src 'self' 'unsafe-inline'; img-src 'self' blob: data: https://covers.openlibrary.org https://archive.org https://*.archive.org https://is1-ssl.mzstatic.com https://m.media-amazon.com https://images.penguinrandomhouse.com https://imagessl3.casadellibro.com; connect-src 'self' blob: https://data.bookshelf-1ep.pages.dev https://openlibrary.org https://itunes.apple.com https://covers.openlibrary.org https://archive.org https://*.archive.org https://is1-ssl.mzstatic.com https://m.media-amazon.com https://images.penguinrandomhouse.com https://imagessl3.casadellibro.com; worker-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'

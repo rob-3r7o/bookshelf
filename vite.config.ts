@@ -4,6 +4,7 @@ import { VitePWA } from 'vite-plugin-pwa';
 import pkg from './package.json' with { type: 'json' };
 import { licences } from './scripts/licences.ts';
 import { shareTarget } from './scripts/share-target.ts';
+import { siteHeaders } from './scripts/site-headers.ts';
 
 process.env.VITE_APP_VERSION ??= pkg.version;
 
@@ -19,6 +20,7 @@ export default defineConfig({
   build: { assetsInlineLimit: (file) => (file.endsWith('.woff2') ? false : undefined) },
   plugins: [
     react(),
+    siteHeaders(),
     shareHandler.plugin,
     VitePWA({
       registerType: 'autoUpdate',
@@ -30,6 +32,8 @@ export default defineConfig({
         // And the server's answer for files of older versions.
         globIgnores: ['assets/404.html', shareHandler.file],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        // The server's own addresses (login) are not pages of the app.
+        navigateFallbackDenylist: [/^\/api(\/|$)/],
         // Fonts are not precached: the page stores the chosen one in this cache
         // (src/core/themes/font-loader.ts) and the worker serves them from it first.
         runtimeCaching: [
