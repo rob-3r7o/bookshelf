@@ -83,11 +83,11 @@ export function registerStoryGraphTests(): void {
       expect(book('Advanced Dungeons & Dragons').isbn).toBeNull();
     });
 
-    it('rounds ratings to half stars', () => {
-      expect(book('Dune').rating).toBe(45);
+    it('rounds ratings to tenths of a star', () => {
+      expect(book('Dune').rating).toBe(43);
       expect(book('Good Omens').rating).toBe(50);
       expect(book('The Name of the Wind').rating).toBe(45);
-      expect(book('Pride and Prejudice').rating).toBe(40);
+      expect(book('Pride and Prejudice').rating).toBe(38);
       expect(book('Project Hail Mary').rating).toBeNull();
     });
 
@@ -169,7 +169,7 @@ export function registerStoryGraphTests(): void {
 
     it('converts ratings without decimals', () => {
       expect(book('The Hobbit').rating).toBe(50);
-      expect(book('Project Hail Mary').rating).toBe(25);
+      expect(book('Project Hail Mary').rating).toBe(23);
     });
 
     it('cleans HTML from the review', () => {
@@ -378,7 +378,7 @@ export function registerStoryGraphTests(): void {
       expect(iso(b.dateModified)).toBe('2026-03-04T05:06:07.089');
     });
 
-    it('ratings: 0 and empty are null, others round half away from zero to multiples of 5', () => {
+    it('ratings: 0 and empty are null, others round half up to tenths', () => {
       const rating = (v: string) =>
         parseStoryGraphCsv(bytes(`${header}\n${row({ Title: 'X', 'Star Rating': v })}`)).books[0]!
           .rating;
@@ -386,12 +386,12 @@ export function registerStoryGraphTests(): void {
       expect(rating('0.0')).toBeNull();
       expect(rating('')).toBeNull();
       expect(rating('abc')).toBeNull();
-      expect(rating('3.75')).toBe(40); // 7.5 -> 8
-      expect(rating('3.74')).toBe(35); // 7.48 -> 7
-      expect(rating('0.25')).toBe(5);
-      expect(rating('0.2')).toBe(0);
+      expect(rating('3.75')).toBe(38);
+      expect(rating('3.74')).toBe(37);
+      expect(rating('0.25')).toBe(3);
+      expect(rating('0.2')).toBe(2);
       expect(rating(' 4 ')).toBe(40);
-      expect(rating('-1')).toBe(-10);
+      expect(rating('-1')).toBeNull();
     });
 
     it('ISBN: 10 digits (last may be X) or 13 digits only', () => {
@@ -523,7 +523,7 @@ export function registerStoryGraphTests(): void {
       const stored = await repo.getAllBooks();
       expect(stored.map((b) => b.title)).toContain('Guns, Germs, and Steel');
       expect(stored.find((b) => b.title === 'Dune')).toMatchObject({
-        rating: 45,
+        rating: 43,
         tags: 'sci-fi|||||classics',
         myReview: 'Spice & sand.',
       });

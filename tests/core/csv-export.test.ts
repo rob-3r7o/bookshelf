@@ -223,7 +223,7 @@ describe('export then import (loss projection, not equality)', () => {
     expect(books.map((b) => b.title)).toEqual(live.map((b) => b.title));
     for (const [i, b] of books.entries()) {
       const o = live[i]!;
-      expect(b.rating).toBe(o.rating); // multiples of 5 survive the round trip
+      expect(b.rating).toBe(o.rating);
       expect(b.pages).toBe(o.pages);
       expect(b.status).toBe(o.status);
       expect(b.bookFormat).toBe(o.bookFormat);
@@ -239,9 +239,10 @@ describe('export then import (loss projection, not equality)', () => {
     expect(books[1]!.publisher).toBeNull();
   });
 
-  it('a rating that is not a multiple of 5 is rounded on import', () => {
-    const bytes = buildCsvExport([book({ title: 'odd', rating: 7 })]); // exported as 0.7
-    expect(parseOpenreadsCsv(bytes).books[0]!.rating).toBe(/* 0.7 * 2 = 1.4 -> 1 -> 5 */ 5);
+  it('every rating, in tenths of a star, and none come back as they were', () => {
+    const ratings = [null, ...Array.from({ length: 51 }, (_, tenths) => tenths)];
+    const bytes = buildCsvExport(ratings.map((rating, i) => book({ title: `B${i}`, rating })));
+    expect(parseOpenreadsCsv(bytes).books.map((b) => b.rating)).toEqual(ratings);
   });
 
   it('survives CSV-hostile text: commas, quotes, CR/LF, edge spaces', () => {

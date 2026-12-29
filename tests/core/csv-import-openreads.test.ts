@@ -122,13 +122,13 @@ describe('parseOpenreadsCsv: current export layout', () => {
     });
   });
 
-  it('2: rating 3.3 rounds to 35, empty optional columns become null', () => {
+  it('2: rating 3.3 is kept, empty optional columns become null', () => {
     expect(plain(books[1]!)).toMatchObject({
       subtitle: 'An Atlas',
       description: '',
       status: BookStatus.inProgress,
       favourite: false,
-      rating: 35,
+      rating: 33,
       pages: 288,
       publisher: null,
       publicationYear: null,
@@ -177,10 +177,10 @@ describe('parseOpenreadsCsv: current export layout', () => {
     });
   });
 
-  it('5 and 6: ratings round half up in units of 5, unknown status/format fall back', () => {
-    expect(books[4]!.rating).toBe(25); // 2.25 * 2 = 4.5 -> 5
+  it('5 and 6: ratings round half up to tenths, unknown status/format fall back', () => {
+    expect(books[4]!.rating).toBe(23); // 2.25 -> 2.3
     expect(books[4]!.bookFormat).toBe(BookFormat.paperback); // "magazine"
-    expect(books[5]!.rating).toBe(5); // 0.25 * 2 = 0.5 -> 1
+    expect(books[5]!.rating).toBe(3); // 0.25 -> 0.3
     expect(books[5]!.status).toBe(BookStatus.read); // "weird"
   });
 
@@ -273,20 +273,23 @@ describe('parseOpenreadsCsv: field rules', () => {
     return { book: r.books[0], skipped: r.skipped };
   };
 
-  it('rating = (double.tryParse(x) * 2).round() * 5', () => {
+  it('rating = double.tryParse(x) in tenths, half up (Dart: in halves)', () => {
     const rating = (x: string) => one({ rating: x }).book?.rating;
     expect(rating('4')).toBe(40);
     expect(rating('4.5')).toBe(45);
-    expect(rating('4.74')).toBe(45); // 9.48 -> 9
-    expect(rating('4.75')).toBe(50); // 9.5 -> 10
-    expect(rating('4.8')).toBe(50);
-    expect(rating('0.2')).toBe(0); // 0.4 -> 0
-    expect(rating('0.25')).toBe(5);
-    expect(rating('-0.25')).toBe(-5); // half away from zero, as Dart's round()
+    expect(rating('4.74')).toBe(47);
+    expect(rating('4.75')).toBe(48);
+    expect(rating('4.35')).toBe(44); // 43.49999999999999 in binary
+    expect(rating('4.8')).toBe(48);
+    expect(rating('0.2')).toBe(2);
+    expect(rating('0')).toBe(0);
+    expect(rating('0.25')).toBe(3);
+    expect(rating('-0.25')).toBeNull(); // Dart: -5
     expect(rating(' 3 ')).toBe(30); // double.tryParse ignores surrounding whitespace
     expect(rating('.5')).toBe(5);
     expect(rating('1e0')).toBe(10);
-    expect(rating('7')).toBe(70); // not clamped
+    expect(rating('7')).toBeNull(); // more than five stars; Dart: 70
+    expect(rating('5.04')).toBe(50);
     expect(rating('')).toBeNull();
     expect(rating('abc')).toBeNull();
     expect(rating('"4,5"')).toBeNull(); // decimal comma, quoted field
