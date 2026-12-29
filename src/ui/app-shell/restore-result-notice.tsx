@@ -1,5 +1,6 @@
 // Says how a restore ended when the user can miss it (P6-4): it failed while they were on another
-// screen, or it worked but some covers are missing. The backup page has the whole report. No Dart
+// screen, or it worked but some covers are missing. A merge gets a short message. The backup page has
+// the whole report. No Dart
 // equivalent: Openreads keeps the user on its backup screen until a restore ends.
 import {
   Button,
@@ -36,8 +37,11 @@ export function RestoreResultNotice() {
   useEffect(
     () =>
       jobs.subscribe((state, previous) => {
-        if (previous.job?.kind !== 'restore' || state.job) return;
+        if (state.job) return;
         const { report } = state;
+        if (previous.job?.kind === 'merge' && report && !onBackupPage.current)
+          notify(t(report.status === 'done' ? 'bookshelf_merged' : 'bookshelf_merge_failed'));
+        if (previous.job?.kind !== 'restore') return;
         if (report?.kind !== 'restore') return;
         // The backup page itself shows a failure, and goes Home with a message after a success:
         // the missing covers would then be told on a page nobody is looking at.

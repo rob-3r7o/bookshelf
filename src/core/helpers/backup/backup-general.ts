@@ -60,7 +60,8 @@ export type BackupErrorCode =
   | 'safety-copy-failed'
   | 'storage-full'
   | 'write-failed'
-  | 'result-unknown';
+  | 'result-unknown'
+  | 'library-changed';
 
 export class BackupError extends Error {
   constructor(

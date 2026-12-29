@@ -388,6 +388,10 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_creating_backup: 'Sicherung wird erstellt…',
   bookshelf_exporting_csv: 'CSV-Datei wird erstellt…',
   bookshelf_restoring: 'Wiederherstellung läuft. Lass diese Seite geöffnet.',
+  bookshelf_merging: 'Zusammenführung läuft. Lass diese Seite geöffnet.',
+  bookshelf_merged: 'Sicherung zusammengeführt',
+  bookshelf_merge_failed:
+    'Das Zusammenführen hat nicht geklappt. Auf der Seite für Sicherungen steht, warum.',
   bookshelf_reading_file: 'Datei wird gelesen…',
   bookshelf_importing: 'Import läuft. Lass diese Seite geöffnet.',
   bookshelf_backup_created:
@@ -424,7 +428,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Du kannst deine aktuelle Bibliothek dann nicht zurückholen.',
   bookshelf_safety_copy: 'Sicherheitskopie',
   bookshelf_safety_copy_description:
-    'Deine Bibliothek, wie sie vor einer Wiederherstellung war, gespeichert am {}. Sie liegt nur in diesem Browser.',
+    'Deine Bibliothek, wie sie vor dem letzten Wiederherstellen oder Zusammenführen war, gespeichert am {}. Sie liegt nur in diesem Browser.',
   bookshelf_download_safety_copy: 'Sicherheitskopie herunterladen',
   bookshelf_restore_safety_copy: 'Sicherheitskopie wiederherstellen',
   bookshelf_restore_missing_covers: 'In der Datei fehlende Titelbilder: {}',
@@ -832,4 +836,64 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_rating_wrong:
     'Gib eine Bewertung von 0,1 bis 5 mit höchstens einer Nachkommastelle ein.',
   bookshelf_rating_previous: 'Bisherige Bewertung: {}. Beim Überspringen bleibt sie.',
+  // Merging a backup, and a book's other versions (merge.ts).
+  bookshelf_merge_action: 'Zusammenführen',
+  bookshelf_merge_hint:
+    'Oder zusammenführen: Aus der Sicherung kommt dazu, was hier fehlt, und nichts wird gelöscht. Du siehst vorher, was sich ändert.',
+  bookshelf_merge_title: 'Sicherung zusammenführen',
+  bookshelf_merge_nothing: 'Deine Bibliothek hat schon alles, was in dieser Sicherung ist.',
+  bookshelf_merge_new: 'Neue Bücher: {}',
+  bookshelf_merge_new_trashed: 'Davon in der Sicherung schon im Papierkorb: {}',
+  bookshelf_merge_gained: 'Bücher, bei denen etwas dazukommt: {}',
+  bookshelf_merge_two_versions: 'Bücher, die in der Sicherung anders sind: {}',
+  bookshelf_merge_two_versions_how:
+    'Angezeigt wird die zuletzt geänderte Fassung. Die andere bleibt auf der Seite des Buches, dort kannst du sie auswählen.',
+  bookshelf_merge_equal: 'Bücher, bei denen nichts fehlt: {}',
+  bookshelf_merge_in_trash:
+    'Bücher der Sicherung, die bei dir im Papierkorb sind und dort bleiben: {}',
+  bookshelf_merge_goals_added: 'Leseziele kommen dazu für: {}',
+  bookshelf_merge_goals_question: 'Unterschiedliche Leseziele',
+  bookshelf_merge_goals_mine: 'Meine behalten: {}',
+  bookshelf_merge_goals_theirs: 'Die der Sicherung nehmen: {}',
+  bookshelf_merge_settings_stay: 'Die Einstellungen der App bleiben, wie sie sind.',
+  bookshelf_merge_copy: 'Vorher wird deine jetzige Bibliothek als Sicherheitskopie gespeichert.',
+  bookshelf_merge_questions: 'Dasselbe Buch oder ein weiteres Exemplar? Zu prüfende Bücher: {}',
+  bookshelf_merge_questions_how:
+    'Diese Bücher der Sicherung ähneln Büchern, die du hast. Ein eigenes Buch kommt neben deinem dazu.',
+  bookshelf_merge_all: 'Für alle',
+  bookshelf_merge_all_same: 'Dasselbe Buch',
+  bookshelf_merge_all_separate: 'Eigene Bücher',
+  bookshelf_merge_all_suggested: 'Wie vorgeschlagen',
+  bookshelf_merge_in_backup: 'In der Sicherung: {}',
+  bookshelf_merge_same_as: 'Dasselbe Buch wie: {}',
+  bookshelf_merge_separate: 'Eigenes Buch',
+  bookshelf_merge_added_on: 'hinzugefügt am {}',
+  bookshelf_merge_freed: 'Jetzt ein eigenes Buch: {}',
+  bookshelf_merge_show_more: 'Mehr anzeigen ({})',
+  bookshelf_merge_changed: 'Geänderte Bücher: {}',
+  bookshelf_merge_goals_changed: 'Leseziele: aus der Sicherung ergänzt.',
+  bookshelf_merge_without_copy: 'Ohne Kopie zusammenführen',
+  bookshelf_merge_error_safety_copy:
+    'Die Sicherheitskopie deiner aktuellen Bibliothek konnte nicht gespeichert werden, deshalb wurde nichts zusammengeführt.',
+  bookshelf_merge_error_write:
+    'Die zusammengeführte Bibliothek konnte nicht gespeichert werden. Deine Bibliothek wurde nicht geändert.',
+  bookshelf_merge_error_unknown:
+    'Die App hat den Kontakt zu ihrem Speicher verloren, daher ist unklar, ob das Zusammenführen geklappt hat. Lade die Seite neu und führe die Sicherung noch einmal zusammen: Was schon da ist, kommt nicht doppelt dazu.',
+  bookshelf_merge_error_changed:
+    'Deine Bibliothek wurde geändert, während du die Vorschau angesehen hast, deshalb wurde nichts zusammengeführt. Wähle die Sicherung noch einmal aus.',
+  bookshelf_merge_error_entries:
+    'Bücher in dieser Sicherung, die nicht gelesen werden können: {}. Es wurde nichts zusammengeführt und deine Bibliothek wurde nicht geändert.',
+  bookshelf_version_title: 'Andere Fassungen',
+  bookshelf_version_how:
+    'In einer zusammengeführten Sicherung stand das anders. Dein Buch zeigt die zuletzt geänderte Fassung.',
+  bookshelf_version_changed: 'aus einem Buch, das am {} geändert wurde',
+  bookshelf_version_use: 'Diese Fassung verwenden',
+  bookshelf_version_used: 'Fassung gewechselt',
+  bookshelf_version_delete: 'Diese Fassung löschen',
+  bookshelf_version_deleted: 'Fassung gelöscht',
+  bookshelf_version_subtitle: 'Untertitel',
+  bookshelf_version_status: 'Lesestatus',
+  bookshelf_version_readings: 'Lesevorgänge',
+  bookshelf_version_favourite: 'Favorit',
+  bookshelf_version_cover: 'Titelbild',
 };

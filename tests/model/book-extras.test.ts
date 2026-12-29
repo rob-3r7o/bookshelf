@@ -6,6 +6,8 @@ import { buildCsvExport } from '../../src/core/helpers/backup/csv-export';
 import { seriesOf } from '../../src/core/helpers/backup/csv-import-goodreads';
 import { parseOpenreadsCsv } from '../../src/core/helpers/backup/csv-import-openreads';
 import { Book, type BookInit } from '../../src/model/book';
+import type { OtherVersion } from '../../src/model/other-version';
+import { duplicateDraftSource } from '../../src/logic/actions/book-actions';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { Repository } from '../../src/resources/repository';
 import { memoryLibrary } from '../helpers/library';
@@ -81,6 +83,43 @@ describe('series, progress and quotes', () => {
     await repo.bulkUpdateBookSeries(new Set([first, second]), 'New');
     expect((await repo.getBook(first))!).toMatchObject({ series: 'New', seriesNumber: 1 });
     expect((await repo.getBook(second))!.series).toBe('New');
+  });
+});
+
+describe('other versions (web schema 8)', () => {
+  const versions: OtherVersion[] = [
+    { values: { notes: 'as it was' }, changed: '2026-01-02T00:00:00.000' },
+    { values: { bs_series: 'Mistborn', bs_series_number: null }, changed: '' },
+  ];
+
+  it('are saved, stay through an edit of the book, and are left behind by a duplicate', async () => {
+    const repo = new Repository(await memoryLibrary());
+    const id = await repo.insertBook(book({ versions }));
+    const saved = (await repo.getBook(id))!;
+    expect(saved.versions).toEqual(versions);
+    // The form was opened before a merge wrote them.
+    await repo.overwriteBook(saved.copyWith({ title: 'New', versions: [] }), { kind: 'keep' });
+    expect((await repo.getBook(id))!).toMatchObject({ title: 'New', versions });
+    expect(duplicateDraftSource(saved, Date.now).versions).toEqual([]);
+  });
+
+  it('a damaged one is left out, the others stay', () => {
+    const raw: unknown[] = [
+      versions[0],
+      { values: { bs_series: 'Mistborn' } },
+      null,
+      { values: {} },
+      { values: { id: 5 } },
+      { values: { __proto__: null, constructor: 'x' } },
+      { values: { title: 'a', author: 'b' } },
+      { values: { pages: '12' } },
+      { values: { bs_series_number: 1 } },
+      { values: { notes: '' } },
+    ];
+    const read = (bs_versions: unknown) =>
+      Book.fromJSON({ ...book().toJSON(), id: 1, bs_versions }).versions;
+    expect(read(JSON.stringify(raw))).toEqual(versions);
+    for (const damaged of ['[', '{}', '5', 7, null]) expect(read(damaged)).toEqual([]);
   });
 });
 

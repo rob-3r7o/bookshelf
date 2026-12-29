@@ -8,7 +8,18 @@
 // quick-rating dialog keeps the rating; the "Modified on" minutes are zero-padded. Also: dismissing
 // the quick-rating dialog (Esc) cancels instead of finishing the book.
 import { Backdrop, Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
-import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import {
+  lazy,
+  Suspense,
+  useContext,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ComponentType,
+  type ReactNode,
+} from 'react';
 import { Link, useParams } from 'react-router';
 import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
@@ -44,9 +55,22 @@ import { QuotesCard } from './quotes-card';
 import { ReadingProgress } from './reading-progress';
 import { parseBookId } from './parse-book-id';
 import { bs } from './strings';
+import type { VersionsCard as LoadedVersionsCard } from './versions-card';
 
 // A part of its own: the first script has no room for the rating control.
 const loadRatingDialog = () => import('./quick-rating-dialog');
+
+// Few books have one, and only after a merge. Without its code the rest of the page is there all the
+// same.
+const VersionsCard = lazy<ComponentType<ComponentProps<typeof LoadedVersionsCard>>>(() =>
+  import('./versions-card').then(
+    ({ VersionsCard: Shown }) => ({ default: Shown }),
+    (error: unknown) => {
+      console.error('The other versions could not be loaded', error);
+      return { default: () => null };
+    },
+  ),
+);
 
 const FORMAT_LABEL = {
   [BookFormat.paperback]: 'book_format_paperback',
@@ -321,6 +345,16 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
           <Card>
             <QuotesCard book={book} />
           </Card>
+          {book.versions.length > 0 ? (
+            <Suspense fallback={null}>
+              <Card>
+                <VersionsCard
+                  book={book}
+                  onEmpty={(options) => statusRef.current?.focus(options)}
+                />
+              </Card>
+            </Suspense>
+          ) : null}
           <Box sx={{ mt: 1.25 }}>
             <BookDetailDateAddedUpdated
               dateAdded={book.dateAdded}

@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 7;
+export const WEB_SCHEMA_VERSION = 8;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -145,24 +145,38 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   // 7: series, reading progress and quotes (plans/phase-9.md contract 1). The prefix keeps them
   // apart from any column Openreads adds. The triggers that name columns are made again.
   7: (db) => {
-    const present = new Set(columnsOf(db));
-    for (const [column, type] of [
+    addColumns(db, [
       ['bs_series', 'TEXT'],
       ['bs_series_number', 'REAL'],
       ['bs_progress', 'TEXT'],
       ['bs_quotes', 'TEXT'],
-    ] as const)
-      if (!present.has(column)) db.exec(`ALTER TABLE booksTable ADD ${column} ${type}`);
-    db.exec('DROP TRIGGER IF EXISTS web_book_rev_update');
-    db.exec(revUpdateTriggerSql(db));
-    db.exec('DROP TRIGGER IF EXISTS web_content_book_update');
-    db.exec(contentUpdateTriggerSql(db));
-    for (const when of ['INSERT', 'UPDATE'] as const) {
-      db.exec(`DROP TRIGGER IF EXISTS booksTable_no_separator_${when.toLowerCase()}`);
-      db.exec(separatorTriggerSql(when, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS]));
-    }
+    ]);
+    remakeColumnTriggers(db, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS]);
+  },
+  // 8: what a merged library said differently (model/other-version.ts).
+  8: (db) => {
+    addColumns(db, [['bs_versions', 'TEXT']]);
+    remakeColumnTriggers(db, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS, 'bs_versions']);
   },
 };
+
+function addColumns(db: SqlDb, columns: readonly (readonly [name: string, type: string])[]): void {
+  const present = new Set(columnsOf(db));
+  for (const [column, type] of columns)
+    if (!present.has(column)) db.exec(`ALTER TABLE booksTable ADD ${column} ${type}`);
+}
+
+/** The triggers that name columns, for the columns the table has now. */
+function remakeColumnTriggers(db: SqlDb, textColumns: readonly string[]): void {
+  db.exec('DROP TRIGGER IF EXISTS web_book_rev_update');
+  db.exec(revUpdateTriggerSql(db));
+  db.exec('DROP TRIGGER IF EXISTS web_content_book_update');
+  db.exec(contentUpdateTriggerSql(db));
+  for (const when of ['INSERT', 'UPDATE'] as const) {
+    db.exec(`DROP TRIGGER IF EXISTS booksTable_no_separator_${when.toLowerCase()}`);
+    db.exec(separatorTriggerSql(when, textColumns));
+  }
+}
 
 const CONTENT_BUMP =
   "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'content_revision'; END";

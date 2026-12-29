@@ -7,6 +7,7 @@ export const RUNNING: Readonly<Record<JobKind, StringKey>> = {
   backup: 'bookshelf_creating_backup',
   'csv-export': 'bookshelf_exporting_csv',
   restore: 'bookshelf_restoring',
+  merge: 'bookshelf_merging',
   'csv-import': 'bookshelf_importing',
   'undo-import': 'bookshelf_undoing_import',
 };

@@ -14,6 +14,19 @@ export const forgetLastImport: SqlStatement = {
   bind: [LAST_IMPORT_KEY],
 };
 
+/**
+ * For a merge, in its transaction: the books that it found in the backup too are no longer only
+ * the import's, so undoing the import must not delete them.
+ */
+export const keepFromUndo = (ids: readonly number[]): SqlStatement => ({
+  sql:
+    "UPDATE web_meta SET value = json_set(value, '$.books', json((SELECT json_group_array(json(b.value)) " +
+    "FROM json_each(web_meta.value, '$.books') b " +
+    "WHERE json_extract(b.value, '$[0]') NOT IN (SELECT value FROM json_each(?))))) " +
+    'WHERE key = ? AND json_valid(value)',
+  bind: [JSON.stringify(ids), LAST_IMPORT_KEY],
+});
+
 /** SQL for the fingerprint of a row of booksTable. */
 export async function currentFingerprintSql(db: Pick<AsyncDb, 'select'>): Promise<string> {
   const columns = await db.select('PRAGMA table_info(booksTable)');

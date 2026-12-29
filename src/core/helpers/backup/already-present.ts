@@ -11,11 +11,13 @@ export interface PresenceKey {
   isbn: string | null;
 }
 
-const fold = (text: string) => removeDiacritics(text.toLowerCase()).replace(/\s+/g, ' ').trim();
+/** A title or an author, however it is written. */
+export const foldName = (text: string): string =>
+  removeDiacritics(text.toLowerCase()).replace(/\s+/g, ' ').trim();
 
 /** Title and author, or null when either is empty: such a book matches nothing by name. */
 function nameKey({ title, author }: PresenceKey): string | null {
-  const [t, a] = [fold(title), fold(author)];
+  const [t, a] = [foldName(title), foldName(author)];
   return t === '' || a === '' ? null : JSON.stringify([t, a]);
 }
 

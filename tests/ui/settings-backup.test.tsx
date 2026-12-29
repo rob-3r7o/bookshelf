@@ -34,6 +34,7 @@ const TEXTS: Record<BackupErrorCode, string> = {
   'storage-full': en.bookshelf_error_storage_full,
   'write-failed': en.bookshelf_error_write_failed,
   'result-unknown': en.bookshelf_error_result_unknown,
+  'library-changed': en.bookshelf_error_generic,
 };
 
 describe('backup error texts', () => {

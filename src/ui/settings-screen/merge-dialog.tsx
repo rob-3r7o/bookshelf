@@ -1,0 +1,406 @@
+// The preview of a merge (plans/sync/merge.md): what the library would get, which books the reader
+// has to tell apart, and whose reading goals count. Nothing is written before "Merge". Bookshelf
+// only: Openreads knows only the restore.
+import {
+  Button,
+  Dialog,
+  DialogActions,
+  DialogContent,
+  DialogContentText,
+  DialogTitle,
+  FormControl,
+  FormControlLabel,
+  FormLabel,
+  Radio,
+  RadioGroup,
+  Stack,
+  Typography,
+} from '@mui/material';
+import { useId, useMemo, useState } from 'react';
+import type { PreparedMerge } from '../../core/helpers/backup/backup-merge';
+import { answer, answerAll, type Question } from '../../core/helpers/merge/match-books';
+import { isKnown, type MergedField } from '../../core/helpers/merge/merge-book';
+import {
+  planMerge,
+  type MergeChoices,
+  type MergePlan,
+} from '../../core/helpers/merge/merge-library';
+import { formatDate } from '../../core/i18n/dates';
+import { t, type StringKey } from '../../core/i18n/en';
+import { tm } from '../../core/i18n/merge';
+import { bookFormatToBookType } from '../../core/constants/enums/book-format';
+import type { MergeRequest } from '../../logic/library-job-store';
+import type { Book } from '../../model/book';
+import { fieldName, FORMAT_TEXT, STATUS_TEXT } from '../common/field-text';
+import { isolate } from '../common/rtl';
+import { Announcer } from './announcer';
+import { JobProgress, Lines } from './backup-result';
+import { goalText } from './merge-text';
+
+/** The questions shown at first, and with each "Show more". */
+const PAGE = 20;
+
+interface Props {
+  open: boolean;
+  /** Null while the backup is being read. */
+  request: MergeRequest | null;
+  onChoose: (choices: MergeChoices) => void;
+  /** What becomes of the safety copy, when that needs saying. */
+  note: string | null;
+  /** The confirming button's text. */
+  action: string;
+  /** A job that is running: the merge waits for it. */
+  blocked: StringKey | null;
+  onCancel: () => void;
+  onConfirm: (request: MergeRequest) => void;
+  /** The dialog is gone: what it showed can be let go. */
+  onClosed: () => void;
+}
+
+export function MergeDialog({ open, request, onCancel, onClosed, ...rest }: Props) {
+  const titleId = useId();
+  return (
+    <Dialog
+      open={open}
+      onClose={onCancel}
+      aria-labelledby={titleId}
+      slotProps={{ transition: { onExited: onClosed } }}
+      fullWidth
+      maxWidth="sm"
+      data-testid="merge-dialog"
+    >
+      <DialogTitle id={titleId}>{tm('bookshelf_merge_title')}</DialogTitle>
+      {request ? (
+        <Preview request={request} onCancel={onCancel} {...rest} />
+      ) : (
+        <>
+          <DialogContent role="status">
+            <JobProgress label="bookshelf_reading_file" />
+          </DialogContent>
+          <DialogActions>
+            <Button autoFocus onClick={onCancel}>
+              {t('cancel')}
+            </Button>
+          </DialogActions>
+        </>
+      )}
+    </Dialog>
+  );
+}
+
+function usePlan({ matches, goals }: PreparedMerge, choices: MergeChoices): MergePlan {
+  // The date only goes into new books, and is taken again when they are written.
+  return useMemo(() => planMerge(matches, choices, goals, 0), [matches, goals, choices]);
+}
+
+function Preview({
+  request,
+  onChoose,
+  note,
+  action,
+  blocked,
+  onCancel,
+  onConfirm,
+}: Omit<Props, 'open' | 'request' | 'onClosed'> & { request: MergeRequest }) {
+  const { prepared, choices } = request;
+  const plan = usePlan(prepared, choices);
+  const [freed, setFreed] = useState<Book | null>(null);
+  const { questions } = prepared.matches;
+  const twoVersions = plan.changed.filter((change) => change.twoVersions.length > 0);
+  const gained = plan.changed.filter((change) => change.gained.length > 0);
+  const trashed = plan.added.filter(({ book }) => book.deleted).length;
+  // Not what is empty now: an answer can change that.
+  const nothing = plan.empty && questions.length === 0 && plan.goals.different.length === 0;
+
+  return (
+    <>
+      <DialogContent sx={{ overflowWrap: 'anywhere' }}>
+        <DialogContentText>{prepared.name}</DialogContentText>
+        {nothing ? (
+          <DialogContentText sx={{ mt: 1, fontWeight: 'bold' }}>
+            {tm('bookshelf_merge_nothing')}
+          </DialogContentText>
+        ) : (
+          <Stack spacing={2} sx={{ mt: 2 }}>
+            <Part
+              title={tm('bookshelf_merge_new', [plan.added.length])}
+              note={trashed > 0 ? tm('bookshelf_merge_new_trashed', [trashed]) : null}
+              lines={plan.added.map(({ book }) => nameOf(book))}
+            />
+            <Part
+              title={tm('bookshelf_merge_gained', [gained.length])}
+              lines={gained.map((change) => withFields(change.book, change.gained))}
+            />
+            {twoVersions.length > 0 && (
+              <Part
+                title={tm('bookshelf_merge_two_versions', [twoVersions.length])}
+                note={tm('bookshelf_merge_two_versions_how')}
+                lines={twoVersions.map((change) => withFields(change.book, change.twoVersions))}
+              />
+            )}
+            <Part title={tm('bookshelf_merge_equal', [plan.equal.length])} />
+            {plan.inTrash.length > 0 && (
+              <Part
+                title={tm('bookshelf_merge_in_trash', [plan.inTrash.length])}
+                lines={plan.inTrash.map(nameOf)}
+              />
+            )}
+            <Goals plan={plan} choices={choices} onChoose={onChoose} />
+            {questions.length > 0 && (
+              <Questions
+                prepared={prepared}
+                choices={choices}
+                onChoose={(answers, separated) => {
+                  setFreed(separated);
+                  onChoose({ ...choices, answers });
+                }}
+              />
+            )}
+            <div>
+              <DialogContentText>{tm('bookshelf_merge_settings_stay')}</DialogContentText>
+              <DialogContentText sx={note === null ? undefined : { fontWeight: 'bold' }}>
+                {note ?? tm('bookshelf_merge_copy')}
+              </DialogContentText>
+            </div>
+          </Stack>
+        )}
+        <Announcer message={freed ? tm('bookshelf_merge_freed', [nameOf(freed)]) : ''} />
+        {blocked && !nothing && (
+          <DialogContentText role="status" sx={{ mt: 1 }}>
+            {t(blocked)}
+          </DialogContentText>
+        )}
+      </DialogContent>
+      <DialogActions sx={{ flexWrap: 'wrap' }}>
+        <Button autoFocus onClick={onCancel}>
+          {t(nothing ? 'bookshelf_close' : 'cancel')}
+        </Button>
+        {!nothing && (
+          <Button disabled={blocked !== null || plan.empty} onClick={() => onConfirm(request)}>
+            {action}
+          </Button>
+        )}
+      </DialogActions>
+    </>
+  );
+}
+
+const nameOf = ({ title, author }: Book): string =>
+  isolate([title, author].filter((text) => text !== '').join(', '));
+const withFields = (book: Book, fields: readonly MergedField[]) =>
+  `${nameOf(book)} (${fields.map(fieldName).join(', ')})`;
+
+function Part({ title, note, lines }: { title: string; note?: string | null; lines?: string[] }) {
+  return (
+    <div>
+      <Typography component="h3" sx={{ fontWeight: 'bold' }}>
+        {title}
+      </Typography>
+      {note && <DialogContentText variant="body2">{note}</DialogContentText>}
+      {lines && lines.length > 0 && (
+        <Lines>
+          <DialogContentText
+            variant="body2"
+            // One book to a line, each in its own direction.
+            sx={{ whiteSpace: 'pre-line', unicodeBidi: 'plaintext' }}
+          >
+            {lines.join('\n')}
+          </DialogContentText>
+        </Lines>
+      )}
+    </div>
+  );
+}
+
+function Goals({
+  plan: { goals },
+  choices,
+  onChoose,
+}: {
+  plan: MergePlan;
+  choices: MergeChoices;
+  onChoose: (choices: MergeChoices) => void;
+}) {
+  const { different, gained } = goals;
+  return (
+    <>
+      {gained.length > 0 && (
+        <Part title={tm('bookshelf_merge_goals_added', [[...gained].sort().join(', ')])} />
+      )}
+      {different.length > 0 && (
+        <Choice
+          label={tm('bookshelf_merge_goals_question')}
+          value={choices.goals}
+          onChange={(value) =>
+            onChoose({ ...choices, goals: value === 'mine' ? 'mine' : 'theirs' })
+          }
+          options={[
+            [
+              'mine',
+              tm('bookshelf_merge_goals_mine', [different.map((d) => goalText(d.mine)).join(', ')]),
+            ],
+            [
+              'theirs',
+              tm('bookshelf_merge_goals_theirs', [
+                different.map((d) => goalText(d.theirs)).join(', '),
+              ]),
+            ],
+          ]}
+        />
+      )}
+    </>
+  );
+}
+
+function Choice({
+  label,
+  about,
+  value,
+  options,
+  onChange,
+}: {
+  label: string;
+  /** Read with the label. */
+  about?: string;
+  value: string;
+  options: readonly (readonly [value: string, text: string])[];
+  onChange: (value: string) => void;
+}) {
+  const labelId = useId();
+  const aboutId = useId();
+  return (
+    <FormControl sx={{ minWidth: 0, display: 'flex' }}>
+      <FormLabel id={labelId} component="div" sx={{ fontWeight: 'bold', color: 'text.primary' }}>
+        {label}
+      </FormLabel>
+      {about !== undefined && (
+        <DialogContentText id={aboutId} variant="body2">
+          {about}
+        </DialogContentText>
+      )}
+      <RadioGroup
+        aria-labelledby={labelId}
+        aria-describedby={about === undefined ? undefined : aboutId}
+        value={value}
+        onChange={(_, next) => onChange(next)}
+      >
+        {options.map(([option, text]) => (
+          <FormControlLabel key={option} value={option} control={<Radio />} label={text} />
+        ))}
+      </RadioGroup>
+    </FormControl>
+  );
+}
+
+function Questions({
+  prepared: { matches },
+  choices: { answers },
+  onChoose,
+}: {
+  prepared: PreparedMerge;
+  choices: MergeChoices;
+  onChoose: (answers: MergeChoices['answers'], freed: Book | null) => void;
+}) {
+  const headingId = useId();
+  const [shown, setShown] = useState(PAGE);
+  const { questions } = matches;
+  const all = [
+    ['bookshelf_merge_all_suggested', () => matches.suggested],
+    ['bookshelf_merge_all_same', () => answerAll(matches, 'same')],
+    ['bookshelf_merge_all_separate', () => answerAll(matches, 'separate')],
+  ] as const;
+  return (
+    <section aria-labelledby={headingId} data-testid="merge-questions">
+      <Typography id={headingId} component="h3" sx={{ fontWeight: 'bold' }}>
+        {tm('bookshelf_merge_questions', [questions.length])}
+      </Typography>
+      <DialogContentText variant="body2">{tm('bookshelf_merge_questions_how')}</DialogContentText>
+      {questions.length > 1 && (
+        <Stack
+          direction="row"
+          role="group"
+          aria-label={tm('bookshelf_merge_all')}
+          sx={{ flexWrap: 'wrap', alignItems: 'center', gap: 1, mt: 1 }}
+        >
+          <Typography aria-hidden variant="body2">
+            {tm('bookshelf_merge_all')}
+          </Typography>
+          {all.map(([key, answersOf]) => (
+            <Button
+              key={key}
+              size="small"
+              variant="outlined"
+              onClick={() => onChoose(answersOf(), null)}
+            >
+              {tm(key)}
+            </Button>
+          ))}
+        </Stack>
+      )}
+      <Stack component="ul" spacing={2} sx={{ listStyle: 'none', p: 0, mt: 2, mb: 0 }}>
+        {questions.slice(0, shown).map((question, i) => (
+          <li key={i}>
+            <SameBook
+              question={question}
+              mine={answers.get(question.book) ?? null}
+              onAnswer={(mine) => {
+                const next = answer(answers, question.book, mine);
+                onChoose(next.answers, next.freed);
+              }}
+            />
+          </li>
+        ))}
+      </Stack>
+      {questions.length > shown && (
+        <Button sx={{ mt: 1 }} onClick={() => setShown(shown + PAGE)}>
+          {tm('bookshelf_merge_show_more', [questions.length - shown])}
+        </Button>
+      )}
+    </section>
+  );
+}
+
+function SameBook({
+  question: { book, candidates },
+  mine,
+  onAnswer,
+}: {
+  question: Question;
+  mine: Book | null;
+  onAnswer: (mine: Book | null) => void;
+}) {
+  return (
+    <Choice
+      label={nameOf(book)}
+      about={tm('bookshelf_merge_in_backup', [detailsOf(book)])}
+      value={mine === null ? 'separate' : String(candidates.indexOf(mine))}
+      onChange={(value) => onAnswer(value === 'separate' ? null : candidates[Number(value)]!)}
+      options={[
+        ...candidates.map(
+          (candidate, i) =>
+            [
+              String(i),
+              tm('bookshelf_merge_same_as', [`${nameOf(candidate)} (${detailsOf(candidate)})`]),
+            ] as const,
+        ),
+        ['separate', tm('bookshelf_merge_separate')],
+      ]}
+    />
+  );
+}
+
+/** What tells two copies apart. */
+function detailsOf(book: Book): string {
+  const { bookFormat, publisher, publicationYear, isbn, dateAdded, deleted } = book;
+  return [
+    t(STATUS_TEXT[book.status]!),
+    t(FORMAT_TEXT[bookFormatToBookType(bookFormat)]!),
+    publisher && isolate(publisher),
+    publicationYear,
+    isbn && `${t('isbn')} ${isbn}`,
+    isKnown(dateAdded) && tm('bookshelf_merge_added_on', [formatDate(dateAdded)]),
+    deleted && t('bookshelf_trash'),
+  ]
+    .filter((part) => part !== null && part !== false && part !== '')
+    .join(', ');
+}

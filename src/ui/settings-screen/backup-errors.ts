@@ -22,6 +22,7 @@ export const BACKUP_ERROR_TEXT: Readonly<Record<BackupErrorCode, StringKey>> = {
   'storage-full': 'bookshelf_error_storage_full',
   'write-failed': 'bookshelf_error_write_failed',
   'result-unknown': 'bookshelf_error_result_unknown',
+  'library-changed': 'bookshelf_error_generic', // a merge says it itself (merge-text.ts)
 };
 
 const ENTRY_TEXT: Readonly<Record<SkippedEntry['code'], StringKey>> = {
