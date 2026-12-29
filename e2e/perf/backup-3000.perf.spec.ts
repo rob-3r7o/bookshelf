@@ -64,6 +64,9 @@ function library(version: 4 | 5): Uint8Array {
   return zipSync(files);
 }
 
+// The library comes from a server of this test's own, which the site's policy rightly refuses.
+test.use({ bypassCSP: true });
+
 for (const version of [5, 4, 3] as const) {
   test(`@perf restore v${version} and export, ${BOOKS} books`, async ({ page, browserName }) => {
     const bytes = version === 3 ? await libraryV3() : library(version);

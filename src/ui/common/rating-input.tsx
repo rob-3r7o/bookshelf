@@ -88,6 +88,8 @@ export function RatingInput({
     setText(null);
   }
   const stars = useRef<HTMLDivElement>(null);
+  /** The field has got the focus, and the press that gave it is not over yet. */
+  const justFocused = useRef(false);
   const field = useRef<HTMLInputElement>(null);
   const errorId = useId();
 
@@ -274,6 +276,7 @@ export function RatingInput({
             onFocus={(event) => {
               const input = event.target;
               setFocused(true);
+              justFocused.current = true;
               input.select();
               // A click or a tap puts the caret down after the focus: select once more, unless
               // something was typed meanwhile (it would be replaced by the next key).
@@ -282,7 +285,20 @@ export function RatingInput({
                 () => document.activeElement === input && input.value === own && input.select(),
               );
             }}
+            // Safari puts the caret down when the button is let go, after all events of the click.
+            onClick={() => {
+              const input = field.current;
+              const own = text ?? committed;
+              if (input !== null && justFocused.current)
+                setTimeout(() => {
+                  const caret = input.selectionStart === input.selectionEnd;
+                  if (caret && document.activeElement === input && input.value === own)
+                    input.select();
+                });
+              justFocused.current = false;
+            }}
             onBlur={() => {
+              justFocused.current = false;
               setFocused(false);
               commit();
             }}
