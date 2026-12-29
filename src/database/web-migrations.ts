@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 8;
+export const WEB_SCHEMA_VERSION = 9;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -157,6 +157,15 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   8: (db) => {
     addColumns(db, [['bs_versions', 'TEXT']]);
     remakeColumnTriggers(db, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS, 'bs_versions']);
+  },
+  // 9: what this device knows of the copy online (src/logic/sync/sync-state.ts); no row: no syncing.
+  9: (db) => {
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS web_sync (id INTEGER PRIMARY KEY CHECK (id = 1), ' +
+        'rev INTEGER NOT NULL, state TEXT NOT NULL, account TEXT NOT NULL, device TEXT, ' +
+        'seq INTEGER NOT NULL, number INTEGER NOT NULL, generation INTEGER NOT NULL, base BLOB, ' +
+        'pending TEXT, pending_bytes BLOB)',
+    );
   },
 };
 

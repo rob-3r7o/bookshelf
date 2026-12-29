@@ -59,8 +59,8 @@ export const MAX_LIBRARY_BYTES = 18 * 1024 * 1024;
 export const MAX_DEVICES = 30;
 /**
  * The free plan (100,000 requests to objects and 100,000 written rows a day) is shared by everybody:
- * an account gone wild stops at these, until midnight (UTC). A sync that saves asks the site three
- * times (head, save, head), which is six requests to objects, and writes five or six rows: if every
+ * an account gone wild stops at these, until midnight (UTC). A sync that saves asks the site twice
+ * or three times (head, copy, save), which is up to six requests to objects, and writes five or six rows: if every
  * one of 200 accounts went to the limit, 60,000 requests and 60,000 rows.
  */
 export const MAX_SAVES_PER_DAY = 50;

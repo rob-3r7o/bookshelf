@@ -1,0 +1,271 @@
+// Whole devices, each with its own database, and the real server code between them.
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { createBackup } from '../../../src/core/helpers/backup/backup-export';
+import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
+import { exchange } from '../../../src/logic/sync/exchange';
+import { canonicalBook } from '../../../src/logic/sync/online-copy';
+import {
+  NEW_STATE,
+  readSyncState,
+  writeSyncStateStatement,
+} from '../../../src/logic/sync/sync-state';
+import { Book, type BookInit } from '../../../src/model/book';
+import { insertBookStatement } from '../../../src/database/database-controler';
+import { setCoverStatements } from '../../../src/resources/covers';
+import { memoryLibrary, type TestLibrary } from '../../helpers/library';
+import { book, uuid } from '../../core/merge/books';
+import { testSite, type TestSite } from './site';
+
+let site: TestSite;
+beforeEach(async () => {
+  site = await testSite();
+});
+afterEach(() => vi.unstubAllGlobals());
+
+class Device {
+  constructor(readonly lib: TestLibrary) {}
+
+  sync(options?: Parameters<typeof exchange>[2]) {
+    return exchange(this.lib, site.accountId, options);
+  }
+  async books() {
+    const rows = await this.lib.db.select('SELECT * FROM booksTable ORDER BY uuid');
+    return rows.map((row) => Book.fromJSON(row));
+  }
+  async say() {
+    const goals = await this.lib.challenges.load();
+    return JSON.stringify([(await this.books()).map(canonicalBook), goals]);
+  }
+  async add(n: number, init: Partial<BookInit> = {}) {
+    const one = book({ uuid: uuid(n), title: `B${n}`, id: null, ...init });
+    await this.lib.db.batch([insertBookStatement(one)]);
+  }
+  set(n: number, column: string, value: string | number | null) {
+    const sql = `UPDATE booksTable SET ${column} = ? WHERE uuid = ?`;
+    return this.lib.db.batch([{ sql, bind: [value, uuid(n)] }]);
+  }
+  delete(n: number) {
+    return this.lib.db.batch([{ sql: 'DELETE FROM booksTable WHERE uuid = ?', bind: [uuid(n)] }]);
+  }
+}
+async function device() {
+  const lib = await memoryLibrary();
+  await lib.db.batch([writeSyncStateStatement({ ...NEW_STATE, account: site.accountId })]);
+  return new Device(lib);
+}
+const DONE = (received: boolean, sent: boolean) => ({ kind: 'done', received, sent });
+
+test('two devices get the same library, and an idle one asks once and sends nothing', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1, { notes: 'mine' });
+  await a.lib.challenges.change(2026, 12, null);
+  await b.add(2);
+  expect(await a.sync()).toEqual(DONE(false, true));
+  expect(await b.sync()).toEqual(DONE(true, true));
+  expect(await a.sync()).toEqual(DONE(true, false));
+  expect((await a.books()).map((x) => x.title)).toEqual(['B1', 'B2']);
+  expect(await b.say()).toBe(await a.say());
+  site.requests = [];
+  expect(await a.sync()).toEqual(DONE(false, false));
+  expect(site.requests).toEqual(['GET head']);
+  await a.set(1, 'notes', 'more');
+  await a.sync();
+  expect(site.requests.slice(1)).toEqual(['GET head', 'PUT copy']);
+});
+
+test('an empty library makes no copy', async () => {
+  const a = await device();
+  expect(await a.sync()).toEqual(DONE(false, false));
+  expect(site.requests).toEqual(['POST join', 'GET head']);
+});
+
+test('a cover stays with its book, whatever comes from online', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1);
+  await a.sync();
+  await b.sync();
+  const [{ id }] = (await a.books()) as [Book];
+  await a.lib.covers.writeFile('g0', 'x.jpg', new Uint8Array([1]));
+  await a.lib.db.batch(setCoverStatements(id!, 'x.jpg'));
+  await b.set(1, 'notes', 'from b');
+  await b.sync();
+  await a.sync();
+  expect((await a.books())[0]).toMatchObject({ id, hasCover: true, notes: 'from b' });
+  expect((await b.books())[0]).toMatchObject({ hasCover: false });
+});
+
+test('what is typed while the network is waited for is kept and sent', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1);
+  await a.sync();
+  await b.sync();
+  await b.set(1, 'pages', 300);
+  await b.sync();
+  site.before = async (path) => {
+    if (!path.includes('copy?')) return;
+    site.before = () => undefined;
+    await a.set(1, 'notes', 'typed meanwhile');
+  };
+  expect(await a.sync()).toEqual(DONE(true, true));
+  expect((await a.books())[0]).toMatchObject({ pages: 300, notes: 'typed meanwhile' });
+  await b.sync();
+  expect(await b.say()).toBe(await a.say());
+});
+
+test('a library that never stands still: told, and nothing is lost', async () => {
+  const a = await device();
+  await a.add(1);
+  let n = 0;
+  const select = a.lib.db.select.bind(a.lib.db);
+  a.lib.db.select = async (sql, bind) => {
+    const rows = await select(sql, bind);
+    if (sql.includes('content_revision')) await a.set(1, 'notes', `n${++n}`);
+    return rows;
+  };
+  expect(await a.sync()).toEqual({ kind: 'busy' });
+  a.lib.db.select = select;
+  expect(await a.sync()).toEqual(DONE(false, true));
+});
+
+describe('saves whose answer is lost', () => {
+  test('taken: the same save again, and it counts once', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+    expect(await a.sync()).toEqual({ kind: 'unavailable' });
+    expect((await readSyncState(a.lib.db))!.pending).not.toBeNull();
+    site.wire = () => 'ok';
+    await a.set(1, 'notes', 'later');
+    expect(await a.sync()).toEqual(DONE(false, true));
+    expect((await readSyncState(a.lib.db))!.number).toBe(2);
+    await b.sync();
+    expect(await b.say()).toBe(await a.say());
+  });
+
+  test('not taken, and another device was faster', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await b.add(2);
+    site.wire = (_path, method) => (method === 'PUT' ? 'lost' : 'ok');
+    await a.sync();
+    site.wire = () => 'ok';
+    await b.sync();
+    expect(await a.sync()).toEqual(DONE(true, true));
+    await b.sync();
+    expect(await b.say()).toBe(await a.say());
+  });
+});
+
+test('a device the server has forgotten joins again and loses nothing', async () => {
+  const a = await device();
+  await a.add(1);
+  site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+  await a.sync();
+  site.wire = () => 'ok';
+  const state = (await readSyncState(a.lib.db))!;
+  await a.lib.db.batch([writeSyncStateStatement({ ...state, device: 'long-forgotten' })]);
+  await a.add(2);
+  expect(await a.sync()).toEqual(DONE(false, true));
+  expect(await a.books()).toHaveLength(2);
+  expect((await readSyncState(a.lib.db))!.number).toBe(2);
+});
+
+test('many books would leave: asked first, then with a safety copy', async () => {
+  const [a, b] = [await device(), await device()];
+  for (let n = 1; n <= 24; n++) await a.add(n);
+  await a.sync();
+  await b.sync();
+  for (let n = 1; n <= 7; n++) await a.delete(n);
+  await a.sync();
+  expect(await b.sync()).toEqual({ kind: 'ask-leaving', books: 7 });
+  expect(await b.books()).toHaveLength(24);
+  expect(await b.sync({ mayLeave: 7 })).toEqual(DONE(true, false));
+  expect(await b.books()).toHaveLength(17);
+  expect(b.lib.safetyCopies.files.size).toBe(1);
+});
+
+test('a goal changed on both sides: asked', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.lib.challenges.change(2026, 5, null);
+  await a.sync();
+  await b.sync();
+  await a.lib.challenges.change(2026, 6, null);
+  await b.lib.challenges.change(2026, 7, null);
+  await a.sync();
+  expect(await b.sync()).toMatchObject({ kind: 'ask-goals', questions: [{ year: 2026 }] });
+  expect(await b.sync({ goals: 'mine' })).toEqual(DONE(false, true));
+  await a.sync();
+  expect((await a.lib.challenges.list())[0]).toMatchObject({ books: 7 });
+});
+
+test('after a restore nothing is merged; what was sent before is still settled', async () => {
+  const a = await device();
+  await a.add(1);
+  const { bytes } = await createBackup(a.lib);
+  site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+  await a.sync();
+  site.wire = () => 'ok';
+  await a.set(1, 'notes', 'newer than the backup');
+  await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+  expect(await a.sync()).toEqual({ kind: 'after-restore' });
+  expect(await readSyncState(a.lib.db)).toMatchObject({
+    state: 'after-restore',
+    pending: null,
+    number: 1,
+  });
+  expect(await a.sync()).toEqual({ kind: 'after-restore' });
+});
+
+test('another account, no syncing, a write that fails', async () => {
+  const a = await device();
+  await a.add(1);
+  expect(await exchange(a.lib, 'somebody-else')).toEqual({ kind: 'another-account' });
+  expect(await exchange(await memoryLibrary(), site.accountId)).toEqual({ kind: 'off' });
+  const batch = a.lib.db.batch.bind(a.lib.db);
+  // Committed, but the answer of the database's worker never came.
+  a.lib.db.batch = async (statements) => {
+    await batch(statements);
+    throw new Error('worker died');
+  };
+  expect(await a.sync()).toEqual(DONE(false, true));
+  a.lib.db.batch = () => Promise.reject(new Error('disk full'));
+  a.lib.sql.exec("UPDATE booksTable SET notes = 'x'");
+  await expect(a.sync()).rejects.toThrow('disk full');
+  a.lib.db.batch = batch;
+  expect(await a.sync()).toEqual(DONE(false, true));
+});
+
+test('random histories over a bad network', async () => {
+  const seeds = 12;
+  for (let seed = 1; seed <= seeds; seed++) {
+    let r = seed * 7919;
+    const below = (n: number) => (r = (Math.imul(r, 1103515245) + 12345) & 0x7fffffff) % n;
+    vi.unstubAllGlobals();
+    site = await testSite();
+    const devices = [await device(), await device(), await device()];
+    const deleted = new Set<string>();
+    let made = 0;
+    site.wire = () => (['ok', 'ok', 'ok', 'lost', 'unanswered'] as const)[(below(1000) >> 3) % 5]!;
+    for (let i = 0; i < 40; i++) {
+      site.now += 3 * 3_600_000; // the day's limits are not what is tried here
+      const one = devices[(below(1000) >> 3) % 3]!;
+      const what = (below(1000) >> 3) % 6;
+      const n = 1 + ((below(1000) >> 3) % Math.max(1, made));
+      if (what === 0) await one.add(++made);
+      else if (what === 1) await one.set(n, 'notes', `text ${i}`);
+      else if (what === 2) await one.set(n, 'deleted', i % 2);
+      else if (what === 3 && i % 3 === 0) {
+        deleted.add(uuid(n));
+        await one.delete(n);
+      } else await one.sync({ goals: 'theirs' });
+    }
+    site.wire = () => 'ok';
+    for (let round = 0; round < 2; round++) for (const one of devices) await one.sync();
+    for (const one of devices) expect(await one.sync(), `seed ${seed}`).toEqual(DONE(false, false));
+    const said = await Promise.all(devices.map((one) => one.say()));
+    expect(new Set(said).size, `seed ${seed}`).toBe(1);
+    const left = new Set((await devices[0]!.books()).map((x) => x.uuid));
+    for (let n = 1; n <= made; n++)
+      expect(left.has(uuid(n)) || deleted.has(uuid(n)), `seed ${seed}, book ${n}`).toBe(true);
+  }
+});
