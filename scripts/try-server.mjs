@@ -22,7 +22,7 @@ const started = [
     STATE,
   ]),
   ['npx', 'wrangler', 'pages', 'dev', '--port', '8798', '--inspector-port', '9332'].concat(
-    ['--persist-to', STATE],
+    ['--persist-to', `${STATE}/worker`],
     ['SITE_ORIGIN=' + SITE, 'GOOGLE_CLIENT_SECRET=x', 'FAKE_GOOGLE=http://localhost:8790'].flatMap(
       (value) => ['--binding', value],
     ),
