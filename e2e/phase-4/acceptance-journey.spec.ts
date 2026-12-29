@@ -218,9 +218,7 @@ for (const viewport of [
       // The summary's text list links to the live book. Edit via the normal book form.
       await activate(page, page.getByRole('link', { name: 'Journey cover' }));
       await expect(page).toHaveURL(/\/book\/1$/);
-      await activate(page, page.getByTestId('book-menu-button'));
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
-      await page.keyboard.press('Enter');
+      await activate(page, page.getByTestId('edit-button'));
       const pages = page.getByRole('textbox', { name: 'Number of pages' });
       await tabTo(page, pages);
       await page.keyboard.press('ControlOrMeta+A');
@@ -259,9 +257,7 @@ for (const viewport of [
       await expect(page.getByTestId('summary-poster')).toContainText('Finished pages: 600');
 
       await page.goto('/book/1');
-      await activate(page, page.getByTestId('book-menu-button'));
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
-      await page.keyboard.press('Enter');
+      await activate(page, page.getByTestId('edit-button'));
       await tabTo(page, page.getByRole('radio', { name: 'Finished', exact: true }));
       await page.keyboard.press('ArrowRight');
       await expect(page.getByRole('radio', { name: 'In progress' })).toBeChecked();
@@ -271,9 +267,7 @@ for (const viewport of [
         page.getByRole('heading', { name: 'Finished books', exact: true }).locator('..'),
       ).toContainText('1');
       await page.goto('/book/1');
-      await activate(page, page.getByTestId('book-menu-button'));
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
-      await page.keyboard.press('Enter');
+      await activate(page, page.getByTestId('edit-button'));
       await tabTo(page, page.getByRole('radio', { name: 'In progress' }));
       await page.keyboard.press('ArrowLeft');
       await expect(page.getByRole('radio', { name: 'Finished', exact: true })).toBeChecked();
@@ -285,8 +279,7 @@ for (const viewport of [
 
       await page.goto('/book/1');
       await activate(page, page.getByTestId('book-menu-button'));
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
-      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: 'Duplicate book' })).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Delete book', exact: true })).toBeFocused();
@@ -304,8 +297,7 @@ for (const viewport of [
       ).toContainText('1');
       await page.goto('/book/1');
       await activate(page, page.getByTestId('book-menu-button'));
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
-      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: 'Duplicate book' })).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Restore book' })).toBeFocused();
       await page.keyboard.press('Enter');

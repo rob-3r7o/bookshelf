@@ -133,6 +133,7 @@ const dateField = (page: Page, label: string) =>
   page.getByRole('textbox', { name: label, exact: true });
 const save = (page: Page) => page.getByTestId('save-button');
 const menuToEdit = async (page: Page, item: 'Edit book' | 'Duplicate book') => {
+  if (item === 'Edit book') return page.getByTestId('edit-button').click();
   await page.getByTestId('book-menu-button').click();
   await page.getByRole('menuitem', { name: item }).click();
 };
@@ -467,8 +468,7 @@ for (const vp of VIEWPORTS) {
       await expectNoHorizontalScroll(page);
       await save(page).click();
       await expect(page).toHaveURL(/\/book\/\d+$/);
-      await page.getByTestId('book-menu-button').click();
-      await page.getByRole('menuitem', { name: 'Edit book' }).click();
+      await page.getByTestId('edit-button').click();
       await expect(text(page, 'Enter the title')).toHaveValue(run255);
       await expectNoHorizontalScroll(page);
     });

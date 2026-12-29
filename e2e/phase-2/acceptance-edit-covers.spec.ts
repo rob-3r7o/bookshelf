@@ -85,8 +85,7 @@ for (const vp of VIEWPORTS) {
 
     test('Back and the browser Back also drop a cover edit once discarded', async ({ page }) => {
       await page.goto('/book/1');
-      await page.getByTestId('book-menu-button').click();
-      await page.getByRole('menuitem', { name: 'Edit book' }).click();
+      await page.getByTestId('edit-button').click();
       await page.getByTestId('cover-remove').click();
       await page.goBack();
       const prompt = page.getByRole('dialog', { name: 'Discard changes?' });

@@ -91,11 +91,8 @@ for (const vp of VIEWPORTS) {
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/book\/\d+$/);
 
-      // 4. Menu: Edit book (the first item), change the subtitle, save with Ctrl+Enter.
-      const more = page.getByTestId('book-menu-button');
-      await tabTo(page, more);
-      await page.keyboard.press('Enter');
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
+      // 4. The pencil: Edit book, change the subtitle, save with Ctrl+Enter.
+      await tabTo(page, page.getByTestId('edit-button'));
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/\/edit$/);
       const subtitle = page.getByRole('textbox', { name: 'Enter the subtitle' });

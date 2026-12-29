@@ -161,8 +161,7 @@ test.describe('direct links and reload with data', () => {
     await page.goto('/');
     await page.getByRole('link', { name: BOOKS[0]!.title }).click();
     await expect(page).toHaveURL(/\/book\/1$/);
-    await page.getByTestId('book-menu-button').click();
-    await page.getByRole('menuitem', { name: 'Edit book' }).click();
+    await page.getByTestId('edit-button').click();
     await expect(page).toHaveURL(/\/book\/1\/edit$/);
     await page.goBack();
     await expect(page).toHaveURL(/\/book\/1$/);

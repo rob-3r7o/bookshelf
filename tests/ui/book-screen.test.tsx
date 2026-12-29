@@ -199,32 +199,31 @@ describe('start and finish', () => {
 });
 
 describe('menu', () => {
-  it('has Edit, Duplicate, Similar books, Delete for a normal book', async () => {
+  it('has Duplicate, Similar books, Delete for a normal book', async () => {
     await setup([{}]);
     const menu = await openMenu();
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((e) => e.textContent),
-    ).toEqual(['Edit book', 'Duplicate book', 'Similar books', 'Delete book']);
+    ).toEqual(['Duplicate book', 'Similar books', 'Delete book']);
   });
 
-  it('has Edit, Duplicate, Restore, Delete permanently for a deleted book', async () => {
+  it('has Duplicate, Restore, Delete permanently for a deleted book', async () => {
     await setup([{ deleted: true }]);
     const menu = await openMenu();
     expect(
       within(menu)
         .getAllByRole('menuitem')
         .map((e) => e.textContent),
-    ).toEqual(['Edit book', 'Duplicate book', 'Restore book', 'Delete book permanently']);
+    ).toEqual(['Duplicate book', 'Restore book', 'Delete book permanently']);
   });
 
-  it('Edit and Duplicate are links to their routes', async () => {
+  it('Edit is a button beside the menu, Duplicate is in it; both are links to their routes', async () => {
     const { router } = await setup([{}]);
+    const pencil = await screen.findByRole('link', { name: 'Edit book' });
+    expect(pencil.getAttribute('href')).toBe('/book/1/edit');
     const menu = await openMenu();
-    expect(within(menu).getByRole('menuitem', { name: 'Edit book' }).getAttribute('href')).toBe(
-      '/book/1/edit',
-    );
     fireEvent.click(within(menu).getByRole('menuitem', { name: 'Duplicate book' }));
     await screen.findByTestId('duplicate-page');
     expect(router.state.location.pathname).toBe('/book/1/duplicate');

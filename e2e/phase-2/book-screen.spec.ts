@@ -300,7 +300,6 @@ for (const vp of VIEWPORTS) {
       await page.goto('/book/5');
       await page.getByTestId('book-menu-button').click();
       await expect(page.getByRole('menuitem')).toHaveText([
-        'Edit book',
         'Duplicate book',
         'Restore book',
         'Delete book permanently',
@@ -314,7 +313,6 @@ for (const vp of VIEWPORTS) {
       await expect.poll(async () => (await stored(page, 5))?.deleted).toBe(0);
       await page.getByTestId('book-menu-button').click();
       await expect(page.getByRole('menuitem')).toHaveText([
-        'Edit book',
         'Duplicate book',
         'Similar books',
         'Delete book',
@@ -337,12 +335,15 @@ for (const vp of VIEWPORTS) {
 
     test('edit and duplicate go to their routes', async ({ page }) => {
       await page.goto('/book/3');
+      const pencil = (await page.getByTestId('edit-button').boundingBox())!;
+      const dots = (await page.getByTestId('book-menu-button').boundingBox())!;
+      expect(Math.abs(pencil.x + pencil.width - dots.x)).toBeLessThanOrEqual(1);
+      expect(pencil.y).toBeCloseTo(dots.y, 0);
       await page.getByTestId('book-menu-button').click();
       await page.getByRole('menuitem', { name: 'Duplicate book' }).click();
       await expect(page).toHaveURL(/\/book\/3\/duplicate$/);
       await page.goBack();
-      await page.getByTestId('book-menu-button').click();
-      await page.getByRole('menuitem', { name: 'Edit book' }).click();
+      await page.getByTestId('edit-button').click();
       await expect(page).toHaveURL(/\/book\/3\/edit$/);
     });
 
@@ -351,8 +352,7 @@ for (const vp of VIEWPORTS) {
     }) => {
       await page.goto('/book/3');
       await page.getByTestId('book-menu-button').press('Enter');
-      await expect(page.getByRole('menuitem', { name: 'Edit book' })).toBeFocused();
-      await page.keyboard.press('ArrowDown');
+      await expect(page.getByRole('menuitem', { name: 'Duplicate book' })).toBeFocused();
       await page.keyboard.press('ArrowDown');
       await expect(page.getByRole('menuitem', { name: 'Similar books' })).toBeFocused();
       await page.keyboard.press('Enter');
@@ -464,8 +464,7 @@ for (const vp of VIEWPORTS) {
       await page.keyboard.press('Enter');
       const menu = page.getByRole('menu');
       await expect(menu).toBeVisible();
-      // Opening the menu focuses its first item (Edit); three steps down is Delete.
-      await page.keyboard.press('ArrowDown');
+      // Opening the menu focuses its first item (Duplicate); two steps down is Delete.
       await page.keyboard.press('ArrowDown');
       await page.keyboard.press('ArrowDown');
       await expect(menu.getByRole('menuitem', { name: 'Delete book', exact: true })).toBeFocused();

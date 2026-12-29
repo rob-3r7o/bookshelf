@@ -286,8 +286,7 @@ test('offline Open Library search says so; manual add and later editing still wo
     has_cover: 1,
     blur_hash: expect.any(String),
   });
-  await page.getByTestId('book-menu-button').click();
-  await page.getByRole('menuitem', { name: 'Edit book' }).click();
+  await page.getByTestId('edit-button').click();
   await field(page, 'field-subtitle').fill('Edited offline');
   await page.getByTestId('save-button').click();
   await expect(page).toHaveURL(/\/book\/\d+$/);
@@ -315,8 +314,7 @@ test('restoring an older cover starts blurhash backfill; editing retains the has
   const before = await savedRow(page, 'Restored synthetic book');
   await page.getByRole('link', { name: 'Restored synthetic book', exact: true }).click();
   await expect(page.getByTestId('blur-hash-background')).toBeVisible();
-  await page.getByTestId('book-menu-button').click();
-  await page.getByRole('menuitem', { name: 'Edit book' }).click();
+  await page.getByTestId('edit-button').click();
   await field(page, 'field-subtitle').fill('After restore');
   await page.getByTestId('save-button').click();
   await expect(page).toHaveURL(/\/book\/1$/);
