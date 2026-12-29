@@ -11,6 +11,7 @@
   "durable_objects": {
     "bindings": [
       { "name": "DIRECTORY", "class_name": "Directory", "script_name": "bookshelf-sync" },
+      { "name": "LIBRARY", "class_name": "Library", "script_name": "bookshelf-sync" },
     ],
   },
   // Other branches get nothing of it: their server part answers 404.

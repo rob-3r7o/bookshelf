@@ -1,6 +1,6 @@
 // Whole sign-ins: server/api.ts with the rules of the Directory on a real SQLite and a Google of
 // our own that signs its tokens.
-import { DatabaseSync } from 'node:sqlite';
+import type { DatabaseSync } from 'node:sqlite';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 import { beforeAll, beforeEach, describe, expect, test, vi } from 'vitest';
 import { answer, newCode, type Env } from '../../server/api';
@@ -12,6 +12,7 @@ import {
   SESSION_MS,
 } from '../../server/protocol';
 import { DirectoryCore } from '../../sync-worker/directory-core';
+import { nodeSql } from './node-sql';
 
 const SITE = 'https://books.example';
 let keys: Awaited<ReturnType<typeof generateKeyPair>>;
@@ -33,13 +34,12 @@ beforeAll(async () => {
 
 beforeEach(() => {
   now = Date.now();
-  db = new DatabaseSync(':memory:');
-  directory = new DirectoryCore(
-    (query, ...values) => db.prepare(query).all(...values),
-    () => now,
-  );
+  const made = nodeSql();
+  db = made.db;
+  directory = new DirectoryCore(made.sql, () => now);
   env = {
     DIRECTORY: { getByName: () => directory },
+    LIBRARY: { getByName: () => ({}) },
     SITE_ORIGIN: SITE,
     GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret',
@@ -403,10 +403,7 @@ describe('what must not work', () => {
     for (let i = 0; i < MAX_ATTEMPTS_PER_ADDRESS; i++) await browser.start();
     expect((await browser.post('/api/auth/start')).status).toBe(429);
     // Cloudflare puts the Directory to sleep and wakes a new one: the count is still there.
-    directory = new DirectoryCore(
-      (query, ...values) => db.prepare(query).all(...values),
-      () => now,
-    );
+    directory = new DirectoryCore(nodeSql(db).sql, () => now);
     expect((await browser.post('/api/auth/start')).status).toBe(429);
     now += ATTEMPT_MS + 1;
     for (let i = 0; i < MAX_ACCOUNTS; i++)

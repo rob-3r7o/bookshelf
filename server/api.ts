@@ -3,10 +3,14 @@
 import { ATTEMPT_MS, CODE_MS, MAX_ACCOUNTS, SESSION_MS, type DirectoryApi } from './protocol.ts';
 import { googleFor, personFrom } from './google.ts';
 import { messagePage } from './pages.ts';
+import { syncAnswer } from './sync-api.ts';
+import type { LibraryApi } from './sync-protocol.ts';
 import { addressHash, seal, unseal } from './seal.ts';
 
 export interface Env {
   DIRECTORY?: { getByName(name: string): unknown };
+  /** One object for each account, by its number. */
+  LIBRARY?: { getByName(name: string): unknown };
   SITE_ORIGIN?: string;
   GOOGLE_CLIENT_ID?: string;
   GOOGLE_CLIENT_SECRET?: string;
@@ -91,10 +95,11 @@ export async function answer(
   env: Env,
   fetcher?: typeof fetch,
 ): Promise<Response> {
-  const { DIRECTORY, SITE_ORIGIN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = env;
+  const { DIRECTORY, LIBRARY, SITE_ORIGIN, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET } = env;
   const url = new URL(request.url);
   if (
     !DIRECTORY ||
+    !LIBRARY ||
     !SITE_ORIGIN ||
     !GOOGLE_CLIENT_ID ||
     !GOOGLE_CLIENT_SECRET ||
@@ -110,6 +115,16 @@ export async function answer(
   const route = `${request.method} ${url.pathname}`;
   try {
     if (route === `GET ${CALLBACK}`) return await callback(request, url, site);
+    if (url.pathname.startsWith('/api/sync/')) {
+      const token = cookieOf(request, SESSION);
+      return await syncAnswer(request, url, {
+        origin: SITE_ORIGIN,
+        directory: site.directory,
+        tokenHash: token === null ? null : await hash(token),
+        libraryOf: (accountId) => LIBRARY.getByName(accountId) as LibraryApi,
+        json,
+      });
+    }
     if (route === 'GET /api/auth/session') return await session(request, site);
     const action = {
       'POST /api/auth/start': start,

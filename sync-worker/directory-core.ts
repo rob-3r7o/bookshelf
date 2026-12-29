@@ -13,9 +13,7 @@ import {
   type Person,
   type Redeemed,
 } from '../server/protocol.ts';
-
-type Value = string | number | null;
-export type Sql = (query: string, ...values: Value[]) => Record<string, unknown>[];
+import type { Sql } from './sql.ts';
 
 /** Every method runs without an `await`, so nothing comes between its reads and its writes. */
 export class DirectoryCore {
@@ -46,6 +44,10 @@ export class DirectoryCore {
       token_hash TEXT PRIMARY KEY, account_id TEXT NOT NULL, created INTEGER NOT NULL,
       expires INTEGER NOT NULL)`);
     sql('CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)');
+    // Accounts whose library online still has to be emptied.
+    sql(
+      'CREATE TABLE IF NOT EXISTS deletions (account_id TEXT PRIMARY KEY, next INTEGER NOT NULL)',
+    );
   }
 
   startAttempt(attempt: NewAttempt, addressHash: string): 'ok' | 'too-many' {
@@ -210,9 +212,31 @@ export class DirectoryCore {
     if (!row) return 'signed-out';
     if (row.account_id !== accountId) return 'another-account';
     if (Number(row.created) < now - DELETE_WITHIN_MS) return 'sign-in-again';
+    // In the same transaction: whatever happens now, the library will be emptied.
+    this.sql('INSERT INTO deletions (account_id, next) VALUES (?, ?)', accountId, now);
     this.sql('DELETE FROM sessions WHERE account_id = ?', String(row.account_id));
     this.sql('DELETE FROM accounts WHERE id = ?', String(row.account_id));
     return 'deleted';
+  }
+
+  /** The libraries to empty now. */
+  dueDeletions(): string[] {
+    return this.sql('SELECT account_id FROM deletions WHERE next <= ? LIMIT 20', this.now()).map(
+      (row) => String(row.account_id),
+    );
+  }
+
+  deletionDone(accountId: string): void {
+    this.sql('DELETE FROM deletions WHERE account_id = ?', accountId);
+  }
+
+  /** It did not work: again in an hour, as often as it takes. */
+  deletionFailed(accountId: string): void {
+    this.sql(
+      'UPDATE deletions SET next = ? WHERE account_id = ?',
+      this.now() + 3_600_000,
+      accountId,
+    );
   }
 
   /** What has run out goes, the email address of an unfinished sign-in with it. */
@@ -222,10 +246,10 @@ export class DirectoryCore {
     this.sql('DELETE FROM sessions WHERE expires <= ?', this.now());
   }
 
-  /** When the next attempt or start runs out; null without any. */
+  /** When there is something to do next; null without anything. */
   nextSweep(): number | null {
     const next = this.sql(
-      'SELECT MIN(expires) AS next FROM (SELECT expires FROM attempts UNION ALL SELECT expires FROM starts)',
+      'SELECT MIN(expires) AS next FROM (SELECT expires FROM attempts UNION ALL SELECT expires FROM starts UNION ALL SELECT next FROM deletions)',
     )[0]?.next;
     return typeof next === 'number' ? next : null;
   }
