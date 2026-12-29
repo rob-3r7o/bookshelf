@@ -268,7 +268,9 @@ describe('home scan', () => {
     fireEvent.keyDown(screen.getByTestId('manual-isbn'), { key: 'Escape' });
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     await waitFor(() => expect(router.state.location.state).toBeNull());
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select Selected after scanning' }));
+    fireEvent.click(screen.getByRole('link', { name: 'Selected after scanning' }), {
+      ctrlKey: true,
+    });
     await waitFor(() => expect(router.state.location.state).toEqual({ bookshelfSelection: true }));
     await act(() => router.navigate('/statistics'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/statistics'));

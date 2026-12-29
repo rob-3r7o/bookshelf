@@ -90,6 +90,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_selected_count: 'Ausgewählt: {}',
   bookshelf_selected_hidden: '(nicht sichtbar: {})',
   bookshelf_clear_selection: 'Auswahl aufheben',
+  bookshelf_select: 'Auswählen',
   bookshelf_select_book: '{} auswählen',
   bookshelf_aria_book_list: 'Bücher in dieser Liste',
   bookshelf_sort_ascending: 'Aufsteigend',
