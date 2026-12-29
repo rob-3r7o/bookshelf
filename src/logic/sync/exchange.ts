@@ -196,8 +196,10 @@ async function step(session: Session): Promise<Outcome | null> {
   const question = { link: state.link, rev: state.rev, revision, generation: head.generation };
   const choice = isSame(options.choice?.question, question) ? options.choice!.take : null;
   if (mode === 'after-restore') {
-    if (choice === 'mine') return replaceOnline(session, caller, state, head, revision);
-    if (choice === 'add') {
+    if (choice === 'mine' && head.number > 0)
+      return replaceOnline(session, caller, state, head, revision);
+    // With nothing online there is nothing to choose from: the library goes there as it is.
+    if (choice === 'add' || head.number === 0) {
       const joining = { state: 'joining', base: null, number: 0, pending: null } as const;
       await write(
         session,
@@ -207,7 +209,7 @@ async function step(session: Session): Promise<Outcome | null> {
       );
       return null;
     }
-    if (choice !== 'online' || head.number === 0) return { kind: mode, question };
+    if (choice !== 'online') return { kind: mode, question };
   } else if (mode === 'ok' && head.generation !== state.generation) {
     await write(session, state, { state: 'ask-generation' });
     return null;
