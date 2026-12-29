@@ -1,0 +1,18 @@
+{
+  // The Pages project. Its secrets are not here: see server/README.md.
+  "name": "bookshelf",
+  "pages_build_output_dir": "./dist",
+  "compatibility_date": "2026-12-01",
+  "vars": {
+    "SITE_ORIGIN": "https://bookshelf-1ep.pages.dev",
+    "GOOGLE_CLIENT_ID": "364351887573-sjcqbfas1u358jdavjjsg8103ubvq1q4.apps.googleusercontent.com",
+    "SIGN_IN": "listed",
+  },
+  "durable_objects": {
+    "bindings": [
+      { "name": "DIRECTORY", "class_name": "Directory", "script_name": "bookshelf-sync" },
+    ],
+  },
+  // Other branches get nothing of it: their server part answers 404.
+  "env": { "preview": { "vars": {}, "durable_objects": { "bindings": [] } } },
+}

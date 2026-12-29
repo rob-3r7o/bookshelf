@@ -28,3 +28,5 @@ blob-report/
 dev-dist/
 build/
 test-output/
+.wrangler/
+.dev.vars*
