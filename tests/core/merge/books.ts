@@ -66,3 +66,35 @@ export const quote = (
   page,
   added,
 });
+
+/** Numbers that are the same for the same seed. */
+export function random(seed: number) {
+  let state = seed;
+  const next = () => {
+    state = (state + 0x6d2b79f5) | 0;
+    let t = Math.imul(state ^ (state >>> 15), 1 | state);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
+  };
+  const below = (n: number) => Math.floor(next() * n);
+  const pick = <T>(list: readonly T[]): T => list[below(list.length)]!;
+  return { below, pick, chance: (p: number) => next() < p };
+}
+export type Random = ReturnType<typeof random>;
+
+/** `whole` has another entry for each of `parts`, which says all that this one says. */
+export function hasEach(whole: readonly Reading[], parts: readonly Reading[]): boolean {
+  const [first, ...others] = parts;
+  if (!first) return true;
+  const wanted = first.toString().split('|');
+  return whole.some((r, at) => {
+    const has = r.toString().split('|');
+    return (
+      wanted.every((part, i) => part === '' || part === has[i]) &&
+      hasEach(
+        whole.filter((_, i) => i !== at),
+        others,
+      )
+    );
+  });
+}
