@@ -327,6 +327,8 @@ for (const [name, viewport, scheme, font, language] of [
     ]);
     await page.setViewportSize(viewport);
     await page.emulateMedia({ colorScheme: scheme });
+    // Opened at this size: for a moment after a change the side navigation of before is still there.
+    await openAccount(page);
     const larger = async () => {
       await page.evaluate((size) => (document.documentElement.style.fontSize = size), font);
       await page.evaluate(() => document.fonts.ready.then(() => undefined));

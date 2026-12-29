@@ -54,19 +54,28 @@ export function readPending(now = Date.now()): PendingSignIn | null {
   return { mark, at };
 }
 
-export const keepPending = (pending: PendingSignIn | null) => write(PENDING_KEY, pending);
+export const keepPending = (pending: PendingSignIn) => write(PENDING_KEY, pending);
+
+/**
+ * Removes the stored sign-in only while it is the one named: the storage is shared, and another tab
+ * may have begun a newer one. The note of a return from Google names it by its mark alone.
+ */
+export function dropPending({ mark, at }: { mark: string; at?: number }) {
+  const stored = read(PENDING_KEY);
+  if (stored?.mark === mark && (at === undefined || stored.at === at)) write(PENDING_KEY, null);
+}
 
 /**
  * Who the server says has just signed in in this browser, as
  * `<account number>.<mark of the sign-in>.<address>`; only the address has dots of its own.
  */
-export function readWho(): { accountId: string; email: string } | null {
+export function readWho(): { accountId: string; mark: string; email: string } | null {
   const found = document.cookie.split('; ').find((part) => part.startsWith(`${WHO_COOKIE}=`));
-  const [accountId, , ...address] = found?.slice(WHO_COOKIE.length + 1).split('.') ?? [];
-  if (!accountId || address.length === 0) return null;
+  const [accountId, mark, ...address] = found?.slice(WHO_COOKIE.length + 1).split('.') ?? [];
+  if (!accountId || !mark || address.length === 0) return null;
   try {
     const email = decodeURIComponent(address.join('.'));
-    return email === '' ? null : { accountId, email };
+    return email === '' ? null : { accountId, mark, email };
   } catch {
     return null;
   }

@@ -54,6 +54,12 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   const field = useRef<HTMLInputElement>(null);
   const dialogTitle = useId();
   const dialogText = useId();
+  // The digits were typed for one sign-in: another starts with an empty field.
+  const [codeFor, setCodeFor] = useState(account.mark);
+  if (codeFor !== account.mark) {
+    setCodeFor(account.mark);
+    setCode('');
+  }
   // Somebody else is shown meanwhile: the question was not about them.
   if (asking !== null && asking !== account.accountId) setAsking(null);
 
@@ -96,10 +102,6 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   const send = (event: FormEvent) => {
     event.preventDefault();
     account.sendCode(code);
-  };
-  const cancel = () => {
-    setCode('');
-    account.cancel();
   };
 
   return (
@@ -197,7 +199,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
               >
                 {ta('bookshelf_account_code_send')}
               </Button>
-              <Button onClick={cancel} sx={buttonSx}>
+              <Button onClick={account.cancel} sx={buttonSx}>
                 {t('cancel')}
               </Button>
             </Box>
@@ -216,7 +218,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
               >
                 {ta('bookshelf_account_confirm_yes')}
               </Button>
-              <Button variant="outlined" onClick={cancel} sx={buttonSx}>
+              <Button variant="outlined" onClick={account.cancel} sx={buttonSx}>
                 {ta('bookshelf_account_confirm_no')}
               </Button>
             </Box>
