@@ -8,7 +8,7 @@
 // quick-rating dialog keeps the rating; the "Modified on" minutes are zero-padded. Also: dismissing
 // the quick-rating dialog (Esc) cancels instead of finishing the book.
 import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
-import { lazy, Suspense, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useStore } from 'zustand';
 import { t } from '../../core/i18n/en';
@@ -26,10 +26,10 @@ import { BookFormat } from '../../core/constants/enums/book-format';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import type { Book } from '../../model/book';
 import { Repository } from '../../resources/repository';
-import { useAppLibrary, useRatingType } from '../app-shell/app-stores';
+import { AppStoresContext, useAppLibrary, useRatingType } from '../app-shell/app-stores';
+import { jobsRunning, reloadOnce } from '../app-shell/reload-once';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
-import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { useSnackbar } from '../app-shell/snackbar-context';
 import { useGoBack } from '../app-shell/use-go-back';
 import { BookDetail } from './book-detail';
@@ -39,16 +39,14 @@ import { BookScreenAppBar } from './book-screen-app-bar';
 import { BookStatusDetail } from './book-status-detail';
 import { BookTitleDetail } from './book-title-detail';
 import { CoverView } from './cover-view';
+import type { QuickRatingDialog } from './quick-rating-dialog';
 import { QuotesCard } from './quotes-card';
 import { ReadingProgress } from './reading-progress';
 import { parseBookId } from './parse-book-id';
 import { bs } from './strings';
 
-// Loaded when a book is finished: the first script has no room for the rating control.
-const QuickRatingDialog = lazy(async () => ({
-  default: (await loadScreen(() => import('./quick-rating-dialog'), DialogLoadError))
-    .QuickRatingDialog,
-}));
+// A part of its own: the first script has no room for the rating control.
+const loadRatingDialog = () => import('./quick-rating-dialog');
 
 const FORMAT_LABEL = {
   [BookFormat.paperback]: 'book_format_paperback',
@@ -131,6 +129,25 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
   const ratingType = useRatingType((s) => s.ratingType);
   const [busy, setBusy] = useState(false);
   const [rating, setRating] = useState(false);
+  const [RatingDialog, setRatingDialog] = useState<typeof QuickRatingDialog | null>(null);
+  const stores = useContext(AppStoresContext);
+  const shown = useRef(true);
+  useEffect(() => {
+    shown.current = true;
+    return () => {
+      shown.current = false;
+    };
+  }, []);
+  // Fetched as soon as a book in progress is shown, so that "Finish" opens it at once. A failure
+  // is told when the dialog is asked for.
+  const inProgress = book.status === BookStatus.inProgress;
+  useEffect(() => {
+    if (!inProgress) return;
+    loadRatingDialog().then(
+      (loaded) => setRatingDialog(() => loaded.QuickRatingDialog),
+      () => undefined,
+    );
+  }, [inProgress]);
   // The rating dialog belongs to a book in progress: if an event moves the book on, close it
   // (the write is guarded too, so a late Save cannot overwrite the newer status).
   if (rating && book.status !== BookStatus.inProgress) setRating(false);
@@ -162,9 +179,26 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
     }
   }
 
+  /** Asks for the rating of a book that is being finished; without its code the page stays. */
+  const askRating = () => {
+    setRating(true);
+    if (RatingDialog) return;
+    loadRatingDialog().then(
+      (loaded) => setRatingDialog(() => loaded.QuickRatingDialog),
+      (error: unknown) => {
+        console.error('The rating dialog could not be loaded', error);
+        if (!shown.current) return;
+        setRating(false);
+        notifier.notify(t('bookshelf_screen_load_failed'), { replace: true });
+        // Gone after an update of the app: the page is then loaded again, as for a screen.
+        void reloadOnce(() => shown.current && !jobsRunning(stores));
+      },
+    );
+  };
+
   const changeStatus = () => {
     if (book.status === BookStatus.inProgress) {
-      setRating(true);
+      askRating();
       return;
     }
     refocusStatus.current = true;
@@ -242,7 +276,7 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
               busy={busy}
               onSave={(now) => run(() => noteProgress(repo, id, now, Date.now))}
               // At the end of the book the next question is the one of the Finish button.
-              onEnd={() => setRating(true)}
+              onEnd={askRating}
             />
           </Card>
           <Card testId="details-card">
@@ -295,14 +329,8 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
           </Box>
         </Box>
       </Box>
-      {rating ? (
-        <Suspense fallback={null}>
-          <QuickRatingDialog
-            previous={book.rating}
-            onCancel={() => setRating(false)}
-            onFinish={finish}
-          />
-        </Suspense>
+      {rating && RatingDialog ? (
+        <RatingDialog previous={book.rating} onCancel={() => setRating(false)} onFinish={finish} />
       ) : null}
     </>
   );

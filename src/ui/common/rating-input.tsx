@@ -6,6 +6,7 @@
 // `settle()` first (plans/phase-12.md P12-4).
 import AddIcon from '@mui/icons-material/Add';
 import RemoveIcon from '@mui/icons-material/Remove';
+import StarBorderIcon from '@mui/icons-material/StarBorder';
 import { Box, Button, InputBase, Typography } from '@mui/material';
 import {
   useId,
@@ -34,15 +35,25 @@ export interface RatingInputHandle {
   settle(): number | null | undefined;
 }
 
-/** The half or whole star under the pointer, in tenths; nothing outside the row. */
-function pointed(event: MouseEvent<HTMLElement>): number | null {
+/**
+ * The half or whole star under the pointer, in tenths; nothing outside the row. A finger or a pen
+ * gives the half on the first 40 % of a star only: aimed at the middle of the fourth star it means
+ * four. A mouse has the preview, and equal halves.
+ */
+function pointed(event: MouseEvent<HTMLElement>, kind: string): number | null {
   const row = event.currentTarget;
   const box = row.getBoundingClientRect();
   const rtl = row.closest('[dir]')?.getAttribute('dir') === 'rtl';
   const x = rtl ? box.right - event.clientX : event.clientX - box.left;
   if (box.width === 0 || x < 0 || x > box.width) return null;
-  return Math.max(1, Math.ceil((x / box.width) * 10)) * 5;
+  const at = (x / box.width) * 5;
+  const star = Math.min(4, Math.floor(at));
+  const half = at - star <= (kind === 'touch' || kind === 'pen' ? 0.4 : 0.5);
+  return star * 10 + (half ? 5 : 10);
 }
+
+/** The empty stars of the control: outlines, clear enough not to look switched off. */
+const outline = <StarBorderIcon fontSize="inherit" sx={{ color: 'text.secondary' }} />;
 
 export function RatingInput({
   value,
@@ -65,6 +76,9 @@ export function RatingInput({
   const [asked, setAsked] = useState(false);
   /** The stars under the mouse. */
   const [preview, setPreview] = useState<number | null>(null);
+  const [focused, setFocused] = useState(false);
+  /** What is pressing the stars. Safari's `click` says "mouse" for a finger (WebKit bug 282988). */
+  const pointer = useRef('');
   /** For screen readers: the rating after a button. */
   const [said, setSaid] = useState('');
   // A value from outside (the book was loaded again) replaces what was typed.
@@ -83,6 +97,7 @@ export function RatingInput({
 
   const set = (next: number | null) => {
     if (readOnly) return;
+    setPreview(null);
     setText(null);
     setAsked(false);
     if (next !== value) onChange(next);
@@ -121,16 +136,15 @@ export function RatingInput({
   // Arrows on the stars: the next half or whole star, without going round.
   const starKey = (event: KeyboardEvent<HTMLElement>) => {
     const way = event.key === 'ArrowUp' ? 1 : event.key === 'ArrowDown' ? -1 : arrowStep(event);
-    let next: number;
+    let next = value;
     if (event.key === 'Home') next = 5;
     else if (event.key === 'End') next = 50;
     else if (way === 0) return;
-    else if (value === null) next = 5;
-    else if (way > 0) next = Math.min(50, Math.floor(value / 5) * 5 + 5);
-    else if (value <= 5) next = value;
-    else next = Math.ceil(value / 5) * 5 - 5;
+    else if (way > 0) next = value === null ? 5 : Math.min(50, Math.floor(value / 5) * 5 + 5);
+    // Backwards there is nothing below no rating, or below half a star.
+    else if (value !== null && value > 5) next = Math.ceil(value / 5) * 5 - 5;
     event.preventDefault();
-    set(next);
+    if (next !== value) set(next);
   };
 
   const fieldKey = (event: KeyboardEvent<HTMLElement>) => {
@@ -150,10 +164,13 @@ export function RatingInput({
   };
 
   const hover = (event: PointerEvent<HTMLElement>) => {
-    if (event.pointerType === 'mouse' && !readOnly) setPreview(pointed(event));
+    if (event.pointerType === 'mouse' && !readOnly) setPreview(pointed(event, 'mouse'));
   };
 
   const filled = preview ?? value ?? 0;
+  const committed = value === null ? '' : formatRating(value);
+  // The number follows the stars under the mouse, unless something is being typed into it.
+  const previewed = preview !== null && text === null && !focused;
   const frozen = readOnly || undefined;
   const buttonSx = { minWidth: 48, minHeight: 48, borderRadius: 3, p: 0.5 };
   return (
@@ -185,8 +202,13 @@ export function RatingInput({
         aria-valuetext={ratingText(value)}
         aria-readonly={frozen}
         data-testid="rating-input-stars"
+        onPointerDown={(event) => {
+          pointer.current = event.pointerType;
+        }}
         onClick={(event) => {
-          const next = pointed(event);
+          const clicked = (event.nativeEvent as { pointerType?: string }).pointerType;
+          const next = pointed(event, pointer.current || clicked || '');
+          pointer.current = '';
           if (next !== null) set(next);
         }}
         onPointerMove={hover}
@@ -214,7 +236,7 @@ export function RatingInput({
               justifyContent: 'center',
             }}
           >
-            <Star tenths={filled - from} />
+            <Star tenths={filled - from} empty={outline} />
           </Box>
         ))}
       </Box>
@@ -241,7 +263,7 @@ export function RatingInput({
           </Button>
           <InputBase
             inputRef={field}
-            value={text ?? (value === null ? '' : formatRating(value))}
+            value={previewed ? formatRating(preview) : (text ?? committed)}
             placeholder="—"
             readOnly={readOnly}
             error={showError}
@@ -251,15 +273,19 @@ export function RatingInput({
             }}
             onFocus={(event) => {
               const input = event.target;
-              const { value: before } = input;
+              setFocused(true);
               input.select();
               // A click or a tap puts the caret down after the focus: select once more, unless
               // something was typed meanwhile (it would be replaced by the next key).
+              const own = text ?? committed;
               setTimeout(
-                () => document.activeElement === input && input.value === before && input.select(),
+                () => document.activeElement === input && input.value === own && input.select(),
               );
             }}
-            onBlur={() => void commit()}
+            onBlur={() => {
+              setFocused(false);
+              commit();
+            }}
             onKeyDown={fieldKey}
             inputProps={{
               inputMode: 'decimal',
@@ -275,6 +301,7 @@ export function RatingInput({
               fontSize: '1.25rem',
               fontWeight: 'bold',
               fontVariantNumeric: 'tabular-nums',
+              color: previewed ? 'primary.main' : undefined,
               borderBottom: '2px solid',
               borderColor: 'divider',
               '&.Mui-focused': { borderColor: 'primary.main' },

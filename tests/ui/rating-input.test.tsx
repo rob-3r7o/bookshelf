@@ -295,11 +295,30 @@ describe('the stars', () => {
     );
     fireEvent.pointerMove(stars(), { clientX: 190, pointerType: 'touch' });
     expect(fills()).toEqual([100, 0, 0, 0, 0]);
+    expect(field().value).toBe('1.0');
     fireEvent.pointerMove(stars(), { clientX: 190, pointerType: 'mouse' });
     expect(fills()).toEqual([100, 100, 100, 100, 0]);
-    expect(field().value).toBe('1.0');
+    expect(field().value).toBe('4.0');
+    // What the control says is the rating, not what is under the mouse.
+    expect(stars().getAttribute('aria-valuetext')).toBe('1.0 out of 5');
     fireEvent.pointerLeave(stars(), { pointerType: 'mouse' });
     expect(fills()).toEqual([100, 0, 0, 0, 0]);
+    expect(field().value).toBe('1.0');
+  });
+
+  it('never put the previewed number over typed text or a field in use', () => {
+    setup(10);
+    vi.spyOn(stars(), 'getBoundingClientRect').mockReturnValue(
+      DOMRect.fromRect({ x: 0, width: 240, height: 48 }),
+    );
+    const hover = () => fireEvent.pointerMove(stars(), { clientX: 190, pointerType: 'mouse' });
+    type('37', 'blur');
+    hover();
+    expect(field().value).toBe('37');
+    type('2', 'blur');
+    act(() => field().focus());
+    hover();
+    expect(field().value).toBe('2.0');
   });
 
   it.each([
@@ -309,15 +328,67 @@ describe('the stars', () => {
     document.documentElement.dir = dir;
     const { changes } = setup();
     const key = (name: string) => fireEvent.keyDown(stars(), { key: name });
-    key(back);
     key(forward);
     key('ArrowUp');
+    key('ArrowUp');
+    key(back);
     key('ArrowDown');
     key('ArrowDown');
     key('End');
     key(forward);
     key('Home');
     expect(changes).toEqual([5, 10, 15, 10, 5, 50, 5]);
+  });
+
+  it.each([
+    ['ltr', 'ArrowLeft'],
+    ['rtl', 'ArrowRight'],
+  ])('give nothing backwards or down from no rating (%s)', (dir, back) => {
+    document.documentElement.dir = dir;
+    const { changes } = setup();
+    // Still handled: the page must not scroll.
+    expect(fireEvent.keyDown(stars(), { key: back })).toBe(false);
+    expect(fireEvent.keyDown(stars(), { key: 'ArrowDown' })).toBe(false);
+    expect(changes).toEqual([]);
+    expect(stars().getAttribute('aria-valuetext')).toBe('Not rated');
+  });
+
+  /** A tap or a click at `x`, with what made it. */
+  const pressWith = (kind: string, x: number) => {
+    fireEvent.pointerDown(stars(), { pointerType: kind });
+    press(x);
+  };
+
+  it.each(['touch', 'pen'])(
+    'give a whole star at the middle to a %s: the half is the first 40 %%',
+    (kind) => {
+      const { changes } = setup();
+      pressWith(kind, 168); // the middle of the fourth star
+      pressWith(kind, 163); // 40 % of it
+      pressWith(kind, 164);
+      expect(changes).toEqual([40, 35, 40]);
+    },
+  );
+
+  it('keep equal halves for a mouse, also right after a finger', () => {
+    const { changes } = setup();
+    pressWith('touch', 168);
+    pressWith('mouse', 168);
+    pressWith('mouse', 169);
+    expect(changes).toEqual([40, 35, 40]);
+  });
+
+  it('measure the 40 % from the right in a right-to-left page', () => {
+    document.documentElement.dir = 'rtl';
+    const { changes } = setup();
+    pressWith('touch', 240 - 19); // 40 % of the first star, from its right
+    pressWith('touch', 240 - 24);
+    expect(changes).toEqual([5, 10]);
+  });
+
+  it('are outlines where they are empty', () => {
+    setup(37);
+    expect(stars().querySelectorAll('[data-testid="StarBorderIcon"]')).toHaveLength(5);
   });
 
   it.each([
@@ -371,6 +442,10 @@ describe('a rating as it is shown', () => {
     expect(shown(0, RatingType.number)).toEqual(['0.0 out of 5', '0.0']);
     expect(shown(null, RatingType.bar)).toEqual(['Not rated', '']);
     expect(shown(null, RatingType.number)).toEqual(['Not rated', '—']);
+    // No full star beside "—".
+    render(<RatingView rating={null} type={RatingType.number} size={20} />);
+    expect(screen.queryByTestId('StarIcon')).toBeNull();
+    cleanup();
     expect(ratingText(5)).toBe('0.5 out of 5');
   });
 });
