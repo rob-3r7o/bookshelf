@@ -34,6 +34,8 @@ jobs:
       - run: npm run build
       # The developer tools stay out of the live site.
       - run: npm run check:prod
+      - name: Note the version for the server part
+        run: echo "export const REVISION = '$GITHUB_SHA';" > server/revision.ts
       # First what the site's server part asks (sync-worker/), then the site. The key for it can do
       # nothing to the site, and the site's key nothing to it.
       - name: Deploy the Worker behind the site
@@ -65,12 +67,13 @@ jobs:
           done
           echo 'Deployment health check failed.' >&2
           exit 1
-      # Without its settings the server part answers 404, and without functions the app's page comes.
+      # Of this very version, with the database behind it. Without its settings the server part answers
+      # 404, and without functions the app's page comes.
       - name: Check the server part
         run: |
           for attempt in 1 2 3 4 5 6; do
-            answer="$(curl --silent --show-error https://bookshelf-1ep.pages.dev/api/auth/session)" || true
-            if [[ "$answer" == '{"accountId":null}' ]]; then
+            answer="$(curl --silent --show-error https://bookshelf-1ep.pages.dev/api/health)" || true
+            if [[ "$answer" == "{\"ok\":true,\"revision\":\"$GITHUB_SHA\"}" ]]; then
               echo 'The server part answers.'
               break
             fi
@@ -81,8 +84,8 @@ jobs:
             sleep 10
           done
           # The other branches of the project must not have it.
-          other="$(curl --silent https://data.bookshelf-1ep.pages.dev/api/auth/session)" || true
-          if [[ "$other" == *accountId* ]]; then
+          other="$(curl --silent https://data.bookshelf-1ep.pages.dev/api/health)" || true
+          if [[ "$other" == *revision* ]]; then
             echo 'The data site answers sign-ins.' >&2
             exit 1
           fi

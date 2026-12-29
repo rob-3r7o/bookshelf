@@ -428,6 +428,15 @@ test('the server keeps no name and no address of an account, and no token as it 
   for (const value of browser.jar.values()) expect(JSON.stringify(kept)).not.toContain(value);
 });
 
+test('says that it is well only when the database answers', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const response = await new Browser().send('/api/health');
+  expect(await response.json()).toEqual({ ok: true, revision: 'local' });
+  db.exec('DROP TABLE accounts');
+  expect((await new Browser().send('/api/health')).status).toBe(503);
+  log.mockRestore();
+});
+
 test('codes have eight digits, and numbers beyond the last full round are drawn again', () => {
   const drawn = [4_294_967_295, 4_200_000_000, 42];
   expect(newCode(() => drawn.shift() ?? 0)).toBe('00000042');

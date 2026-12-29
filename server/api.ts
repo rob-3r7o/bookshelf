@@ -3,6 +3,7 @@
 import { ATTEMPT_MS, CODE_MS, MAX_ACCOUNTS, SESSION_MS, type DirectoryApi } from './protocol.ts';
 import { googleFor, personFrom } from './google.ts';
 import { messagePage } from './pages.ts';
+import { REVISION } from './revision.ts';
 import { addressHash, seal, unseal } from './seal.ts';
 
 export interface Env {
@@ -110,6 +111,8 @@ export async function answer(
   const route = `${request.method} ${url.pathname}`;
   try {
     if (route === `GET ${CALLBACK}`) return await callback(request, url, site);
+    if (route === 'GET /api/health')
+      return json(200, { ok: await site.directory.health(), revision: REVISION });
     if (route === 'GET /api/auth/session') return await session(request, site);
     const action = {
       'POST /api/auth/start': start,

@@ -48,6 +48,11 @@ export class DirectoryCore {
     sql('CREATE INDEX IF NOT EXISTS sessions_account ON sessions (account_id)');
   }
 
+  health(): true {
+    this.sql('SELECT COUNT(*) AS n FROM accounts');
+    return true;
+  }
+
   startAttempt(attempt: NewAttempt, addressHash: string): 'ok' | 'too-many' {
     const now = this.now();
     this.sweep();

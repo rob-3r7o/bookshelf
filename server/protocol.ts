@@ -27,6 +27,8 @@ export type Redeemed =
   { result: 'ok'; sealedEmail: string } | { result: 'wrong'; left: number } | { result: 'over' };
 
 export interface DirectoryApi {
+  /** Answers when the database behind it can be read. */
+  health(): Promise<true>;
   startAttempt(attempt: NewAttempt, addressHash: string): Promise<'ok' | 'too-many'>;
   /** Once only: a second return with the same state finds nothing. */
   claimAttempt(stateHash: string): Promise<ClaimedAttempt | null>;

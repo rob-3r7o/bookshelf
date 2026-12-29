@@ -13,6 +13,10 @@ export class Directory extends DurableObject implements DirectoryApi {
     );
   }
 
+  health() {
+    return Promise.resolve(this.core.health());
+  }
+
   async startAttempt(attempt: NewAttempt, addressHash: string) {
     const answer = this.core.startAttempt(attempt, addressHash);
     await this.planSweep();
