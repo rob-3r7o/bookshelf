@@ -39,6 +39,7 @@ interface MutableAverage {
 interface MutableMetrics {
   finishedBooks: number;
   finishedPages: number;
+  /** In tenths of a star, whole numbers: the order of the books cannot change their sum. */
   rating: MutableAverage;
   pages: MutableAverage;
   time: MutableAverage;
@@ -142,7 +143,7 @@ function finishPeriod(source: MutablePeriod): StatisticsPeriod {
     metrics: Object.freeze({
       finishedBooks: m.finishedBooks,
       finishedPages: m.finishedPages,
-      averageRating: finishAverage(m.rating, 'rating'),
+      averageRating: finishAverage({ ...m.rating, sum: m.rating.sum / 10 }, 'rating'),
       averagePages: finishAverage(m.pages, 'pages'),
       averageReadingTime: finishAverage(m.time, 'time'),
       longestBook: m.longestBook,
@@ -162,7 +163,7 @@ function addFinished(p: MutablePeriod, book: Book, month: number, readingIndex: 
     p.pages.byFormat[book.bookFormat][i] = (p.pages.byFormat[book.bookFormat][i] ?? 0) + book.pages;
     p.metrics.finishedPages += book.pages;
   }
-  if (book.rating !== null) addSample(p.metrics.rating, book.rating / 10);
+  if (book.rating !== null) addSample(p.metrics.rating, book.rating);
   if (book.pages !== null) addSample(p.metrics.pages, book.pages);
   addLength(p.metrics, book, readingIndex);
 }
@@ -184,7 +185,7 @@ export function computeStatistics(books: readonly Book[]): StatisticsResult {
     if (book.readings.length === 0) {
       all.metrics.finishedBooks++;
       if (book.pages !== null) all.metrics.finishedPages += book.pages;
-      if (book.rating !== null) addSample(all.metrics.rating, book.rating / 10);
+      if (book.rating !== null) addSample(all.metrics.rating, book.rating);
       if (book.pages !== null) addSample(all.metrics.pages, book.pages);
       addLength(all.metrics, book, null);
       continue;
@@ -218,7 +219,7 @@ export function computeStatistics(books: readonly Book[]): StatisticsResult {
       }
       // All averages and length records include undated reading entries as well.
       if (finish === null) {
-        if (book.rating !== null) addSample(all.metrics.rating, book.rating / 10);
+        if (book.rating !== null) addSample(all.metrics.rating, book.rating);
         if (book.pages !== null) addSample(all.metrics.pages, book.pages);
         addLength(all.metrics, book, readingIndex);
       }

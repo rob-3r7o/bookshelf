@@ -71,9 +71,8 @@ export function readableCell(csv: string[][], row: number, column: string): stri
  * `round()`, which skips the row.
  */
 export function ratingTenths(stars: number): number | null {
-  // 4.35 * 10 is 43.49999999999999: the digits as written decide, not the binary fraction.
-  const tenths = dartRound(Number((stars * 10).toPrecision(12)));
-  return stars < 0 || tenths > 50 ? null : tenths;
+  if (Number.isFinite(stars) && (stars < 0 || stars > 5)) return null;
+  return dartRound(stars * 10);
 }
 
 export function skippedRow(row: number, e: unknown, title = ''): SkippedRow {

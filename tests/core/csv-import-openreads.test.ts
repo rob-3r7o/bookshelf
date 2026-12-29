@@ -279,7 +279,8 @@ describe('parseOpenreadsCsv: field rules', () => {
     expect(rating('4.5')).toBe(45);
     expect(rating('4.74')).toBe(47);
     expect(rating('4.75')).toBe(48);
-    expect(rating('4.35')).toBe(44); // 43.49999999999999 in binary
+    expect(rating('4.35')).toBe(44);
+    expect(rating('4.349999999999')).toBe(43);
     expect(rating('4.8')).toBe(48);
     expect(rating('0.2')).toBe(2);
     expect(rating('0')).toBe(0);
@@ -289,7 +290,7 @@ describe('parseOpenreadsCsv: field rules', () => {
     expect(rating('.5')).toBe(5);
     expect(rating('1e0')).toBe(10);
     expect(rating('7')).toBeNull(); // more than five stars; Dart: 70
-    expect(rating('5.04')).toBe(50);
+    for (const x of ['5.01', '-0.01', '2e307']) expect(rating(x), x).toBeNull();
     expect(rating('')).toBeNull();
     expect(rating('abc')).toBeNull();
     expect(rating('"4,5"')).toBeNull(); // decimal comma, quoted field
