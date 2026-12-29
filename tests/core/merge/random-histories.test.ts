@@ -8,21 +8,18 @@ import type { GoalSide } from '../../../src/core/helpers/merge/merge-goals';
 import { TAG_SEPARATOR, type Book } from '../../../src/model/book';
 import type { BookStatus } from '../../../src/core/constants/enums/book-status';
 import { DartDateTime } from '../../../src/model/dart-date-time';
-import { book, day, isbn, progress, quote, readings, uuid } from './books';
-
-function random(seed: number) {
-  let state = seed;
-  const next = () => {
-    state = (state + 0x6d2b79f5) | 0;
-    let t = Math.imul(state ^ (state >>> 15), 1 | state);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 2 ** 32;
-  };
-  const below = (n: number) => Math.floor(next() * n);
-  const pick = <T>(list: readonly T[]): T => list[below(list.length)]!;
-  return { below, pick, chance: (p: number) => next() < p };
-}
-type Random = ReturnType<typeof random>;
+import {
+  book,
+  day,
+  hasEach,
+  isbn,
+  progress,
+  quote,
+  random,
+  readings,
+  uuid,
+  type Random,
+} from './books';
 
 const TITLES = ['Dune', 'dune', 'Emma', ''];
 const AUTHORS = ['Herbert', 'Austen', ''];
@@ -49,7 +46,7 @@ function edited(r: Random, b: Book): Book {
     () => ({ series: r.pick([null, 'S', 'T']), seriesNumber: r.pick([null, 1, 2]) }),
     () => ({ tags: [r.pick(['a', 'b', 'c']), ...b.tagList].join(TAG_SEPARATOR) }),
     () => ({ tags: null }),
-    () => ({ readings: readings(...new Set([r.pick(READ), r.pick(READ)])) }),
+    () => ({ readings: readings(r.pick(READ), r.pick(READ)) }),
     () => ({ quotes: [...b.quotes, quote(r.pick(['p', 'q']), r.pick([null, 1, 2]))] }),
     () => ({
       progress: progress(
@@ -125,18 +122,7 @@ function expectNothingLost(source: Book, result: Book, where: string) {
       result.quotes.some((k) => k.text === q.text && (q.page === null || k.page === q.page)),
       `${where} quote ${q.text} ${q.page}`,
     ).toBe(true);
-  for (const reading of source.readings) {
-    const parts = reading.toString().split('|');
-    expect(
-      result.readings.some((k) =>
-        k
-          .toString()
-          .split('|')
-          .every((part, i) => parts[i] === '' || parts[i] === part),
-      ),
-      `${where} reading ${reading.toString()}`,
-    ).toBe(true);
-  }
+  expect(hasEach(result.readings, source.readings), `${where} readings`).toBe(true);
   let found = 0;
   for (const entry of result.progress) {
     const wanted = source.progress[found];

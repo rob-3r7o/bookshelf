@@ -268,6 +268,65 @@ describe('with the version both came from', () => {
   });
 });
 
+describe('with the version both came from, whichever side is "mine"', () => {
+  const content = (b: Book) => {
+    const versions = b.versions.map((v) => JSON.stringify(v)).sort();
+    return { ...b.toRow(), id: null, uuid: null, bs_versions: null, versions };
+  };
+  function both(a: Book, b: Book, base: Book): Book {
+    const [here, there] = [mergeBook(a, b, base)?.book ?? a, mergeBook(b, a, base)?.book ?? b];
+    expect(content(there)).toEqual(content(here));
+    return here;
+  }
+  const base = book({
+    notes: 'A',
+    versions: [{ values: { notes: 'B' }, changed: day(1).toIso8601String() }],
+  });
+
+  it('a text that was chosen again is not lost to a later edit elsewhere', () => {
+    const chosen = showVersion(base, base.versions[0]!, day(2));
+    for (const changed of [day(1), day(3)]) {
+      const merged = both(chosen, base.copyWith({ notes: 'C', dateModified: changed }), base);
+      expect([merged.notes, ...versionsOf(merged).map((v) => v.notes)].sort()).toEqual([
+        'A',
+        'B',
+        'C',
+      ]);
+    }
+  });
+
+  it('a version deleted on one side is gone, one that both have is there once', () => {
+    const without = withoutVersion(base, base.versions[0]!).copyWith({ dateModified: day(2) });
+    expect(both(without, base.copyWith({ rating: 30 }), base).versions).toEqual([]);
+    const later = { values: { notes: 'N' }, changed: day(5).toIso8601String() };
+    const earlier = { ...later, changed: day(4).toIso8601String() };
+    const two = both(
+      base.copyWith({ versions: [...base.versions, later] }),
+      base.copyWith({ versions: [earlier, ...base.versions] }),
+      base,
+    );
+    expect(two.versions).toHaveLength(2);
+    expect(two.versions).toContainEqual(earlier);
+  });
+
+  it('two texts of the same moment: the same one is shown on both sides', () => {
+    const merged = both(base.copyWith({ notes: 'x' }), base.copyWith({ notes: 'y' }), base);
+    expect(versionsOf(merged)).toHaveLength(2);
+  });
+
+  it('a number added to a series, and a side that did nothing takes the exact text', () => {
+    const series = book({ series: 'S' });
+    const numbered = both(
+      series.copyWith({ series: 'T', seriesNumber: 2 }),
+      series.copyWith({ series: 'T' }),
+      series,
+    );
+    expect([numbered.seriesNumber, numbered.versions]).toEqual([2, []]);
+    expect(both(base, base.copyWith({ notes: 'A\n' }), base).notes).toBe('A\n');
+    expect(both(base, base.copyWith({ dateModified: day(7) }), base).dateModified.day).toBe(7);
+  });
+});
+
 it('finds nothing to do between an ISBN and its other spelling', () => {
   expect(mergeBook(book({ isbn: isbn(5) }), book({ isbn: ` ${isbn(5)}` }))).toBeNull();
 });
