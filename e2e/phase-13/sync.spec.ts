@@ -1,6 +1,6 @@
 // Syncing between two browsers, from the account page to the site's real server code
 // (plans/sync/screens.md). Its rules are in tests/logic/sync; here is what a reader does and sees.
-import { expect, type Page } from '../fixtures';
+import { expect, type Locator, type Page } from '../fixtures';
 import { device, openAccount, test } from '../helpers/devices';
 import { useLanguage } from '../helpers/language';
 import { layoutProblems } from '../helpers/layout';
@@ -49,6 +49,14 @@ const titles = (page: Page) =>
     );
     return rows.map((row) => (row.deleted ? `(${String(row.title)})` : String(row.title)));
   });
+
+async function tabTo(page: Page, target: Locator) {
+  for (let i = 0; i < 25; i++) {
+    if (await target.evaluate((el) => el === document.activeElement)) break;
+    await page.keyboard.press('Tab');
+  }
+  await expect(target).toBeFocused();
+}
 
 /** From the book's own page, as a reader does it. */
 async function onBook(page: Page, title: string, action: 'Delete book' | 'Restore book') {
@@ -158,7 +166,16 @@ test.describe('after a restore', () => {
         await expect(result(phone)).toHaveText(DONE);
       }
       expect(await titles(phone)).toEqual(here);
-      await sync(laptop);
+      if (answer === 'This library, on all devices') {
+        // Its safety copy, from the coming together, would be lost.
+        await button(laptop, 'Sync now').click();
+        await expect(question(laptop)).toContainText(
+          'The library online was replaced on another device',
+        );
+        expect(await titles(laptop)).toEqual(['Alpha', 'Beta']);
+        await button(laptop, 'Continue').click();
+        await expect(result(laptop)).toHaveText(DONE);
+      } else await sync(laptop);
       expect(await titles(laptop)).toEqual(there);
     });
 
@@ -200,6 +217,75 @@ test.describe('after a restore', () => {
       expect(notes).toEqual([{ notes: 'from the train' }]);
     }
   });
+});
+
+test('replaced elsewhere, nothing unsent, but a safety copy: asked by keyboard, small phone, large text, Italian', async ({
+  site,
+  context,
+  other,
+}, info) => {
+  const BOOKS = [spec(1, 'Alpha'), spec(2, 'Beta')];
+  const laptop = await device(site, context, BOOKS);
+  await start(laptop);
+  const phone = await device(site, other, BOOKS);
+  // Which leaves a safety copy here, and nothing to send.
+  await bringTogether(phone);
+
+  await restoreLibrary(laptop, [spec(1, 'Alpha'), spec(7, 'Old')]);
+  await openAccount(laptop);
+  await button(laptop, 'Sync now').click();
+  await question(laptop)
+    .getByRole('radio', { name: /^This library/ })
+    .check();
+  await button(laptop, 'Continue').click();
+  await laptop.getByRole('dialog').getByRole('button', { name: 'Replace' }).click();
+  await expect(result(laptop)).toHaveText(DONE);
+
+  await phone.evaluate(() =>
+    localStorage.setItem('bookshelf:pref:v1:Locale', JSON.stringify({ locale: 'it-IT' })),
+  );
+  await phone.setViewportSize({ width: 320, height: 640 });
+  await openAccount(phone);
+  await expect(phone.locator('html')).toHaveAttribute('lang', 'it-IT');
+  await phone.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  const fits = async (step: string) => {
+    expect(await layoutProblems(phone), step).toEqual([]);
+    await phone.screenshot({ path: info.outputPath(`${step}.png`), fullPage: true });
+  };
+  const heading = part(phone).getByRole('heading', { name: 'Sincronizzazione' });
+  const now = button(phone, 'Sincronizza ora');
+  const ask = async () => {
+    await tabTo(phone, now);
+    await phone.keyboard.press('Enter');
+    await expect(question(phone)).toContainText(
+      'I libri online sono stati sostituiti da un altro dispositivo',
+    );
+    await expect(phone.getByRole('status').first()).toHaveText(
+      'I libri online sono stati sostituiti da un altro dispositivo',
+    );
+    await expect(now).toBeFocused();
+  };
+
+  await ask();
+  await expect(question(phone)).toContainText('Qui non ci sono modifiche da inviare.');
+  // The copy that would be lost, with its date.
+  await expect(question(phone)).toContainText(/copia di sicurezza con data .*2026/);
+  await expect(question(phone).getByRole('radio')).toHaveCount(0);
+  await fits('question');
+  await tabTo(phone, button(phone, 'Non ora'));
+  await phone.keyboard.press('Enter');
+  await expect(question(phone)).toHaveCount(0);
+  await expect(heading).toBeFocused();
+  expect(await titles(phone)).toEqual(['Alpha', 'Beta']);
+
+  await ask();
+  await phone.keyboard.press('Tab');
+  await expect(button(phone, 'Continua')).toBeFocused();
+  await phone.keyboard.press('Enter');
+  await expect(result(phone)).toHaveText(/^Fatto\./);
+  await expect(heading).toBeFocused();
+  await fits('done');
+  expect(await titles(phone)).toEqual(['Alpha', 'Old']);
 });
 
 test('offline, and an answer that is lost: nothing is lost or doubled', async ({
