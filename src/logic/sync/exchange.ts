@@ -21,7 +21,14 @@ import {
   parseChallenges,
   saveChallengesStatement,
 } from '../bloc/challenge-bloc/challenge-storage';
-import { likelyBase, mergeCopies, type GoalQuestion, type MergedCopies } from './merge-copies';
+import {
+  addUnsent,
+  likelyBase,
+  mergeCopies,
+  takeOnline,
+  type GoalQuestion,
+  type MergedCopies,
+} from './merge-copies';
 import { canonicalText, CopyError, packCopy, readCopy, type LibraryContent } from './online-copy';
 import {
   fetchCopy,
@@ -29,6 +36,7 @@ import {
   readHead,
   sendCopy,
   type Caller,
+  type Head,
   type PendingSave,
   type Refusal,
 } from './sync-api';
@@ -40,7 +48,7 @@ export type Outcome =
   /** This library is not synced. */
   | { kind: 'off' }
   /** The reader has to say something first (sync-state.ts). */
-  | { kind: 'after-restore' | 'ask-generation' }
+  | { kind: 'after-restore' | 'ask-generation'; rev: number }
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
   | { kind: 'ask-leaving'; books: number }
   | { kind: 'ask-goals'; questions: readonly GoalQuestion[] }
@@ -55,8 +63,19 @@ export interface ExchangeOptions {
   /** The reader has agreed that at most so many books leave the shelves. */
   mayLeave?: number;
   /** Whose goal is taken where both sides changed it, and the questions that this answers. */
+  /**
+   * What to do after a restore, here or on another device, with the `rev` of the question: it does
+   * not count for a restore that came later.
+   */
+  choice?: { rev: number; take: Choice };
   goals?: { prefer: 'mine' | 'theirs'; questions: readonly GoalQuestion[] };
 }
+
+/**
+ * `online`: the library online takes the place of the one here. After a restore here, `mine`: the
+ * other way round, on every device. After one elsewhere, `add`: the unsent changes go into it.
+ */
+export type Choice = 'online' | 'mine' | 'add';
 
 const MAX_RESTARTS = 5;
 /** More books than this, or a quarter of more than this, do not leave the shelves unasked. */
@@ -133,7 +152,8 @@ async function step(session: Session): Promise<Outcome | null> {
     await write(session, state, { state: 'after-restore', pending: null });
     return null;
   }
-  if (state.state !== 'ok') return { kind: state.state };
+  const choice = options.choice?.rev === state.rev ? options.choice.take : null;
+  const { state: mode } = state;
 
   const head = await readHead(caller);
   if (head.kind !== 'ok') return head;
@@ -142,7 +162,10 @@ async function step(session: Session): Promise<Outcome | null> {
     throw new Changed();
   }
   if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
-  if (head.generation !== state.generation) {
+  if (mode === 'after-restore') {
+    if (choice === 'mine') return replaceOnline(session, state, head);
+    if (choice !== 'online' || head.number === 0) return { kind: mode, rev: state.rev };
+  } else if (mode === 'ok' && head.generation !== state.generation) {
     await write(session, state, { state: 'ask-generation' });
     return null;
   }
@@ -154,16 +177,24 @@ async function step(session: Session): Promise<Outcome | null> {
     const copy = await fetchCopy(caller, head.number);
     if (copy.kind === 'pruned') throw new Changed();
     if (copy.kind !== 'ok') return copy;
-    if (copy.generation !== state.generation) throw new Changed();
+    if (copy.generation !== head.generation) throw new Changed();
     online = copy.bytes;
   }
   const last = state.base ? await readCopy(state.base) : EMPTY;
   const theirs = online === state.base ? last : await readCopy(online!);
   const base = state.pending ? likelyBase(last, await readCopy(state.pending.bytes), theirs) : last;
   const mine = await readLibrary(lib);
-  const merged = await runInSlices(
-    mergeCopies(base, mine, theirs, lib.now?.() ?? Date.now(), options.goals?.prefer),
-  );
+  const now = lib.now?.() ?? Date.now();
+  let merged: MergedCopies;
+  if (mode === 'ok' || choice === 'add') {
+    const how = mode === 'ok' ? mergeCopies : addUnsent;
+    merged = await runInSlices(how(base, mine, theirs, now, options.goals?.prefer));
+  } else {
+    // Nothing here that was not sent: there is nothing to ask.
+    if (choice !== 'online' && !(await saysTheSame(base, mine, now)))
+      return { kind: 'ask-generation', rev: state.rev };
+    merged = takeOnline(mine, theirs);
+  }
   // An answer counts for the questions that were shown, not for others that came up since.
   if (
     merged.goalQuestions.length > 0 &&
@@ -173,7 +204,9 @@ async function step(session: Session): Promise<Outcome | null> {
   const leaving = merged.leaving.length;
   const onShelves = mine.books.filter((book) => !book.deleted).length;
   const many = leaving > MANY || (onShelves > MANY && leaving > onShelves / 4);
-  if (many && leaving > (options.mayLeave ?? 0)) return { kind: 'ask-leaving', books: leaving };
+  // Whoever was asked which library it shall be has said so already.
+  if (mode === 'ok' && many && leaving > (options.mayLeave ?? 0))
+    return { kind: 'ask-leaving', books: leaving };
 
   const text = await canonicalText(merged.content);
   const nothingToSend = head.number > 0 && text === (await canonicalText(theirs));
@@ -197,18 +230,61 @@ async function step(session: Session): Promise<Outcome | null> {
       tooBig = true;
     }
   const received = isReceived(mine, merged);
-  if (received || pending || state.pending || head.number !== state.number) {
+  if (received || pending || state.pending || mode !== 'ok' || head.number !== state.number) {
     await write(
       session,
       state,
-      { base: online, number: head.number, pending, seq: pending?.seq ?? state.seq },
-      { revision: mine.revision, merged: received ? merged : null, mine, safetyCopy: many },
+      {
+        state: 'ok',
+        base: online,
+        number: head.number,
+        generation: head.generation,
+        pending,
+        seq: pending?.seq ?? state.seq,
+      },
+      {
+        revision: mine.revision,
+        merged: received ? merged : null,
+        mine,
+        safetyCopy: many || mode !== 'ok',
+      },
     );
     if (received) session.received = true;
     session.prepared = pending?.op ?? null;
   }
   if (tooBig) return { kind: 'too-big' };
   return pending ? null : { kind: 'done', received: session.received, sent: session.sent };
+}
+
+/** The library of here, as it was restored, takes the place of the one online. */
+async function replaceOnline(session: Session, state: SyncState, head: Head): Promise<null> {
+  const mine = await readLibrary(session.lib);
+  const gone = new Map(state.base ? (await readCopy(state.base)).gone : []);
+  for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
+  const content = { books: mine.books, goals: mine.goals, gone };
+  const pending: PendingSave = {
+    op: crypto.randomUUID(),
+    seq: state.seq + 1,
+    kind: 'replace',
+    number: head.number,
+    generation: head.generation,
+    schema: WEB_SCHEMA_VERSION,
+    bytes: (await packCopy(content, await canonicalText(content))) as Uint8Array<ArrayBuffer>,
+  };
+  await write(
+    session,
+    state,
+    { state: 'replacing', pending, seq: pending.seq },
+    { revision: mine.revision, merged: null, mine, safetyCopy: false },
+  );
+  session.prepared = pending.op;
+  return null;
+}
+
+/** Whether nothing was changed here since `base`. */
+async function saysTheSame(base: LibraryContent, mine: ReadLibrary, now: number) {
+  const { content } = await runInSlices(mergeCopies(base, mine, base, now));
+  return (await canonicalText(content)) === (await canonicalText(base));
 }
 
 async function settle(
@@ -231,7 +307,7 @@ async function settle(
       session.sent = true;
       // Ours is the newest now. What was typed since waits for the next exchange: one that went on
       // as long as somebody types would never end. After an older save there is more to look at.
-      return pending.op === session.prepared && state.state === 'ok'
+      return pending.op === session.prepared && (state.state === 'ok' || pending.kind === 'replace')
         ? { kind: 'done', received: session.received, sent: true }
         : null;
     case 'moved':

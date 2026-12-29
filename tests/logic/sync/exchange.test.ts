@@ -276,7 +276,7 @@ describe('a restore while something is being sent', () => {
     const a = await device();
     await a.add(1);
     restoreMeanwhile(a);
-    expect(await a.sync()).toEqual({ kind: 'after-restore' });
+    expect(await a.sync()).toMatchObject({ kind: 'after-restore' });
     expect(await readSyncState(a.lib.db)).toMatchObject({ number: 1, pending: null });
   });
 
@@ -298,7 +298,7 @@ describe('a restore while something is being sent', () => {
       writeSyncStateStatement({ ...state, state: 'replacing', seq: pending.seq, pending }),
     ]);
     if (again) restoreMeanwhile(a);
-    expect(await a.sync()).toEqual(again ? { kind: 'after-restore' } : DONE(false, true));
+    expect(await a.sync()).toMatchObject(again ? { kind: 'after-restore' } : DONE(false, true));
     expect(await readSyncState(a.lib.db)).toMatchObject({ generation: 1, pending: null });
   });
 });
@@ -348,13 +348,125 @@ test('after a restore nothing is merged; what was sent before is still settled',
   site.wire = () => 'ok';
   await a.set(1, 'notes', 'newer than the backup');
   await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
-  expect(await a.sync()).toEqual({ kind: 'after-restore' });
+  expect(await a.sync()).toMatchObject({ kind: 'after-restore' });
   expect(await readSyncState(a.lib.db)).toMatchObject({
     state: 'after-restore',
     pending: null,
     number: 1,
   });
-  expect(await a.sync()).toEqual({ kind: 'after-restore' });
+  expect(await a.sync()).toMatchObject({ kind: 'after-restore' });
+});
+
+describe('which library it shall be', () => {
+  /** `a` restores an old backup with B1 and B9; online are B1, changed, and B2. */
+  const restored = async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.add(9);
+    const { bytes } = await createBackup(a.lib);
+    await a.set(1, 'notes', 'newer');
+    await a.delete(9);
+    await a.add(2);
+    await a.sync();
+    await b.sync();
+    await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+    const asked = await a.sync();
+    if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+    return { a, b, rev: asked.rev };
+  };
+  const titles = async (one: Device) => (await one.books()).map((x) => x.title);
+
+  test('after a restore: the one online', async () => {
+    const { a, b, rev } = await restored();
+    expect(await a.sync({ choice: { rev, take: 'online' } })).toEqual(DONE(true, false));
+    expect(await titles(a)).toEqual(['B1', 'B2']);
+    expect(a.lib.safetyCopies.files.size).toBe(1);
+    expect(await b.sync()).toEqual(DONE(false, false));
+    expect(await b.say()).toBe(await a.say());
+  });
+
+  test('after a restore: this one everywhere; who has nothing unsent just gets it', async () => {
+    const { a, b, rev } = await restored();
+    expect(await a.sync({ choice: { rev, take: 'mine' } })).toEqual(DONE(false, true));
+    expect(await titles(a)).toEqual(['B1', 'B9']);
+    expect(await b.sync()).toEqual(DONE(true, false));
+    expect(b.lib.safetyCopies.files.size).toBe(1);
+    expect(await b.say()).toBe(await a.say());
+    expect(await a.sync()).toEqual(DONE(false, false));
+  });
+
+  test('an answer does not count for the next restore, nor when another save was faster', async () => {
+    const { a, b, rev } = await restored();
+    await a.lib.db.batch([restoredStatement]);
+    const again = await a.sync({ choice: { rev, take: 'mine' } });
+    if (again.kind !== 'after-restore') throw new Error(again.kind);
+    await b.add(3);
+    site.before = async (_path, method) => {
+      if (method !== 'PUT') return;
+      site.before = () => undefined;
+      await b.sync();
+    };
+    expect(await a.sync({ choice: { rev: again.rev, take: 'mine' } })).toMatchObject({
+      kind: 'after-restore',
+    });
+    expect(await titles(b)).toEqual(['B1', 'B2', 'B3']);
+    expect(await b.sync()).toEqual(DONE(false, false));
+  });
+
+  const unsent = async () => {
+    const { a, b, rev } = await restored();
+    await b.set(1, 'publisher', 'typed on b');
+    await b.set(2, 'notes', 'changed on b');
+    await b.add(3);
+    await a.sync({ choice: { rev, take: 'mine' } });
+    const asked = await b.sync();
+    if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+    return { a, b, rev: asked.rev };
+  };
+
+  test('restored elsewhere: unsent changes dropped', async () => {
+    const { a, b, rev } = await unsent();
+    expect(await b.sync({ choice: { rev, take: 'online' } })).toEqual(DONE(true, false));
+    expect(await b.say()).toBe(await a.say());
+    expect(b.lib.safetyCopies.files.size).toBe(1);
+  });
+
+  test('restored elsewhere: unsent changes added', async () => {
+    const { a, b, rev } = await unsent();
+    expect(await b.sync({ choice: { rev, take: 'add' } })).toEqual(DONE(true, true));
+    const books = await b.books();
+    expect(books.map((x) => [x.title, x.deleted])).toEqual([
+      ['B1', false],
+      ['B2', true], // changed here, not in the new library
+      ['B3', false],
+      ['B9', false],
+    ]);
+    // Only what was changed here since: the older notes of the restored library stay.
+    expect(books[0]).toMatchObject({ publisher: 'typed on b', notes: null });
+    await a.sync();
+    expect(await a.say()).toBe(await b.say());
+  });
+
+  test('added, but what was deleted or taken out here is not', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1, { tags: 'x|||||y' });
+    await a.add(2);
+    const { bytes } = await createBackup(a.lib);
+    await a.sync();
+    await b.sync();
+    await b.delete(2);
+    await b.set(1, 'tags', 'y|||||z');
+    await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+    const first = await a.sync();
+    if (first.kind !== 'after-restore') throw new Error(first.kind);
+    await a.sync({ choice: { rev: first.rev, take: 'mine' } });
+    const asked = await b.sync();
+    if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+    await b.sync({ choice: { rev: asked.rev, take: 'add' } });
+    const books = await b.books();
+    expect(books.map((x) => x.title)).toEqual(['B1', 'B2']);
+    expect([...books[0]!.tagList].sort()).toEqual(['x', 'y', 'z']);
+  });
 });
 
 test('another account, no syncing, a write that fails', async () => {
