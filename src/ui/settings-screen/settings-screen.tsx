@@ -2,6 +2,7 @@
 // Dropped (plans/phase-5a.md, decision 1): community, feedback, translation, changelog, rating and
 // developer tiles, which lead to Openreads' maintainers or have no web meaning.
 // The version is plain text: Dart's only action on it unlocked the developer screen.
+import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import BookIcon from '@mui/icons-material/Book';
 import CodeIcon from '@mui/icons-material/Code';
 import ColorLensIcon from '@mui/icons-material/ColorLens';
@@ -11,6 +12,7 @@ import DescriptionIcon from '@mui/icons-material/Description';
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import HomeIcon from '@mui/icons-material/Home';
 import ImageIcon from '@mui/icons-material/Image';
+import PrivacyTipIcon from '@mui/icons-material/PrivacyTip';
 import RocketLaunchIcon from '@mui/icons-material/RocketLaunch';
 import SellIcon from '@mui/icons-material/Sell';
 import SettingsBackupRestoreIcon from '@mui/icons-material/SettingsBackupRestore';
@@ -74,6 +76,11 @@ export function SettingsScreen() {
         </Section>
         <Section title={t('app')}>
           <Tile
+            icon={<AccountCircleIcon />}
+            title={t('bookshelf_account')}
+            to={paths.settingsAccount}
+          />
+          <Tile
             icon={<SettingsBackupRestoreIcon />}
             title={t('backup_and_restore')}
             to={paths.settingsBackup}
@@ -110,6 +117,11 @@ export function SettingsScreen() {
             icon={<DescriptionIcon />}
             title={t('bookshelf_third_party_licences')}
             to={paths.settingsLicences}
+          />
+          <Tile
+            icon={<PrivacyTipIcon />}
+            title={t('bookshelf_privacy')}
+            to={paths.settingsPrivacy}
           />
           <Tile
             icon={<TroubleshootIcon />}

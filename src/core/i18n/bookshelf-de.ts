@@ -832,4 +832,118 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_rating_wrong:
     'Gib eine Bewertung von 0,1 bis 5 mit höchstens einer Nachkommastelle ein.',
   bookshelf_rating_previous: 'Bisherige Bewertung: {}. Beim Überspringen bleibt sie.',
+  // The account and the privacy page (account.ts); the two first are the tiles that lead there.
+  bookshelf_account: 'Konto',
+  bookshelf_privacy: 'Datenschutz',
+  bookshelf_account_optional:
+    'Ein Konto ist freiwillig: Bookshelf funktioniert auch ohne, und deine Bücher kann es noch nicht synchronisieren, das kommt als Nächstes.',
+  bookshelf_account_google: 'Mit Google anmelden',
+  bookshelf_account_privacy_link: 'Wie Bookshelf mit deinen Daten umgeht',
+  bookshelf_account_signed_out_title: 'Du bist nicht angemeldet',
+  bookshelf_account_checking: 'Anmeldung wird geprüft…',
+  bookshelf_account_opening: 'Google wird geöffnet…',
+  bookshelf_account_code_title: 'Warten auf den Code',
+  bookshelf_account_code_how:
+    'Wenn die Seite von Google einen 8-stelligen Code zeigt, gib ihn hier ein. Der Code gilt 2 Minuten.',
+  bookshelf_account_code_mark: 'Die Seite mit dem Code zeigt dasselbe Kennzeichen: {}',
+  bookshelf_account_code_warning: 'Gib diesen Code niemals an jemanden weiter.',
+  bookshelf_account_code_field: '8-stelliger Code',
+  bookshelf_account_code_send: 'Weiter',
+  bookshelf_account_code_digits: 'Der Code hat 8 Ziffern.',
+  bookshelf_account_code_wrong: 'Das ist nicht der Code. Verbleibende Versuche: {}',
+  bookshelf_account_over: 'Diese Anmeldung ist nicht mehr gültig. Bitte beginne von vorn.',
+  bookshelf_account_full:
+    'Zurzeit können keine neuen Konten angelegt werden. Bookshelf funktioniert auch ohne.',
+  bookshelf_account_too_many:
+    'Es wurden zu viele Anmeldungen begonnen. Versuche es in ein paar Minuten erneut.',
+  bookshelf_account_unavailable:
+    'Der Kontodienst ist gerade nicht erreichbar. Bookshelf funktioniert wie immer.',
+  bookshelf_account_confirm_title: 'Als {} anmelden?',
+  bookshelf_account_confirm_how: 'Fahre nur fort, wenn das dein eigenes Google-Konto ist.',
+  bookshelf_account_confirm_yes: 'Ja, anmelden',
+  bookshelf_account_confirm_no: 'Nein, nicht anmelden',
+  bookshelf_account_signed_in: 'Du bist angemeldet',
+  bookshelf_account_email: 'Google-Konto: {}',
+  bookshelf_account_sync_later:
+    'Deine Bücher bleiben auf diesem Gerät. Synchronisieren geht noch nicht: das kommt als Nächstes.',
+  bookshelf_account_sign_out: 'Abmelden',
+  bookshelf_account_sign_out_all: 'Auf allen Geräten abmelden',
+  bookshelf_account_signed_out: 'Du bist abgemeldet. Deine Bücher sind noch auf diesem Gerät.',
+  bookshelf_account_signed_out_here:
+    'Auf diesem Gerät bist du abgemeldet, auf deinen anderen Geräten aber nicht: Die Anmeldung hier war bereits beendet. Melde dich erneut an, um sie abzumelden.',
+  bookshelf_account_signed_out_all:
+    'Du bist auf allen Geräten abgemeldet. Deine Bücher sind noch auf diesem Gerät.',
+  bookshelf_account_sign_out_other:
+    'Du wurdest nicht abgemeldet: Dieser Browser ist jetzt bei einem anderen Konto angemeldet.',
+  bookshelf_account_displaced:
+    'In diesem Browser wurde eine neuere Anmeldung begonnen, in einem anderen Tab oder Fenster. Es wurde kein Versuch verbraucht. Mach dort weiter oder beginne hier neu.',
+  bookshelf_account_delete: 'Konto löschen',
+  bookshelf_account_delete_title: 'Konto löschen?',
+  bookshelf_account_delete_body:
+    'Das Konto und alle seine Anmeldungen werden vom Server entfernt. Die Bücher auf diesem Gerät bleiben.',
+  bookshelf_account_deleted: 'Dein Konto wurde gelöscht. Deine Bücher sind noch auf diesem Gerät.',
+  bookshelf_account_delete_signed_out:
+    'Du bist abgemeldet, und ob das Konto gelöscht wurde, ließ sich nicht bestätigen. Wenn du dich erneut anmeldest, kannst du es löschen; war es schon gelöscht, entsteht beim Anmelden ein neues, leeres Konto.',
+  bookshelf_account_delete_other:
+    'Nichts wurde gelöscht: Dieser Browser ist jetzt bei einem anderen Konto angemeldet.',
+  bookshelf_account_delete_recent:
+    'Nichts wurde gelöscht: Deine letzte Anmeldung ist älter als 10 Minuten. Melde dich erneut an und lösche dann das Konto.',
+  bookshelf_account_sign_in_again: 'Erneut anmelden',
+  bookshelf_privacy_updated: 'Zuletzt geändert: 29. Dezember 2026',
+  bookshelf_privacy_intro:
+    'Bookshelf hat keine Werbung und keine Nutzungsanalyse. Diese Seite erklärt, wohin deine Daten gehen.',
+  bookshelf_privacy_device_title: 'Was auf deinem Gerät bleibt',
+  bookshelf_privacy_device_library:
+    'Deine Bücher, Bewertungen, Notizen, Cover und Einstellungen werden in diesem Browser auf diesem Gerät gespeichert. Bookshelf schickt sie nicht an seinen Server: Eine Synchronisation gibt es noch nicht.',
+  bookshelf_privacy_device_files:
+    'Sicherungen und Exporte sind Dateien, die du selbst speicherst oder teilst. Der Barcode-Scanner wertet das Kamerabild auf deinem Gerät aus.',
+  bookshelf_privacy_account_title: 'Wenn du dich mit Google anmeldest',
+  bookshelf_privacy_account_asked:
+    'Ein Konto ist freiwillig. Bookshelf fragt Google nur nach deiner E-Mail-Adresse und nach Googles Nummer für dein Konto und behält keines der Tokens von Google.',
+  bookshelf_privacy_server: 'Der Server speichert:',
+  bookshelf_privacy_server_number:
+    'Googles Nummer für dein Konto und eine eigene zufällige Kontonummer, mit dem Datum, an dem das Konto angelegt wurde',
+  bookshelf_privacy_server_sessions:
+    'für jede Anmeldung einen Hash eines zufälligen Tokens (nicht das Token selbst), mit dem Datum des Beginns und des Ablaufs',
+  bookshelf_privacy_server_attempt:
+    'für eine laufende Anmeldung einige Einmalwerte, für wenige Minuten',
+  bookshelf_privacy_server_email:
+    'bei einer Anmeldung, die einen Code braucht, deine E-Mail-Adresse verschlüsselt, solange sie auf den Code oder deine Bestätigung wartet (wenige Minuten); Wiederherstellungskopien der Datenbank können diese verschlüsselte Form bis zu 30 Tage enthalten',
+  bookshelf_privacy_server_address:
+    'deine Netzwerkadresse (IP) nur als Hash mit Schlüssel, für 10 Minuten, um zu begrenzen, wie viele Anmeldungen von dort begonnen werden können',
+  bookshelf_privacy_server_not:
+    'Der Server bekommt weder deinen Namen noch ein Bild noch eines deiner Bücher.',
+  bookshelf_privacy_cookies:
+    'Die Anmeldung nutzt nur Cookies, die sie braucht: eines für die laufende Anmeldung (wenige Minuten), eines, das deine E-Mail-Adresse an die App übergibt (5 Minuten), und eines, das dich angemeldet hält (bis zu 400 Tage). Die App speichert deine E-Mail-Adresse auf diesem Gerät, bis du dich abmeldest, um sie dir zu zeigen.',
+  bookshelf_privacy_host_title: 'Der Anbieter: Cloudflare',
+  bookshelf_privacy_host:
+    'Die Website, ihr Server und ihre Datenbank laufen bei Cloudflare. Wie jeder Anbieter sieht es deine Netzwerkadresse und was angefragt wird, kann eigene Protokolle führen und könnte technisch lesen, was in der Datenbank steht.',
+  bookshelf_privacy_host_copies:
+    'Außerdem bewahrt es Wiederherstellungskopien der Datenbank bis zu 30 Tage auf: Gelöschtes kann so lange noch darin enthalten sein, auch die verschlüsselte E-Mail-Adresse einer Anmeldung, die einen Code brauchte.',
+  bookshelf_privacy_outside_title: 'Andere Dienste',
+  bookshelf_privacy_outside_how:
+    'Manches kommt direkt von anderen Diensten auf dein Gerät. Jeder von ihnen sieht deine Netzwerkadresse und was er gefragt wird.',
+  bookshelf_privacy_outside_ol:
+    'Open Library und Internet Archive: Büchersuche (die Wörter oder die ISBN, die du tippst oder scannst), Ausgaben, Beschreibungen und Cover',
+  bookshelf_privacy_outside_apple:
+    'Apple: Online-Suche nach Covern (ISBN, Titel und Autor oder deine Wörter) sowie die Cover und Beschreibungen unter „Entdecken“',
+  bookshelf_privacy_outside_shops:
+    'Amazon, Penguin Random House und Casa del Libro: ein Cover zur ISBN des Buchs, wenn du online nach einem Cover suchst oder fehlende Cover mit eingeschalteten Buchhandlungen lädst',
+  bookshelf_privacy_outside_data:
+    'Die eigene Datenseite von Bookshelf (data.bookshelf-1ep.pages.dev): Katalog und Charts von „Entdecken“, Dateien, die für alle gleich sind',
+  bookshelf_privacy_outside_web:
+    'DuckDuckGo, Google oder Bing: nur wenn du den Knopf drückst, der im Web nach einem Cover sucht; deine Wörter werden dort in einem neuen Tab geöffnet',
+  bookshelf_privacy_outside_google:
+    'Google: wenn du dich anmeldest, auf der Seite von Google und nach dessen Regeln',
+  bookshelf_privacy_delete_title: 'Löschen',
+  bookshelf_privacy_delete_account:
+    '„Konto löschen“, unter Einstellungen und dann Konto, entfernt deine Kontonummer, Googles Nummer und alle deine Anmeldungen vom Server (Wiederherstellungskopien: bis zu 30 Tage). Dafür braucht es eine Anmeldung aus den letzten 10 Minuten.',
+  bookshelf_privacy_delete_google:
+    'Du kannst Bookshelf auch in deinem Google-Konto aus den verbundenen Apps entfernen.',
+  bookshelf_privacy_delete_device:
+    'Das Löschen des Kontos rührt die Bücher auf deinen Geräten nicht an. Um sie zu entfernen, lösche die Websitedaten im Browser oder entferne die installierte App samt ihren Daten.',
+  bookshelf_privacy_contact_title: 'Kontakt',
+  bookshelf_privacy_contact:
+    'Fragen und Anliegen gehören auf die Issues-Seite des Projekts auf GitHub. Sie ist öffentlich: Schreib dort nichts Privates.',
+  bookshelf_privacy_contact_link: 'Issues von Bookshelf auf GitHub',
 };

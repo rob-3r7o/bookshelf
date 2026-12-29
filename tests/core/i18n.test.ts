@@ -2,6 +2,7 @@ import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
+import { account } from '../../src/core/i18n/account';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
 import { ratingTexts } from '../../src/core/i18n/rating';
@@ -43,6 +44,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
       ...Object.keys(ratingTexts),
+      ...Object.keys(account),
     ])
       if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
   });
@@ -155,7 +157,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(465);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(467);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
@@ -173,6 +175,7 @@ describe('t', () => {
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
       ...Object.keys(ratingTexts),
+      ...Object.keys(account),
     ];
     expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);
   });
