@@ -258,7 +258,7 @@ async function step(session: Session): Promise<Outcome | null> {
   if (mode === 'joining' && online !== state.base) {
     // Kept before anything is asked: should the next one be damaged, this one knows what was deleted.
     await write(session, state, { base: online, number, generation });
-    return null;
+    throw new Changed(); // Counted: others may go on saving for ever.
   }
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
