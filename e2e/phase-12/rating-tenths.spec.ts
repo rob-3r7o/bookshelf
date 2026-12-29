@@ -384,6 +384,51 @@ test.describe('the Finish dialog that is loaded apart', () => {
     await expect(page.getByRole('dialog', { name: 'Rate this book' })).toBeVisible();
   });
 
+  test('that is slow shows that it is coming', async ({ page }) => {
+    let arrive = () => {};
+    const waiting = new Promise<void>((resolve) => (arrive = resolve));
+    await page.route(DIALOG, async (route) => {
+      await waiting;
+      await route.continue();
+    });
+    await page.goto('/book/2');
+    await page.getByTestId('change-status').click();
+    await expect(page.getByRole('progressbar', { name: 'Loading…' })).toBeVisible();
+    arrive();
+    await expect(page.getByRole('dialog', { name: 'Rate this book' })).toBeVisible();
+    await expect(page.getByRole('progressbar', { name: 'Loading…' })).toHaveCount(0);
+  });
+
+  test('that opens after all is not taken away by a reload still on its way', async ({ page }) => {
+    let blocked = 0;
+    await page.route(DIALOG, (route) => {
+      blocked++;
+      return route.abort('internetdisconnected');
+    });
+    await page.goto('/book/2');
+    await expect.poll(() => blocked).toBeGreaterThan(0);
+    // The question whether the app can be reached waits for its answer.
+    let answer = () => {};
+    const waiting = new Promise<void>((resolve) => (answer = resolve));
+    let questions = 0;
+    await page.route('**/index.html', async (route) => {
+      questions++;
+      await waiting;
+      await route.continue();
+    });
+    await page.getByTestId('change-status').click();
+    await expect.poll(() => questions).toBe(1);
+    await page.unroute(DIALOG);
+    await page.getByTestId('change-status').click();
+    const dialog = page.getByRole('dialog', { name: 'Rate this book' });
+    await expect(dialog).toBeVisible();
+    await page.evaluate(() => Object.assign(window, { oldTab: true }));
+    answer();
+    await page.waitForTimeout(500);
+    expect(await page.evaluate(() => 'oldTab' in window)).toBe(true);
+    await expect(dialog).toBeVisible();
+  });
+
   test('gone after an update of the app: the page is loaded again by itself', async ({ page }) => {
     let gone = true;
     await page.route(DIALOG, (route) =>

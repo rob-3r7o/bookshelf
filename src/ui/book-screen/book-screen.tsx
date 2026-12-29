@@ -7,7 +7,7 @@
 // Deviations (plans/phase-2.md decision 5): "Read N times" counts finished readings; Skip in the
 // quick-rating dialog keeps the rating; the "Modified on" minutes are zero-padded. Also: dismissing
 // the quick-rating dialog (Esc) cancels instead of finishing the book.
-import { Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
+import { Backdrop, Box, Button, CircularProgress, Paper, Typography } from '@mui/material';
 import { useContext, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useParams } from 'react-router';
 import { useStore } from 'zustand';
@@ -138,15 +138,18 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
       shown.current = false;
     };
   }, []);
+  /** True once the dialog's code is here: a reload that was on its way is not wanted any more. */
+  const dialogReady = useRef(false);
+  const dialogLoaded = (loaded: { QuickRatingDialog: typeof QuickRatingDialog }) => {
+    dialogReady.current = true;
+    setRatingDialog(() => loaded.QuickRatingDialog);
+  };
   // Fetched as soon as a book in progress is shown, so that "Finish" opens it at once. A failure
   // is told when the dialog is asked for.
   const inProgress = book.status === BookStatus.inProgress;
   useEffect(() => {
     if (!inProgress) return;
-    loadRatingDialog().then(
-      (loaded) => setRatingDialog(() => loaded.QuickRatingDialog),
-      () => undefined,
-    );
+    loadRatingDialog().then(dialogLoaded, () => undefined);
   }, [inProgress]);
   // The rating dialog belongs to a book in progress: if an event moves the book on, close it
   // (the write is guarded too, so a late Save cannot overwrite the newer status).
@@ -183,17 +186,14 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
   const askRating = () => {
     setRating(true);
     if (RatingDialog) return;
-    loadRatingDialog().then(
-      (loaded) => setRatingDialog(() => loaded.QuickRatingDialog),
-      (error: unknown) => {
-        console.error('The rating dialog could not be loaded', error);
-        if (!shown.current) return;
-        setRating(false);
-        notifier.notify(t('bookshelf_screen_load_failed'), { replace: true });
-        // Gone after an update of the app: the page is then loaded again, as for a screen.
-        void reloadOnce(() => shown.current && !jobsRunning(stores));
-      },
-    );
+    loadRatingDialog().then(dialogLoaded, (error: unknown) => {
+      console.error('The rating dialog could not be loaded', error);
+      if (!shown.current) return;
+      setRating(false);
+      notifier.notify(t('bookshelf_screen_load_failed'), { replace: true });
+      // Gone after an update of the app: the page is then loaded again, as for a screen.
+      void reloadOnce(() => shown.current && !dialogReady.current && !jobsRunning(stores));
+    });
   };
 
   const changeStatus = () => {
@@ -331,6 +331,11 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
       </Box>
       {rating && RatingDialog ? (
         <RatingDialog previous={book.rating} onCancel={() => setRating(false)} onFinish={finish} />
+      ) : null}
+      {rating && !RatingDialog ? (
+        <Backdrop open sx={{ zIndex: 'modal' }}>
+          <CircularProgress aria-label={t('bookshelf_loading')} />
+        </Backdrop>
       ) : null}
     </>
   );
