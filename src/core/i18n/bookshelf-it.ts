@@ -848,6 +848,8 @@ export const bookshelfIt: BookshelfTexts = {
     'Il tuo account è stato eliminato. I tuoi libri sono ancora su questo dispositivo.',
   bookshelf_account_delete_signed_out:
     "Eri già uscito dall'account, quindi non è stato eliminato nulla. Per eliminarlo, accedi di nuovo.",
+  bookshelf_account_delete_other:
+    "Non è stato eliminato nulla: ora questo browser ha effettuato l'accesso a un altro account.",
   bookshelf_account_delete_recent:
     "Non è stato eliminato nulla: l'ultimo accesso risale a più di 10 minuti fa. Accedi di nuovo, poi elimina l'account.",
   bookshelf_account_sign_in_again: 'Accedi di nuovo',
@@ -870,7 +872,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_privacy_server_attempt:
     'per un accesso in corso, alcuni valori monouso, per pochi minuti',
   bookshelf_privacy_server_email:
-    'il tuo indirizzo email solo mentre un accesso attende il codice o la tua conferma, per pochi minuti, e solo in forma cifrata',
+    'per un accesso che richiede un codice, il tuo indirizzo email in forma cifrata, mentre attende il codice o la tua conferma (pochi minuti); le copie di ripristino del database possono conservare quella forma cifrata fino a 30 giorni',
   bookshelf_privacy_server_address:
     'il tuo indirizzo di rete (IP) solo come hash con chiave, per 10 minuti, per limitare quanti accessi si possono avviare da lì',
   bookshelf_privacy_server_not:
@@ -881,7 +883,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_privacy_host:
     'Il sito, il suo server e il suo database sono ospitati da Cloudflare. Come ogni fornitore di hosting, vede il tuo indirizzo di rete e cosa viene richiesto, può tenere registri propri e tecnicamente potrebbe leggere il contenuto del database.',
   bookshelf_privacy_host_copies:
-    "Conserva inoltre copie di ripristino del database fino a 30 giorni: ciò che è stato cancellato, per esempio l'indirizzo email cifrato di un accesso, può restarvi per tutto quel tempo.",
+    "Conserva inoltre copie di ripristino del database fino a 30 giorni: ciò che è stato cancellato può restarvi per tutto quel tempo, compreso l'indirizzo email cifrato di un accesso che ha richiesto un codice.",
   bookshelf_privacy_outside_title: 'Altri servizi',
   bookshelf_privacy_outside_how:
     'Alcune cose arrivano al tuo dispositivo direttamente da altri servizi. Ognuno di essi vede il tuo indirizzo di rete e cosa gli viene chiesto.',

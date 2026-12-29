@@ -85,6 +85,14 @@ const type = (code: string) =>
   fireEvent.change(screen.getByRole('textbox', { name: '8-digit code' }), {
     target: { value: code },
   });
+/** The page that asks whether to sign in as `email`, reached with the right code. */
+const asksAbout = async (email = 'ann@example.com') => {
+  waiting();
+  server.code = [[200, { email, handle: 'h1' }]];
+  show();
+  type('12345678');
+  await press('Continue');
+};
 
 describe('signed out', () => {
   it('says that an account is optional, and links to the privacy page', async () => {
@@ -141,10 +149,9 @@ describe('waiting for the code', () => {
     show();
     expect(heading().textContent).toBe('Waiting for the code');
     cleanup();
-    waiting({ at: Date.now() - PENDING_MS, email: 'ann@example.com' });
+    waiting({ at: Date.now() - PENDING_MS });
     show();
     expect(button('Sign in with Google')).toBeTruthy();
-    expect(stored(PENDING_KEY)).toBeNull();
   });
 
   it('asks for 8 digits without asking the server, and keeps the tries', async () => {
@@ -174,9 +181,8 @@ describe('waiting for the code', () => {
     expect(posts()[1]).toEqual({ path: 'code', method: 'POST', body: { code: '12345678' } });
     expect(heading().textContent).toBe('Sign in as ann@example.com?');
     expect(document.activeElement).toBe(heading());
-    // Nobody is signed in yet, and the question stays when the app is opened again.
-    expect(stored(ACCOUNT_KEY)).toBeNull();
-    expect(stored(PENDING_KEY)).toMatchObject({ email: 'ann@example.com', handle: 'h1' });
+    // Nobody is signed in yet, and neither the address nor the handle is stored.
+    expect(localStorage.length).toBe(0);
     await press('Yes, sign in');
     expect(posts()[2]).toEqual({ path: 'confirm', method: 'POST', body: { handle: 'h1' } });
     expect(heading().textContent).toBe('You are signed in');
@@ -205,9 +211,8 @@ describe('waiting for the code', () => {
     ['full', [507, { error: 'full' }], /No new accounts/, false],
     ['offline', 'offline', /not available right now/, true],
   ])('when the yes is answered: %s', async (_, reply, message, stays) => {
-    waiting({ email: 'ann@example.com', handle: 'h1' });
     server.confirm = [reply];
-    show();
+    await asksAbout();
     await press('Yes, sign in');
     expect(note().textContent).toMatch(message);
     expect(screen.queryByRole('button', { name: 'Yes, sign in' }) !== null).toBe(stays);
@@ -221,12 +226,19 @@ describe('waiting for the code', () => {
     expect(button('Sign in with Google')).toBeTruthy();
     expect(stored(PENDING_KEY)).toBeNull();
     cleanup();
-    waiting({ email: 'eve@example.com', handle: 'h1' });
-    show();
+    asked = [];
+    await asksAbout('eve@example.com');
     await press('No, do not sign in');
     expect(button('Sign in with Google')).toBeTruthy();
     expect(stored(PENDING_KEY)).toBeNull();
-    expect(posts()).toEqual([]);
+    expect(posts().map((a) => a.path)).toEqual(['code']);
+  });
+
+  it('starts again when the app is opened anew before the yes', async () => {
+    await asksAbout();
+    cleanup();
+    show();
+    expect(button('Sign in with Google')).toBeTruthy();
   });
 });
 
@@ -338,7 +350,9 @@ describe('deleting the account', () => {
 
   it('signs out and says that the books stay', async () => {
     await remove([200, { accountId: null }]);
-    expect(posts()).toEqual([{ path: 'delete-account', method: 'POST', body: {} }]);
+    expect(posts()).toEqual([
+      { path: 'delete-account', method: 'POST', body: { accountId: 'a1' } },
+    ]);
     expect(note().textContent).toMatch(/has been deleted/);
     expect(stored(ACCOUNT_KEY)).toBeNull();
   });
@@ -361,6 +375,24 @@ describe('deleting the account', () => {
     });
     await press('Cancel');
     expect(heading().textContent).toBe('You are signed in');
+  });
+
+  it('deletes no other account than the one shown, and then shows who it is', async () => {
+    signedIn();
+    server.session = [
+      [200, { accountId: 'a1' }],
+      [200, { accountId: 'a1' }],
+      [200, { accountId: 'a2' }],
+    ];
+    server['delete-account'] = [[409, { error: 'another-account' }]];
+    show();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    await press('Delete account');
+    await click(screen.getAllByRole('button', { name: 'Delete account' }).at(-1)!);
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(note().textContent).toMatch(/signed in to another account/);
+    expect(stored(ACCOUNT_KEY)).toEqual({ accountId: 'a2', email: null });
+    expect(screen.queryByText(/Google account:/)).toBeNull();
   });
 
   it('keeps the account when the server does not answer', async () => {
