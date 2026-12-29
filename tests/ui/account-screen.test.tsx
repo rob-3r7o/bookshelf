@@ -119,7 +119,8 @@ describe('signed out', () => {
       timeout: 3000,
     });
     expect(screen.getByText('The page with the code shows the same mark: K7QF')).toBeTruthy();
-    expect(document.activeElement).toBe(heading());
+    // Moved just after the view is drawn.
+    await waitFor(() => expect(document.activeElement).toBe(heading()));
   });
 
   it.each<[string, Reply, RegExp]>([
