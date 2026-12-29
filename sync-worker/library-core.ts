@@ -2,6 +2,7 @@
 import {
   DAYS_KEPT,
   MAX_DEVICES,
+  MAX_JOINS_PER_DAY,
   MAX_LIBRARY_BYTES,
   MAX_SAVES_PER_DAY,
   NEWEST_KEPT,
@@ -13,6 +14,7 @@ import {
 import type { Sql } from './sql.ts';
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const headOf = (row: Record<string, unknown> | undefined): Head => ({
   number: Number(row?.number ?? 0),
   generation: Number(row?.generation ?? 0),
@@ -31,10 +33,16 @@ const infoOf = (row: Record<string, unknown>): CopyInfo => ({
 export class LibraryCore {
   private readonly sql: Sql;
   private readonly now: () => number;
+  private readonly newId: () => string;
 
-  constructor(sql: Sql, now: () => number = Date.now) {
+  constructor(
+    sql: Sql,
+    now: () => number = Date.now,
+    newId: () => string = () => crypto.randomUUID(),
+  ) {
     this.sql = sql;
     this.now = now;
+    this.newId = newId;
     sql(`CREATE TABLE IF NOT EXISTS copies (
       number INTEGER PRIMARY KEY, generation INTEGER NOT NULL, schema INTEGER NOT NULL,
       at INTEGER NOT NULL, size INTEGER NOT NULL, bytes BLOB NOT NULL)`);
@@ -45,28 +53,29 @@ export class LibraryCore {
     sql('CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
   }
 
-  join(device: string): Head | 'closed' {
+  health(): true {
+    this.sql('SELECT COUNT(*) AS n FROM facts');
+    return true;
+  }
+
+  join(): (Head & { device: string }) | 'too-many' | 'closed' {
     if (this.closed()) return 'closed';
+    if (!this.count('joins', MAX_JOINS_PER_DAY)) return 'too-many';
     this.sql(
-      'INSERT INTO devices (id, seen) VALUES (?, ?) ON CONFLICT (id) DO UPDATE SET seen = excluded.seen',
-      device,
-      this.now(),
-    );
-    this.sql(
-      `DELETE FROM devices WHERE id <> ? AND id NOT IN (
-         SELECT id FROM devices WHERE id <> ? ORDER BY seen DESC, id LIMIT ?)`,
-      device,
-      device,
+      `DELETE FROM devices WHERE id NOT IN (
+         SELECT id FROM devices ORDER BY seen DESC, id LIMIT ?)`,
       MAX_DEVICES - 1,
     );
-    return this.current();
+    const device = this.newId();
+    this.sql('INSERT INTO devices (id, seen) VALUES (?, ?)', device, this.now());
+    return { ...this.current(), device };
   }
 
   head(device: string): (Head & { known: boolean }) | 'closed' {
     if (this.closed()) return 'closed';
     const row = this.sql('SELECT seen FROM devices WHERE id = ?', device)[0];
-    // Once a day is enough to know which device was not seen for longest.
-    if (row && Number(row.seen) < this.now() - DAY_MS)
+    // Within the hour it does not matter which device was seen last.
+    if (row && Number(row.seen) < this.now() - HOUR_MS)
       this.sql('UPDATE devices SET seen = ? WHERE id = ?', this.now(), device);
     return { ...this.current(), known: row !== undefined };
   }
@@ -88,7 +97,8 @@ export class LibraryCore {
     if (this.closed()) return { result: 'closed' };
     const device = this.sql('SELECT * FROM devices WHERE id = ?', save.device)[0];
     if (!device) return { result: 'unknown-device' };
-    if (device.op === save.op) return { result: 'saved', ...headOf(device) };
+    if (device.op === save.op && Number(device.seq) === save.seq)
+      return { result: 'saved', ...headOf(device) };
     const head = this.current();
     if (
       save.seq <= Number(device.seq) ||
@@ -97,13 +107,14 @@ export class LibraryCore {
     )
       return { result: 'moved', ...head };
     if (save.schema < head.schema) return { result: 'older-app', ...head };
-    if (!this.countSave()) return { result: 'too-many' };
+    if (!this.count('saves', MAX_SAVES_PER_DAY)) return { result: 'too-many' };
 
     const next: Head = {
       number: head.number + 1,
       generation: head.generation + (save.kind === 'replace' ? 1 : 0),
       schema: save.schema,
     };
+    this.makeRoom(bytes.byteLength);
     this.sql(
       'INSERT INTO copies (number, generation, schema, at, size, bytes) VALUES (?, ?, ?, ?, ?, ?)',
       next.number,
@@ -124,7 +135,6 @@ export class LibraryCore {
       next.schema,
       save.device,
     );
-    this.prune();
     return { result: 'saved', ...next };
   }
 
@@ -146,27 +156,30 @@ export class LibraryCore {
     );
   }
 
-  private countSave(): boolean {
-    const name = `saves-${Math.floor(this.now() / DAY_MS)}`;
+  private count(what: 'saves' | 'joins', most: number): boolean {
+    const name = `${what}-${Math.floor(this.now() / DAY_MS)}`;
     const count = Number(this.sql('SELECT value FROM facts WHERE name = ?', name)[0]?.value ?? 0);
-    if (count >= MAX_SAVES_PER_DAY) return false;
-    if (count === 0) this.sql("DELETE FROM facts WHERE name LIKE 'saves-%'");
+    if (count >= most) return false;
+    if (count === 0) this.sql('DELETE FROM facts WHERE name LIKE ?', `${what}-%`);
     this.sql('INSERT OR REPLACE INTO facts (name, value) VALUES (?, ?)', name, count + 1);
     return true;
   }
 
-  /** Kept: the newest ones and the last one of each day of the last week, as far as they fit. */
-  private prune(): void {
-    const all = this.sql('SELECT number, at, size FROM copies ORDER BY number DESC');
-    const days = new Set<number>();
-    const oldest = Math.floor(this.now() / DAY_MS) - DAYS_KEPT;
-    let size = 0;
-    all.forEach((row, index) => {
+  /**
+   * Before a new copy of `size` bytes: beside it stay the newest ones and the last one of each day
+   * of the last week. When that is too much, the oldest go first.
+   */
+  private makeRoom(size: number): void {
+    const today = Math.floor(this.now() / DAY_MS);
+    const days = new Set([today]);
+    let used = size;
+    let full = false;
+    this.sql('SELECT number, at, size FROM copies ORDER BY number DESC').forEach((row, index) => {
       const day = Math.floor(Number(row.at) / DAY_MS);
-      const wanted = index < NEWEST_KEPT || (day > oldest && !days.has(day));
+      const wanted = index < NEWEST_KEPT - 1 || (day > today - DAYS_KEPT && !days.has(day));
       days.add(day);
-      if (index === 0 || (wanted && size + Number(row.size) <= MAX_LIBRARY_BYTES))
-        size += Number(row.size);
+      if (wanted) full ||= used + Number(row.size) > MAX_LIBRARY_BYTES;
+      if (wanted && !full) used += Number(row.size);
       else this.sql('DELETE FROM copies WHERE number = ?', Number(row.number));
     });
   }

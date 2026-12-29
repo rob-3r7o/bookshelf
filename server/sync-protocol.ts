@@ -36,8 +36,13 @@ export interface CopyInfo extends Head {
 }
 
 export interface LibraryApi {
-  /** From now on the device's last save is remembered. */
-  join(device: string): Promise<Head | 'closed'>;
+  /** Answers when the database behind it can be read. */
+  health(): Promise<true>;
+  /**
+   * Makes a device: from now on its last save is remembered. Its name is the server's, new each time,
+   * so that a request from before it was retired can never count again.
+   */
+  join(): Promise<(Head & { device: string }) | 'too-many' | 'closed'>;
   head(device: string): Promise<(Head & { known: boolean }) | 'closed'>;
   copies(): Promise<CopyInfo[] | 'closed'>;
   copy(number: number): Promise<(CopyInfo & { bytes: ArrayBuffer }) | 'none' | 'closed'>;
@@ -47,9 +52,14 @@ export interface LibraryApi {
 }
 
 export const MAX_COPY_BYTES = 5 * 1024 * 1024;
-export const MAX_LIBRARY_BYTES = 20 * 1024 * 1024;
+/** Of the copies; the database itself needs a little more. 200 accounts share 5 GB. */
+export const MAX_LIBRARY_BYTES = 18 * 1024 * 1024;
 export const MAX_DEVICES = 30;
-/** The free plan is shared by everybody: a device gone wild stops at this, until midnight (UTC). */
-export const MAX_SAVES_PER_DAY = 500;
+/**
+ * The free plan (100,000 requests to objects and 100,000 written rows a day) is shared by everybody:
+ * an account gone wild stops at these, until midnight (UTC).
+ */
+export const MAX_SAVES_PER_DAY = 100;
+export const MAX_JOINS_PER_DAY = 20;
 export const NEWEST_KEPT = 3;
 export const DAYS_KEPT = 7;

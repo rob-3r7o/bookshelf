@@ -853,6 +853,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_account_deleted: 'Tu cuenta se ha eliminado. Tus libros siguen en este dispositivo.',
   bookshelf_account_delete_signed_out:
     'Ya habías cerrado sesión, así que no se ha eliminado nada. Para eliminar la cuenta, vuelve a iniciar sesión.',
+  bookshelf_account_delete_other:
+    'No se ha eliminado nada: este navegador tiene ahora la sesión iniciada en otra cuenta.',
   bookshelf_account_delete_recent:
     'No se ha eliminado nada: tu último inicio de sesión tiene más de 10 minutos. Vuelve a iniciar sesión y luego elimina la cuenta.',
   bookshelf_account_sign_in_again: 'Volver a iniciar sesión',
@@ -875,7 +877,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_privacy_server_attempt:
     'para un inicio de sesión en curso, algunos valores de un solo uso, durante unos minutos',
   bookshelf_privacy_server_email:
-    'tu dirección de correo solo mientras un inicio de sesión espera su código o tu confirmación, durante unos minutos, y solo cifrada',
+    'en un inicio de sesión que necesita un código, tu dirección de correo cifrada, mientras espera el código o tu confirmación (unos minutos); las copias de recuperación de la base de datos pueden conservar esa forma cifrada hasta 30 días',
   bookshelf_privacy_server_address:
     'tu dirección de red (IP) solo como hash con clave, durante 10 minutos, para limitar cuántos inicios de sesión pueden empezarse desde ella',
   bookshelf_privacy_server_not:
@@ -886,7 +888,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_privacy_host:
     'El sitio, su servidor y su base de datos funcionan en Cloudflare. Como todo alojamiento, ve tu dirección de red y lo que se pide, puede llevar sus propios registros y técnicamente podría leer lo que contiene la base de datos.',
   bookshelf_privacy_host_copies:
-    'Además, conserva copias de recuperación de la base de datos durante un máximo de 30 días: lo borrado, como la dirección de correo cifrada de un inicio de sesión, puede seguir en ellas ese tiempo.',
+    'Además, conserva copias de recuperación de la base de datos durante un máximo de 30 días: lo borrado puede seguir en ellas ese tiempo, también la dirección de correo cifrada de un inicio de sesión que necesitó un código.',
   bookshelf_privacy_outside_title: 'Otros servicios',
   bookshelf_privacy_outside_how:
     'Algunas cosas llegan a tu dispositivo directamente desde otros servicios. Cada uno ve tu dirección de red y lo que se le pide.',

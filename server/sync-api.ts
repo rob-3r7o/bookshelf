@@ -1,6 +1,5 @@
 // Everything under /api/sync/: the session says whose library it is, and each request names the
 // account that the app believes it is signed in to. Another tab may have changed that.
-import { type DirectoryApi } from './protocol.ts';
 import {
   MAX_COPY_BYTES,
   type CopyInfo,
@@ -24,29 +23,30 @@ export async function syncAnswer(
   url: URL,
   site: {
     origin: string;
-    directory: DirectoryApi;
-    tokenHash: string | null;
+    accountId: string | null;
     libraryOf: (accountId: string) => LibraryApi;
     json: Json;
   },
 ): Promise<Response> {
   const { json } = site;
-  const session = site.tokenHash === null ? null : await site.directory.session(site.tokenHash);
-  if (!session) return json(401, { error: 'signed-out' });
-  if (header(request, 'Account') !== session.accountId)
-    return json(409, { error: 'another-account' });
+  const { accountId } = site;
+  if (accountId === null) return json(401, { error: 'signed-out' });
+  if (header(request, 'Account') !== accountId) return json(409, { error: 'another-account' });
   if (request.method !== 'GET' && request.headers.get('Origin') !== site.origin)
     return json(403, { error: 'origin' });
-  const library = site.libraryOf(session.accountId);
+  const library = site.libraryOf(accountId);
+  const gone = () => json(401, { error: 'signed-out' });
+  const route = `${request.method} ${url.pathname}`;
+  if (route === 'POST /api/sync/join') {
+    const joined = await library.join();
+    if (joined === 'closed') return gone();
+    if (joined === 'too-many') return json(429, { error: joined });
+    return json(200, { ...plain(joined), device: joined.device });
+  }
   const device = header(request, 'Device');
   if (!NAME.test(device)) return json(400, { error: 'device' });
-  const gone = () => json(401, { error: 'signed-out' });
 
-  switch (`${request.method} ${url.pathname}`) {
-    case 'POST /api/sync/join': {
-      const head = await library.join(device);
-      return head === 'closed' ? gone() : json(200, plain(head));
-    }
+  switch (route) {
     case 'GET /api/sync/head': {
       const head = await library.head(device);
       return head === 'closed' ? gone() : json(200, { ...plain(head), known: head.known });
@@ -70,7 +70,7 @@ export async function syncAnswer(
           'Cache-Control': 'no-store',
           'X-Content-Type-Options': 'nosniff',
           'Content-Security-Policy': "default-src 'none'; frame-ancestors 'none'",
-          'X-Bookshelf-Account': session.accountId,
+          'X-Bookshelf-Account': accountId,
           'X-Bookshelf-Number': String(copy.number),
           'X-Bookshelf-Generation': String(copy.generation),
           'X-Bookshelf-Schema': String(copy.schema),

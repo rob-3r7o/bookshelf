@@ -12,9 +12,6 @@ export interface PendingSignIn {
   /** The word that the server's page with the code shows too. */
   mark: string;
   at: number;
-  /** After the right code: whose account it is, until the reader says yes or no. */
-  email?: string;
-  handle?: string | null;
 }
 
 export const ACCOUNT_KEY = 'bookshelf:account:v1';
@@ -52,20 +49,9 @@ export function readKept(): KeptAccount | null {
 export const keepAccount = (account: KeptAccount | null) => write(ACCOUNT_KEY, account);
 
 export function readPending(now = Date.now()): PendingSignIn | null {
-  const { mark, at, email, handle } = read(PENDING_KEY) ?? {};
-  if (typeof mark !== 'string' || typeof at !== 'number') return null;
-  if (now - at >= PENDING_MS) {
-    keepPending(null); // the email address of a sign-in left half way goes with it
-    return null;
-  }
-  return {
-    mark,
-    at,
-    ...(typeof email === 'string' && {
-      email,
-      handle: typeof handle === 'string' ? handle : null,
-    }),
-  };
+  const { mark, at } = read(PENDING_KEY) ?? {};
+  if (typeof mark !== 'string' || typeof at !== 'number' || now - at >= PENDING_MS) return null;
+  return { mark, at };
 }
 
 export const keepPending = (pending: PendingSignIn | null) => write(PENDING_KEY, pending);

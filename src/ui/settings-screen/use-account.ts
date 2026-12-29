@@ -37,6 +37,11 @@ export function useAccount(go: (address: string) => void) {
   // Back from Google in this browser: the sign-in that was under way is over.
   const [returned] = useState(() => readWho() !== null);
   const [pending, setPending] = useState(() => (returned ? null : readPending()));
+  /**
+   * After the right code: whose account it is, until the reader says yes or no. Only in memory:
+   * after a reload the sign-in starts again.
+   */
+  const [found, setFound] = useState<{ email: string; handle: string } | null>(null);
   const [checking, setChecking] = useState(returned);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
@@ -54,6 +59,7 @@ export function useAccount(go: (address: string) => void) {
   const wait = useCallback((next: PendingSignIn | null) => {
     keepPending(next);
     setPending(next);
+    setFound(null);
     setCodeError('');
   }, []);
   const moveFocus = () => setTurn((n) => n + 1);
@@ -145,8 +151,10 @@ export function useAccount(go: (address: string) => void) {
     return run('code', async () => {
       setCodeError('');
       const answer = await api.sendCode(code);
-      if (answer.kind === 'ok' && pending) {
-        wait({ ...pending, email: answer.email, handle: answer.handle });
+      if (answer.kind === 'ok') {
+        // The code is used up: nothing to wait for after a reload.
+        wait(null);
+        setFound({ email: answer.email, handle: answer.handle });
         moveFocus();
       } else if (answer.kind === 'wrong')
         setCodeError(ta('bookshelf_account_code_wrong', [answer.left]));
@@ -158,9 +166,10 @@ export function useAccount(go: (address: string) => void) {
 
   const confirm = () =>
     run('confirm', async () => {
-      const answer = await api.confirmSignIn(pending?.handle ?? null);
+      if (!found) return;
+      const answer = await api.confirmSignIn(found.handle);
       if (answer.kind === 'ok') {
-        keep({ accountId: answer.accountId, email: pending?.email ?? null });
+        keep({ accountId: answer.accountId, email: found.email });
         end();
       } else if (answer.kind === 'over') end(over);
       else if (answer.kind === 'full') end({ key: 'bookshelf_account_full', severity: 'warning' });
@@ -180,8 +189,14 @@ export function useAccount(go: (address: string) => void) {
 
   const remove = () =>
     run('delete', async () => {
-      const answer = await api.deleteAccount();
+      if (!kept) return;
+      const answer = await api.deleteAccount(kept.accountId);
       if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
+      if (answer.kind === 'another-account') {
+        setNotice({ key: 'bookshelf_account_delete_other', severity: 'warning' });
+        await check(); // shows who it is now
+        return moveFocus();
+      }
       if (answer.kind === 'sign-in-again') {
         return setNotice({
           key: 'bookshelf_account_delete_recent',
@@ -197,19 +212,19 @@ export function useAccount(go: (address: string) => void) {
       );
     });
 
-  const view = pending
-    ? pending.email === undefined
+  const view = found
+    ? ('confirm' as const)
+    : pending
       ? ('code' as const)
-      : ('confirm' as const)
-    : kept
-      ? ('account' as const)
-      : checking
-        ? ('checking' as const)
-        : ('signed-out' as const);
+      : kept
+        ? ('account' as const)
+        : checking
+          ? ('checking' as const)
+          : ('signed-out' as const);
 
   return {
     view,
-    email: (pending ? pending.email : kept?.email) ?? null,
+    email: (found ? found.email : kept?.email) ?? null,
     mark: pending?.mark ?? '',
     busy,
     notice,

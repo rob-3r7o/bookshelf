@@ -62,7 +62,7 @@ export async function startSignIn(): Promise<
 export async function sendCode(
   code: string,
 ): Promise<
-  | { kind: 'ok'; email: string; handle: string | null }
+  | { kind: 'ok'; email: string; handle: string }
   | { kind: 'wrong'; left: number }
   | { kind: 'digits' }
   | { kind: 'over' }
@@ -71,8 +71,8 @@ export async function sendCode(
   const answer = await ask('code', { code });
   if (!answer) return UNAVAILABLE;
   const { status, body } = answer;
-  if (status === 200 && isId(body.email))
-    return { kind: 'ok', email: body.email, handle: isId(body.handle) ? body.handle : null };
+  if (status === 200 && isId(body.email) && isId(body.handle))
+    return { kind: 'ok', email: body.email, handle: body.handle };
   if (status === 400 && body.error === 'digits') return { kind: 'digits' };
   if (status === 403 && body.error === 'wrong' && typeof body.left === 'number')
     return { kind: 'wrong', left: body.left };
@@ -82,9 +82,9 @@ export async function sendCode(
 
 /** `handle`: what came with the answer that showed the account, sent back with the yes. */
 export async function confirmSignIn(
-  handle: string | null,
+  handle: string,
 ): Promise<{ kind: 'ok'; accountId: string } | { kind: 'over' } | { kind: 'full' } | Unavailable> {
-  const answer = await ask('confirm', handle === null ? {} : { handle });
+  const answer = await ask('confirm', { handle });
   if (answer?.status === 200 && isId(answer.body.accountId))
     return { kind: 'ok', accountId: answer.body.accountId };
   if (answer?.status === 410) return { kind: 'over' };
@@ -97,12 +97,21 @@ export async function signOut(everywhere: boolean): Promise<{ kind: 'ok' } | Una
   return answer?.status === 200 && answer.body.accountId === null ? { kind: 'ok' } : UNAVAILABLE;
 }
 
-export async function deleteAccount(): Promise<
-  { kind: 'ok' } | { kind: 'signed-out' } | { kind: 'sign-in-again' } | Unavailable
+/** `accountId`: the one the reader was shown; the server deletes no other. */
+export async function deleteAccount(
+  accountId: string,
+): Promise<
+  | { kind: 'ok' }
+  | { kind: 'signed-out' }
+  | { kind: 'sign-in-again' }
+  | { kind: 'another-account' }
+  | Unavailable
 > {
-  const answer = await ask('delete-account', {});
+  const answer = await ask('delete-account', { accountId });
   if (answer?.status === 200 && answer.body.accountId === null) return { kind: 'ok' };
   if (answer?.status === 401) return { kind: 'signed-out' };
+  if (answer?.status === 409 && answer.body.error === 'another-account')
+    return { kind: 'another-account' };
   if (answer?.status === 403 && answer.body.error === 'sign-in-again')
     return { kind: 'sign-in-again' };
   return UNAVAILABLE;

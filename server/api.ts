@@ -5,6 +5,7 @@ import { googleFor, personFrom } from './google.ts';
 import { messagePage } from './pages.ts';
 import { syncAnswer } from './sync-api.ts';
 import type { LibraryApi } from './sync-protocol.ts';
+import { REVISION } from './revision.ts';
 import { addressHash, seal, unseal } from './seal.ts';
 
 export interface Env {
@@ -117,14 +118,26 @@ export async function answer(
     if (route === `GET ${CALLBACK}`) return await callback(request, url, site);
     if (url.pathname.startsWith('/api/sync/')) {
       const token = cookieOf(request, SESSION);
-      return await syncAnswer(request, url, {
+      const found = token === null ? null : await site.directory.session(await hash(token));
+      const response = await syncAnswer(request, url, {
         origin: SITE_ORIGIN,
-        directory: site.directory,
-        tokenHash: token === null ? null : await hash(token),
+        accountId: found?.accountId ?? null,
         libraryOf: (accountId) => LIBRARY.getByName(accountId) as LibraryApi,
         json,
       });
+      // The session was just given its 400 days anew: the browser has to know.
+      if (token !== null && found?.renewed)
+        response.headers.append('Set-Cookie', cookie(SESSION, token, SESSION_MS));
+      return response;
     }
+    if (route === 'GET /api/health')
+      return json(200, {
+        // An object of its own, which belongs to no account.
+        ok:
+          (await site.directory.health()) &&
+          (await (LIBRARY.getByName('health') as LibraryApi).health()),
+        revision: REVISION,
+      });
     if (route === 'GET /api/auth/session') return await session(request, site);
     const action = {
       'POST /api/auth/start': start,

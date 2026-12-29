@@ -50,6 +50,11 @@ export class DirectoryCore {
     );
   }
 
+  health(): true {
+    this.sql('SELECT COUNT(*) AS n FROM accounts');
+    return true;
+  }
+
   startAttempt(attempt: NewAttempt, addressHash: string): 'ok' | 'too-many' {
     const now = this.now();
     this.sweep();
@@ -99,7 +104,11 @@ export class DirectoryCore {
     this.sweep();
     let id = this.sql('SELECT id FROM accounts WHERE google_sub = ?', sub)[0]?.id;
     if (id === undefined) {
-      if (Number(this.sql('SELECT COUNT(*) AS n FROM accounts')[0]?.n) >= room) return 'full';
+      // A deleted account takes up its place until its library is empty.
+      const taken = this.sql(
+        'SELECT (SELECT COUNT(*) FROM accounts) + (SELECT COUNT(*) FROM deletions) AS n',
+      )[0]?.n;
+      if (Number(taken) >= room) return 'full';
       id = this.newId();
       this.sql(
         'INSERT INTO accounts (id, google_sub, created) VALUES (?, ?, ?)',

@@ -39,7 +39,7 @@ beforeEach(() => {
   directory = new DirectoryCore(made.sql, () => now);
   env = {
     DIRECTORY: { getByName: () => directory },
-    LIBRARY: { getByName: () => ({}) },
+    LIBRARY: { getByName: () => ({ health: () => true }) },
     SITE_ORIGIN: SITE,
     GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret',
@@ -423,6 +423,15 @@ test('the server keeps no name and no address of an account, and no token as it 
   );
   expect(JSON.stringify(kept)).not.toContain('ann@');
   for (const value of browser.jar.values()) expect(JSON.stringify(kept)).not.toContain(value);
+});
+
+test('says that it is well only when the database answers', async () => {
+  const log = vi.spyOn(console, 'error').mockImplementation(() => undefined);
+  const response = await new Browser().send('/api/health');
+  expect(await response.json()).toEqual({ ok: true, revision: 'local' });
+  db.exec('DROP TABLE accounts');
+  expect((await new Browser().send('/api/health')).status).toBe(503);
+  log.mockRestore();
 });
 
 test('codes have eight digits, and numbers beyond the last full round are drawn again', () => {

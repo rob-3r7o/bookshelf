@@ -865,6 +865,8 @@ export const bookshelfFr: BookshelfTexts = {
     'Votre compte a été supprimé. Vos livres sont toujours sur cet appareil.',
   bookshelf_account_delete_signed_out:
     "Vous étiez déjà déconnecté, rien n'a donc été supprimé. Pour supprimer le compte, reconnectez-vous.",
+  bookshelf_account_delete_other:
+    "Rien n'a été supprimé : ce navigateur est maintenant connecté à un autre compte.",
   bookshelf_account_delete_recent:
     "Rien n'a été supprimé : votre dernière connexion date de plus de 10 minutes. Reconnectez-vous, puis supprimez le compte.",
   bookshelf_account_sign_in_again: 'Se reconnecter',
@@ -887,7 +889,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_server_attempt:
     'pour une connexion en cours, quelques valeurs à usage unique, pendant quelques minutes',
   bookshelf_privacy_server_email:
-    "votre adresse e-mail seulement pendant qu'une connexion attend son code ou votre accord, pendant quelques minutes, et uniquement sous forme chiffrée",
+    "pour une connexion qui demande un code, votre adresse e-mail sous forme chiffrée, pendant qu'elle attend le code ou votre accord (quelques minutes) ; les copies de récupération de la base peuvent conserver cette forme chiffrée pendant 30 jours au maximum",
   bookshelf_privacy_server_address:
     "votre adresse réseau (IP) seulement sous forme d'empreinte à clé, pendant 10 minutes, pour limiter le nombre de connexions lancées depuis celle-ci",
   bookshelf_privacy_server_not:
@@ -898,7 +900,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_host:
     'Le site, son serveur et sa base de données fonctionnent chez Cloudflare. Comme tout hébergeur, il voit votre adresse réseau et ce qui est demandé, peut tenir ses propres journaux et pourrait techniquement lire le contenu de la base.',
   bookshelf_privacy_host_copies:
-    "Il conserve aussi des copies de récupération de la base pendant 30 jours au maximum : ce qui a été supprimé, par exemple l'adresse e-mail chiffrée d'une connexion, peut y rester pendant cette durée.",
+    "Il conserve aussi des copies de récupération de la base pendant 30 jours au maximum : ce qui a été supprimé peut y rester pendant cette durée, y compris l'adresse e-mail chiffrée d'une connexion qui a demandé un code.",
   bookshelf_privacy_outside_title: 'Autres services',
   bookshelf_privacy_outside_how:
     "Certaines choses arrivent directement d'autres services sur votre appareil. Chacun d'eux voit votre adresse réseau et ce qu'on lui demande.",

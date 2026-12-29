@@ -53,7 +53,11 @@ async function serve(
 
   await context.route('**/api/**', async (route) => {
     const path = new URL(route.request().url()).pathname;
-    const sent = (route.request().postDataJSON() ?? {}) as { code?: string; handle?: string };
+    const sent = (route.request().postDataJSON() ?? {}) as {
+      code?: string;
+      handle?: string;
+      accountId?: string;
+    };
     server.asked.push(path.replace('/api/', ''));
     switch (path) {
       case '/api/auth/session':
@@ -86,6 +90,8 @@ location.replace('/settings/account');</script>`,
         server.account = null;
         return answer(route, 200, { accountId: null });
       case '/api/auth/delete-account':
+        if (sent.accountId !== server.account)
+          return answer(route, 409, { error: 'another-account' });
         if (server.old) return answer(route, 403, { error: 'sign-in-again' });
         server.account = null;
         return answer(route, 200, { accountId: null });

@@ -877,6 +877,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_account_deleted: 'Dein Konto wurde gelöscht. Deine Bücher sind noch auf diesem Gerät.',
   bookshelf_account_delete_signed_out:
     'Du warst bereits abgemeldet, deshalb wurde nichts gelöscht. Melde dich erneut an, um das Konto zu löschen.',
+  bookshelf_account_delete_other:
+    'Nichts wurde gelöscht: Dieser Browser ist jetzt bei einem anderen Konto angemeldet.',
   bookshelf_account_delete_recent:
     'Nichts wurde gelöscht: Deine letzte Anmeldung ist älter als 10 Minuten. Melde dich erneut an und lösche dann das Konto.',
   bookshelf_account_sign_in_again: 'Erneut anmelden',
@@ -899,7 +901,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_privacy_server_attempt:
     'für eine laufende Anmeldung einige Einmalwerte, für wenige Minuten',
   bookshelf_privacy_server_email:
-    'deine E-Mail-Adresse nur, solange eine Anmeldung auf ihren Code oder deine Bestätigung wartet, für wenige Minuten, und nur verschlüsselt',
+    'bei einer Anmeldung, die einen Code braucht, deine E-Mail-Adresse verschlüsselt, solange sie auf den Code oder deine Bestätigung wartet (wenige Minuten); Wiederherstellungskopien der Datenbank können diese verschlüsselte Form bis zu 30 Tage enthalten',
   bookshelf_privacy_server_address:
     'deine Netzwerkadresse (IP) nur als Hash mit Schlüssel, für 10 Minuten, um zu begrenzen, wie viele Anmeldungen von dort begonnen werden können',
   bookshelf_privacy_server_not:
@@ -910,7 +912,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_privacy_host:
     'Die Website, ihr Server und ihre Datenbank laufen bei Cloudflare. Wie jeder Anbieter sieht es deine Netzwerkadresse und was angefragt wird, kann eigene Protokolle führen und könnte technisch lesen, was in der Datenbank steht.',
   bookshelf_privacy_host_copies:
-    'Außerdem bewahrt es Wiederherstellungskopien der Datenbank bis zu 30 Tage auf: Gelöschtes, etwa die verschlüsselte E-Mail-Adresse einer Anmeldung, kann so lange noch darin enthalten sein.',
+    'Außerdem bewahrt es Wiederherstellungskopien der Datenbank bis zu 30 Tage auf: Gelöschtes kann so lange noch darin enthalten sein, auch die verschlüsselte E-Mail-Adresse einer Anmeldung, die einen Code brauchte.',
   bookshelf_privacy_outside_title: 'Andere Dienste',
   bookshelf_privacy_outside_how:
     'Manches kommt direkt von anderen Diensten auf dein Gerät. Jeder von ihnen sieht deine Netzwerkadresse und was er gefragt wird.',

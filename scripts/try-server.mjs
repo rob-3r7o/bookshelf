@@ -93,9 +93,12 @@ try {
   await wait(1500);
   const accountId = await signIn();
   check('signed in', typeof accountId === 'string', accountId);
-  const me = { 'X-Bookshelf-Account': accountId, 'X-Bookshelf-Device': 'device-laptop' };
-  const joined = await ask('POST', '/api/sync/join', me);
-  check('joined', joined.status === 200, await joined.text());
+  const health = await (await ask('GET', '/api/health')).json();
+  check('both databases answer', health.ok === true, health);
+  const joined = await ask('POST', '/api/sync/join', { 'X-Bookshelf-Account': accountId });
+  const { device } = await joined.json();
+  check('joined', joined.status === 200, joined.status);
+  const me = { 'X-Bookshelf-Account': accountId, 'X-Bookshelf-Device': device };
 
   const bytes = crypto.getRandomValues(new Uint8Array(65536));
   const copy = new Uint8Array(5 * 1024 * 1024).map((_, i) => bytes[i % 65536] ^ (i >> 16));

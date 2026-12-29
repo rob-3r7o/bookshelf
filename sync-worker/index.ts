@@ -19,6 +19,10 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
     );
   }
 
+  health() {
+    return Promise.resolve(this.core.health());
+  }
+
   async startAttempt(attempt: NewAttempt, addressHash: string) {
     const answer = this.core.startAttempt(attempt, addressHash);
     await this.planSweep();
@@ -68,8 +72,12 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
   }
 
   override async alarm() {
+    // First the next one, in case this one fails altogether: Cloudflare gives up after six tries.
+    // Every sign-in that is started plans it too.
+    await this.ctx.storage.setAlarm(Date.now() + 3_600_000);
     this.core.sweep();
     await this.emptyLibraries();
+    await this.ctx.storage.deleteAlarm();
     await this.planSweep();
   }
 
@@ -104,8 +112,12 @@ export class Library extends DurableObject implements LibraryApi {
     );
   }
 
-  join(device: string) {
-    return this.whole(() => this.core.join(device));
+  health() {
+    return this.whole(() => this.core.health());
+  }
+
+  join() {
+    return this.whole(() => this.core.join());
   }
 
   head(device: string) {

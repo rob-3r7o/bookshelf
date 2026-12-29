@@ -4,7 +4,7 @@ import { answer, type Env } from '../../server/api';
 import {
   MAX_COPY_BYTES,
   MAX_DEVICES,
-  MAX_LIBRARY_BYTES,
+  MAX_JOINS_PER_DAY,
   MAX_SAVES_PER_DAY,
 } from '../../server/sync-protocol';
 import { DirectoryCore } from '../../sync-worker/directory-core';
@@ -55,13 +55,12 @@ class Device {
   head: Head = { number: 0, generation: 0, schema: 0 };
   accountId = '';
   readonly token: string;
-  readonly id: string;
+  id = 'none-yet';
 
   constructor(
     readonly who: string,
     name: string,
   ) {
-    this.id = `device-${name}`;
     this.token = `token-${who}-${name}`;
   }
 
@@ -89,7 +88,11 @@ class Device {
   }
 
   async join() {
-    this.head = (await (await this.ask('POST', 'join')).json()) as Head;
+    const { device, ...head } = (await (await this.ask('POST', 'join')).json()) as Head & {
+      device: string;
+    };
+    this.head = head;
+    this.id = device;
     return this;
   }
 
@@ -155,9 +158,9 @@ describe('saving', () => {
     const lost = a.prepare('one');
     await a.send(lost);
     b.head = { number: 1, generation: 0, schema: 8 };
-    for (let i = 0; i < 100; i++) await b.save(`b${i}`);
+    for (let i = 0; i < 90; i++) await b.save(`b${i}`);
     expect(await a.send(lost)).toMatchObject({ status: 200, number: 1 });
-    expect((await b.numbers())[0]).toBe(101);
+    expect((await b.numbers())[0]).toBe(91);
   });
 
   test('a save that arrives after a newer one of the same device is not taken', async () => {
@@ -166,6 +169,17 @@ describe('saving', () => {
     await a.save('newer');
     expect(await a.send(late)).toMatchObject({ status: 409, error: 'moved', number: 1 });
     expect(await a.numbers()).toEqual([1]);
+  });
+
+  test('another save under the name of the last one is not taken for it', async () => {
+    const a = await device('ann', 'laptop');
+    const first = a.prepare('one');
+    await a.send(first);
+    a.head = { number: 1, generation: 0, schema: 8 };
+    const wrong = a.prepare('two');
+    wrong.headers['X-Bookshelf-Op'] = first.headers['X-Bookshelf-Op'];
+    expect(await a.send(wrong)).toMatchObject({ status: 200, number: 2 });
+    expect(await a.read(2)).toBe('two');
   });
 
   test('a replacement begins a new generation, and numbers go on', async () => {
@@ -234,15 +248,48 @@ describe('whose library', () => {
     await first.save('one');
     const fresh = await new Device('ann', 'fresh').signIn();
     expect(await fresh.save('x')).toMatchObject({ status: 409, error: 'unknown-device' });
+    const late = first.prepare('late', 'replace');
+    const before = { 'X-Bookshelf-Device': first.id };
     for (let i = 0; i < MAX_DEVICES; i++) {
+      if (i % 10 === 0) now += DAY;
       now += 1000;
       await device('ann', `more-${i}`);
     }
     const head: unknown = await (await first.ask('GET', 'head')).json();
     expect(head).toEqual({ number: 1, generation: 0, schema: 8, known: false });
-    expect(await first.save('x')).toMatchObject({ status: 409, error: 'unknown-device' });
     await first.join();
+    // What it sent before it was retired must not count now.
+    Object.assign(late.headers, before);
+    expect(await first.send(late)).toMatchObject({ status: 409, error: 'unknown-device' });
     expect(await first.save('two')).toMatchObject({ status: 200, number: 2 });
+  });
+
+  test('retired is the device that asked for nothing for longest', async () => {
+    const busy = await device('ann', 'busy');
+    const quiet = await device('ann', 'quiet');
+    for (let i = 0; i < MAX_DEVICES - 1; i++) {
+      now += DAY / 10;
+      await busy.ask('GET', 'head');
+      await device('ann', `more-${i}`);
+    }
+    const known = async (one: Device) =>
+      ((await (await one.ask('GET', 'head')).json()) as { known: boolean }).known;
+    expect(await known(busy)).toBe(true);
+    expect(await known(quiet)).toBe(false);
+  });
+
+  test('joining without end stops for the day', async () => {
+    for (let i = 0; i < MAX_JOINS_PER_DAY; i++) await device('ann', `d${i}`);
+    const more = await new Device('ann', 'more').signIn();
+    expect((await more.ask('POST', 'join')).status).toBe(429);
+  });
+
+  test('a session in use is given new time, and the browser is told', async () => {
+    const a = await device('ann', 'laptop');
+    expect((await a.ask('GET', 'head')).headers.getSetCookie()).toEqual([]);
+    now += 8 * DAY;
+    const [line] = (await a.ask('GET', 'head')).headers.getSetCookie();
+    expect(line).toMatch(/^__Host-bookshelf-session=token-ann-laptop; .*Max-Age=34560000$/);
   });
 
   test('a deleted account: emptied, closed to saves on their way, new when it comes back', async () => {
@@ -266,7 +313,7 @@ describe('whose library', () => {
     expect(library?.save({ ...late, kind: 'save', schema: 8 }, new ArrayBuffer(1))).toEqual({
       result: 'closed',
     });
-    expect(library?.join(a.id)).toBe('closed');
+    expect(library?.join()).toBe('closed');
     await a.signIn();
     expect(a.accountId).not.toBe(old);
     await a.join();
@@ -296,7 +343,15 @@ describe('older copies', () => {
       expect((await a.save(big)).status).toBe(200);
       now += DAY;
     }
-    expect(await a.numbers()).toHaveLength(MAX_LIBRARY_BYTES / MAX_COPY_BYTES);
-    expect((await a.numbers())[0]).toBe(7);
+    expect(await a.numbers()).toEqual([7, 6, 5]);
+  });
+
+  test('when room is short the oldest goes, never one between', async () => {
+    const a = await device('ann', 'laptop');
+    for (const megabytes of [1, 5, 4, 4, 4, 4]) {
+      await a.save(new Uint8Array(megabytes * 1024 * 1024));
+      now += DAY;
+    }
+    expect(await a.numbers()).toEqual([6, 5, 4, 3]);
   });
 });

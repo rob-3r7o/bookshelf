@@ -44,6 +44,8 @@ export const account = {
   bookshelf_account_deleted: 'Your account has been deleted. Your books are still on this device.',
   bookshelf_account_delete_signed_out:
     'You were already signed out, so nothing was deleted. To delete the account, sign in again.',
+  bookshelf_account_delete_other:
+    'Nothing was deleted: this browser is now signed in to another account.',
   bookshelf_account_delete_recent:
     'Nothing was deleted: your last sign-in is more than 10 minutes old. Sign in again, then delete the account.',
   bookshelf_account_sign_in_again: 'Sign in again',
@@ -67,7 +69,7 @@ export const account = {
   bookshelf_privacy_server_attempt:
     'for a sign-in that is under way, a few one-time values, for a few minutes',
   bookshelf_privacy_server_email:
-    'your email address only while a sign-in waits for its code or for your yes, for a few minutes, and only in sealed (encrypted) form',
+    'for a sign-in that needs a code, your email address in sealed (encrypted) form, while it waits for the code or for your yes (a few minutes); recovery copies of the database can hold that sealed form for up to 30 days',
   bookshelf_privacy_server_address:
     'your network (IP) address only as a keyed hash, for 10 minutes, to limit how many sign-ins can be started from it',
   bookshelf_privacy_server_not: 'The server gets no name, no picture and none of your books.',
@@ -77,7 +79,7 @@ export const account = {
   bookshelf_privacy_host:
     'The site, its server and its database run at Cloudflare. Like every host, it sees your network address and what is asked for, may keep its own logs, and could technically read what the database holds.',
   bookshelf_privacy_host_copies:
-    'It also keeps recovery copies of the database for up to 30 days: what has been deleted, such as the sealed email address of a sign-in, can still be in them for that long.',
+    'It also keeps recovery copies of the database for up to 30 days: what has been deleted can still be in them for that long, among it the sealed email address of a sign-in that needed a code.',
   bookshelf_privacy_outside_title: 'Other services',
   bookshelf_privacy_outside_how:
     'Some things come straight from other services to your device. Each of them sees your network address and what it is asked for.',
