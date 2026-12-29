@@ -23,6 +23,11 @@ import { readSyncState, writeSyncStateStatement } from './sync-state';
 export interface PreparedJoin {
   readonly merge: PreparedMerge;
   readonly online: OnlineCopy;
+  /**
+   * Books of here that were deleted for good on another device. They go to the trash, unless the
+   * reader says that they are one of the books online.
+   */
+  readonly deletedOnline: readonly Book[];
   readonly link: string;
   readonly rev: number;
 }
@@ -58,6 +63,7 @@ export async function prepareJoin(
       coverDiffers: () => false,
     },
     online,
+    deletedOnline: books.filter(({ uuid }) => theirs.gone.has(uuid!.toLowerCase())),
     link,
     rev,
   };
@@ -66,7 +72,7 @@ export async function prepareJoin(
 /** All or nothing; the next exchange sends what the copy online does not have. */
 export function confirmJoin(
   lib: Library,
-  { merge, online, link, rev }: PreparedJoin,
+  { merge, online, deletedOnline, link, rev }: PreparedJoin,
   choices: MergeChoices,
 ): Promise<MergeReport> {
   return mergeBackup(lib, merge, choices, {
@@ -78,6 +84,11 @@ export function confirmJoin(
       return [
         ...sameNames(merge, choices),
         ...inUse(plan),
+        // By the name of before: a book that is one of those online has another now.
+        ...deletedOnline.map(({ uuid }) => ({
+          sql: 'UPDATE booksTable SET deleted = 1 WHERE uuid = ?',
+          bind: [uuid],
+        })),
         writeSyncStateStatement({
           ...state,
           state: 'ok',

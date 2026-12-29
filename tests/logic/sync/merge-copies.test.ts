@@ -9,7 +9,7 @@ import {
 import type { Book } from '../../../src/model/book';
 import { Reading } from '../../../src/model/reading';
 import { YearlyChallenge } from '../../../src/model/yearly-challenge';
-import { book, uuid } from '../../core/merge/books';
+import { book, progress, uuid } from '../../core/merge/books';
 
 const NOW = 5000;
 const copy = (books: Book[] = [], gone: [string, number][] = []): LibraryContent => ({
@@ -236,6 +236,34 @@ describe('unsent changes added to a library that took the place of the one onlin
   test('one of two equal readings taken out here: the new library keeps both', () => {
     const { books } = add(copy([read(2)]), [read(1)], copy([read(2)]));
     expect(books[0]!.readings).toHaveLength(2);
+  });
+
+  test.each([
+    [
+      [10, 20, 20, 10],
+      [20, 20, 10],
+    ],
+    [
+      [20, 10, 20, 10],
+      [10, 20, 10],
+    ],
+    [
+      [10, 20, 10, 30, 10],
+      [10, 30, 10],
+    ],
+  ])('progress of one day: %j, here %j: the new library keeps its own', (all, here) => {
+    const day = (pages: number[]) =>
+      dune().copyWith({ progress: progress(...pages.map((page) => `1:${page}`)) });
+    const mine = day(here).copyWith({ publisher: 'typed here' });
+    const { books } = add(copy([day(all)]), [mine], copy([day(all)]));
+    expect(day(all).progress).toHaveLength(all.length);
+    expect(books[0]!.progress).toEqual(day(all).progress);
+    expect(books[0]!.publisher).toBe('typed here');
+  });
+
+  test('a marker keeps its date', () => {
+    const { gone } = add(copy([dune()]), [dune()], copy([], [[uuid(1), 7]]));
+    expect([...gone]).toEqual([[uuid(1), 7]]);
   });
 
   test('a book that is not in it leaves no marker there; its own markers stay', () => {

@@ -143,7 +143,8 @@ export function* addUnsent(
   const old = byUuid(base.books);
   // As if it had been deleted online, one by one, what the new library does not have.
   const gone = new Map(theirs.gone);
-  for (const uuid of old.keys()) if (own.has(uuid) && !online.has(uuid)) gone.set(uuid, now);
+  for (const uuid of old.keys())
+    if (own.has(uuid) && !online.has(uuid) && !gone.has(uuid)) gone.set(uuid, now);
   const result = yield* mergeCopies(
     {
       goals: base.goals,
@@ -165,23 +166,70 @@ export function* addUnsent(
   return { ...result, content: { ...content, gone: new Map(kept) } };
 }
 
+/** Those of `before` that are still in `after`, one for one: two that are the same are two. */
+function kept<T>(before: readonly T[], after: readonly T[], text: (entry: T) => string): T[] {
+  const left = new Map<string, number>();
+  for (const entry of after) left.set(text(entry), (left.get(text(entry)) ?? 0) + 1);
+  return before.filter((entry) => {
+    const count = left.get(text(entry)) ?? 0;
+    left.set(text(entry), count - 1);
+    return count > 0;
+  });
+}
+
+/** More than this is not compared pair by pair. */
+const MAX_PAIRS = 1_000_000;
+
+/** The same for a list whose order counts: of equal ones, those that stand where they still are. */
+function keptInOrder<T>(before: readonly T[], after: readonly T[], text: (entry: T) => string) {
+  const [a, b] = [before.map(text), after.map(text)];
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let [i, j] = [a.length, b.length];
+  while (i > start && j > start && a[i - 1] === b[j - 1]) {
+    i--;
+    j--;
+  }
+  const [rows, columns] = [i - start, j - start];
+  const stays = new Set<number>();
+  const used = new Set<number>();
+  if (rows * columns <= MAX_PAIRS) {
+    // The longest common part of what is left in the middle.
+    const width = columns + 1;
+    const longest = new Uint32Array((rows + 1) * width);
+    for (let r = rows - 1; r >= 0; r--)
+      for (let c = columns - 1; c >= 0; c--)
+        longest[r * width + c] =
+          a[start + r] === b[start + c]
+            ? longest[(r + 1) * width + c + 1]! + 1
+            : Math.max(longest[(r + 1) * width + c]!, longest[r * width + c + 1]!);
+    for (let r = 0, c = 0; r < rows && c < columns;)
+      if (a[start + r] === b[start + c]) {
+        stays.add(start + r++);
+        used.add(start + c++);
+      } else if (longest[(r + 1) * width + c]! >= longest[r * width + c + 1]!) r++;
+      else c++;
+  }
+  // What only stands somewhere else now has not been taken out either.
+  const middle = [];
+  for (let at = start; at < i; at++) if (!stays.has(at)) middle.push(at);
+  const others = b.slice(start, j).filter((_, at) => !used.has(start + at));
+  for (const at of kept(
+    middle.map((at) => ({ at, text: a[at]! })),
+    others.map((t) => ({ at: 0, text: t })),
+    (x) => x.text,
+  ))
+    stays.add(at.at);
+  return before.filter((_, at) => at < start || at >= i || stays.has(at));
+}
+
 /** `base` without the list entries that `mine` has no more. */
 function withoutRemoved(base: Book, mine: Book): Book {
-  const kept = <T>(before: readonly T[], after: readonly T[], text: (entry: T) => string) => {
-    // One for one: two that are the same are still two.
-    const left = new Map<string, number>();
-    for (const entry of after) left.set(text(entry), (left.get(text(entry)) ?? 0) + 1);
-    return before.filter((entry) => {
-      const count = left.get(text(entry)) ?? 0;
-      left.set(text(entry), count - 1);
-      return count > 0;
-    });
-  };
   const tags = kept(base.tagList, mine.tagList, String);
   return base.copyWith({
     tags: tags.length > 0 ? tags.join(TAG_SEPARATOR) : null,
-    readings: kept(base.readings, mine.readings, String),
-    progress: kept(base.progress, mine.progress, (entry) => JSON.stringify(entry)),
+    readings: keptInOrder(base.readings, mine.readings, String),
+    progress: keptInOrder(base.progress, mine.progress, (entry) => JSON.stringify(entry)),
     quotes: kept(base.quotes, mine.quotes, (entry) => JSON.stringify(entry)),
     versions: kept(base.versions, mine.versions, (entry) => JSON.stringify(entry)),
   });
@@ -209,12 +257,14 @@ export function* likelyBase(
     yield;
     const [before, after, other] = [old.get(uuid), ours.get(uuid), online.get(uuid)];
     const when = theirs.gone.get(uuid);
+    // Added again by the save, and online a later deletion than the one known here.
+    if (after && when !== undefined && when !== gone.get(uuid)) gone.delete(uuid);
     if (after && other && sameBook(after, other)) books.push(after);
     else if (!after && when !== undefined) gone.set(uuid, when);
-    else if (before && (!after || sameBook(before, after) || (other && sameBook(before, other))))
+    else if (before && ((after && sameBook(before, after)) || (other && sameBook(before, other))))
       books.push(before);
     // Deleted here since: online it is something else, so it comes back in the trash.
-    else if (after && !own.has(uuid)) books.push(after);
+    else if (!own.has(uuid)) books.push((after ?? before)!);
   }
 
   const [was, had, has, now] = [base, sent, theirs, mine].map(({ goals }) => targetsOf(goals)) as [

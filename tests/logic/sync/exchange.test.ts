@@ -2,9 +2,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
-import { exchange, type ExchangeOptions, type Outcome } from '../../../src/logic/sync/exchange';
+import { exchange, type Outcome } from '../../../src/logic/sync/exchange';
 import { confirmJoin, JoinOutdatedError, prepareJoin } from '../../../src/logic/sync/joining';
-import { canonicalBook, readCopy } from '../../../src/logic/sync/online-copy';
+import { readCopy } from '../../../src/logic/sync/online-copy';
 import {
   newSyncState,
   readSyncState,
@@ -12,12 +12,12 @@ import {
   writeSyncStateStatement,
   type SyncMode,
 } from '../../../src/logic/sync/sync-state';
-import { Book, type BookInit } from '../../../src/model/book';
+import type { Book } from '../../../src/model/book';
 import { restoredStatement } from '../../../src/database/sync-row';
-import { insertBookStatement } from '../../../src/database/database-controler';
 import { setCoverStatements } from '../../../src/resources/covers';
-import { memoryLibrary, type TestLibrary } from '../../helpers/library';
-import { book, isbn, uuid } from '../../core/merge/books';
+import { memoryLibrary } from '../../helpers/library';
+import { isbn, uuid } from '../../core/merge/books';
+import { forget, newDevice, type Device } from './device';
 import { testSite, type TestSite } from './site';
 
 let site: TestSite;
@@ -26,45 +26,7 @@ beforeEach(async () => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
-class Device {
-  constructor(readonly lib: TestLibrary) {}
-
-  sync(options?: ExchangeOptions) {
-    return exchange(this.lib, site.accountId, options);
-  }
-  /** As a reader who answers every question about goals. */
-  async syncAndAnswer(prefer: 'mine' | 'theirs') {
-    const outcome = await this.sync();
-    return outcome.kind === 'ask-goals'
-      ? this.sync({ goals: { prefer, questions: outcome.questions } })
-      : outcome;
-  }
-  async books() {
-    const rows = await this.lib.db.select('SELECT * FROM booksTable ORDER BY uuid');
-    return rows.map((row) => Book.fromJSON(row));
-  }
-  async say() {
-    const goals = await this.lib.challenges.load();
-    return JSON.stringify([(await this.books()).map(canonicalBook), goals]);
-  }
-  async add(n: number, init: Partial<BookInit> = {}) {
-    const one = book({ uuid: uuid(n), title: `B${n}`, id: null, ...init });
-    await this.lib.db.batch([insertBookStatement(one)]);
-  }
-  set(n: number, column: string, value: string | number | null) {
-    const sql = `UPDATE booksTable SET ${column} = ? WHERE uuid = ?`;
-    return this.lib.db.batch([{ sql, bind: [value, uuid(n)] }]);
-  }
-  delete(n: number) {
-    return this.lib.db.batch([{ sql: 'DELETE FROM booksTable WHERE uuid = ?', bind: [uuid(n)] }]);
-  }
-}
-/** Joined already, unless `state` says otherwise. */
-async function device(state: SyncMode = 'ok') {
-  const lib = await memoryLibrary();
-  await lib.db.batch([writeSyncStateStatement({ ...newSyncState(site.accountId), state })]);
-  return new Device(lib);
-}
+const device = (state?: SyncMode) => newDevice(site.accountId, state);
 const DONE = (received: boolean, sent: boolean) => ({ kind: 'done', received, sent });
 
 test('two devices get the same library, and an idle one asks once and sends nothing', async () => {
@@ -194,11 +156,6 @@ describe('forgotten by the server, and the answer to the last save lost', () => 
     site.wire = () => 'ok';
     return a;
   };
-  const forget = async (a: Device) => {
-    const state = (await readSyncState(a.lib.db))!;
-    await a.lib.db.batch([writeSyncStateStatement({ ...state, device: 'long-forgotten' })]);
-  };
-
   test('what was deleted or changed back since stays so', async () => {
     const a = await forgotten();
     await a.set(1, 'notes', 'A');
@@ -224,6 +181,44 @@ describe('forgotten by the server, and the answer to the last save lost', () => 
     expect([one.notes, ...one.versions.map((v) => v.values.notes)].sort()).toEqual(['A', 'B']);
     await b.sync();
     expect(await b.say()).toBe(await a.say());
+  });
+
+  test('deleted, added again elsewhere and here, each with its own words: both are kept', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1, { notes: 'A' });
+    await a.sync();
+    await a.delete(1);
+    site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+    await a.sync();
+    site.wire = () => 'ok';
+    await b.sync();
+    await b.add(1, { notes: 'B' });
+    await b.sync();
+    await a.add(1, { notes: 'A' });
+    await forget(a);
+    await a.sync();
+    const [one] = (await a.books()) as [Book];
+    expect([one.notes, ...one.versions.map((v) => v.values.notes)].sort()).toEqual(['A', 'B']);
+  });
+
+  test('added again, and deleted once more elsewhere: in the trash', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.sync();
+    await a.delete(1);
+    a.lib.now = () => 1000;
+    await a.sync();
+    await a.add(1);
+    site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+    await a.sync();
+    site.wire = () => 'ok';
+    await b.sync();
+    await b.delete(1);
+    b.lib.now = () => 2000;
+    await b.sync();
+    await forget(a);
+    await a.sync();
+    expect((await a.books()).map((x) => x.deleted)).toEqual([true]);
   });
 
   test('deleted, and added again since: it stays', async () => {
@@ -513,6 +508,48 @@ describe('joining when both have books', () => {
     expect(await joinWith(b, asked)).toMatchObject({ added: 0, changed: 0 });
     expect(b.lib.safetyCopies.files.size).toBe(1);
     expect(await readSyncState(b.lib.db)).toMatchObject({ state: 'ok', number: 1 });
+  });
+
+  test('deleted for good online: in the trash here, and nowhere back on the shelves', async () => {
+    const [a, b] = [await device('joining'), await device('joining')];
+    await a.add(1);
+    await a.add(2);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    await b.add(1);
+    await b.add(3);
+    const asked = await b.sync();
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    expect((await prepareJoin(b.lib, asked)).deletedOnline.map((x) => x.title)).toEqual(['B1']);
+    await joinWith(b, asked);
+    await b.sync();
+    await a.sync();
+    for (const one of [a, b])
+      expect((await one.books()).map((x) => [x.title, x.deleted])).toEqual([
+        ['B1', true],
+        ['B2', false],
+        ['B3', false],
+      ]);
+  });
+
+  test('typed in the moment of the answer after a restore: asked again', async () => {
+    const a = await device();
+    await a.lib.db.batch([restoredStatement]);
+    const asked = await a.sync();
+    if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+    const select = a.lib.db.select.bind(a.lib.db);
+    a.lib.db.select = async (sql, bind) => {
+      const rows = await select(sql, bind);
+      if (sql.includes('content_revision')) {
+        a.lib.db.select = select;
+        await a.add(1);
+      }
+      return rows;
+    };
+    expect(await a.sync({ choice: { question: asked.question, take: 'add' } })).toMatchObject({
+      kind: 'after-restore',
+    });
   });
 
   test('after a restore: both together', async () => {

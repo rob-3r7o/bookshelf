@@ -190,13 +190,13 @@ async function step(session: Session): Promise<Outcome | null> {
   if (mode === 'after-restore') {
     if (choice === 'mine') return replaceOnline(session, caller, state, head, revision);
     if (choice === 'add') {
-      await write(session, state, {
-        state: 'joining',
-        base: null,
-        number: 0,
-        generation: head.generation,
-        pending: null,
-      });
+      const joining = { state: 'joining', base: null, number: 0, pending: null } as const;
+      await write(
+        session,
+        state,
+        { ...joining, generation: head.generation },
+        { revision, merged: null },
+      );
       return null;
     }
     if (choice !== 'online' || head.number === 0) return { kind: mode, question };
@@ -291,12 +291,14 @@ async function step(session: Session): Promise<Outcome | null> {
         pending,
         seq: pending?.seq ?? state.seq,
       },
-      {
-        revision: mine.revision,
-        merged: received ? merged : null,
-        mine,
-        safetyCopy: many || (mode !== 'ok' && mode !== 'joining'),
-      },
+      received
+        ? {
+            revision,
+            merged,
+            mine,
+            safetyCopy: many || (mode !== 'ok' && mode !== 'joining'),
+          }
+        : { revision, merged: null },
     );
     if (received) session.received = true;
     session.prepared = pending?.op ?? null;
@@ -366,7 +368,7 @@ async function replaceOnline(
     session,
     state,
     { state: 'replacing', pending, seq: pending.seq },
-    { revision: mine.revision, merged: null, mine, safetyCopy: false },
+    { revision, merged: null },
   );
   session.prepared = pending.op;
   return null;
@@ -459,13 +461,10 @@ const isReceived = (mine: ReadLibrary, merged: MergedCopies) =>
   merged.added.length + merged.changed.length + merged.removed.length > 0 ||
   goalsDiffer(mine, merged);
 
-interface LibraryWrite {
-  /** The library that was merged. */
-  revision: number;
-  mine: ReadLibrary;
-  merged: MergedCopies | null;
-  safetyCopy: boolean;
-}
+/** `revision`: of the library that was read. */
+type LibraryWrite =
+  | { revision: number; merged: null }
+  | { revision: number; merged: MergedCopies; mine: ReadLibrary; safetyCopy: boolean };
 
 /** All in one transaction, or `Changed` when it is no longer about what was read. */
 async function write(
@@ -474,8 +473,9 @@ async function write(
   change: Partial<Omit<SyncState, 'link' | 'rev' | 'account'>>,
   library?: LibraryWrite,
 ): Promise<void> {
-  const merged = library?.merged ?? null;
-  const goals = merged !== null && goalsDiffer(library!.mine, merged);
+  const writes = library?.merged ? library : null;
+  const merged = writes?.merged ?? null;
+  const goals = writes !== null && goalsDiffer(writes.mine, writes.merged);
   const mayGoOn = () => {
     if (signal?.aborted) throw new Stopped();
   };
@@ -488,7 +488,7 @@ async function write(
     const statements: SqlStatement[] = [];
     let copyName: string | null = null;
     if (merged) {
-      if (library!.safetyCopy) {
+      if (writes?.safetyCopy) {
         copyName = newSafetyCopyName(lib.now?.());
         await lib.safetyCopies.write(copyName, (await createBackupUnlocked(lib)).bytes);
         statements.push(setSafetyCopyStatement(copyName));
