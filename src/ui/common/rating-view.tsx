@@ -2,16 +2,20 @@
 // number and one star, as the reader chose in the settings. Cards, the book page, Discover.
 import StarIcon from '@mui/icons-material/Star';
 import { Box, Typography } from '@mui/material';
+import type { ReactNode } from 'react';
 import { RatingType } from '../../core/constants/enums/rating-type';
 import { formatRating, ratingText } from './rating-text';
 
+/** The quiet empty star of a rating that is only shown. */
+const passive = <StarIcon fontSize="inherit" sx={{ color: 'action.disabledBackground' }} />;
+
 /** One star filled to `tenths` of it: 0 or less is empty, 10 or more is full. */
-export function Star({ tenths }: { tenths: number }) {
+export function Star({ tenths, empty = passive }: { tenths: number; empty?: ReactNode }) {
   // The drawn star is 20 of the icon's 24 units wide: a part is measured on the star itself.
   const width = tenths <= 0 ? 0 : tenths >= 10 ? 100 : ((tenths + 1) * 100) / 12;
   return (
     <Box component="span" sx={{ position: 'relative', display: 'flex' }}>
-      <StarIcon fontSize="inherit" sx={{ color: 'action.disabledBackground' }} />
+      {empty}
       <Box
         component="span"
         data-fill={width}
@@ -64,7 +68,10 @@ export function RatingView({
       {asNumber ? (
         <>
           {number}
-          <StarIcon sx={{ fontSize: large ? 20 : size - 4, color: 'primary.main' }} />
+          {/* No full star beside "—": it would look like a rating. */}
+          {rating === null ? null : (
+            <StarIcon sx={{ fontSize: large ? 20 : size - 4, color: 'primary.main' }} />
+          )}
         </>
       ) : (
         <>
