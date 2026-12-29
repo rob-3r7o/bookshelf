@@ -533,8 +533,18 @@ describe('joining when both have books', () => {
       ]);
   });
 
+  test('restored before anything is online: nothing to ask, it goes there', async () => {
+    const a = await device();
+    await a.add(1);
+    await a.lib.db.batch([restoredStatement]);
+    expect(await a.sync()).toEqual(DONE(false, true));
+    expect(await readSyncState(a.lib.db)).toMatchObject({ state: 'ok', number: 1 });
+  });
+
   test('typed in the moment of the answer after a restore: asked again', async () => {
     const a = await device();
+    await a.add(2);
+    await a.sync();
     await a.lib.db.batch([restoredStatement]);
     const asked = await a.sync();
     if (asked.kind !== 'after-restore') throw new Error(asked.kind);
