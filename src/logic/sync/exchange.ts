@@ -192,15 +192,14 @@ async function step(session: Session): Promise<Outcome | null> {
   if (state.pending && !state.pending.orphan) {
     // One from earlier can have been damaged here meanwhile: it must not become the copy online.
     if (state.pending.op !== session.prepared && (await readKept(state.pending.bytes)) === null) {
-      const next = state.state === 'after-restore' ? state.state : backFrom(state, 'joining');
-      await write(session, state, { state: next, pending: null });
+      await write(session, state, { state: afterUnknown(state), pending: null });
       return null;
     }
     return settle(session, caller, state, state.pending);
   }
   if (state.state === 'replacing') {
     // It lost against another save, or nobody knows: the reader is asked again.
-    await write(session, state, { state: backFrom(state), pending: null });
+    await write(session, state, { state: afterUnknown(state), pending: null });
     return null;
   }
   const { state: mode } = state;
@@ -256,6 +255,11 @@ async function step(session: Session): Promise<Outcome | null> {
     return choice === 'mine'
       ? replaceOnline(session, caller, state, head, revision)
       : { kind: 'damaged', question };
+  if (mode === 'joining' && online !== state.base) {
+    // Kept before anything is asked: should the next one be damaged, this one knows what was deleted.
+    await write(session, state, { base: online, number, generation });
+    return null;
+  }
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
   const common = mode === 'joining' ? EMPTY : last;
@@ -376,9 +380,17 @@ async function newestCopy(
   return copy;
 }
 
-/** What a replacement that did not get there goes back to. */
-const backFrom = ({ state, pending }: SyncState, unknown: SyncMode = 'after-restore'): SyncMode =>
-  state === 'replacing' ? (pending?.from ?? unknown) : unknown;
+/** What a replacement goes back to that the server has refused. */
+const backFrom = ({ pending }: SyncState): SyncMode => pending?.from ?? 'after-restore';
+/**
+ * When nobody can say whether what was sent has arrived: always something that asks the reader. What
+ * is online can be this library as it was before the last changes, and look like another one.
+ */
+const afterUnknown = (state: SyncState): SyncMode =>
+  state.state === 'after-restore' ||
+  (state.state === 'replacing' && backFrom(state) === 'after-restore')
+    ? 'after-restore'
+    : 'joining';
 
 /** Null: it cannot be read. */
 async function readKept(bytes: Uint8Array<ArrayBuffer> | null): Promise<LibraryContent | null> {

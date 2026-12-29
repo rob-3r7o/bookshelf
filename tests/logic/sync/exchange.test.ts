@@ -777,6 +777,7 @@ describe('a copy that cannot be read', () => {
       const isCopy = path.includes('copy?') && (init.method ?? 'GET') === 'GET';
       return isCopy ? new Response(broken, response) : response;
     });
+    return () => vi.stubGlobal('fetch', real);
   };
 
   test.each(['ok', 'joining'] as const)(
@@ -844,6 +845,61 @@ describe('a copy that cannot be read', () => {
       writeSyncStateStatement({ ...state, pending: { ...state.pending!, bytes } }),
     ]);
     expect(await b.sync()).toMatchObject({ kind: 'damaged', question: { number: 1 } });
+  });
+
+  test.each(['forgotten', 'damaged'])(
+    'a replacement that arrived, its answer lost, and a change back since (%s): asked',
+    async (what) => {
+      const [a, b] = [await device(), await device()];
+      await a.add(1);
+      await a.lib.challenges.change(2026, 12, null);
+      await a.sync();
+      await b.sync();
+      await b.add(2);
+      await b.sync();
+      await a.lib.challenges.change(2026, 20, null);
+      const mend = breakOnline();
+      const asked = await a.sync();
+      if (asked.kind !== 'damaged' || !asked.question) throw new Error(asked.kind);
+      site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+      await a.sync({ choice: { question: asked.question, take: 'mine' } });
+      site.wire = () => 'ok';
+      mend();
+      await a.lib.challenges.change(2026, 12, null);
+      if (what === 'forgotten') await forget(a);
+      else {
+        const state = (await readSyncState(a.lib.db))!;
+        const bytes = state.pending!.bytes.slice();
+        bytes[20]! ^= 255;
+        await a.lib.db.batch([
+          writeSyncStateStatement({ ...state, pending: { ...state.pending!, bytes } }),
+        ]);
+      }
+      const before = await a.say();
+      expect(await a.sync()).toMatchObject({ kind: 'joining' });
+      expect(await a.say()).toBe(before);
+    },
+  );
+
+  test('a preview that was left, and then a damaged copy: deleted for good stays so', async () => {
+    const [a, b] = [await device(), await device('joining')];
+    await a.add(1);
+    await a.add(2);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    await b.add(3);
+    const preview = await b.sync();
+    if (preview.kind !== 'joining') throw new Error(preview.kind);
+    expect((await readSyncState(b.lib.db))!.rev).toBe(preview.rev);
+    await a.add(4);
+    await a.sync();
+    breakOnline();
+    const asked = await b.sync();
+    if (asked.kind !== 'damaged' || !asked.question) throw new Error(asked.kind);
+    await b.sync({ choice: { question: asked.question, take: 'mine' } });
+    const base = (await readSyncState(b.lib.db))!.base!;
+    expect([...(await readCopy(base)).gone.keys()]).toEqual([uuid(1)]);
   });
 
   test('after "both together" the copy online gets lost: deleted for good stays so', async () => {
