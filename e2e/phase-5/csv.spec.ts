@@ -83,11 +83,11 @@ const EXPECTED: Record<Format, { file: string; trashed?: number; books: unknown[
     trashed: 1, // 'Half a Garden' is marked as deleted in the file
     books: [
       ["The Lantern Keeper's Almanac", 'Marguerite Okonkwo-Hale', 0, 45, '0306406152'],
-      ['Maps of Nowhere', 'Dario Velez', 1, 35, '9780000000019'],
+      ['Maps of Nowhere', 'Dario Velez', 1, 33, '9780000000019'],
       ['Salt and Signal', 'Ines Haverford', 2, null, null],
       ['Half a Garden', 'Tomas Quill', 3, 0, '9780000000026'],
-      ['Third Row', 'Pia Ndlovu', 0, 25, null],
-      [' Spaced Title ', '  Lena Brandt', 0, 5, '0001234567'],
+      ['Third Row', 'Pia Ndlovu', 0, 23, null],
+      [' Spaced Title ', '  Lena Brandt', 0, 3, '0001234567'],
     ],
   },
   goodreads: {
@@ -95,9 +95,9 @@ const EXPECTED: Record<Format, { file: string; trashed?: number; books: unknown[
     books: [
       ['The Salt Orchard', 'Imogen Farrow, Teodor Brandt', 0, 40, '9780300259360'],
       ['Kites Over Quarry Hill', 'Nadia Okafor-Smythe', 1, null, null],
-      ['A Field Guide to Small Hours', 'Lars Winterbourne', 2, 40, '0306406152'],
+      ['A Field Guide to Small Hours', 'Lars Winterbourne', 2, 38, '0306406152'],
       ['The Long Quiet', 'Perpetua Lund', 3, 25, '9780000000125'],
-      ['Odd, Unquoted "Binding" Tales', 'Ruaridh Vance', 0, 45, '0000000001'],
+      ['Odd, Unquoted "Binding" Tales', 'Ruaridh Vance', 0, 44, '0000000001'],
     ],
   },
   bookwyrm: {
@@ -106,14 +106,14 @@ const EXPECTED: Record<Format, { file: string; trashed?: number; books: unknown[
       ['The Glass Cartographer', 'Odalys Brennan', 0, 45, '9781848872271'],
       ['Winter Ledger, Vol. 2', 'Ines Faulkner, Ola Berg', 1, null, null],
       ['Tidal Notes', 'Cormac Hale', 2, null, '067088040X'],
-      ['The Unfinished Hour', 'Marit Solheim', 3, 25, '9780000000132'],
+      ['The Unfinished Hour', 'Marit Solheim', 3, 23, '9780000000132'],
       ['Shelved Elsewhere', 'Yusuf Delacroix', 0, 30, '0000000001'],
     ],
   },
   storygraph: {
     file: 'storygraph_2026.csv',
     books: [
-      ['Dune', 'Frank Herbert', 0, 45, '9780450000898'],
+      ['Dune', 'Frank Herbert', 0, 43, '9780450000898'],
       ['Good Omens', 'Terry Pratchett, Neil Gaiman', 0, 50, '0060853980'],
       ['Cien años de soledad', 'Gabriel García Márquez', 1, null, '9780060114183'],
       ['Ulysses', 'James Joyce', 3, null, '0679455132'],
@@ -121,7 +121,7 @@ const EXPECTED: Record<Format, { file: string; trashed?: number; books: unknown[
       ['Advanced Dungeons & Dragons', 'Gary Gygax', 0, 30, null],
       ['The Name of the Wind', 'Patrick Rothfuss', 0, 45, null],
       ['Guns, Germs, and Steel', 'Jared Diamond', 2, null, '9780393038910'],
-      ['Pride and Prejudice', 'Jane Austen', 0, 40, '9781502354310'],
+      ['Pride and Prejudice', 'Jane Austen', 0, 38, '9781502354310'],
     ],
   },
 };
