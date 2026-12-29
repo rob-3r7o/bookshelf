@@ -57,6 +57,8 @@ suggestion says why it is there.
   volumes of your series, more by authors you like, books climbing the charts of your country, the
   charts themselves, books read a lot this week and new books near your taste.
 - **Filters.** By genre, length and year, and only authors who are new to you.
+- **Search.** The magnifying glass searches all of Open Library, not only the suggestions. What you add
+  from there starts on the "For later" list.
 - **On every book.** "For later" adds it at once, without a form, and can be undone; "I've read it"
   opens the filled-in form; "Not interested" hides it.
 - **Offline.** What was loaded once is kept on the device and works without a connection.

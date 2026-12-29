@@ -1,15 +1,17 @@
 // The page of the suggestions (plans/phase-10.md, P10-6): shelves of books for this reader, what is
 // in the charts and what is popular, with filters. When it takes over new answers of the engine is
 // written in use-shown.ts, what it remembers for Back in visits.ts. No Dart counterpart.
-import { Box, Button, Link as MuiLink, Typography } from '@mui/material';
+import SearchIcon from '@mui/icons-material/Search';
+import { Box, Button, IconButton, Link as MuiLink, Tooltip, Typography } from '@mui/material';
 import { memo, useCallback, useId, useState } from 'react';
-import { Link } from 'react-router';
+import { Link, useNavigate } from 'react-router';
+import { BookStatus } from '../../core/constants/enums/book-status';
 import { td } from '../../core/i18n/discover';
 import { t } from '../../core/i18n/en';
 import type { DiscoverFilters } from '../../logic/discover/contract';
 import { activeFilters } from '../../logic/discover/filter-params';
 import { useLibrary } from '../app-shell/app-stores';
-import { paths } from '../app-shell/routes';
+import { openLibrarySearchPath, paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { SettingsOverflowMenu } from '../app-shell/settings-overflow-menu';
 import { useShortcut } from '../app-shell/shortcuts-context';
@@ -35,6 +37,9 @@ import { useNotHidden } from './use-not-hidden';
 import { useSuggestionActions, type SuggestionActions } from './use-suggestion-actions';
 import { usePlace, useVisit, useVisitKey, type Visit } from './visits';
 
+/** A book found from here is one to read, whatever list Home is showing. */
+const SEARCH_PATH = openLibrarySearchPath({ status: BookStatus.forLater });
+
 export function DiscoverScreen() {
   // Opening the page again makes another one of it, Back and a filter do not.
   return <DiscoverPage key={useVisitKey()} />;
@@ -55,6 +60,9 @@ function DiscoverPage() {
 
   const [sheetOpen, setSheetOpen] = useState(false);
   useShortcut('f', () => setSheetOpen(true), { description: 'sort_filter' });
+  // The same key as on Home; "/" searches the reader's own books everywhere.
+  const navigate = useNavigate();
+  useShortcut('o', () => void navigate(SEARCH_PATH), { description: 'add_search' });
   const panelWidth = sheetOpen && layout === 'desktop' ? SIDE_PANEL_WIDTH : 0;
 
   const answer = shown?.answer ?? null;
@@ -79,13 +87,19 @@ function DiscoverPage() {
       <ScreenAppBar
         title={t('bookshelf_discover')}
         actions={
-          <>
+          // In large text three icons that grow with it would leave no room for the title.
+          <Box sx={{ display: 'flex', '& .MuiSvgIcon-root': { fontSize: 'min(1.5rem, 32px)' } }}>
+            <Tooltip title={`${t('add_search')} (O)`}>
+              <IconButton component={Link} to={SEARCH_PATH} aria-label={t('add_search')}>
+                <SearchIcon />
+              </IconButton>
+            </Tooltip>
             <FilterButton
               count={activeFilters(filters).length}
               onClick={() => setSheetOpen(true)}
             />
             <SettingsOverflowMenu />
-          </>
+          </Box>
         }
       />
       {unfinishedBook}
