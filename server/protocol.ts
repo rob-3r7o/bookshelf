@@ -24,7 +24,11 @@ export interface Person {
 }
 
 export type Redeemed =
-  { result: 'ok'; sealedEmail: string } | { result: 'wrong'; left: number } | { result: 'over' };
+  | { result: 'ok'; sealedEmail: string }
+  | { result: 'wrong'; left: number }
+  | { result: 'over' }
+  /** Another tab has begun a newer sign-in, which this code does not belong to. */
+  | { result: 'displaced' };
 
 export interface DirectoryApi {
   /** Answers when the database behind it can be read. */
@@ -41,7 +45,12 @@ export interface DirectoryApi {
    * The right code signs nobody in yet: the app first shows whose account it is, and confirms with
    * the handle that came with this very answer (another tab may have begun another sign-in).
    */
-  redeemCode(secretHash: string, codeHash: string, handleHash: string): Promise<Redeemed>;
+  redeemCode(
+    secretHash: string,
+    mark: string,
+    codeHash: string,
+    handleHash: string,
+  ): Promise<Redeemed>;
   confirm(
     secretHash: string,
     handleHash: string,
@@ -49,7 +58,8 @@ export interface DirectoryApi {
     room: number,
   ): Promise<{ accountId: string } | 'full' | 'over'>;
   session(tokenHash: string): Promise<{ accountId: string; renewed: boolean } | null>;
-  signOut(tokenHash: string, everywhere: boolean): Promise<void>;
+  /** False: the session is another account's than the one the reader was shown; nothing happened. */
+  signOut(tokenHash: string, accountId: string, everywhere: boolean): Promise<boolean>;
   /** Only soon after signing in: an open device alone is not enough to delete everything. */
   /** `accountId`: the one the reader was shown; another tab may have signed in somebody else. */
   deleteAccount(

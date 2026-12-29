@@ -30,7 +30,10 @@ interface Site {
 
 const SESSION = '__Host-bookshelf-session';
 const ATTEMPT = '__Host-bookshelf-attempt';
-/** For the app, which keeps it on the device: who has just signed in. Never stored by the server. */
+/**
+ * For the app, which keeps it on the device: who has just signed in, as `<account number>.<address>`.
+ * Never stored by the server.
+ */
 const WHO = '__Host-bookshelf-who';
 const CALLBACK = '/api/auth/google/callback';
 /** The attempt itself, then the time to type the code, then the time to confirm the account. */
@@ -252,14 +255,15 @@ async function callback(request: Request, url: URL, { origin, directory, env, fe
     status: 303,
     headers: { ...HEADERS, Location: '/settings/account' },
   });
-  for (const line of entered(token, person.email)) response.headers.append('Set-Cookie', line);
+  for (const line of entered(token, signedIn.accountId, person.email))
+    response.headers.append('Set-Cookie', line);
   return response;
 }
 
-const entered = (token: string, email: string) => [
+const entered = (token: string, accountId: string, email: string) => [
   cookie(SESSION, token, SESSION_MS),
   cookie(ATTEMPT, '', 0),
-  cookie(WHO, encodeURIComponent(email), 5 * 60_000, 'SameSite=Strict'),
+  cookie(WHO, `${accountId}.${encodeURIComponent(email)}`, 5 * 60_000, 'SameSite=Strict'),
 ];
 
 const roomFor = (env: Env) => (env.SIGN_IN === 'everyone' ? MAX_ACCOUNTS : 0);
@@ -270,8 +274,16 @@ async function code(request: Request, { directory, env }: Site, body: Record<str
   if (own === null) return json(410, { error: 'over' });
   // A slip of the finger does not cost one of the tries.
   if (!/^\d{8}$/.test(typed)) return json(400, { error: 'digits' });
+  if (typeof body.mark !== 'string') return json(400, { error: 'body' });
   const handle = secret();
-  const answer = await directory.redeemCode(await hash(own), await hash(typed), await hash(handle));
+  const answer = await directory.redeemCode(
+    await hash(own),
+    body.mark,
+    await hash(typed),
+    await hash(handle),
+  );
+  // No try is lost, and the newer sign-in goes on.
+  if (answer.result === 'displaced') return json(409, { error: 'displaced' });
   if (answer.result === 'over') return json(410, { error: 'over' }, [cookie(ATTEMPT, '', 0)]);
   if (answer.result === 'wrong') return json(403, { error: 'wrong', left: answer.left });
   return json(200, {
@@ -311,7 +323,12 @@ async function session(request: Request, { directory }: Site) {
 
 async function signOut(request: Request, { directory }: Site, body: Record<string, unknown>) {
   const token = cookieOf(request, SESSION);
-  if (token !== null) await directory.signOut(await hash(token), body.everywhere === true);
+  if (typeof body.accountId !== 'string') return json(400, { error: 'body' });
+  if (
+    token !== null &&
+    !(await directory.signOut(await hash(token), body.accountId, body.everywhere === true))
+  )
+    return json(409, { error: 'another-account' });
   return json(200, { accountId: null }, [
     cookie(SESSION, '', 0),
     cookie(WHO, '', 0, 'SameSite=Strict'),

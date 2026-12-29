@@ -54,6 +54,8 @@ beforeEach(() => {
 /** A browser with its cookies. */
 class Browser {
   readonly jar = new Map<string, string>();
+  /** Of the last sign-in begun here, as the page has it. */
+  mark = '';
   private readonly until = new Map<string, number>();
 
   async send(path: string, init: RequestInit & { origin?: string | null } = {}) {
@@ -91,9 +93,14 @@ class Browser {
     const response = await this.post('/api/auth/start');
     expect(response.status).toBe(200);
     const { url, mark } = (await response.json()) as { url: string; mark: string };
+    this.mark = mark;
     const asked = new URL(url).searchParams;
     claims.nonce ??= asked.get('nonce');
     return { asked, mark, back: `/api/auth/google/callback?state=${asked.get('state')}&code=c` };
+  }
+
+  typeCode(code: string, mark = this.mark) {
+    return this.post('/api/auth/code', { code, mark });
   }
 
   async account() {
@@ -128,7 +135,9 @@ describe('in one browser', () => {
     const response = await browser.send(back);
     expect(response.status).toBe(303);
     expect(response.headers.get('Location')).toBe('/settings/account');
-    expect(browser.jar.get('__Host-bookshelf-who')).toBe('ann%40example.com');
+    expect(browser.jar.get('__Host-bookshelf-who')).toBe(
+      `${await browser.account()}.ann%40example.com`,
+    );
     expect(browser.jar.has('__Host-bookshelf-attempt')).toBe(false);
     expect(await browser.account()).toMatch(/^[0-9a-f-]{36}$/);
 
@@ -137,7 +146,14 @@ describe('in one browser', () => {
     const digest = Buffer.from(await crypto.subtle.digest('SHA-256', verifier));
     expect(asked.get('code_challenge')).toBe(digest.toString('base64url'));
 
-    await browser.post('/api/auth/sign-out');
+    const accountId = await browser.account();
+    // Another tab has signed in somebody else since the page was shown.
+    for (const everywhere of [true, false]) {
+      const wrong = await browser.post('/api/auth/sign-out', { accountId: 'x', everywhere });
+      expect(wrong.status).toBe(409);
+    }
+    expect(await browser.account()).toBe(accountId);
+    await browser.post('/api/auth/sign-out', { accountId });
     expect(await browser.account()).toBeNull();
   });
 
@@ -167,7 +183,7 @@ describe('in one browser', () => {
     }
     claims = { sub: '1002', email: 'bob@example.com', email_verified: true };
     await other.send((await other.start()).back);
-    await one.post('/api/auth/sign-out', { everywhere: true });
+    await one.post('/api/auth/sign-out', { accountId: await one.account(), everywhere: true });
     expect(await two.account()).toBeNull();
     expect(await other.account()).not.toBeNull();
   });
@@ -228,9 +244,9 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     expect(page).toContain('ann@example.com');
     expect(await safari.account()).toBeNull();
     expect(await app.account()).toBeNull();
-    expect((await new Browser().post('/api/auth/code', { code })).status).toBe(410);
+    expect((await new Browser().typeCode(code)).status).toBe(410);
     expect((await app.post('/api/auth/confirm', { handle: 'x' })).status).toBe(410);
-    const right = await app.post('/api/auth/code', { code });
+    const right = await app.typeCode(code);
     const { email, handle } = (await right.json()) as { email: string; handle: string };
     expect(email).toBe('ann@example.com');
     // Not before the reader has seen whose account it is and said yes.
@@ -244,15 +260,15 @@ describe('the return opens in another browser (installed iPhone app)', () => {
   test('a code works once, and for two minutes', async () => {
     const first = await both();
     const attempt = new Map(first.app.jar);
-    await first.app.post('/api/auth/code', { code: first.code });
+    await first.app.typeCode(first.code);
     const again = new Browser();
     for (const [name, value] of attempt) again.jar.set(name, value);
-    expect((await again.post('/api/auth/code', { code: first.code })).status).toBe(410);
+    expect((await again.typeCode(first.code)).status).toBe(410);
 
     claims = { sub: '1001', email: 'ann@example.com', email_verified: true };
     const second = await both();
     now += CODE_MS + 1;
-    expect((await second.app.post('/api/auth/code', { code: second.code })).status).toBe(410);
+    expect((await second.app.typeCode(second.code)).status).toBe(410);
     expect(db.prepare('SELECT * FROM attempts').all()).toEqual([]);
   });
 
@@ -262,7 +278,7 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     now += ATTEMPT_MS - 1000;
     const code = codeOn(await (await safari.send(back)).text());
     now += CODE_MS - 1000;
-    const { handle } = (await (await app.post('/api/auth/code', { code })).json()) as {
+    const { handle } = (await (await app.typeCode(code)).json()) as {
       handle: string;
     };
     now += CODE_MS - 1000;
@@ -278,6 +294,17 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     expect(codeOn(await response.text())).toBe('');
   });
 
+  test('two tabs: the code of the first does not cost the second a try', async () => {
+    const [app, safari] = [new Browser(), new Browser()];
+    const first = await app.start();
+    const code = codeOn(await (await safari.send(first.back)).text());
+    claims.nonce = undefined;
+    const second = await app.start();
+    for (let i = 0; i < 6; i++) expect((await app.typeCode(code, first.mark)).status).toBe(409);
+    const right = codeOn(await (await safari.send(second.back)).text());
+    expect((await app.typeCode(right)).status).toBe(200);
+  });
+
   test('two tabs: "yes" to Ann never signs in Bob', async () => {
     const safari = new Browser();
     const app = new Browser();
@@ -285,7 +312,7 @@ describe('the return opens in another browser (installed iPhone app)', () => {
       claims = { sub, email, email_verified: true };
       const { back } = await app.start();
       const code = codeOn(await (await safari.send(back)).text());
-      return (await (await app.post('/api/auth/code', { code })).json()) as { handle: string };
+      return (await (await app.typeCode(code)).json()) as { handle: string };
     };
     const ann = await typed('1001', 'ann@example.com');
     const bob = await typed('1002', 'bob@example.com');
@@ -298,14 +325,14 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     const { app, code } = await both();
     const attempt = app.jar.get('__Host-bookshelf-attempt') ?? '';
     const wrong = String((Number(code.replace(' ', '')) + 1) % 1e8).padStart(8, '0');
-    expect((await app.post('/api/auth/code', { code: '123' })).status).toBe(400);
+    expect((await app.typeCode('123')).status).toBe(400);
     for (const left of [4, 3, 2, 1]) {
-      const response = await app.post('/api/auth/code', { code: wrong });
+      const response = await app.typeCode(wrong);
       expect(await response.json()).toEqual({ error: 'wrong', left });
     }
-    expect((await app.post('/api/auth/code', { code: wrong })).status).toBe(410);
+    expect((await app.typeCode(wrong)).status).toBe(410);
     app.jar.set('__Host-bookshelf-attempt', attempt);
-    expect((await app.post('/api/auth/code', { code })).status).toBe(410);
+    expect((await app.typeCode(code)).status).toBe(410);
   });
 });
 

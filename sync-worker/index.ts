@@ -43,8 +43,8 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
     return kept;
   }
 
-  redeemCode(secretHash: string, codeHash: string, handleHash: string) {
-    return Promise.resolve(this.core.redeemCode(secretHash, codeHash, handleHash));
+  redeemCode(secretHash: string, mark: string, codeHash: string, handleHash: string) {
+    return Promise.resolve(this.core.redeemCode(secretHash, mark, codeHash, handleHash));
   }
 
   confirm(secretHash: string, handleHash: string, tokenHash: string, room: number) {
@@ -55,8 +55,8 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
     return Promise.resolve(this.core.session(tokenHash));
   }
 
-  signOut(tokenHash: string, everywhere: boolean) {
-    return Promise.resolve(this.core.signOut(tokenHash, everywhere));
+  signOut(tokenHash: string, accountId: string, everywhere: boolean) {
+    return Promise.resolve(this.core.signOut(tokenHash, accountId, everywhere));
   }
 
   async deleteAccount(tokenHash: string, accountId: string) {
