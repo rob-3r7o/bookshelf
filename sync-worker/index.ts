@@ -6,6 +6,7 @@ import { DirectoryCore } from './directory-core.ts';
 import { LibraryCore } from './library-core.ts';
 
 interface WorkerEnv {
+  DIRECTORY: DurableObjectNamespace<Directory>;
   LIBRARY: DurableObjectNamespace<Library>;
 }
 
@@ -73,11 +74,15 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
 
   override async alarm() {
     // First the next one, in case this one fails altogether: Cloudflare gives up after six tries.
-    // Every sign-in that is started plans it too.
     await this.ctx.storage.setAlarm(Date.now() + 3_600_000);
+    await this.tidy();
+    if (this.core.nextSweep() === null) await this.ctx.storage.deleteAlarm();
+  }
+
+  /** What the alarm does; the Worker's own clock asks for it too, should an alarm ever be lost. */
+  async tidy() {
     this.core.sweep();
     await this.emptyLibraries();
-    await this.ctx.storage.deleteAlarm();
     await this.planSweep();
   }
 
@@ -148,4 +153,5 @@ export class Library extends DurableObject implements LibraryApi {
 
 export default {
   fetch: () => new Response(null, { status: 404 }),
-};
+  scheduled: (_event, env) => env.DIRECTORY.getByName('directory').tidy(),
+} satisfies ExportedHandler<WorkerEnv>;

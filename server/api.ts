@@ -127,20 +127,23 @@ export async function answer(
         accountId: found?.accountId ?? null,
         libraryOf: (accountId) => LIBRARY.getByName(accountId) as LibraryApi,
         json,
-      });
-      // The session was just given its 400 days anew: the browser has to know.
+      }).catch((error: unknown) => failed(url, error));
+      // The session was just given its 400 days anew: the browser has to know, whatever came of the rest.
       if (token !== null && found?.renewed)
         response.headers.append('Set-Cookie', cookie(SESSION, token, SESSION_MS));
       return response;
     }
-    if (route === 'GET /api/health')
-      return json(200, {
+    if (route === 'GET /api/health') {
+      const answers = await Promise.all([
+        site.directory.health(),
         // An object of its own, which belongs to no account.
-        ok:
-          (await site.directory.health()) &&
-          (await (LIBRARY.getByName('health') as LibraryApi).health()),
-        revision: REVISION,
-      });
+        (LIBRARY.getByName('health') as LibraryApi).health(),
+      ]);
+      const ok = answers.every(
+        ({ role, revision }, i) => role === ['directory', 'library'][i] && revision === REVISION,
+      );
+      return json(200, { ok, revision: REVISION });
+    }
     if (route === 'GET /api/auth/session') return await session(request, site);
     const action = {
       'POST /api/auth/start': start,
@@ -158,10 +161,14 @@ export async function answer(
     if (body === null) return json(400, { error: 'body' });
     return await action(request, site, body);
   } catch (error) {
-    // Never the address or the body: they hold codes.
-    console.error(url.pathname, error instanceof Error ? error.message : 'unknown error');
-    return url.pathname === CALLBACK ? messagePage('failed') : json(503, { error: 'unavailable' });
+    return failed(url, error);
   }
+}
+
+function failed(url: URL, error: unknown): Response {
+  // Never the address or the body: they hold codes.
+  console.error(url.pathname, error instanceof Error ? error.message : 'unknown error');
+  return url.pathname === CALLBACK ? messagePage('failed') : json(503, { error: 'unavailable' });
 }
 
 async function bodyOf(request: Request): Promise<Record<string, unknown> | null> {

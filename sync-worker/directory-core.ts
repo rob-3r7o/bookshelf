@@ -9,10 +9,12 @@ import {
   RENEW_AFTER_MS,
   SESSION_MS,
   type ClaimedAttempt,
+  type Health,
   type NewAttempt,
   type Person,
   type Redeemed,
 } from '../server/protocol.ts';
+import { REVISION } from '../server/revision.ts';
 import type { Sql } from './sql.ts';
 
 /** Every method runs without an `await`, so nothing comes between its reads and its writes. */
@@ -50,9 +52,9 @@ export class DirectoryCore {
     );
   }
 
-  health(): true {
+  health(): Health {
     this.sql('SELECT COUNT(*) AS n FROM accounts');
-    return true;
+    return { role: 'directory', revision: REVISION };
   }
 
   startAttempt(attempt: NewAttempt, addressHash: string): 'ok' | 'too-many' {
@@ -144,11 +146,13 @@ export class DirectoryCore {
   redeemCode(secretHash: string, mark: string, codeHash: string, handleHash: string): Redeemed {
     this.sweep();
     const row = this.sql(
-      'SELECT mark, sealed_email, code_hash, failures FROM attempts WHERE secret_hash = ? AND handle_hash IS NULL',
+      'SELECT mark, sealed_email, code_hash, handle_hash, failures FROM attempts WHERE secret_hash = ?',
       secretHash,
     )[0];
     if (!row) return { result: 'over' };
     if (row.mark !== mark) return { result: 'displaced' };
+    // Typed already; the app waits for the yes.
+    if (row.handle_hash !== null) return { result: 'over' };
     // A try before the return from Google counts too: nobody has a reason to make one.
     if (row.code_hash === null || row.code_hash !== codeHash) {
       const failures = Number(row.failures) + 1;
