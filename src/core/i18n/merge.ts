@@ -43,6 +43,7 @@ export const mergeTexts = {
   bookshelf_merge_show_more: 'Show more ({})',
   // The report, and what can go wrong.
   bookshelf_merge_changed: 'Books changed: {}',
+  bookshelf_merge_other_versions: 'Books with other versions: {}',
   bookshelf_merge_goals_changed: 'Reading goals: added from the backup.',
   bookshelf_merge_without_copy: 'Merge without a copy',
   bookshelf_merge_error_safety_copy:

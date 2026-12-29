@@ -987,6 +987,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_merge_freed: 'Jetzt ein eigenes Buch: {}',
   bookshelf_merge_show_more: 'Mehr anzeigen ({})',
   bookshelf_merge_changed: 'Geänderte Bücher: {}',
+  bookshelf_merge_other_versions: 'Bücher mit anderen Fassungen: {}',
   bookshelf_merge_goals_changed: 'Leseziele: aus der Sicherung ergänzt.',
   bookshelf_merge_without_copy: 'Ohne Kopie zusammenführen',
   bookshelf_merge_error_safety_copy:

@@ -13,17 +13,27 @@ export interface MergedGoals {
   raw: string | null;
   /** The years that get a goal, or a part of one, that they did not have. */
   gained: readonly number[];
-  /** The years with two different goals, as each side has them. */
-  different: readonly { year: number; mine: YearlyChallenge; theirs: YearlyChallenge }[];
+  /**
+   * The years with two different goals, as they would be with each choice: what the one that is
+   * taken does not say comes from the other.
+   */
+  different: readonly ({ year: number } & Readonly<Record<GoalSide, YearlyChallenge>>)[];
 }
 
 /** The four numbers of a year's goal. */
-const parts = ({ books, pages, monthly }: YearlyChallenge) => [
+type Parts = readonly [number | null, number | null, number | null, number | null];
+const parts = ({ books, pages, monthly }: YearlyChallenge): Parts => [
   books,
   pages,
   monthly?.books ?? null,
   monthly?.pages ?? null,
 ];
+/** `first`, with what it does not say from `second`. */
+const joinGoals = (year: number, first: Parts, second: Parts): YearlyChallenge =>
+  new YearlyChallenge(year, first[0] ?? second[0], first[1] ?? second[1], {
+    books: first[2] ?? second[2],
+    pages: first[3] ?? second[3],
+  });
 
 export function mergeGoals(
   mine: string | null,
@@ -35,7 +45,7 @@ export function mergeGoals(
     goal: parseChallenges(text)[0]!,
   }));
   const gained: number[] = [];
-  const different: { year: number; mine: YearlyChallenge; theirs: YearlyChallenge }[] = [];
+  const different: ({ year: number } & Record<GoalSide, YearlyChallenge>)[] = [];
   const seen = new Set<number>();
   let changed = false;
   for (const their of parseChallenges(theirs)) {
@@ -57,20 +67,16 @@ export function mergeGoals(
     if (
       ownParts.some((part, i) => part !== null && theirParts[i] !== null && part !== theirParts[i])
     )
-      different.push({ year, mine: entry.goal, theirs: their });
-    const [first, second] = prefer === 'mine' ? [ownParts, theirParts] : [theirParts, ownParts];
-    const joined = first.map((part, i) => part ?? second[i]!);
-    if (joined.every((part, i) => part === ownParts[i])) continue;
-    const [books, pages, monthlyBooks, monthlyPages] = joined as [
-      number | null,
-      number | null,
-      number | null,
-      number | null,
-    ];
-    const goal = new YearlyChallenge(year, books, pages, {
-      books: monthlyBooks,
-      pages: monthlyPages,
-    });
+      different.push({
+        year,
+        mine: joinGoals(year, ownParts, theirParts),
+        theirs: joinGoals(year, theirParts, ownParts),
+      });
+    const goal =
+      prefer === 'mine'
+        ? joinGoals(year, ownParts, theirParts)
+        : joinGoals(year, theirParts, ownParts);
+    if (parts(goal).every((part, i) => part === ownParts[i])) continue;
     entry.text = JSON.stringify(goal);
     changed = true;
   }

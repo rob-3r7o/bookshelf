@@ -32,6 +32,7 @@ import { bookFormatToBookType } from '../../core/constants/enums/book-format';
 import type { MergeRequest } from '../../logic/library-job-store';
 import type { Book } from '../../model/book';
 import { fieldName, FORMAT_TEXT, STATUS_TEXT } from '../common/field-text';
+import { formatRating } from '../common/rating-text';
 import { isolate } from '../common/rtl';
 import { Announcer } from './announcer';
 import { JobProgress, Lines } from './backup-result';
@@ -39,6 +40,8 @@ import { goalText } from './merge-text';
 
 /** The questions shown at first, and with each "Show more". */
 const PAGE = 20;
+/** The letters of a note that are shown to tell two copies apart. */
+const EXCERPT = 60;
 
 interface Props {
   open: boolean;
@@ -391,10 +394,17 @@ function SameBook({
   mine: Book | null;
   onAnswer: (mine: Book | null) => void;
 }) {
+  const details = candidates.map(detailsOf);
+  const names = candidates.map((candidate, i) => `${nameOf(candidate)} (${details[i]!})`);
+  /** Copies that all this does not tell apart: what they hold does, or at last their number. */
+  const alike = names.map((name) => names.filter((other) => other === name).length > 1);
+  const more = alike.includes(true);
   return (
     <Choice
       label={nameOf(book)}
-      about={tm('bookshelf_merge_in_backup', [detailsOf(book)])}
+      about={tm('bookshelf_merge_in_backup', [
+        [detailsOf(book), ...(more ? contentsOf(book) : [])].join(', '),
+      ])}
       value={mine === null ? 'separate' : String(candidates.indexOf(mine))}
       onChange={(value) => onAnswer(value === 'separate' ? null : candidates[Number(value)]!)}
       options={[
@@ -402,13 +412,36 @@ function SameBook({
           (candidate, i) =>
             [
               String(i),
-              tm('bookshelf_merge_same_as', [`${nameOf(candidate)} (${detailsOf(candidate)})`]),
+              tm('bookshelf_merge_same_as', [
+                alike[i]
+                  ? `${nameOf(candidate)} (${[details[i]!, ...contentsOf(candidate), `#${candidate.id}`].join(', ')})`
+                  : names[i]!,
+              ]),
             ] as const,
         ),
         ['separate', tm('bookshelf_merge_separate')],
       ]}
     />
   );
+}
+
+/** What a reader wrote into a copy, cut short. */
+function contentsOf({ rating, tagList, readings, notes, myReview }: Book): string[] {
+  const short = (text: string) => {
+    const line = [...text.trim().replace(/\s+/g, ' ')];
+    return isolate(line.length > EXCERPT ? `${line.slice(0, EXCERPT).join('')}…` : line.join(''));
+  };
+  const dates = readings.map(({ startDate, finishDate }) =>
+    [startDate, finishDate].map((date) => (date ? formatDate(date) : '?')).join(' – '),
+  );
+  const parts: [MergedField, string][] = [
+    ['rating', rating ? formatRating(rating) : ''],
+    ['tags', tagList.map(isolate).join(', ')],
+    ['readings', dates.join('; ')],
+    ['notes', short(notes ?? '')],
+    ['my_review', short(myReview ?? '')],
+  ];
+  return parts.flatMap(([field, text]) => (text === '' ? [] : [`${fieldName(field)}: ${text}`]));
 }
 
 /** What tells two copies apart. */

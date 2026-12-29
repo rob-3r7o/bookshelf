@@ -63,8 +63,8 @@ export interface MergeReport {
   covers: number;
   /** Covers of the backup that were left out: the book has a different one. */
   otherCovers: number;
-  /** The books of `changed` that have another version of something now. */
-  twoVersions: readonly { id: number; title: string }[];
+  /** The books that got another version of something: a value of this merge, or one of the backup. */
+  otherVersions: readonly { id: number; title: string }[];
   goals: boolean;
 }
 
@@ -159,12 +159,13 @@ export async function mergeBackup(
 ): Promise<MergeReport> {
   const plan = planOf(prepared, choices, lib.now?.());
   const writes = !plan.empty || opts.within !== undefined;
+  let addedWithVersions: readonly Book[] = [];
   if (writes)
-    await withLibraryLock(async () => {
+    addedWithVersions = await withLibraryLock(async () => {
       // Another tab: what the reader agreed to was about another library.
       if ((await contentRevision(lib.db)) !== prepared.revision)
         throw new BackupError('library-changed', 'The library changed since it was compared');
-      await write(lib, prepared, plan, opts);
+      return write(lib, prepared, plan, opts);
     });
   if (writes) lib.events.emit({ kind: 'books' });
   const goals = plan.goals.raw !== prepared.goals.mine;
@@ -178,20 +179,25 @@ export async function mergeBackup(
       plan.added.filter(({ book }) => book.hasCover).length +
       plan.changed.filter(({ cover }) => cover).length,
     otherCovers: plan.otherCovers.length,
-    twoVersions: plan.changed
-      .filter(({ twoVersions }) => twoVersions.length > 0)
-      .map(({ book }) => ({ id: book.id!, title: book.title })),
+    otherVersions: [
+      ...plan.changed.flatMap(({ book, gained, twoVersions }) =>
+        book.versions.length > 0 && (twoVersions.length > 0 || gained.includes('bs_versions'))
+          ? [book]
+          : [],
+      ),
+      ...addedWithVersions,
+    ].map(({ id, title }) => ({ id: id!, title })),
     goals,
   };
 }
 
-/** Caller holds the library lock. */
+/** Caller holds the library lock. Returns the new books that have other versions, with their ids. */
 async function write(
   lib: Library,
   { coverOf, goals, revision }: PreparedMerge,
   plan: MergePlan,
   opts: MergeOptions,
-): Promise<void> {
+): Promise<Book[]> {
   const more = (await opts.within?.(plan)) ?? [];
   const copyName = opts.skipSafetyCopy ? null : newSafetyCopyName(lib.now?.());
   /** Undo our own file writes; anything left is removed at the next startup. */
@@ -210,6 +216,8 @@ async function write(
   }
 
   const statements: SqlStatement[] = [];
+  /** With the place of the statement that adds the book. */
+  const withVersions: { book: Book; at: number }[] = [];
   try {
     const generation = await currentCoverGeneration(lib.db);
     /** Writes the backup's cover, if there is one, and points the book at it. */
@@ -221,6 +229,7 @@ async function write(
       statements.push(...setCoverStatements(id, file));
     };
     for (const { book, source } of plan.added) {
+      if (book.versions.length > 0) withVersions.push({ book, at: statements.length });
       statements.push(insertBookStatement(book.copyWith({ hasCover: false })));
       await cover(source, 'lastInsert');
     }
@@ -239,9 +248,10 @@ async function write(
   );
   if (plan.goals.raw !== goals.mine) statements.push(saveChallengesStatement(plan.goals.raw));
   if (copyName !== null) statements.push(setSafetyCopyStatement(copyName));
-  statements.push(...more);
+  for (const statement of more) statements.push(statement);
+  let ids: number[] | null = null;
   try {
-    await lib.db.batch(statements);
+    ids = (await lib.db.batch(statements)).lastInsertRowids;
   } catch (e) {
     // A rejected call does not prove that nothing was committed: the worker can die after the
     // commit, before its reply. Every merge of a backup that is written raises the content revision.
@@ -266,4 +276,16 @@ async function write(
   await removeOldSafetyCopies(lib).catch((e: unknown) =>
     console.warn('Safety copy cleanup failed; will retry at startup', e),
   );
+  const added: Book[] = [];
+  for (const { book, at } of withVersions) {
+    // Without the answer of the database the uuid still names the book.
+    const id =
+      ids?.[at] ??
+      (await lib.db
+        .select('SELECT id FROM booksTable WHERE uuid = ?', [book.uuid])
+        .then(([row]) => row?.id)
+        .catch(() => undefined));
+    if (typeof id === 'number') added.push(book.copyWith({ id }));
+  }
+  return added;
 }

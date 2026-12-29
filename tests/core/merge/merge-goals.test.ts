@@ -30,7 +30,8 @@ it('two different goals: the one that is preferred, and only what differs', () =
   const kept = mergeGoals(mine, theirs, 'mine');
   expect(kept.raw).toBe(mine);
   expect(kept.different).toMatchObject([
-    { year: 2026, mine: { books: 10 }, theirs: { books: 12 } },
+    // What each choice leads to: the pages stay also with the other goal.
+    { year: 2026, mine: { books: 10, pages: 500 }, theirs: { books: 12, pages: 500 } },
   ]);
   const taken = mergeGoals(mine, theirs, 'theirs');
   expect(taken.raw).toBe(goal(2026, 12, 500));

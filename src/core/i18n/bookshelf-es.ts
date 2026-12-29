@@ -961,6 +961,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_merge_freed: 'Ahora es un libro aparte: {}',
   bookshelf_merge_show_more: 'Mostrar más ({})',
   bookshelf_merge_changed: 'Libros modificados: {}',
+  bookshelf_merge_other_versions: 'Libros con otras versiones: {}',
   bookshelf_merge_goals_changed: 'Objetivos de lectura: añadidos de la copia.',
   bookshelf_merge_without_copy: 'Combinar sin copia',
   bookshelf_merge_error_safety_copy:

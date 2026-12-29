@@ -108,6 +108,7 @@ describe('merging a picked backup', () => {
     confirm(dialog);
     const report = await screen.findByTestId('merge-report');
     expect(report.textContent).toContain('New books: 2');
+    expect(report.textContent).toContain('Books with other versions: 1');
     expect((await within(report).findByRole('link', { name: 'Book 1' })).getAttribute('href')).toBe(
       '/book/1',
     );
@@ -185,6 +186,54 @@ describe('merging a picked backup', () => {
     expect(within(dialog).queryByRole('button', { name: 'Merge' })).toBeNull();
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+});
+
+it('a choice of goals says what will be stored', async () => {
+  const stored = JSON.stringify({ year: 2026, books: 12, pages: 500 });
+  const { lib } = await show([plain(1)], JSON.stringify({ year: 2026, books: 10, pages: 500 }));
+  const dialog = await pick([plain(1)], goal(12));
+  fireEvent.click(
+    within(dialog).getByRole('radio', {
+      name: 'Take those of the backup: 2026 (12 books, 500 pages)',
+    }),
+  );
+  confirm(dialog);
+  await screen.findByTestId('merge-report');
+  expect(await lib.challenges.load()).toBe(stored);
+});
+
+describe('copies that look alike', () => {
+  const twins = [
+    plain(1, { title: 'Twin', notes: 'lent to Anna', tags: 'shelf' }),
+    plain(1, {
+      id: 2,
+      title: 'Twin',
+      readings: '2026-01-03T00:00:00.000|2026-01-09T00:00:00.000|',
+    }),
+    plain(1, { id: 3, title: 'Twin' }),
+    plain(1, { id: 4, title: 'Twin' }),
+  ];
+  it('are told apart by what they hold, and at last by their number', async () => {
+    await show(twins);
+    const dialog = await pick([plain(1, { title: 'Twin', rating: 40, notes: 'from there' })]);
+    const names = within(dialog)
+      .getAllByRole<HTMLInputElement>('radio')
+      .map((radio) => radio.closest('label')!.textContent);
+    expect(new Set(names).size).toBe(5);
+    const name = (n: number) => names.find((text) => text.includes(`#${n}`))!;
+    expect(name(1)).toMatch(/Tags: shelf.*Notes: lent to Anna/);
+    expect(name(2)).toMatch(/Readings: .*3.*2026.*9.*2026/);
+    expect(name(3)).not.toContain('Notes');
+    // The backup's book says the same things, to be compared.
+    expect(within(dialog).getByText(/^In the backup: .*Notes: from there/)).toBeTruthy();
+  });
+
+  it('need no more than usual when they differ anyway', async () => {
+    await show([twins[0]!, plain(1, { id: 2, title: 'Twin', book_type: 'ebook' })]);
+    const dialog = await pick([plain(1, { title: 'Twin', notes: 'from there' })]);
+    expect(dialog.textContent).not.toContain('#');
+    expect(dialog.textContent).not.toContain('lent to Anna');
   });
 });
 

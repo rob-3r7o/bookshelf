@@ -89,6 +89,49 @@ async function everything(lib: TestLibrary) {
   };
 }
 
+describe('the books with other versions in the report', () => {
+  const versions = JSON.stringify([
+    { values: { notes: 'as it was' }, changed: '2026-01-02T00:00:00.000' },
+  ]);
+  const backup = makeBackup({
+    books: [
+      bookEntry(1, { uuid: uuid(1), bs_versions: versions }),
+      bookEntry(2, { uuid: uuid(2) }),
+      bookEntry(3, { uuid: uuid(3), title: 'New', bs_versions: versions }),
+    ],
+  });
+  const wanted = [
+    { id: 1, title: 'Book 1' },
+    { id: 8, title: 'New' },
+  ];
+  const library = () =>
+    memoryLibrary().then(async (lib) => {
+      const books = [bookEntry(1, { uuid: uuid(1) }), bookEntry(6, { uuid: uuid(6) })];
+      await restoreBackup(lib, makeBackup({ books }), SKIP);
+      return lib;
+    });
+
+  it('are also those that got one from the backup, and new ones', async () => {
+    const lib = await library();
+    const { otherVersions } = await merge(lib, backup);
+    expect(otherVersions).toEqual(wanted);
+    for (const { id, title } of otherVersions)
+      expect((await new Repository(lib).getBook(id))!.title).toBe(title);
+    expect((await merge(lib, backup)).otherVersions).toEqual([]);
+  });
+
+  it('also when the answer of the database was lost', async () => {
+    const lib = await library();
+    const batch = lib.db.batch.bind(lib.db);
+    lib.db.batch = async (statements) => {
+      await batch(statements);
+      lib.db.batch = batch;
+      throw new Error('simulated: lost reply');
+    };
+    expect((await merge(lib, backup)).otherVersions).toEqual(wanted);
+  });
+});
+
 describe('covers on both sides', () => {
   it('names the ones that differ, by their bytes, and only for the book it turns out to be', async () => {
     const lib = await memoryLibrary();
@@ -135,7 +178,7 @@ describe('a merge', () => {
       equal: 0,
       covers: 2,
       otherCovers: 1,
-      twoVersions: [{ id: 1, title: 'Book 1' }],
+      otherVersions: [{ id: 1, title: 'Book 1' }],
       goals: true,
     });
     expect(events).toEqual(['books', 'challenges']);

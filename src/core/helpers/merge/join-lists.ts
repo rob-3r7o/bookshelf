@@ -131,6 +131,14 @@ function placesBy<T>(
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
+/**
+ * The most pairs of different entries that are looked at in one comparison of two lists. Real lists
+ * need a few; those of a file can be of any length.
+ */
+const PAIR_BUDGET = 10_000;
+/** The same for the steps of `coversAll`, which are lighter. */
+const COVER_BUDGET = 50_000;
+
 /** Which entry is which, each once, as places in both lists. The same whichever list is first. */
 function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<number, number> {
   const pairs = new Map<number, number>();
@@ -154,46 +162,142 @@ function pairUp<T>(kind: Kind<T>, as: readonly T[], bs: readonly T[]): Map<numbe
         .forEach((i, n) => pair(i, partners[n]!));
     }
   }
-  // Then what can be.
-  const possible: { i: number; j: number; name: string }[] = [];
-  const others = placesBy(bs, leftB, kind.about);
-  for (const i of leftA)
-    for (const j of new Set(kind.about(as[i]!).flatMap((name) => others.get(name) ?? [])))
-      if (kind.unite(as[i]!, bs[j]!) !== null)
-        possible.push({
-          i,
-          j,
-          name: JSON.stringify([kind.key(as[i]!), kind.key(bs[j]!)].sort(byText)),
-        });
-  possible.sort((x, y) => byText(x.name, y.name));
-  for (const { i, j } of possible) if (leftA.has(i) && leftB.has(j)) pair(i, j);
+  // Then what can be, of entries that say the same one for all. After the first step such a group is
+  // on one side only, so that its place in the order of all names it.
+  if (leftA.size === 0 || leftB.size === 0) return pairs;
+  const [groupsA, groupsB] = [
+    { list: as, left: leftA },
+    { list: bs, left: leftB },
+  ].map(({ list, left }) =>
+    [...placesBy(list, left, (entry) => [kind.key(entry)])].map(([key, places]) => ({
+      key,
+      entry: list[places[0]!]!,
+      places,
+      used: 0,
+    })),
+  ) as [Group<T>[], Group<T>[]];
+  const rank = new Map(
+    [...groupsA, ...groupsB]
+      .map(({ key }) => key)
+      .sort(byText)
+      .map((key, n) => [key, n]),
+  );
+  const byName = (groups: Group<T>[]) =>
+    placesBy(groups, groups.keys(), ({ entry }) => kind.about(entry));
+  const others = byName(groupsB);
+  const shared = [...byName(groupsA)]
+    .flatMap(([name, a]) => {
+      const b = others.get(name);
+      return b ? [{ name, a, b, size: a.length * b.length }] : [];
+    })
+    .sort((x, y) => x.size - y.size || byText(x.name, y.name));
+  const possible = new Map<string, { a: Group<T>; b: Group<T>; low: number; high: number }>();
+  let looked = 0;
+  for (const { a, b, size } of shared) {
+    // Too many that could be each other: they stay entries of their own, which loses nothing.
+    looked += size;
+    if (looked > PAIR_BUDGET) break;
+    for (const i of a)
+      for (const j of b) {
+        const [x, y] = [groupsA[i]!, groupsB[j]!];
+        if (kind.unite(x.entry, y.entry) === null) continue;
+        const [p, q] = [rank.get(x.key)!, rank.get(y.key)!];
+        possible.set(`${i} ${j}`, { a: x, b: y, low: Math.min(p, q), high: Math.max(p, q) });
+      }
+  }
+  for (const { a, b } of [...possible.values()].sort((x, y) => x.low - y.low || x.high - y.high))
+    while (a.used < a.places.length && b.used < b.places.length)
+      pair(a.places[a.used++]!, b.places[b.used++]!);
   return pairs;
 }
 
-/** Each entry of `theirs` has an entry of its own in `mine` that says all that it says. */
+/** Entries of one list that say the same. */
+interface Group<T> {
+  key: string;
+  entry: T;
+  places: number[];
+  /** How many of them have a partner. */
+  used: number;
+}
+
+/**
+ * Each entry of `theirs` has an entry of its own in `mine` that says all that it says. Also false
+ * when that takes too long to find out: then the lists are joined, which loses nothing.
+ */
 export function coversAll<T>(kind: Kind<T>, mine: readonly T[], theirs: readonly T[]): boolean {
   if (theirs.length > mine.length) return false;
   const left = placesBy(mine, mine.keys(), (entry) => [kind.key(entry)]);
   // An equal one is always as good as another.
   const rest = theirs.filter((entry) => left.get(kind.key(entry))?.pop() === undefined);
   if (rest.length === 0) return true;
-  const free = placesBy(mine, [...left.values()].flat(), kind.about);
-  const takenBy = new Map<number, T>();
-  const place = (entry: T, tried: Set<number>): boolean =>
-    kind
-      .about(entry)
-      .flatMap((name) => free.get(name) ?? [])
-      .some((at) => {
-        if (tried.has(at)) return false;
-        tried.add(at);
-        const both = kind.unite(mine[at]!, entry);
-        if (both === null || kind.key(both) !== kind.key(mine[at]!)) return false;
-        const other = takenBy.get(at);
-        if (other !== undefined && !place(other, tried)) return false;
-        takenBy.set(at, entry);
-        return true;
-      });
-  return rest.every((entry) => place(entry, new Set()));
+  const free = [...left].flatMap(([key, { length }]) =>
+    // Entries that say the same are one node, with room for so many.
+    length > 0 ? [{ key, entry: mine[left.get(key)![0]!]!, room: length, taken: new Map() }] : [],
+  ) as { key: string; entry: T; room: number; taken: Map<string, number> }[];
+  const byName = placesBy(free, free.keys(), ({ entry }) => kind.about(entry));
+  const wanted = new Map(
+    [...placesBy(rest, rest.keys(), (entry) => [kind.key(entry)])].map(([key, places]) => {
+      const entry = rest[places[0]!]!;
+      // One that says all of it shares every name with it: the shortest list will do.
+      const lists = kind.about(entry).map((name) => byName.get(name) ?? []);
+      const near = lists.reduce<number[] | null>(
+        (best, list) => (best === null || list.length < best.length ? list : best),
+        null,
+      );
+      return [key, { entry, near: near ?? [], need: places.length }];
+    }),
+  );
+  let steps = 0;
+  for (const [first, group] of wanted)
+    while (group.need > 0) {
+      // The shortest way to free room, others moving over if they must.
+      const cameFrom = new Map<number, string>();
+      const movedFrom = new Map<string, number>();
+      const queue = [first];
+      let found: number | null = null;
+      search: for (const key of queue) {
+        const { entry, near } = wanted.get(key)!;
+        for (const at of near) {
+          if (++steps > COVER_BUDGET) return false;
+          if (cameFrom.has(at)) continue;
+          const node = free[at]!;
+          const both = kind.unite(node.entry, entry);
+          if (both === null || kind.key(both) !== node.key) continue;
+          cameFrom.set(at, key);
+          if (node.room > 0) {
+            found = at;
+            break search;
+          }
+          for (const other of node.taken.keys())
+            if (other !== first && !movedFrom.has(other)) {
+              movedFrom.set(other, at);
+              queue.push(other);
+            }
+        }
+      }
+      if (found === null) return false;
+      const way: { at: number; key: string }[] = [];
+      for (let at: number | undefined = found; at !== undefined;) {
+        const key: string = cameFrom.get(at)!;
+        way.push({ at, key });
+        at = key === first ? undefined : movedFrom.get(key);
+      }
+      // As many at once as go this way.
+      let many = Math.min(group.need, free[found]!.room);
+      for (const { key } of way.slice(0, -1))
+        many = Math.min(many, free[movedFrom.get(key)!]!.taken.get(key)!);
+      free[found]!.room -= many;
+      for (const { at, key } of way) {
+        const { taken } = free[at]!;
+        taken.set(key, (taken.get(key) ?? 0) + many);
+        if (key === first) continue;
+        const before = free[movedFrom.get(key)!]!.taken;
+        if (before.get(key) === many) before.delete(key);
+        else before.set(key, before.get(key)! - many);
+      }
+      group.need -= many;
+    }
+  return true;
 }
 
 /** `mine` itself when nothing changes. New entries come last. */
@@ -268,6 +372,7 @@ export function joinLists<T>(
   return sameList(kind, joined, mine) ? mine : joined;
 }
 
+const isEnd = (entry: ProgressEntry) => entry.unit === 'end';
 const entryKey = (entry: ProgressEntry): string => `${entry.day}|${entry.unit}|${entry.value}`;
 const sameEntry = (a: ProgressEntry, b: ProgressEntry) =>
   a.day === b.day && a.unit === b.unit && a.value === b.value;
@@ -290,15 +395,19 @@ export function hasProgress(
  */
 const DAY_BUDGET = 250_000;
 
-/** table[i * width + j]: the most entries that a from i and b from j share, in order. */
+/**
+ * table[i * width + j]: the most entries that a from i and b from j share, in order. An `end` counts
+ * more than all marks together: the marks are lined up between the ends, not the other way round.
+ */
 function commonTable(a: readonly ProgressEntry[], b: readonly ProgressEntry[]) {
   if (a.length * b.length > DAY_BUDGET) return null;
   const width = b.length + 1;
+  const heavy = Math.min(a.length, b.length) + 1;
   const table = new Uint32Array((a.length + 1) * width);
   for (let i = a.length - 1; i >= 0; i--)
     for (let j = b.length - 1; j >= 0; j--)
       table[i * width + j] = sameEntry(a[i]!, b[j]!)
-        ? table[(i + 1) * width + j + 1]! + 1
+        ? table[(i + 1) * width + j + 1]! + (isEnd(a[i]!) ? heavy : 1)
         : Math.max(table[(i + 1) * width + j]!, table[i * width + j + 1]!);
   return (i: number, j: number) => table[i * width + j]!;
 }
@@ -393,13 +502,12 @@ const inOrder = (log: readonly ProgressEntry[]): readonly ProgressEntry[] =>
     ? log
     : [...log].sort((a, b) => byText(a.day, b.day));
 
-const isEnd = (entry: ProgressEntry) => entry.unit === 'end';
-
 /**
  * The progress log is a story: an `end` separates two readings, and is written when the next one
  * begins. So first the ends of both sides are put together; then each mark goes to its reading: not
  * across an end that its own side has, and as to one that only the other side has, up to and with
- * its day to the reading before it. Within a reading the marks are in the order of their days, and
+ * its day to the reading before it. But a mark of that very day that the other side has after the end
+ * is that one: each mark for itself, the others of its side stay before. Within a reading the marks are in the order of their days, and
  * within a day in the order of each side.
  */
 export function joinProgress(
@@ -434,27 +542,21 @@ export function joinProgress(
   for (const both of daysOf(a.filter(isEnd), b.filter(isEnd))) {
     both.forEach((of, side) => of.forEach((_, n) => places[side]!.push(ends.length + n)));
     const [x, y] = both as [ProgressEntry[], ProgressEntry[]];
-    ends.push(...(x.length >= y.length ? x : y));
+    for (const end of x.length >= y.length ? x : y) ends.push(end);
   }
   /** The marks of each reading. */
   const readings = Array.from(
     { length: ends.length + 1 },
     (): [ProgressEntry[], ProgressEntry[]] => [[], []],
   );
-  /** By side, the first reading in which its own ends allow a mark. */
-  const earliest = [a, b].map((log, side) => {
-    const first = new Map<string, number>();
-    let passed = 0;
-    for (const entry of log) {
-      if (isEnd(entry)) passed++;
-      else if (!first.has(entryKey(entry)))
-        first.set(entryKey(entry), passed === 0 ? 0 : places[side]![passed - 1]! + 1);
-    }
-    return first;
-  });
-  [a, b].forEach((log, side) => {
+  /**
+   * By side, the readings of each mark of a day, as far as the side's own ends tell. Of a day's ends
+   * one side has all, so that its marks are certain and only those of the other side can be not.
+   */
+  const certain = [new Map<string, number[]>(), new Map<string, number[]>()] as const;
+  const placed = [a, b].map((log, side) => {
     const own = places[side]!;
-    const other = earliest[1 - side]!;
+    const marks: { entry: ProgressEntry; at: number; open: boolean }[] = [];
     let passed = 0;
     let at = 0;
     for (const entry of log) {
@@ -463,13 +565,28 @@ export function joinProgress(
         continue;
       }
       const last = own[passed] ?? ends.length;
-      const isAfter = (end: ProgressEntry) =>
-        end.day < entry.day ||
-        // The other side has the very same mark after this end.
-        (end.day === entry.day && (other.get(entryKey(entry)) ?? 0) > at);
-      while (at < last && isAfter(ends[at]!)) at++;
-      readings[at]![side]!.push(entry);
+      while (at < last && ends[at]!.day < entry.day) at++;
+      const open = at < last && ends[at]!.day === entry.day;
+      marks.push({ entry, at, open });
+      if (open) continue;
+      const known = certain[side]!.get(entryKey(entry));
+      if (known) known.push(at);
+      else certain[side]!.set(entryKey(entry), [at]);
     }
+    return marks;
+  });
+  placed.forEach((marks, side) => {
+    const open = placesBy(marks, marks.keys(), (mark) => (mark.open ? [entryKey(mark.entry)] : []));
+    for (const [key, own] of open) {
+      const from = marks[own[0]!]!.at;
+      const known = (certain[1 - side]!.get(key) ?? []).filter((at) => at >= from);
+      // Those that this side has more of come first.
+      const more = Math.max(0, own.length - known.length);
+      own.forEach((n, i) => {
+        if (i >= more) marks[n]!.at = known[i - more]!;
+      });
+    }
+    for (const { entry, at } of marks) readings[at]![side]!.push(entry);
   });
   const out: ProgressEntry[] = [];
   readings.forEach((marks, n) => {
