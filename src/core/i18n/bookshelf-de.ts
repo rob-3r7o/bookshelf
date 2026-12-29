@@ -839,6 +839,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Ein Konto ist freiwillig: Bookshelf funktioniert auch ohne, und deine Bücher kann es noch nicht synchronisieren, das kommt als Nächstes.',
   bookshelf_account_google: 'Mit Google anmelden',
   bookshelf_account_privacy_link: 'Wie Bookshelf mit deinen Daten umgeht',
+  bookshelf_account_signed_out_title: 'Du bist nicht angemeldet',
   bookshelf_account_checking: 'Anmeldung wird geprüft…',
   bookshelf_account_opening: 'Google wird geöffnet…',
   bookshelf_account_code_title: 'Warten auf den Code',
@@ -873,14 +874,14 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_account_sign_out_other:
     'Du wurdest nicht abgemeldet: Dieser Browser ist jetzt bei einem anderen Konto angemeldet.',
   bookshelf_account_displaced:
-    'In diesem Browser wurde eine neuere Anmeldung begonnen, in einem anderen Tab oder Fenster.',
+    'In diesem Browser wurde eine neuere Anmeldung begonnen, in einem anderen Tab oder Fenster. Es wurde kein Versuch verbraucht. Mach dort weiter oder beginne hier neu.',
   bookshelf_account_delete: 'Konto löschen',
   bookshelf_account_delete_title: 'Konto löschen?',
   bookshelf_account_delete_body:
     'Das Konto und alle seine Anmeldungen werden vom Server entfernt. Die Bücher auf diesem Gerät bleiben.',
   bookshelf_account_deleted: 'Dein Konto wurde gelöscht. Deine Bücher sind noch auf diesem Gerät.',
   bookshelf_account_delete_signed_out:
-    'Du warst bereits abgemeldet, deshalb wurde nichts gelöscht. Melde dich erneut an, um das Konto zu löschen.',
+    'Du bist abgemeldet, und ob das Konto gelöscht wurde, ließ sich nicht bestätigen. Wenn du dich erneut anmeldest, kannst du es löschen; war es schon gelöscht, entsteht beim Anmelden ein neues, leeres Konto.',
   bookshelf_account_delete_other:
     'Nichts wurde gelöscht: Dieser Browser ist jetzt bei einem anderen Konto angemeldet.',
   bookshelf_account_delete_recent:

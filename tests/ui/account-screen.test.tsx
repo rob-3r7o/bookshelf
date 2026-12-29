@@ -247,24 +247,28 @@ describe('waiting for the code', () => {
 });
 
 describe('a newer sign-in in another tab', () => {
-  it.each([
-    ['which the page can show', 'M4RK', 'Waiting for the code'],
-    ['of which the device keeps nothing', null, null],
-  ])('%s', async (_, newer, shown) => {
+  it('is said, with the way to start again, and its record is left alone', async () => {
     waiting();
     server.code = [[409, { error: 'displaced' }]];
     show();
     type('12345678');
-    if (newer) waiting({ mark: newer });
-    else localStorage.removeItem(PENDING_KEY);
+    waiting({ mark: 'M4RK' });
     await press('Continue');
-    expect(note().textContent).toMatch(/newer sign-in/);
-    if (shown) {
-      expect(heading().textContent).toBe(shown);
-      expect(screen.getByText(`The page with the code shows the same mark: ${newer}`)).toBeTruthy();
-      // The other tab's record is as it was.
-      expect(stored(PENDING_KEY)).toMatchObject({ mark: newer });
-    } else expect(button('Sign in with Google')).toBeTruthy();
+    expect(note().textContent).toMatch(/newer sign-in .* No try was used up/);
+    expect(button('Sign in with Google')).toBeTruthy();
+    expect(stored(PENDING_KEY)).toMatchObject({ mark: 'M4RK' });
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('offers it also while signed in', async () => {
+    signedIn();
+    waiting();
+    server.code = [[409, { error: 'displaced' }]];
+    show();
+    type('12345678');
+    await press('Continue');
+    expect(heading().textContent).toBe('You are signed in');
+    expect(button('Sign in again')).toBeTruthy();
   });
 });
 
@@ -282,7 +286,7 @@ describe('back from Google in the same browser', () => {
     cookies = `other=1; ${WHO_COOKIE}=a1.ann%40example.com`;
     server.session = [[200, { accountId: 'a1' }]];
     show();
-    expect(screen.getByText('Checking whether you are signed in…')).toBeTruthy();
+    expect(heading().textContent).toBe('Checking whether you are signed in…');
     await screen.findByText('Google account: ann@example.com');
     expect(stored(ACCOUNT_KEY)).toEqual({ accountId: 'a1', email: 'ann@example.com' });
     expect(stored(PENDING_KEY)).toBeNull();
@@ -374,6 +378,70 @@ describe('signed in', () => {
   });
 });
 
+describe('what another tab or device changes', () => {
+  const changed = async (value: object | null) => {
+    if (value === null) localStorage.removeItem(ACCOUNT_KEY);
+    else localStorage.setItem(ACCOUNT_KEY, JSON.stringify(value));
+    await act(() => {
+      window.dispatchEvent(new StorageEvent('storage', { key: ACCOUNT_KEY }));
+      return Promise.resolve();
+    });
+  };
+
+  it('shows the account that another tab signed in, and closes the open question', async () => {
+    signedIn();
+    show();
+    await press('Delete account');
+    server.session = [[200, { accountId: 'a2' }]];
+    await changed({ accountId: 'a2', email: 'bob@example.com' });
+    await screen.findByText('Google account: bob@example.com');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(posts()).toEqual([]);
+  });
+
+  it('follows another tab that signed out, also while the server does not answer', async () => {
+    signedIn();
+    show();
+    await waitFor(() => expect(asked.length).toBeGreaterThan(0));
+    button('Sign out').focus();
+    server.session = ['offline'];
+    await changed(null);
+    expect(heading().textContent).toBe('You are not signed in');
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('asks again each time the page is seen', async () => {
+    signedIn();
+    show();
+    await waitFor(() => expect(asked).toHaveLength(2));
+    server.session = [[200, { accountId: null }]];
+    await act(() => {
+      document.dispatchEvent(new Event('visibilitychange'));
+      return Promise.resolve();
+    });
+    await screen.findByRole('button', { name: 'Sign in with Google' });
+    expect(stored(ACCOUNT_KEY)).toBeNull();
+  });
+});
+
+describe('the heading of each view', () => {
+  it('has a text and takes the focus, also while signed out', async () => {
+    waiting();
+    show();
+    await press('Cancel');
+    expect(heading().textContent).toBe('You are not signed in');
+    expect(document.activeElement).toBe(heading());
+  });
+
+  it('has them while the session is checked after the return', () => {
+    cookies = `${WHO_COOKIE}=a1.ann%40example.com`;
+    vi.stubGlobal('fetch', () => new Promise(() => {}));
+    show();
+    expect(heading().textContent).toBe('Checking whether you are signed in…');
+    expect(document.activeElement).toBe(heading());
+  });
+});
+
 describe('deleting the account', () => {
   const remove = async (reply: Reply) => {
     signedIn();
@@ -406,9 +474,10 @@ describe('deleting the account', () => {
     expect(stored(ACCOUNT_KEY)).toBeNull();
   });
 
-  it('was signed out already', async () => {
+  it('claims neither way when it finds the reader signed out: the answer may have been lost', async () => {
     await remove([401, { error: 'signed-out' }]);
-    expect(note().textContent).toMatch(/nothing was deleted/);
+    expect(note().textContent).toMatch(/could not be confirmed/);
+    expect(note().textContent).not.toMatch(/nothing was deleted/i);
     expect(button('Sign in with Google')).toBeTruthy();
   });
 

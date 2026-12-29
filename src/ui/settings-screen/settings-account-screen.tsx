@@ -46,6 +46,13 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   useEffect(() => {
     if (turn > 0) heading.current?.focus();
   }, [turn]);
+  // What had the focus can also go away by itself, when another tab changes the account.
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [view]);
   // A wrong code is typed again: the old one is selected, ready to be replaced.
   useEffect(() => {
     if (codeError) {
@@ -55,8 +62,8 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   }, [codeError]);
 
   const headline = {
-    checking: null,
-    'signed-out': null,
+    checking: ta('bookshelf_account_checking'),
+    'signed-out': ta('bookshelf_account_signed_out_title'),
     code: ta('bookshelf_account_code_title'),
     confirm: ta('bookshelf_account_confirm_title', [email ?? '']),
     account: ta('bookshelf_account_signed_in'),
@@ -91,7 +98,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
           component="h2"
           variant="h6"
           tabIndex={-1}
-          sx={{ mb: headline ? 1 : 0, outline: 'none' }}
+          sx={{ mb: 1, outline: 'none' }}
         >
           {headline}
         </Typography>
@@ -127,8 +134,6 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
             )}
           </Alert>
         )}
-
-        {view === 'checking' && <Typography>{ta('bookshelf_account_checking')}</Typography>}
 
         {view === 'signed-out' && (
           <>

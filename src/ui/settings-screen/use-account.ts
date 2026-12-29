@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ta, type AccountKey } from '../../core/i18n/account';
 import * as api from '../../logic/account/account-api';
 import {
+  ACCOUNT_KEY,
   forgetWho,
   keepAccount,
   keepPending,
@@ -46,8 +47,11 @@ export function useAccount(go: (address: string) => void) {
   const [busy, setBusy] = useState<Busy | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [codeError, setCodeError] = useState('');
-  /** Counts the changes of what the page shows after which the keyboard focus goes to its heading. */
-  const [turn, setTurn] = useState(0);
+  /**
+   * Counts the changes of what the page shows after which the keyboard focus goes to its heading.
+   * Coming back from Google, it starts there.
+   */
+  const [turn, setTurn] = useState(returned ? 1 : 0);
   const working = useRef(false);
   /** Only the newest check of the session counts, and none that an action has overtaken. */
   const latest = useRef(0);
@@ -70,7 +74,8 @@ export function useAccount(go: (address: string) => void) {
     if (mine !== latest.current) return;
     setChecking(false);
     if (session.kind === 'unavailable') {
-      setNotice({ ...UNAVAILABLE, action: 'check-again' });
+      // What is being said already stays.
+      setNotice((shown) => shown ?? { ...UNAVAILABLE, action: 'check-again' });
       return;
     }
     setNotice((shown) => (shown?.action === 'check-again' ? null : shown));
@@ -92,13 +97,25 @@ export function useAccount(go: (address: string) => void) {
 
   useEffect(() => {
     void check();
-    // Back from a page that an installed app opened on top: it may have signed in by itself.
+    // Seen again: signed out from elsewhere meanwhile, or signed in by a page that an installed
+    // app opened on top.
     const seen = () => {
-      if (document.visibilityState === 'visible' && !working.current && readPending() !== null)
-        void check();
+      if (document.visibilityState === 'visible' && !working.current) void check();
+    };
+    // Another tab has signed somebody in or out. (An action under way is refused by the server
+    // where it names the wrong account.)
+    const changed = (event: StorageEvent) => {
+      if ((event.key !== ACCOUNT_KEY && event.key !== null) || working.current) return;
+      setKept(readKept());
+      setNotice(null);
+      void check();
     };
     document.addEventListener('visibilitychange', seen);
-    return () => document.removeEventListener('visibilitychange', seen);
+    window.addEventListener('storage', changed);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('storage', changed);
+    };
   }, [check]);
 
   const run = async (kind: Busy, job: () => Promise<void>) => {
@@ -163,10 +180,14 @@ export function useAccount(go: (address: string) => void) {
       else if (answer.kind === 'digits') setCodeError(ta('bookshelf_account_code_digits'));
       else if (answer.kind === 'over') end(over);
       else if (answer.kind === 'displaced') {
-        // What the device keeps is the newer one's: shown if it can be, and left alone.
-        const newer = readPending();
-        setPending(newer && newer.mark !== pending.mark ? newer : null);
-        setNotice({ key: 'bookshelf_account_displaced', severity: 'warning' });
+        // What the device keeps is the newer one's, and is left alone.
+        setPending(null);
+        setNotice({
+          key: 'bookshelf_account_displaced',
+          severity: 'warning',
+          // Signed out, the button to start again is on the page.
+          ...(kept && { action: 'sign-in-again' }),
+        });
         moveFocus();
       } else setNotice(UNAVAILABLE);
     });

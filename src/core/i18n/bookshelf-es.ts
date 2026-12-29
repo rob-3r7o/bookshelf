@@ -815,6 +815,7 @@ export const bookshelfEs: BookshelfTexts = {
     'La cuenta es opcional: Bookshelf funciona sin ella, y todavía no puede sincronizar tus libros; eso llegará después.',
   bookshelf_account_google: 'Iniciar sesión con Google',
   bookshelf_account_privacy_link: 'Qué hace Bookshelf con tus datos',
+  bookshelf_account_signed_out_title: 'No has iniciado sesión',
   bookshelf_account_checking: 'Comprobando la sesión…',
   bookshelf_account_opening: 'Abriendo Google…',
   bookshelf_account_code_title: 'Esperando el código',
@@ -849,14 +850,14 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_account_sign_out_other:
     'No se ha cerrado la sesión: este navegador tiene ahora la sesión iniciada en otra cuenta.',
   bookshelf_account_displaced:
-    'En este navegador se ha empezado un inicio de sesión más reciente, en otra pestaña o ventana.',
+    'En este navegador se ha empezado un inicio de sesión más reciente, en otra pestaña o ventana. No has perdido ningún intento. Sigue allí o empieza de nuevo aquí.',
   bookshelf_account_delete: 'Eliminar la cuenta',
   bookshelf_account_delete_title: '¿Eliminar la cuenta?',
   bookshelf_account_delete_body:
     'La cuenta y todos sus inicios de sesión se quitan del servidor. Los libros de este dispositivo se quedan.',
   bookshelf_account_deleted: 'Tu cuenta se ha eliminado. Tus libros siguen en este dispositivo.',
   bookshelf_account_delete_signed_out:
-    'Ya habías cerrado sesión, así que no se ha eliminado nada. Para eliminar la cuenta, vuelve a iniciar sesión.',
+    'Has cerrado sesión y no se ha podido confirmar si la cuenta se eliminó. Si vuelves a iniciar sesión podrás eliminarla; si ya estaba eliminada, al iniciar sesión se crea una nueva y vacía.',
   bookshelf_account_delete_other:
     'No se ha eliminado nada: este navegador tiene ahora la sesión iniciada en otra cuenta.',
   bookshelf_account_delete_recent:

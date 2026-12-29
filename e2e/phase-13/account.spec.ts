@@ -153,6 +153,19 @@ test('from Settings to Google and back, then out again', async ({
   expect(server.asked).toContain('auth/sign-out');
 });
 
+test('follows what another tab does with the account', async ({ page, context, baseURL }) => {
+  const server = await serve(context, baseURL!, { account: 'a1' });
+  await page.goto('/settings/account');
+  await expect(title(page)).toHaveText('You are signed in');
+  // The second tab cannot open the library, but it is the same site: it signs out.
+  const other = await context.newPage();
+  await other.goto('/settings/privacy');
+  server.account = null;
+  await other.evaluate(() => localStorage.removeItem('bookshelf:account:v1'));
+  await expect(title(page)).toHaveText('You are not signed in');
+  await expect(google(page)).toBeVisible();
+});
+
 test('in an installed app: the code, also after the app was opened again', async ({
   page,
   context,
