@@ -1,5 +1,5 @@
 // Port of the app bar part of lib/ui/home_screen/home_screen.dart: title, search button, overflow
-// menu (Sort/filter and Display always; Trash and Settings only where the navigation rail does
+// menu (Sort/filter, Select and Display always; Trash and Settings only where the navigation rail does
 // not show them). From 600 px Sort/filter is also a toolbar button. A dot marks active filters.
 import FilterListIcon from '@mui/icons-material/FilterList';
 import MoreVertIcon from '@mui/icons-material/MoreVert';
@@ -14,18 +14,25 @@ import { useLayout } from '../app-shell/use-layout';
 
 export function HomeAppBar({
   onOpenSortFilter,
+  onSelect,
   filtersActive,
 }: {
   onOpenSortFilter: () => void;
+  /** Starts choosing books; left out when there are none. */
+  onSelect?: () => void;
   filtersActive: boolean;
 }) {
   const layout = useLayout();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const menuId = useId();
   const close = () => setAnchor(null);
-  // The sheet opens after the menu has closed, so it remembers the menu button (not the vanished
-  // menu item) as the place to give focus back to.
-  const openSheetAfterClose = useRef(false);
+  // These wait until the menu has closed: the sheet then remembers the menu button (not the vanished
+  // menu item) as the place to give focus back to, and Select replaces this bar, menu included.
+  const afterClose = useRef<(() => void) | undefined>(undefined);
+  const closeThen = (next: () => void) => {
+    afterClose.current = next;
+    close();
+  };
   const items = [
     { to: paths.series, label: t('bookshelf_series_all') },
     { to: paths.quotes, label: t('bookshelf_quotes') },
@@ -72,22 +79,21 @@ export function HomeAppBar({
             slotProps={{
               transition: {
                 onExited: () => {
-                  if (openSheetAfterClose.current) {
-                    openSheetAfterClose.current = false;
-                    onOpenSortFilter();
-                  }
+                  const next = afterClose.current;
+                  afterClose.current = undefined;
+                  next?.();
                 },
               },
             }}
           >
-            <MenuItem
-              onClick={() => {
-                openSheetAfterClose.current = true;
-                close();
-              }}
-            >
+            <MenuItem onClick={() => closeThen(onOpenSortFilter)}>
               <ListItemText>{t('sort_filter')}</ListItemText>
             </MenuItem>
+            {onSelect ? (
+              <MenuItem onClick={() => closeThen(onSelect)}>
+                <ListItemText>{t('bookshelf_select')}</ListItemText>
+              </MenuItem>
+            ) : null}
             {items.map((item) => (
               <MenuItem key={item.to} component={Link} to={item.to} onClick={close}>
                 <ListItemText>{item.label}</ListItemText>

@@ -6,7 +6,7 @@
 //
 // Interaction model (plans/phase-2.md contract 10): each card holds one real link to the book
 // (an empty anchor stretched over the card, named by the title, so Enter, middle click and "open
-// in new tab" work), plus a selection checkbox and, in the list variants, tag chips that link to
+// in new tab" work), plus, while books are chosen, a checkbox and, in the list variants, tag chips that link to
 // the similar-books screen. The collection owns the click/keyboard logic and passes handlers in.
 import FavoriteIcon from '@mui/icons-material/Favorite';
 import HeadphonesIcon from '@mui/icons-material/Headphones';
@@ -50,9 +50,7 @@ export interface BookCardProps extends BookCardHandlers {
   /** Sort type of the list the book belongs to (decides the extra value on list cards). */
   sortType: SortType;
   selected: boolean;
-  /** False: no checkbox, modifier clicks behave like plain clicks (search, trash, similar). */
-  selectable: boolean;
-  /** Some book is selected: checkboxes stay visible. */
+  /** Books are being chosen: the card has a checkbox, and a press anywhere on it chooses it. */
   selectionActive: boolean;
   /** The card that holds the roving tab stop of the collection. */
   tabStop: boolean;
@@ -153,9 +151,12 @@ function sortedTags(book: Book): string[] {
 function TagChips({
   book,
   selectedTag,
+  choosing,
   focusable,
 }: {
   book: Book;
+  /** A press on a tag then chooses its book, like the rest of the card. */
+  choosing: boolean;
   selectedTag?: string;
   focusable: boolean;
 }) {
@@ -170,6 +171,7 @@ function TagChips({
         mt: 0.5,
         position: 'relative',
         zIndex: 2,
+        pointerEvents: choosing ? 'none' : undefined,
       }}
     >
       {tags.map((tag, i) => (
@@ -177,9 +179,9 @@ function TagChips({
           key={`${i}:${tag}`}
           label={tag}
           size="small"
-          clickable={tag !== selectedTag}
-          component={tag === selectedTag ? 'div' : Link}
-          {...(tag === selectedTag
+          clickable={!choosing && tag !== selectedTag}
+          component={choosing || tag === selectedTag ? 'div' : Link}
+          {...(choosing || tag === selectedTag
             ? {}
             : { to: paths.similar('tag', tag), tabIndex: focusable ? 0 : -1 })}
           color={tag === selectedTag ? 'primary' : 'default'}
@@ -210,7 +212,7 @@ const clamp = (lines: number) => ({
 });
 
 function BookCardImpl(props: BookCardProps) {
-  const { book, variant, display, selected, selectable, selectionActive } = props;
+  const { book, variant, display, selected, selectionActive } = props;
   const isGrid = variant === DisplayType.grid || variant === DisplayType.detailedGrid;
   const id = book.id!;
 
@@ -235,9 +237,8 @@ function BookCardImpl(props: BookCardProps) {
     />
   );
 
-  const checkbox = selectable ? (
+  const checkbox = selectionActive ? (
     <Checkbox
-      className="select-box"
       size="small"
       checked={selected}
       tabIndex={-1}
@@ -255,8 +256,6 @@ function BookCardImpl(props: BookCardProps) {
         bgcolor: 'background.paper',
         borderRadius: '50%',
         p: 0.25,
-        opacity: selected || selectionActive ? 1 : 0,
-        '@media (hover: none)': { opacity: 1 },
       }}
     />
   ) : null;
@@ -269,7 +268,6 @@ function BookCardImpl(props: BookCardProps) {
     border: '1px solid',
     borderColor: selected ? 'primary.main' : 'divider',
     ...(selected && isGrid ? { borderWidth: 3 } : {}),
-    '&:hover .select-box, &:focus-within .select-box': { opacity: 1 },
     height: isGrid ? '100%' : undefined,
   } as const;
 
@@ -370,7 +368,12 @@ function BookCardImpl(props: BookCardProps) {
               </Box>
             ) : null}
             {!compact && display.tagsOnList ? (
-              <TagChips book={book} selectedTag={props.selectedTag} focusable={props.tabStop} />
+              <TagChips
+                book={book}
+                selectedTag={props.selectedTag}
+                choosing={selectionActive}
+                focusable={props.tabStop}
+              />
             ) : null}
           </Box>
         </Box>

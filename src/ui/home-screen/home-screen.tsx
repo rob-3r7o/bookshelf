@@ -8,6 +8,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
 import { activeFilterCount } from '../../logic/sort/active-filters';
 import { applySortAndFilter } from '../../logic/sort/apply-sort-and-filter';
+import { isSelecting } from '../../logic/cubit/selected-books-cubit';
 import {
   useAppStores,
   useBookListsOrder,
@@ -104,7 +105,8 @@ export function HomeScreen() {
     backupReminder.getState().snooze();
   };
 
-  const selecting = selectedIds.size > 0;
+  const selecting = useSelectedBooks(isSelecting);
+  const anySelected = selectedIds.size > 0;
   const hidden = useMemo(() => {
     const visible = new Set(books.map((b) => b.id!));
     let n = 0;
@@ -113,7 +115,7 @@ export function HomeScreen() {
   }, [books, selectedIds]);
   const clearSelection = () => selectedStore.getState().clear();
   const { openAction, dialogs } = useBulkEdit({
-    selecting,
+    selecting: anySelected,
     hidden,
     onClosed: () => {
       if (!selecting) focusList(activeTabId);
@@ -123,7 +125,8 @@ export function HomeScreen() {
   useEffect(() => {
     // Not while a dialog has the focus: then the list gets it when that one is gone.
     const lost = document.activeElement === document.body;
-    if (wasSelecting.current && !selecting && lost) focusList(activeTabId);
+    // At the start it was on the menu, which is gone.
+    if (wasSelecting.current !== selecting && lost) focusList(activeTabId);
     wasSelecting.current = selecting;
   }, [selecting, activeTabId]);
   useShortcut('Escape', clearSelection, { enabled: selecting });
@@ -144,10 +147,16 @@ export function HomeScreen() {
           count={selectedIds.size}
           hidden={hidden}
           onClear={clearSelection}
-          actions={actionsInMenu ? undefined : <BulkToolbarButtons onAction={openAction} />}
+          actions={
+            actionsInMenu || !anySelected ? undefined : <BulkToolbarButtons onAction={openAction} />
+          }
         />
       ) : (
-        <HomeAppBar onOpenSortFilter={() => setSheetOpen(true)} filtersActive={filterCount > 0} />
+        <HomeAppBar
+          onOpenSortFilter={() => setSheetOpen(true)}
+          onSelect={total > 0 ? () => selectedStore.getState().start() : undefined}
+          filtersActive={filterCount > 0}
+        />
       )}
       <Box sx={{ borderBottom: 1, borderColor: 'divider' }}>
         <Tabs
@@ -218,7 +227,9 @@ export function HomeScreen() {
         ) : null}
       </Box>
       {selecting && actionsInMenu ? (
-        <BulkSpeedDial onAction={openAction} />
+        anySelected ? (
+          <BulkSpeedDial onAction={openAction} />
+        ) : null
       ) : (
         <HomeAddMenu status={active} panelWidth={panelWidth} />
       )}

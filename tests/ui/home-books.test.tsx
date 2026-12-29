@@ -101,6 +101,10 @@ describe('home lists', () => {
 // Loaded when it is first opened: not a wait of the test that goes there.
 beforeAll(() => import('../../src/ui/statistics-screen/statistics-screen'), 30_000);
 
+/** The first book: there is no checkbox before it. */
+const choose = (title: string) =>
+  fireEvent.click(screen.getByRole('link', { name: title }), { ctrlKey: true });
+
 describe('selection bar', () => {
   const books = [
     makeBook(1, { title: 'A', status: BookStatus.read }),
@@ -113,7 +117,7 @@ describe('selection bar', () => {
     load(stores, books);
     await screen.findByText('A');
     expect(screen.queryByTestId('selection-count')).toBeNull();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     expect(screen.getByTestId('selection-count').textContent).toBe('1 selected');
     // Another list: the selected book is no longer visible.
     fireEvent.click(screen.getByRole('tab', { name: 'In progress' }));
@@ -124,7 +128,7 @@ describe('selection bar', () => {
     await waitFor(() => expect(screen.queryByTestId('selection-count')).toBeNull());
     expect([...stores.selected.getState().ids]).toEqual([]);
 
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select C' }));
+    choose('C');
     fireEvent.click(screen.getByRole('button', { name: 'Clear selection' }));
     expect([...stores.selected.getState().ids]).toEqual([]);
   });
@@ -133,7 +137,7 @@ describe('selection bar', () => {
     const { stores, router } = renderRoutes(['/']);
     load(stores, books);
     await screen.findByText('A');
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     await act(() => router.navigate('/statistics'));
     await waitFor(() => expect([...stores.selected.getState().ids]).toEqual([]));
   });
@@ -167,7 +171,7 @@ describe('browser Back while selecting', () => {
 
   it('pops a marker entry when the selection starts; Back clears it and stays on home', async () => {
     const { router, stores } = await setup();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     await waitFor(() => expect(router.state.location.state).toEqual({ bookshelfSelection: true }));
     expect(router.state.location.pathname).toBe('/');
     await act(() => router.navigate(-1));
@@ -188,7 +192,7 @@ describe('browser Back while selecting', () => {
     ],
   ])('clearing with %s steps over the marker so history stays clean', async (_n, clear) => {
     const { router, stores } = await setup();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     await waitFor(() => expect(router.state.location.state).not.toBeNull());
     clear();
     await waitFor(() => expect(router.state.location.state).toBeNull());
@@ -200,7 +204,7 @@ describe('browser Back while selecting', () => {
 
   it('does not push again for further selections, and keeps the marker across tab changes', async () => {
     const { router, stores } = await setup();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     await waitFor(() => expect(router.state.location.state).not.toBeNull());
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select B' }));
     fireEvent.click(screen.getByRole('tab', { name: 'In progress' }));
@@ -214,7 +218,7 @@ describe('browser Back while selecting', () => {
 
   it('a navigation right after Esc is not undone by the pending pop of the marker', async () => {
     const { router } = await setup();
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     await waitFor(() => expect(router.state.location.state).not.toBeNull());
     fireEvent.keyDown(document.body, { key: 'Escape' });
     // Straight away, like Enter on a card: must end on the book, not be popped back.
@@ -233,7 +237,7 @@ describe('browser Back while selecting', () => {
     const { router, stores } = await setup();
     // Select, Esc and open a book in one go: the marker push has been started, the router's
     // location has not caught up with it yet.
-    fireEvent.click(screen.getByRole('checkbox', { name: 'Select A' }));
+    choose('A');
     fireEvent.keyDown(document.body, { key: 'Escape' });
     await act(() => router.navigate('/book/1'));
     await waitFor(() => expect(router.state.location.pathname).toBe('/book/1'));

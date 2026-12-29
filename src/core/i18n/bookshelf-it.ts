@@ -76,6 +76,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_selected_count: 'Selezionati: {}',
   bookshelf_selected_hidden: '(non visibili: {})',
   bookshelf_clear_selection: 'Annulla la selezione',
+  bookshelf_select: 'Seleziona',
   bookshelf_select_book: 'Seleziona {}',
   bookshelf_aria_book_list: 'Libri in questa lista',
   bookshelf_sort_ascending: 'Crescente',

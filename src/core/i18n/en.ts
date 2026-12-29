@@ -261,6 +261,7 @@ export const en = {
   bookshelf_selected_count: '{} selected',
   bookshelf_selected_hidden: '({} not visible)',
   bookshelf_clear_selection: 'Clear selection',
+  bookshelf_select: 'Select',
   bookshelf_select_book: 'Select {}',
   bookshelf_aria_book_list: 'Books in this list',
   bookshelf_sort_ascending: 'Ascending',

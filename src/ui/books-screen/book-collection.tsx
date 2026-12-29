@@ -25,6 +25,7 @@ import { useShallow } from 'zustand/react/shallow';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { DisplayType } from '../../core/constants/enums/display-type';
 import { t } from '../../core/i18n/en';
+import { isSelecting } from '../../logic/cubit/selected-books-cubit';
 import type { Book } from '../../model/book';
 import {
   useAppStores,
@@ -115,7 +116,8 @@ export function BookCollection({
   };
   const allSelected = useSelectedBooks((s) => s.ids);
   const selectedIds = selectable ? allSelected : EMPTY_SET;
-  const selectionActive = selectedIds.size > 0;
+  const selecting = useSelectedBooks(isSelecting);
+  const selectionActive = selectable && selecting;
 
   const containerRef = useRef<HTMLDivElement>(null);
   const width = useElementWidth(containerRef);
@@ -270,8 +272,13 @@ export function BookCollection({
   const onLinkClick = useCallback(
     (event: MouseEvent<HTMLAnchorElement>, book: Book) => {
       if (!selectable || event.button !== 0) return;
-      const selecting = selectedStore.getState().ids.size > 0;
-      if (!selecting && !event.ctrlKey && !event.metaKey && !event.shiftKey) return; // open
+      if (
+        !isSelecting(selectedStore.getState()) &&
+        !event.ctrlKey &&
+        !event.metaKey &&
+        !event.shiftKey
+      )
+        return; // open
       event.preventDefault();
       toggle(book.id!, event.shiftKey);
     },
@@ -388,7 +395,6 @@ export function BookCollection({
                       ratingType={ratingType}
                       sortType={sortTypes[book.status]}
                       selected={selectedIds.has(id)}
-                      selectable={selectable}
                       selectionActive={selectionActive}
                       tabStop={id === tabStopId}
                       selectedTag={selectedTag}

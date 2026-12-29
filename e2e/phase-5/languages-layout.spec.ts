@@ -142,6 +142,9 @@ for (const tag of LANGUAGES) {
       await expect(page.locator('[role=dialog]')).toBeVisible();
     });
     await expectOverlayFits(page, 'add menu', () => page.locator('.MuiFab-root').click());
+    // Select is its second item.
+    await more.click();
+    await page.getByRole('menuitem').nth(1).click();
     await page.locator('[data-testid=book-card] input[type=checkbox]').first().click();
     await page.getByTestId('bulk-speed-dial').locator('button').first().click();
     await expect(page.getByTestId('bulk-delete')).toBeVisible();

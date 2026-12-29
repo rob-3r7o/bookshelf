@@ -55,7 +55,7 @@ async function setup(path = '/') {
 }
 
 const select = (title: string) =>
-  fireEvent.click(screen.getByRole('checkbox', { name: `Select ${title}` }));
+  fireEvent.click(screen.getByRole('link', { name: title }), { ctrlKey: true });
 const stored = async (repo: Repository, title: string) =>
   (await repo.getAllNotDeletedBooks()).find((b) => b.title === title);
 

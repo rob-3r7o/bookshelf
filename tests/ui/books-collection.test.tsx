@@ -326,6 +326,18 @@ describe('selection (selectable collections)', () => {
     expect(screen.getByTestId('where').textContent).toBe('/book/5');
   });
 
+  it('after Select in the menu a plain press chooses, also when none is chosen, until it ends', () => {
+    const { stores } = renderCollection({ books, selectable: true });
+    act(() => stores.selected.getState().start());
+    for (const expected of [[2], [], [2]]) {
+      fireEvent.click(link('Title 2'));
+      expect(selectedIds(stores)).toEqual(expected);
+    }
+    act(() => stores.selected.getState().deselectMany([2])); // what a bulk action does at its end
+    fireEvent.click(link('Title 2'));
+    expect(screen.getByTestId('where').textContent).toBe('/book/2');
+  });
+
   it('selects a range in view order with Shift+click', () => {
     const { stores } = renderCollection({ books, selectable: true });
     fireEvent.click(link('Title 2'), { ctrlKey: true });
@@ -335,8 +347,11 @@ describe('selection (selectable collections)', () => {
     expect(selectedIds(stores)).toEqual([1, 2, 3, 4, 5]);
   });
 
-  it('has a labelled checkbox per card that toggles, with Shift for ranges', () => {
+  it('has a checkbox per card only while books are chosen; it toggles, with Shift for ranges', () => {
     const { stores } = renderCollection({ books, selectable: true });
+    expect(screen.queryAllByRole('checkbox')).toHaveLength(0);
+    act(() => stores.selected.getState().start());
+    expect(screen.getAllByRole('checkbox')).toHaveLength(6);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Title 3' }));
     expect(selectedIds(stores)).toEqual([3]);
     fireEvent.click(screen.getByRole('checkbox', { name: 'Select Title 5' }), { shiftKey: true });

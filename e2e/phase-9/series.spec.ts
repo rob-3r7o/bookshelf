@@ -1,6 +1,7 @@
 // P9-3: a series from the form, its page, the list of all series, and the bulk change.
 import { expect, test, type Page } from '../fixtures';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
+import { startSelecting } from '../helpers/select';
 
 const saga = (id: number, title: string, status: number, n: number): BookSpec => ({
   id,
@@ -70,6 +71,7 @@ for (const viewport of [
 
     test('several books get one at once', async ({ page }) => {
       await page.goto('/?list=for-later');
+      await startSelecting(page);
       for (const title of ['Paper Tides', 'Small Hours'])
         await page.getByRole('checkbox', { name: `Select ${title}` }).click();
       const action = page.getByTestId('bulk-series');
@@ -116,6 +118,7 @@ for (const [width, height] of [
     await page.setViewportSize({ width, height });
     await restoreLibrary(page, BOOKS);
     await page.goto('/?list=for-later');
+    await startSelecting(page);
     await page.getByRole('checkbox', { name: 'Select Paper Tides' }).click();
     await expect(page.getByTestId('bulk-speed-dial')).toHaveCount(0);
     for (const action of ['format', 'publisher', 'author', 'series', 'delete']) {

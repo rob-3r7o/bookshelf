@@ -75,6 +75,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_selected_count: 'Sélection\u00a0: {}',
   bookshelf_selected_hidden: '(masqués\u00a0: {})',
   bookshelf_clear_selection: 'Tout désélectionner',
+  bookshelf_select: 'Sélectionner',
   bookshelf_select_book: 'Sélectionner {}',
   bookshelf_aria_book_list: 'Livres de cette liste',
   bookshelf_sort_ascending: 'Croissant',

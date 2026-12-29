@@ -1,5 +1,5 @@
 // "In selection mode Back clears the selection first" (plans/phase-2.md contract 10), for the
-// browser's Back button too. When the selection goes from empty to non-empty, one history entry
+// browser's Back button too. When choosing starts (the menu's Select, or the first book), one history entry
 // with a marker is pushed on top of the current one (same URL). Back then lands on the entry
 // below, which has no marker: the selection is cleared and the page stays. Clearing the
 // selection by Esc, the X button or an action steps back over the marker, so history stays
