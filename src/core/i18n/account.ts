@@ -36,6 +36,8 @@ export const account = {
   bookshelf_account_sign_out: 'Sign out',
   bookshelf_account_sign_out_all: 'Sign out on all devices',
   bookshelf_account_signed_out: 'You are signed out. Your books are still on this device.',
+  bookshelf_account_signed_out_here:
+    'You are signed out on this device, but your other devices were not: your sign-in here had already ended. Sign in again to sign them out.',
   bookshelf_account_signed_out_all:
     'You are signed out on all devices. Your books are still on this device.',
   bookshelf_account_sign_out_other:

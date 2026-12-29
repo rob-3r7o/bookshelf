@@ -845,6 +845,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_account_sign_out: 'Cerrar sesión',
   bookshelf_account_sign_out_all: 'Cerrar sesión en todos los dispositivos',
   bookshelf_account_signed_out: 'Has cerrado sesión. Tus libros siguen en este dispositivo.',
+  bookshelf_account_signed_out_here:
+    'Has cerrado sesión en este dispositivo, pero no en los demás: aquí la sesión ya había terminado. Vuelve a iniciar sesión para cerrarla en ellos.',
   bookshelf_account_signed_out_all:
     'Has cerrado sesión en todos los dispositivos. Tus libros siguen en este dispositivo.',
   bookshelf_account_sign_out_other:

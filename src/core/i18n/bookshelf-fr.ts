@@ -856,6 +856,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_sign_out: 'Se déconnecter',
   bookshelf_account_sign_out_all: 'Se déconnecter de tous les appareils',
   bookshelf_account_signed_out: 'Vous êtes déconnecté. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_signed_out_here:
+    "Vous êtes déconnecté sur cet appareil, mais pas sur les autres : la connexion d'ici avait déjà pris fin. Reconnectez-vous pour les déconnecter.",
   bookshelf_account_signed_out_all:
     'Vous êtes déconnecté de tous les appareils. Vos livres sont toujours sur cet appareil.',
   bookshelf_account_sign_out_other:

@@ -99,13 +99,17 @@ export async function confirmSignIn(
 const isAnotherAccount = (answer: Answer | null) =>
   answer?.status === 409 && answer.body.error === 'another-account';
 
-/** `accountId`: the one the reader was shown; the server signs no other out. */
+/**
+ * `accountId`: the one the reader was shown; the server signs no other out. `here-only`: asked for
+ * all devices when this one was signed out already, so the others are still signed in.
+ */
 export async function signOut(
   accountId: string,
   everywhere: boolean,
-): Promise<{ kind: 'ok' } | { kind: 'another-account' } | Unavailable> {
+): Promise<{ kind: 'ok' } | { kind: 'here-only' } | { kind: 'another-account' } | Unavailable> {
   const answer = await ask('sign-out', { accountId, ...(everywhere && { everywhere }) });
   if (isAnotherAccount(answer)) return { kind: 'another-account' };
+  if (everywhere && answer?.status === 401) return { kind: 'here-only' };
   return answer?.status === 200 && answer.body.accountId === null ? { kind: 'ok' } : UNAVAILABLE;
 }
 

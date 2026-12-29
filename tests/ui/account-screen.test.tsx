@@ -274,8 +274,15 @@ describe('a newer sign-in in another tab', () => {
 });
 
 describe('back from Google in the same browser', () => {
+  it('takes the whole address from the note, dots and all', async () => {
+    cookies = `${WHO_COOKIE}=a1.K7QF.ann.b.smith%40example.co.uk`;
+    server.session = [[200, { accountId: 'a1' }]];
+    show();
+    await screen.findByText('Google account: ann.b.smith@example.co.uk');
+  });
+
   it('takes no address from the note of another account', async () => {
-    cookies = `${WHO_COOKIE}=a9.eve%40example.com`;
+    cookies = `${WHO_COOKIE}=a9.K7QF.eve%40example.com`;
     server.session = [[200, { accountId: 'a1' }]];
     show();
     await waitFor(() => expect(stored(ACCOUNT_KEY)).toEqual({ accountId: 'a1', email: null }));
@@ -284,7 +291,7 @@ describe('back from Google in the same browser', () => {
 
   it('keeps who it is on the device and deletes the note', async () => {
     waiting();
-    cookies = `other=1; ${WHO_COOKIE}=a1.ann%40example.com`;
+    cookies = `other=1; ${WHO_COOKIE}=a1.K7QF.ann%40example.com`;
     server.session = [[200, { accountId: 'a1' }]];
     show();
     expect(heading().textContent).toBe('Checking whether you are signed in…');
@@ -295,7 +302,7 @@ describe('back from Google in the same browser', () => {
   });
 
   it('keeps the note while the server does not answer', async () => {
-    cookies = `${WHO_COOKIE}=a1.ann%40example.com`;
+    cookies = `${WHO_COOKIE}=a1.K7QF.ann%40example.com`;
     server.session = ['offline', [200, { accountId: 'a1' }]];
     // Without the second run of StrictMode, which would take the second answer.
     render(
@@ -368,6 +375,16 @@ describe('signed in', () => {
     expect(stored(ACCOUNT_KEY)).toEqual({ accountId: 'a2', email: null });
   });
 
+  it('does not claim the other devices when this one was signed out already', async () => {
+    signedIn();
+    server['sign-out'] = [[401, { error: 'signed-out' }]];
+    show();
+    await press('Sign out on all devices');
+    expect(note().textContent).toMatch(/your other devices were not/);
+    expect(button('Sign in with Google')).toBeTruthy();
+    expect(stored(ACCOUNT_KEY)).toBeNull();
+  });
+
   it('stays signed in when signing out fails', async () => {
     signedIn();
     server['sign-out'] = [[503, { error: 'unavailable' }]];
@@ -435,7 +452,7 @@ describe('the heading of each view', () => {
   });
 
   it('has them while the session is checked after the return', () => {
-    cookies = `${WHO_COOKIE}=a1.ann%40example.com`;
+    cookies = `${WHO_COOKIE}=a1.K7QF.ann%40example.com`;
     vi.stubGlobal('fetch', () => new Promise(() => {}));
     show();
     expect(heading().textContent).toBe('Checking whether you are signed in…');

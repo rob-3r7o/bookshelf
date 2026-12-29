@@ -56,15 +56,17 @@ export function readPending(now = Date.now()): PendingSignIn | null {
 
 export const keepPending = (pending: PendingSignIn | null) => write(PENDING_KEY, pending);
 
-/** Who the server says has just signed in in this browser, as `<account number>.<address>`. */
+/**
+ * Who the server says has just signed in in this browser, as
+ * `<account number>.<mark of the sign-in>.<address>`; only the address has dots of its own.
+ */
 export function readWho(): { accountId: string; email: string } | null {
   const found = document.cookie.split('; ').find((part) => part.startsWith(`${WHO_COOKIE}=`));
-  const value = found?.slice(WHO_COOKIE.length + 1) ?? '';
-  const dot = value.indexOf('.');
-  if (dot < 1) return null;
+  const [accountId, , ...address] = found?.slice(WHO_COOKIE.length + 1).split('.') ?? [];
+  if (!accountId || address.length === 0) return null;
   try {
-    const email = decodeURIComponent(value.slice(dot + 1));
-    return email === '' ? null : { accountId: value.slice(0, dot), email };
+    const email = decodeURIComponent(address.join('.'));
+    return email === '' ? null : { accountId, email };
   } catch {
     return null;
   }

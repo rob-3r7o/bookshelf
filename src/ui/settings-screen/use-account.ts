@@ -217,12 +217,16 @@ export function useAccount(go: (address: string) => void) {
       if (!kept) return;
       const answer = await api.signOut(kept.accountId, everywhere);
       if (answer.kind === 'another-account') return notTheirs('bookshelf_account_sign_out_other');
-      if (answer.kind !== 'ok') return setNotice(UNAVAILABLE);
+      if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
       keep(null);
-      end({
-        key: everywhere ? 'bookshelf_account_signed_out_all' : 'bookshelf_account_signed_out',
-        severity: 'success',
-      });
+      end(
+        answer.kind === 'here-only'
+          ? { key: 'bookshelf_account_signed_out_here', severity: 'warning' }
+          : {
+              key: everywhere ? 'bookshelf_account_signed_out_all' : 'bookshelf_account_signed_out',
+              severity: 'success',
+            },
+      );
     });
 
   const remove = () =>

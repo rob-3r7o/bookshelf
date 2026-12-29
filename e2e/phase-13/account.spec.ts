@@ -72,7 +72,7 @@ async function serve(
         server.account = 'a1';
         server.old = false;
         // As the server's answer would set it; written by the page, which all engines can do.
-        const note = `__Host-bookshelf-who=a1.${encodeURIComponent(EMAIL)}; Path=/; Secure`;
+        const note = `__Host-bookshelf-who=a1.K7QF.${encodeURIComponent(EMAIL)}; Path=/; Secure`;
         return route.fulfill({
           contentType: 'text/html',
           body: `<script>document.cookie = ${JSON.stringify(note)};

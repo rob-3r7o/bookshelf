@@ -839,6 +839,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_account_sign_out_all: 'Esci da tutti i dispositivi',
   bookshelf_account_signed_out:
     "Sei uscito dall'account. I tuoi libri sono ancora su questo dispositivo.",
+  bookshelf_account_signed_out_here:
+    "Sei uscito dall'account su questo dispositivo, ma non sugli altri: qui l'accesso era già terminato. Accedi di nuovo per farli uscire.",
   bookshelf_account_signed_out_all:
     'Sei uscito da tutti i dispositivi. I tuoi libri sono ancora su questo dispositivo.',
   bookshelf_account_sign_out_other:

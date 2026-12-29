@@ -869,6 +869,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_account_sign_out: 'Abmelden',
   bookshelf_account_sign_out_all: 'Auf allen Geräten abmelden',
   bookshelf_account_signed_out: 'Du bist abgemeldet. Deine Bücher sind noch auf diesem Gerät.',
+  bookshelf_account_signed_out_here:
+    'Auf diesem Gerät bist du abgemeldet, auf deinen anderen Geräten aber nicht: Die Anmeldung hier war bereits beendet. Melde dich erneut an, um sie abzumelden.',
   bookshelf_account_signed_out_all:
     'Du bist auf allen Geräten abgemeldet. Deine Bücher sind noch auf diesem Gerät.',
   bookshelf_account_sign_out_other:
