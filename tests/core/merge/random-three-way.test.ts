@@ -1,4 +1,4 @@
-// Two devices change the same book at random, and are merged with the version both came from, or
+// Two or three devices change the same book at random, and are merged with the version both came from, or
 // without it: the result is the same on both, and nothing that was written is lost. What must be
 // there is counted here on its own, not with the code of the merge.
 import { expect, it } from 'vitest';
@@ -13,7 +13,7 @@ const READ = ['1-', '1-5', '1-6', '3-', '3-3', '-5'];
 const NOTES = [null, 'x', 'y', 'z', 'w'];
 
 /** One thing a reader does. */
-function step(r: Random, b: Book): Book {
+function step(r: Random, b: Book, onlyReads: boolean): Book {
   const without = <T>(list: readonly T[]) => {
     const at = r.below(list.length);
     return list.filter((_, i) => i !== at);
@@ -22,42 +22,47 @@ function step(r: Random, b: Book): Book {
   const today = last ? Number(last.day.slice(8)) + r.below(2) : 1 + r.below(3);
   const version = b.versions.length > 0 ? r.pick(b.versions) : null;
   const changed = day(1 + r.below(6));
-  const done = r.pick([
-    () => b.copyWith({ notes: r.pick(NOTES) }),
-    () => b.copyWith({ notes: r.pick(NOTES) }),
-    () => (version ? showVersion(b, version, changed) : b),
-    () => (version ? showVersion(b, version, changed) : b),
-    () => (version ? withoutVersion(b, version) : b),
-    () => b.copyWith({ series: r.pick(['S', 'T']), seriesNumber: r.pick([null, 1, 2]) }),
-    () => b.copyWith({ series: null, seriesNumber: null }),
-    () => b.copyWith({ favourite: !b.favourite }),
-    () => b.copyWith({ deleted: !b.deleted }),
-    () => b.copyWith({ tags: [...b.tagList, r.pick(['a', 'b'])].join(TAG_SEPARATOR) }),
-    () => b.copyWith({ tags: without(b.tagList).join(TAG_SEPARATOR) || null }),
-    () => b.copyWith({ readings: readings2(b.readings, r.pick(READ)) }),
-    () => b.copyWith({ readings: without(b.readings) }),
-    () =>
-      b.copyWith({
-        quotes: [
-          ...b.quotes,
-          quote(r.pick(['p', 'q']), r.pick([null, 1]), `2026-01-0${1 + r.below(3)}`),
-        ],
-      }),
-    () => b.copyWith({ quotes: without(b.quotes) }),
-    () =>
-      b.copyWith({
-        progress: [...b.progress, ...progress(`${today}:${r.pick(['10', '20', '30', 'end'])}`)],
-      }),
-    () => b.copyWith({ progress: without(b.progress) }),
-  ])();
+  const read = () =>
+    b.copyWith({
+      progress: [...b.progress, ...progress(`${today}:${r.pick(['10', '20', '30', 'end'])}`)],
+    });
+  const done = onlyReads
+    ? read()
+    : r.pick([
+        () => b.copyWith({ notes: r.pick(NOTES) }),
+        () => b.copyWith({ notes: r.pick(NOTES) }),
+        () => (version ? showVersion(b, version, changed) : b),
+        () => (version ? showVersion(b, version, changed) : b),
+        () => (version ? withoutVersion(b, version) : b),
+        () => b.copyWith({ series: r.pick(['S', 'T']), seriesNumber: r.pick([null, 1, 2]) }),
+        () => b.copyWith({ series: null, seriesNumber: null }),
+        () => b.copyWith({ favourite: !b.favourite }),
+        () => b.copyWith({ deleted: !b.deleted }),
+        () => b.copyWith({ tags: [...b.tagList, r.pick(['a', 'b'])].join(TAG_SEPARATOR) }),
+        () => b.copyWith({ tags: without(b.tagList).join(TAG_SEPARATOR) || null }),
+        () => b.copyWith({ readings: readings2(b.readings, r.pick(READ)) }),
+        () => b.copyWith({ readings: without(b.readings) }),
+        () =>
+          b.copyWith({
+            quotes: [
+              ...b.quotes,
+              quote(r.pick(['p', 'q']), r.pick([null, 1]), `2026-01-0${1 + r.below(3)}`),
+            ],
+          }),
+        () => b.copyWith({ quotes: without(b.quotes) }),
+        read,
+        () => b.copyWith({ progress: without(b.progress) }),
+      ])();
   return r.chance(0.7) ? done.copyWith({ dateModified: changed }) : done;
 }
 // In the order in which the database gives them.
 const readings2 = (own: readonly Reading[], text: string) =>
   sortReadings([...own, ...readings(text)]);
 const steps = (r: Random, b: Book, most: number): Book => {
+  // Sometimes only marks of progress: several on a day, on each side of an end, are rare otherwise.
+  const onlyReads = r.chance(0.3);
   let out = b;
-  for (let n = r.below(most + 1); n > 0; n--) out = step(r, out);
+  for (let n = r.below(most + 1); n > 0; n--) out = step(r, out, onlyReads);
   return out;
 };
 
@@ -116,7 +121,15 @@ function withoutBase(a: Book, b: Book, where: string) {
   for (const side of [a, b]) {
     expect(mergeBook(result, side), `${where} again`).toBeNull();
     expect(hasEach(result.readings, side.readings), `${where} readings`).toBe(true);
-    expect(isPart(progressText(result.progress), progressText(side.progress)), where).toBe(true);
+    // In the order of the side, but for the days on which a mark can be before or after an end.
+    const clear = (list: readonly ProgressEntry[]) =>
+      progressText(list.filter((e) => !endDays(result).has(e.day)));
+    expect(isPart(clear(result.progress), clear(side.progress)), where).toBe(true);
+    for (const entry of new Set(progressText(side.progress)))
+      expect(
+        count(progressText(result.progress), entry),
+        `${where} ${entry}`,
+      ).toBeGreaterThanOrEqual(count(progressText(side.progress), entry));
     expectOldMarksBefore(result, side, where);
     for (const note of notesOf(side)) expect([...notesOf(result)], where).toContain(note);
     for (const { day: on, ...rest } of side.progress) {
@@ -163,7 +176,16 @@ function withBase(base: Book, a: Book, b: Book, where: string) {
         number,
       ];
       const kept = Math.min(n, x, y) + Math.max(x - n, y - n, 0);
-      expect(count(list(result), entry), `${where} ${entry} ${n} ${x} ${y}`).toBe(kept);
+      const found = count(list(result), entry);
+      const what = `${where} ${entry} ${n} ${x} ${y}`;
+      const on = entry.split('|')[0]!;
+      const thatDay = (side: Book) => side.progress.filter((e) => e.day === on).length;
+      // Two orders of one day can contradict each other: then a mark is two. (The app writes one a
+      // day.) And of equal ones each side can have removed another one: then both are gone.
+      const most = [a, b].every((side) => thatDay(side) > 1) ? x + y : kept;
+      const least = thatDay(base) > 1 && n > 1 ? Math.min(kept, Math.max(0, x + y - n)) : kept;
+      expect(found, what).toBeGreaterThanOrEqual(least);
+      expect(found, what).toBeLessThanOrEqual(most);
     }
   // A reading that both still have, or that one side added.
   const entries = (side: Book) => side.readings.map((x) => x.toString());
@@ -194,13 +216,54 @@ function expectOldMarksBefore(result: Book, side: Book, where: string) {
   if (end < 0) return;
   const until = result.progress[end]!.day;
   const after = progressText(result.progress.slice(end));
-  expect(
-    isPart(
-      progressText(result.progress.slice(0, end)),
-      progressText(side.progress.filter((e) => e.day <= until)).filter((e) => !after.includes(e)),
-    ),
-    `${where} marks before the end`,
-  ).toBe(true);
+  const before = progressText(result.progress.slice(0, end));
+  for (const entry of progressText(side.progress.filter((e) => e.day <= until)))
+    if (!after.includes(entry)) expect(before, `${where} before the end`).toContain(entry);
+}
+
+const endDays = (b: Book) => new Set(b.progress.filter((e) => e.unit === 'end').map((e) => e.day));
+/** The marks that come after an end of their own day. */
+const afterEnd = (b: Book) => {
+  const passed = new Set<string>();
+  return progressText(
+    b.progress.filter((e) => {
+      if (e.unit === 'end') passed.add(e.day);
+      return e.unit !== 'end' && passed.has(e.day);
+    }),
+  );
+};
+/** A mark comes after an end of its day only if somebody wrote it after one. */
+function expectNoneTakenAlong(result: Book, written: readonly Book[], where: string) {
+  const known = new Set(written.flatMap(afterEnd));
+  for (const entry of afterEnd(result))
+    expect(known.has(entry), `${where} ${entry} after an end`).toBe(true);
+}
+
+/** A copy at one place that three devices bring their changes to, one of them twice. */
+function threeDevices(r: Random, base: Book, where: string) {
+  const [a, b, c] = [steps(r, base, 4), steps(r, base, 4), steps(r, base, 4)];
+  const both = merged(b, a, base);
+  const all = merged(c, both, base);
+  const later = steps(r, a, 3);
+  const end = merged(later, all, a);
+  expect(content(merged(all, later, a)), `${where} other way round`).toEqual(content(end));
+  for (const result of [both, all, end]) {
+    expectRunsInOrder(result, where);
+    expectNoneTakenAlong(result, [a, b, c, later], where);
+  }
+  // What one device alone wrote is there for the others.
+  for (const side of [a, b, c])
+    for (const entry of new Set(progressText(side.progress)))
+      if (!progressText(base.progress).includes(entry))
+        expect(progressText(all.progress), `${where} ${entry}`).toContain(entry);
+  for (const note of [a, b, c].flatMap((x) => [...notesOf(x)]))
+    if (!notesOf(base).has(note)) expect([...notesOf(all)], `${where} note`).toContain(note);
+  // And without a common version, one after the other. A later date alone is not written then, so
+  // the next rounds can still change which text is shown and the date of the other one. It settles.
+  const round = (from: Book) => [a, b, c].reduce((book, side) => merged(book, side), from);
+  const joined = round(round(round(a)));
+  expectNoneTakenAlong(joined, [a, b, c], where);
+  for (const side of [a, b, c]) expect(mergeBook(joined, side), `${where} settles`).toBeNull();
 }
 
 /** No mark is later than the end of its reading, or earlier than the end of the one before. */
@@ -231,6 +294,8 @@ it('gives the same on both devices and loses nothing', () => {
     const [a, b] = [steps(r, base, 4), steps(r, base, 4)];
     withoutBase(a, b, where);
     withBase(base, a, b, where);
+    for (const from of [undefined, base]) expectNoneTakenAlong(merged(a, b, from), [a, b], where);
+    threeDevices(r, base, where);
     expectRunsInOrder(merged(a, b), where);
     expectRunsInOrder(merged(a, b, base), where);
   }

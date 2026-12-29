@@ -2,16 +2,19 @@
 // rereading, long histories (plans/codex/out/P13-2-review1.md, points 2, 3 and 7).
 import { describe, expect, it } from 'vitest';
 import {
+  coversAll,
   joinLists,
   joinProgress,
+  type Kind,
   QUOTES,
   READINGS,
   TAGS,
 } from '../../../src/core/helpers/merge/join-lists';
+import { DartDateTime } from '../../../src/model/dart-date-time';
 import { Reading } from '../../../src/model/reading';
 import { ReadingTime } from '../../../src/model/reading-time';
 import type { ProgressEntry } from '../../../src/model/progress-entry';
-import { progress, progressTexts, quote, readings } from './books';
+import { hasEach, progress, progressTexts, quote, random, readings } from './books';
 
 const times = (text: string, n: number): string[] => Array<string>(n).fill(text);
 const lasted = (reading: Reading | undefined, ms: number) =>
@@ -87,6 +90,91 @@ describe('readings', () => {
   });
 });
 
+it('finds out whether one list says all that another says, as trying everything does', () => {
+  const r = random(7);
+  let covered = 0;
+  for (let n = 0; n < 5000; n++) {
+    const some = (most: number) =>
+      Array.from({ length: r.below(most + 1) }, () => {
+        const reading = readings(r.pick(['1-', '1-5', '1-6', '-5', '2-5', '2-']))[0]!;
+        return r.chance(0.3) ? lasted(reading, r.pick([7, 8])) : reading;
+      });
+    const [whole, parts] = [some(6), some(5)];
+    const wanted = hasEach(whole, parts);
+    if (wanted && parts.length > 1) covered++;
+    expect(
+      coversAll(READINGS, whole, parts),
+      `${texts(whole).join()} / ${texts(parts).join()}`,
+    ).toBe(wanted);
+  }
+  expect(covered).toBeGreaterThan(200);
+});
+
+describe('very long lists', { timeout: 20_000 }, () => {
+  const N = 10_000;
+  const many = <T>(entry: (i: number) => T) => Array.from({ length: N }, (_, i) => entry(i));
+  const [open, done] = [readings('1-')[0]!, readings('1-5')[0]!];
+  /** Joined both ways and once more with each side, in time that grows with the length only. */
+  function join<T>(kind: Kind<T>, a: readonly T[], b: readonly T[]) {
+    const started = performance.now();
+    const joined = joinLists(kind, a, b);
+    const other = joinLists(kind, b, a);
+    for (const side of [a, b]) expect(joinLists(kind, joined, side)).toBe(joined);
+    joinLists(kind, a, b, []);
+    joinLists(kind, a, b, a.slice(1));
+    expect(performance.now() - started).toBeLessThan(5000);
+    const sorted = (list: readonly T[]) => list.map(kind.key).sort();
+    expect(sorted(other)).toEqual(sorted(joined));
+    return joined;
+  }
+
+  it('of equal readings are joined one to one', () => {
+    expect(
+      join(
+        READINGS,
+        many(() => open),
+        many(() => done),
+      ),
+    ).toHaveLength(N);
+    // None covers the other: each pair says more than its two parts.
+    const timed = many(() => lasted(open, 7));
+    const joined = join(
+      READINGS,
+      timed,
+      many(() => done),
+    );
+    expect(joined).toHaveLength(N);
+    expect(new Set(texts(joined))).toEqual(new Set([lasted(done, 7).toString()]));
+  });
+
+  it('of readings that could all be each other lose nothing', () => {
+    const a = many((i) => lasted(open, i + 1));
+    const b = many((i) => new Reading(open.startDate, DartDateTime.local(2026, 1, 1 + i)));
+    const joined = join(READINGS, a, b);
+    const [started, finished] = [new Set<string>(), new Set<string>()];
+    for (const r of joined) {
+      if (r.customReadingTime)
+        started.add(lasted(open, r.customReadingTime.milliSeconds).toString());
+      if (r.finishDate) finished.add(new Reading(r.startDate, r.finishDate).toString());
+    }
+    expect(texts(a).every((text) => started.has(text))).toBe(true);
+    expect(texts(b).every((text) => finished.has(text))).toBe(true);
+  });
+
+  it('of one quote on many pages lose nothing', () => {
+    const a = many((i) => quote('Q', i + 1));
+    const b = many((i) => quote('Q', null, `2026-01-01T10:00:${String(i).padStart(5, '0')}Z`));
+    const pages = join(QUOTES, a, b).map(({ page }) => page);
+    expect(new Set(pages.filter((page) => page !== null)).size).toBe(N);
+    expect(pages.length).toBeGreaterThanOrEqual(N);
+    join(
+      QUOTES,
+      a,
+      a.map((q, i) => ({ ...q, added: b[i]!.added })),
+    );
+  });
+});
+
 it('the same quote keeps its earliest date, whichever side has it', () => {
   const [a, b] = [quote('Q', 1, '2026-01-05'), quote('Q', 1, '2026-01-02')];
   expect(joinLists(QUOTES, [a], [b])).toEqual([b]);
@@ -97,7 +185,11 @@ it('the same quote keeps its earliest date, whichever side has it', () => {
 });
 
 describe('progress', () => {
-  function join(a: readonly ProgressEntry[], b: readonly ProgressEntry[], base?: ProgressEntry[]) {
+  function join(
+    a: readonly ProgressEntry[],
+    b: readonly ProgressEntry[],
+    base?: readonly ProgressEntry[],
+  ) {
     const joined = joinProgress(a, b, base);
     expect(progressTexts({ progress: joinProgress(b, a, base) })).toEqual(
       progressTexts({ progress: joined }),
@@ -117,6 +209,38 @@ describe('progress', () => {
     expect(
       join(progress('1:10', '4:end', '4:5', '9:end', '9:7'), progress('1:10', '3:90', '7:60')),
     ).toEqual(['1:10', '3:90', '4:end', '4:5', '7:60', '9:end', '9:7']);
+  });
+
+  it('one mark that is after the end does not take the others along', () => {
+    // A third device: one has begun again, two others have read on in the reading before.
+    const again = progress('1:10', '2:end', '2:5');
+    const readOn = progress('1:10', '2:5', '2:100');
+    const wanted = ['1:10', '2:100', '2:end', '2:5'];
+    expect(join(again, readOn)).toEqual(wanted);
+    expect(join(again, readOn, progress('1:10'))).toEqual(wanted);
+    expect(join(progress(...wanted), [...readOn])).toEqual(wanted);
+    // Of two equal ones only as many as the other side has there.
+    expect(join(progress('2:end', '2:5'), progress('2:5', '2:100', '2:5'))).toEqual([
+      '2:5',
+      '2:100',
+      '2:end',
+      '2:5',
+    ]);
+  });
+
+  it('an end that both still have is not taken for a new one', () => {
+    const base = progress('2:30', '2:end', '2:30');
+    expect(
+      join(progress('2:end', '2:30', '2:30'), [...base, ...progress('2:20', '2:end')], base).filter(
+        (text) => text === '2:end',
+      ),
+    ).toHaveLength(2);
+  });
+
+  it('any number of ends', () => {
+    const ends = (n: number) => long(n, () => 0, n).map((e) => ({ ...e, unit: 'end' as const }));
+    const [a, b] = [ends(150_000), [...ends(150_001), ...progress('1:5')]];
+    expect(joinProgress([...a, ...progress('1:7')], b)).toHaveLength(150_003);
   });
 
   it('a mark that the other side has after its end is that one, not a second', () => {
