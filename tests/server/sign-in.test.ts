@@ -173,6 +173,28 @@ describe('in one browser', () => {
     expect(await other.account()).not.toBeNull();
   });
 
+  test('deleting the account: soon after signing in, on every device, and for good', async () => {
+    const [one, two] = [new Browser(), new Browser()];
+    const signIn = async (browser: Browser) => {
+      claims = { sub: '1001', email: 'ann@example.com', email_verified: true };
+      await browser.send((await browser.start()).back);
+    };
+    expect((await one.post('/api/auth/delete-account')).status).toBe(401);
+    await signIn(two);
+    const before = await two.account();
+    now += 11 * 60_000;
+    expect((await two.post('/api/auth/delete-account')).status).toBe(403);
+    expect(await two.account()).toBe(before);
+    await signIn(one);
+    expect(await one.account()).toBe(before);
+    expect((await one.post('/api/auth/delete-account')).status).toBe(200);
+    expect(await one.account()).toBeNull();
+    expect(await two.account()).toBeNull();
+    expect(db.prepare('SELECT * FROM accounts').all()).toEqual([]);
+    await signIn(one);
+    expect(await one.account()).not.toBe(before);
+  });
+
   test('a session lasts 400 days from its last use', async () => {
     const browser = new Browser();
     await browser.send((await browser.start()).back);

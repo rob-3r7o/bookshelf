@@ -3,6 +3,7 @@ import {
   ATTEMPT_MS,
   CODE_MS,
   CODE_TRIES,
+  DELETE_WITHIN_MS,
   MAX_ATTEMPTS_PER_ADDRESS,
   MAX_WAITING_ATTEMPTS,
   RENEW_AFTER_MS,
@@ -188,6 +189,21 @@ export class DirectoryCore {
         this.now(),
       );
     this.sql('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
+  }
+
+  /** Who signs in again later gets a new number: nothing of the old account can come back to it. */
+  deleteAccount(tokenHash: string): 'deleted' | 'signed-out' | 'sign-in-again' {
+    const now = this.now();
+    const row = this.sql(
+      'SELECT account_id, created FROM sessions WHERE token_hash = ? AND expires > ?',
+      tokenHash,
+      now,
+    )[0];
+    if (!row) return 'signed-out';
+    if (Number(row.created) < now - DELETE_WITHIN_MS) return 'sign-in-again';
+    this.sql('DELETE FROM sessions WHERE account_id = ?', String(row.account_id));
+    this.sql('DELETE FROM accounts WHERE id = ?', String(row.account_id));
+    return 'deleted';
   }
 
   /** What has run out goes, the email address of an unfinished sign-in with it. */

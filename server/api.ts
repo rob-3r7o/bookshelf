@@ -117,6 +117,7 @@ export async function answer(
       'POST /api/auth/code': code,
       'POST /api/auth/confirm': confirm,
       'POST /api/auth/sign-out': signOut,
+      'POST /api/auth/delete-account': deleteAccount,
     }[route];
     if (!action) return json(404, { error: 'not-found' });
     // Only the app itself may change anything.
@@ -289,4 +290,13 @@ async function signOut(request: Request, { directory }: Site, body: Record<strin
     cookie(SESSION, '', 0),
     cookie(WHO, '', 0, 'SameSite=Strict'),
   ]);
+}
+
+async function deleteAccount(request: Request, { directory }: Site) {
+  const token = cookieOf(request, SESSION);
+  const answer = token === null ? 'signed-out' : await directory.deleteAccount(await hash(token));
+  if (answer === 'sign-in-again') return json(403, { error: answer });
+  const gone = [cookie(SESSION, '', 0), cookie(WHO, '', 0, 'SameSite=Strict')];
+  if (answer === 'signed-out') return json(401, { error: answer }, gone);
+  return json(200, { accountId: null }, gone);
 }

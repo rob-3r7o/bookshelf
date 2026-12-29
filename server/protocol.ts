@@ -43,6 +43,8 @@ export interface DirectoryApi {
   ): Promise<{ accountId: string } | 'full' | 'over'>;
   session(tokenHash: string): Promise<{ accountId: string; renewed: boolean } | null>;
   signOut(tokenHash: string, everywhere: boolean): Promise<void>;
+  /** Only soon after signing in: an open device alone is not enough to delete everything. */
+  deleteAccount(tokenHash: string): Promise<'deleted' | 'signed-out' | 'sign-in-again'>;
 }
 
 export const ATTEMPT_MS = 10 * 60_000;
@@ -51,6 +53,7 @@ export const CODE_TRIES = 5;
 export const SESSION_MS = 400 * 86_400_000;
 /** A session in use gets its 400 days anew, but is not written at every request. */
 export const RENEW_AFTER_MS = 7 * 86_400_000;
+export const DELETE_WITHIN_MS = 10 * 60_000;
 export const MAX_ACCOUNTS = 200;
 export const MAX_WAITING_ATTEMPTS = 500;
 export const MAX_ATTEMPTS_PER_ADDRESS = 20;
