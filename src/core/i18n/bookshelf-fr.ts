@@ -1094,6 +1094,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_replaced_only: 'La bibliothèque en ligne a été remplacée sur un autre appareil',
   bookshelf_sync_replaced_only_how:
     "Elle prend la place de celle d'ici. Il n'y a ici aucune modification non envoyée.",
+  bookshelf_sync_replaces_copy:
+    "La bibliothèque d'ici est d'abord enregistrée comme copie de sécurité. Elle remplace une copie de sécurité précédente.",
   bookshelf_sync_unsent_add: 'La prendre et ajouter mes modifications',
   bookshelf_sync_unsent_add_how:
     "Ce qui a été ajouté ou modifié ici depuis la dernière synchronisation y est ajouté. Ce qui a été supprimé ici n'y est pas supprimé.",

@@ -5,6 +5,7 @@ import { useStore, type StoreApi } from 'zustand';
 import { syncStoreOf, type SyncStoreState } from '../../logic/sync/sync-store';
 import { formatDateTime } from '../../core/i18n/dates';
 import { t } from '../../core/i18n/en';
+import { ts } from '../../core/i18n/sync';
 import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy } from '../../resources/safety-copy';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
@@ -22,7 +23,7 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   const lib = useAppLibrary();
   const state = useStore(store);
   const job = useLibraryJobs((s) => s.job);
-  const [copyAt, setCopyAt] = useState<number | null>(null);
+  const [copyAt, setCopyAt] = useState<number | null | undefined>(undefined);
   const { running } = state;
 
   useEffect(() => store.getState().follow(accountId), [store, accountId]);
@@ -56,6 +57,11 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
     ...state,
     job,
     // Only one copy is kept: the library from before a restore would be lost.
-    copyNote: copyAt === null ? null : t('bookshelf_restore_replaces_copy', [dateText(copyAt)]),
+    copyNote:
+      copyAt === null
+        ? null
+        : copyAt === undefined // Not read, or not yet.
+          ? ts('bookshelf_sync_replaces_copy')
+          : t('bookshelf_restore_replaces_copy', [dateText(copyAt)]),
   };
 }

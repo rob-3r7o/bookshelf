@@ -777,6 +777,7 @@ describe('a copy that cannot be read', () => {
       const isCopy = path.includes('copy?') && (init.method ?? 'GET') === 'GET';
       return isCopy ? new Response(broken, response) : response;
     });
+    return () => vi.stubGlobal('fetch', real);
   };
 
   test.each(['ok', 'joining'] as const)(
@@ -823,6 +824,108 @@ describe('a copy that cannot be read', () => {
     expect([...(await readCopy(base)).gone.keys()]).toEqual([uuid(1)]);
   });
 
+  test('the replacement did not get there: the same question again, not one about a restore', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.sync();
+    await b.add(2);
+    breakOnline();
+    const asked = await b.sync();
+    if (asked.kind !== 'damaged' || !asked.question) throw new Error(asked.kind);
+    site.before = (_path, method) => {
+      if (method === 'PUT') throw new Error('offline');
+    };
+    await b.sync({ choice: { question: asked.question, take: 'mine' } });
+    site.before = () => undefined;
+    const state = (await readSyncState(b.lib.db))!;
+    expect(state).toMatchObject({ state: 'replacing', pending: { from: 'ok' } });
+    const bytes = state.pending!.bytes.slice();
+    bytes[20]! ^= 255;
+    await b.lib.db.batch([
+      writeSyncStateStatement({ ...state, pending: { ...state.pending!, bytes } }),
+    ]);
+    expect(await b.sync()).toMatchObject({ kind: 'damaged', question: { number: 1 } });
+  });
+
+  test.each(['forgotten', 'damaged'])(
+    'a replacement that arrived, its answer lost, and a change back since (%s): asked',
+    async (what) => {
+      const [a, b] = [await device(), await device()];
+      await a.add(1);
+      await a.lib.challenges.change(2026, 12, null);
+      await a.sync();
+      await b.sync();
+      await b.add(2);
+      await b.sync();
+      await a.lib.challenges.change(2026, 20, null);
+      const mend = breakOnline();
+      const asked = await a.sync();
+      if (asked.kind !== 'damaged' || !asked.question) throw new Error(asked.kind);
+      site.wire = (_path, method) => (method === 'PUT' ? 'unanswered' : 'ok');
+      await a.sync({ choice: { question: asked.question, take: 'mine' } });
+      site.wire = () => 'ok';
+      mend();
+      await a.lib.challenges.change(2026, 12, null);
+      if (what === 'forgotten') await forget(a);
+      else {
+        const state = (await readSyncState(a.lib.db))!;
+        const bytes = state.pending!.bytes.slice();
+        bytes[20]! ^= 255;
+        await a.lib.db.batch([
+          writeSyncStateStatement({ ...state, pending: { ...state.pending!, bytes } }),
+        ]);
+      }
+      const before = await a.say();
+      expect(await a.sync()).toMatchObject({ kind: 'joining' });
+      expect(await a.say()).toBe(before);
+    },
+  );
+
+  test('a preview that was left, and then a damaged copy: deleted for good stays so', async () => {
+    const [a, b] = [await device(), await device('joining')];
+    await a.add(1);
+    await a.add(2);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    await b.add(3);
+    const preview = await b.sync();
+    if (preview.kind !== 'joining') throw new Error(preview.kind);
+    expect((await readSyncState(b.lib.db))!.rev).toBe(preview.rev);
+    await a.add(4);
+    await a.sync();
+    breakOnline();
+    const asked = await b.sync();
+    if (asked.kind !== 'damaged' || !asked.question) throw new Error(asked.kind);
+    await b.sync({ choice: { question: asked.question, take: 'mine' } });
+    const base = (await readSyncState(b.lib.db))!.base!;
+    expect([...(await readCopy(base)).gone.keys()]).toEqual([uuid(1)]);
+  });
+
+  test('after "both together" the copy online gets lost: deleted for good stays so', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.add(2);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    const { bytes } = await createBackup(a.lib);
+    await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+    const first = await a.sync();
+    if (first.kind !== 'after-restore') throw new Error(first.kind);
+    const { question } = first;
+    expect(await a.sync({ choice: { question, take: 'add' } })).toMatchObject({ kind: 'joining' });
+    await b.sync();
+    await b.add(3);
+    await b.sync();
+    breakOnline();
+    const second = await a.sync();
+    if (second.kind !== 'damaged' || !second.question) throw new Error(second.kind);
+    await a.sync({ choice: { question: second.question, take: 'mine' } });
+    const base = (await readSyncState(a.lib.db))!.base!;
+    expect([...(await readCopy(base)).gone.keys()]).toEqual([uuid(1)]);
+  });
+
   test('only what this device kept: compared anew, nothing online is replaced', async () => {
     const [a, b] = [await device(), await device()];
     await a.add(1);
@@ -858,6 +961,9 @@ describe('what this device keeps is damaged', () => {
     ['its bytes', "UPDATE web_sync SET pending_bytes = x'010203'"],
     ['its text', "UPDATE web_sync SET pending = '{'"],
     ['its bytes gone', 'UPDATE web_sync SET pending_bytes = NULL'],
+    ['too large', 'UPDATE web_sync SET pending_bytes = zeroblob(5242881)'],
+    ['its schema', "UPDATE web_sync SET pending = json_set(pending, '$.schema', 90)"],
+    ['its name', "UPDATE web_sync SET pending = json_set(pending, '$.op', '!')"],
   ])('a save from before (%s): it is not sent', async (_what, sql) => {
     const a = await unsent();
     await raw(a, sql);
@@ -866,6 +972,18 @@ describe('what this device keeps is damaged', () => {
     expect(site.requests).not.toContain('PUT copy');
     const fresh = await device();
     expect(await fresh.sync()).toEqual(DONE(true, false));
+  });
+
+  test('the number a save builds on: nothing of another device is overwritten', async () => {
+    const a = await unsent();
+    const b = await device();
+    await b.sync();
+    await b.set(1, 'notes', 'from b');
+    await b.sync();
+    await raw(a, "UPDATE web_sync SET pending = json_set(pending, '$.number', 2), number = 2");
+    expect(await a.sync()).toMatchObject({ kind: 'joining', online: { number: 2 } });
+    expect(await b.sync()).toEqual(DONE(false, false));
+    expect((await b.books())[0]).toMatchObject({ notes: 'from b' });
   });
 
   test('a save from before a restore: not sent, and the reader is still asked', async () => {

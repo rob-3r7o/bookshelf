@@ -299,6 +299,8 @@ describe('questions', () => {
     const panel = await asked({ kind: 'ask-generation', unsent: false, question: QUESTION });
     expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
     expect(panel.textContent).toContain('nothing is waiting to be sent');
+    // Always, also before the date of the copy has been read.
+    expect(panel.textContent).toContain('A safety copy from before is replaced');
     await press('Continue');
     expect(answers()[1]).toEqual({ choice: { question: QUESTION, take: 'online' } });
   });
