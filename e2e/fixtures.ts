@@ -4,7 +4,7 @@
 // browsing; there OPFS refuses sync access handles ("The operation failed for an unknown
 // transient reason"), so the database can't open. Normal Safari profiles are persistent, so
 // WebKit tests run in a fresh persistent profile per test instead.
-import { test as base, type BrowserContext } from '@playwright/test';
+import { expect, test as base, type BrowserContext } from '@playwright/test';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -36,6 +36,19 @@ const withoutSaveWindow = (context: BrowserContext) =>
   context.addInitScript(() => {
     delete (window as { showSaveFilePicker?: unknown }).showSaveFilePicker;
   });
+
+/**
+ * What the site's Content-Security-Policy (public/_headers) stopped. The browsers only write it to the
+ * console, and the app may go on without the picture or the answer; so each test looks at its end.
+ */
+function stoppedByPolicy(context: BrowserContext): string[] {
+  const stopped: string[] = [];
+  context.on('console', (message) => {
+    if (message.type() === 'error' && /content[ -]security[ -]policy/i.test(message.text()))
+      stopped.push(message.text());
+  });
+  return stopped;
+}
 
 export const test = base.extend<{ showWelcome: boolean }>({
   showWelcome: [false, { option: true }],
@@ -70,7 +83,9 @@ export const test = base.extend<{ showWelcome: boolean }>({
     if (browserName !== 'webkit') {
       await withoutSaveWindow(context);
       if (!showWelcome) await dismissWelcome(context);
+      const stopped = stoppedByPolicy(context);
       await use(context);
+      expect(stopped).toEqual([]);
       return;
     }
     const dir = await mkdtemp(join(tmpdir(), 'bookshelf-webkit-'));
@@ -99,7 +114,9 @@ export const test = base.extend<{ showWelcome: boolean }>({
     });
     try {
       if (!showWelcome) await dismissWelcome(persistent);
+      const stopped = stoppedByPolicy(persistent);
       await use(persistent);
+      expect(stopped).toEqual([]);
     } finally {
       await persistent.close();
       await rm(dir, { recursive: true, force: true });

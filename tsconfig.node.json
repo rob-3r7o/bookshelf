@@ -23,6 +23,7 @@
     "playwright.config.ts",
     "scripts/licences.ts",
     "scripts/share-target.ts",
+    "scripts/site-headers.ts",
     "scripts/discover"
   ]
 }
