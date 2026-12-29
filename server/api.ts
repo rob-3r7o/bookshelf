@@ -31,7 +31,7 @@ interface Site {
 const SESSION = '__Host-bookshelf-session';
 const ATTEMPT = '__Host-bookshelf-attempt';
 /**
- * For the app, which keeps it on the device: who has just signed in, as `<account number>.<address>`.
+ * For the app, which keeps it on the device: who has just signed in, as `<account number>.<mark of the sign-in>.<address>`.
  * Never stored by the server.
  */
 const WHO = '__Host-bookshelf-who';
@@ -262,15 +262,15 @@ async function callback(request: Request, url: URL, { origin, directory, env, fe
     status: 303,
     headers: { ...HEADERS, Location: '/settings/account' },
   });
-  for (const line of entered(token, signedIn.accountId, person.email))
+  for (const line of entered(token, signedIn.accountId, person.email, attempt.mark))
     response.headers.append('Set-Cookie', line);
   return response;
 }
 
-const entered = (token: string, accountId: string, email: string) => [
+const entered = (token: string, accountId: string, email: string, mark: string) => [
   cookie(SESSION, token, SESSION_MS),
   cookie(ATTEMPT, '', 0),
-  cookie(WHO, `${accountId}.${encodeURIComponent(email)}`, 5 * 60_000, 'SameSite=Strict'),
+  cookie(WHO, `${accountId}.${mark}.${encodeURIComponent(email)}`, 5 * 60_000, 'SameSite=Strict'),
 ];
 
 const roomFor = (env: Env) => (env.SIGN_IN === 'everyone' ? MAX_ACCOUNTS : 0);
@@ -331,15 +331,16 @@ async function session(request: Request, { directory }: Site) {
 async function signOut(request: Request, { directory }: Site, body: Record<string, unknown>) {
   const token = cookieOf(request, SESSION);
   if (typeof body.accountId !== 'string') return json(400, { error: 'body' });
-  if (
-    token !== null &&
-    !(await directory.signOut(await hash(token), body.accountId, body.everywhere === true))
-  )
-    return json(409, { error: 'another-account' });
-  return json(200, { accountId: null }, [
-    cookie(SESSION, '', 0),
-    cookie(WHO, '', 0, 'SameSite=Strict'),
-  ]);
+  const everywhere = body.everywhere === true;
+  const answer =
+    token === null
+      ? 'signed-out'
+      : await directory.signOut(await hash(token), body.accountId, everywhere);
+  if (answer === 'another-account') return json(409, { error: answer });
+  const gone = [cookie(SESSION, '', 0), cookie(WHO, '', 0, 'SameSite=Strict')];
+  // Here that is as good as done, but the other devices are still signed in.
+  if (answer === 'signed-out' && everywhere) return json(401, { error: answer }, gone);
+  return json(200, { accountId: null }, gone);
 }
 
 async function deleteAccount(request: Request, { directory }: Site, body: Record<string, unknown>) {

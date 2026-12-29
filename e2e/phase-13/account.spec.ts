@@ -57,6 +57,8 @@ async function serve(
       code?: string;
       handle?: string;
       accountId?: string;
+      mark?: string;
+      everywhere?: boolean;
     };
     server.asked.push(path.replace('/api/', ''));
     switch (path) {
@@ -70,7 +72,7 @@ async function serve(
         server.account = 'a1';
         server.old = false;
         // As the server's answer would set it; written by the page, which all engines can do.
-        const note = `__Host-bookshelf-who=${encodeURIComponent(EMAIL)}; Path=/; Secure`;
+        const note = `__Host-bookshelf-who=a1.K7QF.${encodeURIComponent(EMAIL)}; Path=/; Secure`;
         return route.fulfill({
           contentType: 'text/html',
           body: `<script>document.cookie = ${JSON.stringify(note)};
@@ -78,6 +80,7 @@ location.replace('/settings/account');</script>`,
         });
       }
       case '/api/auth/code':
+        if (sent.mark !== 'K7QF') return answer(route, 409, { error: 'displaced' });
         return sent.code === CODE
           ? answer(route, 200, { email: EMAIL, handle: 'h1' })
           : answer(route, 403, { error: 'wrong', left: 4 });
@@ -87,6 +90,8 @@ location.replace('/settings/account');</script>`,
         server.old = false;
         return answer(route, 200, { accountId: 'a1' });
       case '/api/auth/sign-out':
+        if (sent.accountId !== server.account)
+          return answer(route, 409, { error: 'another-account' });
         server.account = null;
         return answer(route, 200, { accountId: null });
       case '/api/auth/delete-account':
@@ -148,6 +153,19 @@ test('from Settings to Google and back, then out again', async ({
   expect(server.asked).toContain('auth/sign-out');
 });
 
+test('follows what another tab does with the account', async ({ page, context, baseURL }) => {
+  const server = await serve(context, baseURL!, { account: 'a1' });
+  await page.goto('/settings/account');
+  await expect(title(page)).toHaveText('You are signed in');
+  // The second tab cannot open the library, but it is the same site: it signs out.
+  const other = await context.newPage();
+  await other.goto('/settings/privacy');
+  server.account = null;
+  await other.evaluate(() => localStorage.removeItem('bookshelf:account:v1'));
+  await expect(title(page)).toHaveText('You are not signed in');
+  await expect(google(page)).toBeVisible();
+});
+
 test('in an installed app: the code, also after the app was opened again', async ({
   page,
   context,
@@ -180,6 +198,35 @@ test('in an installed app: the code, also after the app was opened again', async
   await expect(page.getByText(`Google account: ${EMAIL}`)).toBeVisible();
 });
 
+test('a restarted app opens on the field for the code, once', async ({
+  page,
+  context,
+  baseURL,
+}) => {
+  await serve(context, baseURL!, { returns: 'elsewhere' });
+  await page.goto('/settings/account');
+  await google(page).click();
+  await expect(title(page)).toHaveText('Waiting for the code');
+  await page.close();
+
+  // Another address is left alone.
+  const trash = await context.newPage();
+  await trash.goto('/trash');
+  await expect(trash.getByRole('heading', { level: 1 })).toBeVisible();
+  await expect(trash).toHaveURL(/\/trash$/);
+  await trash.close();
+
+  // iOS opens the app again where its manifest says: at `/`.
+  const app = await context.newPage();
+  await app.goto('/');
+  await expect(app).toHaveURL(/\/settings\/account$/);
+  await expect(app.getByRole('textbox', { name: '8-digit code' })).toBeVisible();
+
+  await app.goto('/');
+  await expect(app.getByTestId('book-count')).toBeVisible();
+  await expect(app).toHaveURL(/\/$/);
+});
+
 test('deletes the account after a fresh sign-in', async ({
   page,
   context,
@@ -205,6 +252,13 @@ test('deletes the account after a fresh sign-in', async ({
   await expect(note(page)).toContainText('more than 10 minutes old');
   await page.getByRole('button', { name: 'Sign in again' }).click();
   await expect(page.getByText(`Google account: ${EMAIL}`)).toBeVisible();
+
+  // Another tab has signed in somebody else meanwhile.
+  server.account = 'a2';
+  await opener.click();
+  await dialog.getByRole('button', { name: 'Delete account' }).click();
+  await expect(note(page)).toContainText('this browser is now signed in to another account');
+  await expect(page.getByText(/Google account:/)).toHaveCount(0);
 
   await opener.click();
   await dialog.getByRole('button', { name: 'Delete account' }).click();

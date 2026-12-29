@@ -35,9 +35,10 @@ const SharedElsewhere = lazy(() =>
  * stored (Google links to it). Without its code, only what is said today.
  */
 const PrivacyAlone = lazy<ComponentType<{ children: ReactNode }>>(() =>
-  import('../settings-screen/privacy-alone').catch(() => ({
-    default: ({ children }: { children: ReactNode }) => children,
-  })),
+  import('../settings-screen/account-pages').then(
+    (pages) => ({ default: pages.PrivacyAlone }),
+    () => ({ default: ({ children }: { children: ReactNode }) => children }),
+  ),
 );
 
 type State =

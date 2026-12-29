@@ -59,16 +59,19 @@ export async function startSignIn(): Promise<
     : UNAVAILABLE;
 }
 
+/** `mark`: of the sign-in the code is for; another tab may have begun a newer one. */
 export async function sendCode(
   code: string,
+  mark: string,
 ): Promise<
   | { kind: 'ok'; email: string; handle: string }
   | { kind: 'wrong'; left: number }
   | { kind: 'digits' }
   | { kind: 'over' }
+  | { kind: 'displaced' }
   | Unavailable
 > {
-  const answer = await ask('code', { code });
+  const answer = await ask('code', { code, mark });
   if (!answer) return UNAVAILABLE;
   const { status, body } = answer;
   if (status === 200 && isId(body.email) && isId(body.handle))
@@ -76,6 +79,7 @@ export async function sendCode(
   if (status === 400 && body.error === 'digits') return { kind: 'digits' };
   if (status === 403 && body.error === 'wrong' && typeof body.left === 'number')
     return { kind: 'wrong', left: body.left };
+  if (status === 409 && body.error === 'displaced') return { kind: 'displaced' };
   if (status === 410) return { kind: 'over' };
   return UNAVAILABLE;
 }
@@ -92,8 +96,20 @@ export async function confirmSignIn(
   return UNAVAILABLE;
 }
 
-export async function signOut(everywhere: boolean): Promise<{ kind: 'ok' } | Unavailable> {
-  const answer = await ask('sign-out', everywhere ? { everywhere: true } : {});
+const isAnotherAccount = (answer: Answer | null) =>
+  answer?.status === 409 && answer.body.error === 'another-account';
+
+/**
+ * `accountId`: the one the reader was shown; the server signs no other out. `here-only`: asked for
+ * all devices when this one was signed out already, so the others are still signed in.
+ */
+export async function signOut(
+  accountId: string,
+  everywhere: boolean,
+): Promise<{ kind: 'ok' } | { kind: 'here-only' } | { kind: 'another-account' } | Unavailable> {
+  const answer = await ask('sign-out', { accountId, ...(everywhere && { everywhere }) });
+  if (isAnotherAccount(answer)) return { kind: 'another-account' };
+  if (everywhere && answer?.status === 401) return { kind: 'here-only' };
   return answer?.status === 200 && answer.body.accountId === null ? { kind: 'ok' } : UNAVAILABLE;
 }
 
@@ -110,8 +126,7 @@ export async function deleteAccount(
   const answer = await ask('delete-account', { accountId });
   if (answer?.status === 200 && answer.body.accountId === null) return { kind: 'ok' };
   if (answer?.status === 401) return { kind: 'signed-out' };
-  if (answer?.status === 409 && answer.body.error === 'another-account')
-    return { kind: 'another-account' };
+  if (isAnotherAccount(answer)) return { kind: 'another-account' };
   if (answer?.status === 403 && answer.body.error === 'sign-in-again')
     return { kind: 'sign-in-again' };
   return UNAVAILABLE;

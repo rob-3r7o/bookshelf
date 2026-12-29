@@ -830,6 +830,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Le compte est facultatif : Bookshelf fonctionne sans, et il ne peut pas encore synchroniser vos livres, ce qui viendra ensuite.',
   bookshelf_account_google: 'Se connecter avec Google',
   bookshelf_account_privacy_link: 'Ce que Bookshelf fait de vos données',
+  bookshelf_account_signed_out_title: "Vous n'êtes pas connecté",
   bookshelf_account_checking: 'Vérification de la connexion…',
   bookshelf_account_opening: 'Ouverture de Google…',
   bookshelf_account_code_title: 'En attente du code',
@@ -859,8 +860,14 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_sign_out: 'Se déconnecter',
   bookshelf_account_sign_out_all: 'Se déconnecter de tous les appareils',
   bookshelf_account_signed_out: 'Vous êtes déconnecté. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_signed_out_here:
+    "Vous êtes déconnecté sur cet appareil, mais pas sur les autres : la connexion d'ici avait déjà pris fin. Reconnectez-vous pour les déconnecter.",
   bookshelf_account_signed_out_all:
     'Vous êtes déconnecté de tous les appareils. Vos livres sont toujours sur cet appareil.',
+  bookshelf_account_sign_out_other:
+    "Vous n'avez pas été déconnecté : ce navigateur est maintenant connecté à un autre compte.",
+  bookshelf_account_displaced:
+    "Une connexion plus récente a été lancée dans ce navigateur, dans un autre onglet ou une autre fenêtre. Aucun essai n'a été perdu. Continuez là-bas, ou recommencez ici.",
   bookshelf_account_delete: 'Supprimer le compte',
   bookshelf_account_delete_title: 'Supprimer le compte ?',
   bookshelf_account_delete_body:
@@ -868,7 +875,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_deleted:
     'Votre compte a été supprimé. Vos livres sont toujours sur cet appareil.',
   bookshelf_account_delete_signed_out:
-    "Vous étiez déjà déconnecté, rien n'a donc été supprimé. Pour supprimer le compte, reconnectez-vous.",
+    "Vous êtes déconnecté, et il n'a pas été possible de confirmer que le compte a été supprimé. En vous reconnectant, vous pourrez le supprimer ; s'il l'était déjà, la connexion en crée un nouveau, vide.",
   bookshelf_account_delete_other:
     "Rien n'a été supprimé : ce navigateur est maintenant connecté à un autre compte.",
   bookshelf_account_delete_recent:

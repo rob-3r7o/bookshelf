@@ -8,6 +8,7 @@ export const account = {
     'An account is optional and Bookshelf works without one; syncing your books is not there yet, it comes next.',
   bookshelf_account_google: 'Sign in with Google',
   bookshelf_account_privacy_link: 'How Bookshelf handles your data',
+  bookshelf_account_signed_out_title: 'You are not signed in',
   bookshelf_account_checking: 'Checking whether you are signed in…',
   bookshelf_account_opening: 'Opening Google…',
   bookshelf_account_code_title: 'Waiting for the code',
@@ -35,15 +36,21 @@ export const account = {
   bookshelf_account_sign_out: 'Sign out',
   bookshelf_account_sign_out_all: 'Sign out on all devices',
   bookshelf_account_signed_out: 'You are signed out. Your books are still on this device.',
+  bookshelf_account_signed_out_here:
+    'You are signed out on this device, but your other devices were not: your sign-in here had already ended. Sign in again to sign them out.',
   bookshelf_account_signed_out_all:
     'You are signed out on all devices. Your books are still on this device.',
+  bookshelf_account_sign_out_other:
+    'You were not signed out: this browser is now signed in to another account.',
+  bookshelf_account_displaced:
+    'A newer sign-in has been started in this browser, in another tab or window. No try was used up. Continue there, or start again here.',
   bookshelf_account_delete: 'Delete account',
   bookshelf_account_delete_title: 'Delete the account?',
   bookshelf_account_delete_body:
     'The account and all its sign-ins are removed from the server. The books on this device stay.',
   bookshelf_account_deleted: 'Your account has been deleted. Your books are still on this device.',
   bookshelf_account_delete_signed_out:
-    'You were already signed out, so nothing was deleted. To delete the account, sign in again.',
+    'You are signed out, and whether the account was deleted could not be confirmed. If you sign in again you can delete it; if it was already deleted, signing in makes a new, empty one.',
   bookshelf_account_delete_other:
     'Nothing was deleted: this browser is now signed in to another account.',
   bookshelf_account_delete_recent:

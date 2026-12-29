@@ -35,9 +35,9 @@ export function messagePage(
 ): Response {
   const [status, title, text] = MESSAGES[kind];
   const details = shown
-    ? `<p class="code">${shown.code.slice(0, 4)} ${shown.code.slice(4)}</p>
-<p>Account: <b>${escape(shown.email)}</b><br>The app shows the same mark: <b>${escape(shown.mark)}</b></p>
-<p><b>Did somebody send you here?</b> Then close this page and give the code to nobody: whoever has it gets into your account.</p>`
+    ? `<p><b>Only go on if you have just started signing in yourself, in your own Bookshelf app.</b> Did somebody send you here or ask for this code? Then close this page: whoever has the code gets into your account.</p>
+<p class="code">${shown.code.slice(0, 4)} ${shown.code.slice(4)}</p>
+<p>Account: <b>${escape(shown.email)}</b><br>The app shows the same mark: <b>${escape(shown.mark)}</b></p>`
     : '<p><a href="/settings/account">Back to Bookshelf</a></p>';
   return new Response(
     `<!doctype html><html lang="en"><head><meta charset="utf-8">

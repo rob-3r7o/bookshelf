@@ -34,15 +34,25 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   const { view, email, busy, notice, codeError, turn } = account;
   const waiting = busy !== null;
   const [code, setCode] = useState('');
-  const [asking, setAsking] = useState(false);
+  /** The account that the open question about deleting names; null while it is not asked. */
+  const [asking, setAsking] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
   const dialogTitle = useId();
   const dialogText = useId();
+  // Somebody else is shown meanwhile: the question was not about them.
+  if (asking !== null && asking !== account.accountId) setAsking(null);
 
   useEffect(() => {
     if (turn > 0) heading.current?.focus();
   }, [turn]);
+  // What had the focus can also go away by itself, when another tab changes the account.
+  const shown = useRef(view);
+  useEffect(() => {
+    if (shown.current === view) return;
+    shown.current = view;
+    if (document.activeElement === document.body) heading.current?.focus();
+  }, [view]);
   // A wrong code is typed again: the old one is selected, ready to be replaced.
   useEffect(() => {
     if (codeError) {
@@ -52,8 +62,8 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   }, [codeError]);
 
   const headline = {
-    checking: null,
-    'signed-out': null,
+    checking: ta('bookshelf_account_checking'),
+    'signed-out': ta('bookshelf_account_signed_out_title'),
     code: ta('bookshelf_account_code_title'),
     confirm: ta('bookshelf_account_confirm_title', [email ?? '']),
     account: ta('bookshelf_account_signed_in'),
@@ -88,7 +98,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
           component="h2"
           variant="h6"
           tabIndex={-1}
-          sx={{ mb: headline ? 1 : 0, outline: 'none' }}
+          sx={{ mb: 1, outline: 'none' }}
         >
           {headline}
         </Typography>
@@ -124,8 +134,6 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
             )}
           </Alert>
         )}
-
-        {view === 'checking' && <Typography>{ta('bookshelf_account_checking')}</Typography>}
 
         {view === 'signed-out' && (
           <>
@@ -229,7 +237,7 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
                   if (waiting) return;
                   // Safari does not focus a clicked button; the dialog returns the focus to it.
                   e.currentTarget.focus();
-                  setAsking(true);
+                  setAsking(account.accountId);
                 }}
                 sx={buttonSx}
               >
@@ -251,8 +259,8 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
       </Box>
 
       <Dialog
-        open={asking}
-        onClose={() => setAsking(false)}
+        open={asking !== null}
+        onClose={() => setAsking(null)}
         aria-labelledby={dialogTitle}
         aria-describedby={dialogText}
         fullWidth
@@ -272,13 +280,13 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
           </DialogContentText>
         </DialogContent>
         <DialogActions sx={{ flexWrap: 'wrap' }}>
-          <Button autoFocus onClick={() => setAsking(false)} sx={buttonSx}>
+          <Button autoFocus onClick={() => setAsking(null)} sx={buttonSx}>
             {t('cancel')}
           </Button>
           <Button
             color="error"
             onClick={() => {
-              setAsking(false);
+              setAsking(null);
               account.remove();
             }}
             sx={buttonSx}

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ta, type AccountKey } from '../../core/i18n/account';
 import * as api from '../../logic/account/account-api';
 import {
+  ACCOUNT_KEY,
   forgetWho,
   keepAccount,
   keepPending,
@@ -46,8 +47,11 @@ export function useAccount(go: (address: string) => void) {
   const [busy, setBusy] = useState<Busy | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [codeError, setCodeError] = useState('');
-  /** Counts the changes of what the page shows after which the keyboard focus goes to its heading. */
-  const [turn, setTurn] = useState(0);
+  /**
+   * Counts the changes of what the page shows after which the keyboard focus goes to its heading.
+   * Coming back from Google, it starts there.
+   */
+  const [turn, setTurn] = useState(returned ? 1 : 0);
   const working = useRef(false);
   /** Only the newest check of the session counts, and none that an action has overtaken. */
   const latest = useRef(0);
@@ -70,15 +74,17 @@ export function useAccount(go: (address: string) => void) {
     if (mine !== latest.current) return;
     setChecking(false);
     if (session.kind === 'unavailable') {
-      setNotice({ ...UNAVAILABLE, action: 'check-again' });
+      // What is being said already stays.
+      setNotice((shown) => shown ?? { ...UNAVAILABLE, action: 'check-again' });
       return;
     }
     setNotice((shown) => (shown?.action === 'check-again' ? null : shown));
     const who = readWho();
     if (session.accountId === null) keep(null);
     else {
-      const before = readKept();
-      const email = who ?? (before?.accountId === session.accountId ? before.email : null);
+      // The server's note, else what was kept: in both only for the same account.
+      const email =
+        [who, readKept()].find((known) => known?.accountId === session.accountId)?.email ?? null;
       keep({ accountId: session.accountId, email });
     }
     // Kept above, so the server's note of it can go. Without the note, a sign-in under way stays:
@@ -91,13 +97,25 @@ export function useAccount(go: (address: string) => void) {
 
   useEffect(() => {
     void check();
-    // Back from a page that an installed app opened on top: it may have signed in by itself.
+    // Seen again: signed out from elsewhere meanwhile, or signed in by a page that an installed
+    // app opened on top.
     const seen = () => {
-      if (document.visibilityState === 'visible' && !working.current && readPending() !== null)
-        void check();
+      if (document.visibilityState === 'visible' && !working.current) void check();
+    };
+    // Another tab has signed somebody in or out. (An action under way is refused by the server
+    // where it names the wrong account.)
+    const changed = (event: StorageEvent) => {
+      if ((event.key !== ACCOUNT_KEY && event.key !== null) || working.current) return;
+      setKept(readKept());
+      setNotice(null);
+      void check();
     };
     document.addEventListener('visibilitychange', seen);
-    return () => document.removeEventListener('visibilitychange', seen);
+    window.addEventListener('storage', changed);
+    return () => {
+      document.removeEventListener('visibilitychange', seen);
+      window.removeEventListener('storage', changed);
+    };
   }, [check]);
 
   const run = async (kind: Busy, job: () => Promise<void>) => {
@@ -149,8 +167,9 @@ export function useAccount(go: (address: string) => void) {
       return Promise.resolve();
     }
     return run('code', async () => {
+      if (!pending) return;
       setCodeError('');
-      const answer = await api.sendCode(code);
+      const answer = await api.sendCode(code, pending.mark);
       if (answer.kind === 'ok') {
         // The code is used up: nothing to wait for after a reload.
         wait(null);
@@ -160,7 +179,17 @@ export function useAccount(go: (address: string) => void) {
         setCodeError(ta('bookshelf_account_code_wrong', [answer.left]));
       else if (answer.kind === 'digits') setCodeError(ta('bookshelf_account_code_digits'));
       else if (answer.kind === 'over') end(over);
-      else setNotice(UNAVAILABLE);
+      else if (answer.kind === 'displaced') {
+        // What the device keeps is the newer one's, and is left alone.
+        setPending(null);
+        setNotice({
+          key: 'bookshelf_account_displaced',
+          severity: 'warning',
+          // Signed out, the button to start again is on the page.
+          ...(kept && { action: 'sign-in-again' }),
+        });
+        moveFocus();
+      } else setNotice(UNAVAILABLE);
     });
   };
 
@@ -176,15 +205,28 @@ export function useAccount(go: (address: string) => void) {
       else setNotice(UNAVAILABLE);
     });
 
+  /** Another tab has signed somebody else in: show who, and say that nothing was done. */
+  const notTheirs = async (key: AccountKey) => {
+    await check();
+    setNotice({ key, severity: 'warning' });
+    moveFocus();
+  };
+
   const signOut = (everywhere: boolean) =>
     run(everywhere ? 'everywhere' : 'sign-out', async () => {
-      const answer = await api.signOut(everywhere);
-      if (answer.kind !== 'ok') return setNotice(UNAVAILABLE);
+      if (!kept) return;
+      const answer = await api.signOut(kept.accountId, everywhere);
+      if (answer.kind === 'another-account') return notTheirs('bookshelf_account_sign_out_other');
+      if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
       keep(null);
-      end({
-        key: everywhere ? 'bookshelf_account_signed_out_all' : 'bookshelf_account_signed_out',
-        severity: 'success',
-      });
+      end(
+        answer.kind === 'here-only'
+          ? { key: 'bookshelf_account_signed_out_here', severity: 'warning' }
+          : {
+              key: everywhere ? 'bookshelf_account_signed_out_all' : 'bookshelf_account_signed_out',
+              severity: 'success',
+            },
+      );
     });
 
   const remove = () =>
@@ -192,11 +234,7 @@ export function useAccount(go: (address: string) => void) {
       if (!kept) return;
       const answer = await api.deleteAccount(kept.accountId);
       if (answer.kind === 'unavailable') return setNotice(UNAVAILABLE);
-      if (answer.kind === 'another-account') {
-        setNotice({ key: 'bookshelf_account_delete_other', severity: 'warning' });
-        await check(); // shows who it is now
-        return moveFocus();
-      }
+      if (answer.kind === 'another-account') return notTheirs('bookshelf_account_delete_other');
       if (answer.kind === 'sign-in-again') {
         return setNotice({
           key: 'bookshelf_account_delete_recent',
@@ -224,6 +262,7 @@ export function useAccount(go: (address: string) => void) {
 
   return {
     view,
+    accountId: kept?.accountId ?? null,
     email: (found ? found.email : kept?.email) ?? null,
     mark: pending?.mark ?? '',
     busy,

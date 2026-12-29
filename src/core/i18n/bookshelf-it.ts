@@ -812,6 +812,7 @@ export const bookshelfIt: BookshelfTexts = {
     "L'account è facoltativo: Bookshelf funziona anche senza, e per ora non può sincronizzare i tuoi libri: arriverà in seguito.",
   bookshelf_account_google: 'Accedi con Google',
   bookshelf_account_privacy_link: 'Come Bookshelf tratta i tuoi dati',
+  bookshelf_account_signed_out_title: "Non hai effettuato l'accesso",
   bookshelf_account_checking: "Controllo dell'accesso…",
   bookshelf_account_opening: 'Apertura di Google…',
   bookshelf_account_code_title: 'In attesa del codice',
@@ -841,8 +842,14 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_account_sign_out_all: 'Esci da tutti i dispositivi',
   bookshelf_account_signed_out:
     "Sei uscito dall'account. I tuoi libri sono ancora su questo dispositivo.",
+  bookshelf_account_signed_out_here:
+    "Sei uscito dall'account su questo dispositivo, ma non sugli altri: qui l'accesso era già terminato. Accedi di nuovo per farli uscire.",
   bookshelf_account_signed_out_all:
     'Sei uscito da tutti i dispositivi. I tuoi libri sono ancora su questo dispositivo.',
+  bookshelf_account_sign_out_other:
+    "Non sei uscito dall'account: ora questo browser ha effettuato l'accesso a un altro account.",
+  bookshelf_account_displaced:
+    "In questo browser è stato avviato un accesso più recente, in un'altra scheda o finestra. Non hai perso tentativi. Continua lì, oppure ricomincia qui.",
   bookshelf_account_delete: "Elimina l'account",
   bookshelf_account_delete_title: "Eliminare l'account?",
   bookshelf_account_delete_body:
@@ -850,7 +857,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_account_deleted:
     'Il tuo account è stato eliminato. I tuoi libri sono ancora su questo dispositivo.',
   bookshelf_account_delete_signed_out:
-    "Eri già uscito dall'account, quindi non è stato eliminato nulla. Per eliminarlo, accedi di nuovo.",
+    "Sei uscito dall'account e non è stato possibile confermare se è stato eliminato. Se accedi di nuovo puoi eliminarlo; se era già stato eliminato, accedendo se ne crea uno nuovo e vuoto.",
   bookshelf_account_delete_other:
     "Non è stato eliminato nulla: ora questo browser ha effettuato l'accesso a un altro account.",
   bookshelf_account_delete_recent:

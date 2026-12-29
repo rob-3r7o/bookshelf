@@ -9,6 +9,7 @@ import {
   CODE_MS,
   MAX_ACCOUNTS,
   MAX_ATTEMPTS_PER_ADDRESS,
+  MAX_SESSIONS,
   SESSION_MS,
 } from '../../server/protocol';
 import { DirectoryCore } from '../../sync-worker/directory-core';
@@ -139,7 +140,7 @@ describe('in one browser', () => {
     expect(response.status).toBe(303);
     expect(response.headers.get('Location')).toBe('/settings/account');
     expect(browser.jar.get('__Host-bookshelf-who')).toBe(
-      `${await browser.account()}.ann%40example.com`,
+      `${await browser.account()}.${browser.mark}.ann%40example.com`,
     );
     expect(browser.jar.has('__Host-bookshelf-attempt')).toBe(false);
     expect(await browser.account()).toMatch(/^[0-9a-f-]{36}$/);
@@ -189,6 +190,36 @@ describe('in one browser', () => {
     await one.post('/api/auth/sign-out', { accountId: await one.account(), everywhere: true });
     expect(await two.account()).toBeNull();
     expect(await other.account()).not.toBeNull();
+  });
+
+  test('sign out everywhere says so when it could not: the session is gone or was ended elsewhere', async () => {
+    const [one, two] = [new Browser(), new Browser()];
+    for (const browser of [one, two]) {
+      claims.nonce = undefined;
+      await browser.send((await browser.start()).back);
+    }
+    const accountId = await one.account();
+    const token = one.jar.get('__Host-bookshelf-session')!;
+    await one.post('/api/auth/sign-out', { accountId });
+    for (const cookie of [null, token]) {
+      if (cookie !== null) one.jar.set('__Host-bookshelf-session', cookie);
+      const answer = await one.post('/api/auth/sign-out', { accountId, everywhere: true });
+      expect(answer.status).toBe(401);
+    }
+    expect(await two.account()).toBe(accountId);
+    // Only here it is as good as done.
+    expect((await one.post('/api/auth/sign-out', { accountId })).status).toBe(200);
+  });
+
+  test('an account has only so many sessions: the oldest goes', async () => {
+    const [first, second] = [new Browser(), new Browser()];
+    await first.send((await first.start()).back);
+    now += 1000;
+    claims.nonce = undefined;
+    await second.send((await second.start()).back);
+    for (let i = 0; i < MAX_SESSIONS - 1; i++) directory.signIn('1001', `token-${i}`, 200);
+    expect(await first.account()).toBeNull();
+    expect(await second.account()).not.toBeNull();
   });
 
   test('deleting the account: soon after signing in, on every device, and for good', async () => {
@@ -272,6 +303,7 @@ describe('the return opens in another browser (installed iPhone app)', () => {
     const second = await both();
     now += CODE_MS + 1;
     expect((await second.app.typeCode(second.code)).status).toBe(410);
+    directory.sweep();
     expect(db.prepare('SELECT * FROM attempts').all()).toEqual([]);
   });
 
@@ -458,6 +490,25 @@ test('the server keeps no name and no address of an account, and no token as it 
   );
   expect(JSON.stringify(kept)).not.toContain('ann@');
   for (const value of browser.jar.values()) expect(JSON.stringify(kept)).not.toContain(value);
+});
+
+test('what is refused writes nothing and reads no whole table', async () => {
+  const browser = new Browser();
+  for (let i = 0; i < MAX_ATTEMPTS_PER_ADDRESS; i++) await browser.start();
+  const changes = () => db.prepare('SELECT total_changes() AS n').get()!.n;
+  const before = changes();
+  expect((await browser.post('/api/auth/start')).status).toBe(429);
+  expect((await browser.send('/api/auth/google/callback?state=unknown&code=x')).status).toBe(410);
+  expect(changes()).toBe(before);
+  for (const query of [
+    "UPDATE attempts SET claimed = 1 WHERE state_hash = 'x' AND claimed = 0 AND expires > 1",
+    "SELECT COUNT(*) FROM starts WHERE address_hash = 'x' AND expires > 1",
+    "SELECT account_id FROM sessions WHERE token_hash = 'x' AND expires > 1",
+    'DELETE FROM sessions WHERE expires <= 1',
+  ]) {
+    const plan = db.prepare(`EXPLAIN QUERY PLAN ${query}`).all();
+    expect(JSON.stringify(plan), query).not.toContain('SCAN');
+  }
 });
 
 test('says that it is well only when the database answers', async () => {

@@ -5,6 +5,7 @@ import {
   CODE_TRIES,
   DELETE_WITHIN_MS,
   MAX_ATTEMPTS_PER_ADDRESS,
+  MAX_SESSIONS,
   MAX_WAITING_ATTEMPTS,
   RENEW_AFTER_MS,
   SESSION_MS,
@@ -13,6 +14,7 @@ import {
   type NewAttempt,
   type Person,
   type Redeemed,
+  type SignedOut,
 } from '../server/protocol.ts';
 import { REVISION } from '../server/revision.ts';
 import type { Sql } from './sql.ts';
@@ -50,6 +52,9 @@ export class DirectoryCore {
     sql(
       'CREATE TABLE IF NOT EXISTS deletions (account_id TEXT PRIMARY KEY, next INTEGER NOT NULL)',
     );
+    // Strangers may knock as often as they like: nothing they cause reads a whole table.
+    for (const table of ['attempts', 'starts', 'sessions'])
+      sql(`CREATE INDEX IF NOT EXISTS ${table}_expires ON ${table} (expires)`);
   }
 
   health(): Health {
@@ -59,14 +64,14 @@ export class DirectoryCore {
 
   startAttempt(attempt: NewAttempt, addressHash: string): 'ok' | 'too-many' {
     const now = this.now();
-    this.sweep();
     const starts = this.sql(
-      'SELECT COUNT(*) AS n FROM starts WHERE address_hash = ?',
+      'SELECT COUNT(*) AS n FROM starts WHERE address_hash = ? AND expires > ?',
       addressHash,
+      now,
     )[0]?.n;
-    const waiting = Number(this.sql('SELECT COUNT(*) AS n FROM attempts')[0]?.n);
-    if (Number(starts) >= MAX_ATTEMPTS_PER_ADDRESS || waiting >= MAX_WAITING_ATTEMPTS)
-      return 'too-many';
+    if (Number(starts) >= MAX_ATTEMPTS_PER_ADDRESS) return 'too-many';
+    const waiting = this.sql('SELECT COUNT(*) AS n FROM attempts WHERE expires > ?', now)[0]?.n;
+    if (Number(waiting) >= MAX_WAITING_ATTEMPTS) return 'too-many';
     this.sql(
       'INSERT INTO starts (address_hash, expires) VALUES (?, ?)',
       addressHash,
@@ -86,11 +91,11 @@ export class DirectoryCore {
   }
 
   claimAttempt(stateHash: string): ClaimedAttempt | null {
-    this.sweep();
     const row = this.sql(
-      `UPDATE attempts SET claimed = 1 WHERE state_hash = ? AND claimed = 0
+      `UPDATE attempts SET claimed = 1 WHERE state_hash = ? AND claimed = 0 AND expires > ?
        RETURNING secret_hash, nonce, verifier, mark`,
       stateHash,
+      this.now(),
     )[0];
     if (!row) return null;
     return {
@@ -103,7 +108,6 @@ export class DirectoryCore {
 
   signIn(sub: string, tokenHash: string, room: number): { accountId: string } | 'full' {
     const now = this.now();
-    this.sweep();
     let id = this.sql('SELECT id FROM accounts WHERE google_sub = ?', sub)[0]?.id;
     if (id === undefined) {
       // A deleted account takes up its place until its library is empty.
@@ -126,28 +130,35 @@ export class DirectoryCore {
       now,
       now + SESSION_MS,
     );
+    this.sql(
+      `DELETE FROM sessions WHERE token_hash IN (SELECT token_hash FROM sessions
+       WHERE account_id = ? ORDER BY created DESC, rowid DESC LIMIT -1 OFFSET ?)`,
+      String(id),
+      MAX_SESSIONS,
+    );
     return { accountId: String(id) };
   }
 
   waitForCode(stateHash: string, person: Person, codeHash: string): boolean {
-    this.sweep();
     const kept = this.sql(
       `UPDATE attempts SET sub = ?, sealed_email = ?, code_hash = ?, expires = ?
-       WHERE state_hash = ? AND claimed = 1 AND code_hash IS NULL RETURNING state_hash`,
+       WHERE state_hash = ? AND claimed = 1 AND code_hash IS NULL AND expires > ?
+       RETURNING state_hash`,
       person.sub,
       person.sealedEmail,
       codeHash,
       this.now() + CODE_MS,
       stateHash,
+      this.now(),
     );
     return kept.length === 1;
   }
 
   redeemCode(secretHash: string, mark: string, codeHash: string, handleHash: string): Redeemed {
-    this.sweep();
     const row = this.sql(
-      'SELECT mark, sealed_email, code_hash, handle_hash, failures FROM attempts WHERE secret_hash = ?',
+      'SELECT mark, sealed_email, code_hash, handle_hash, failures FROM attempts WHERE secret_hash = ? AND expires > ?',
       secretHash,
+      this.now(),
     )[0];
     if (!row) return { result: 'over' };
     if (row.mark !== mark) return { result: 'displaced' };
@@ -178,11 +189,11 @@ export class DirectoryCore {
     tokenHash: string,
     room: number,
   ): { accountId: string } | 'full' | 'over' {
-    this.sweep();
     const row = this.sql(
-      'DELETE FROM attempts WHERE secret_hash = ? AND handle_hash = ? RETURNING sub',
+      'DELETE FROM attempts WHERE secret_hash = ? AND handle_hash = ? AND expires > ? RETURNING sub',
       secretHash,
       handleHash,
+      this.now(),
     )[0];
     return row ? this.signIn(String(row.sub), tokenHash, room) : 'over';
   }
@@ -201,17 +212,17 @@ export class DirectoryCore {
     return { accountId: String(row.account_id), renewed };
   }
 
-  signOut(tokenHash: string, accountId: string, everywhere: boolean): boolean {
+  signOut(tokenHash: string, accountId: string, everywhere: boolean): SignedOut {
     const row = this.sql(
       'SELECT account_id FROM sessions WHERE token_hash = ? AND expires > ?',
       tokenHash,
       this.now(),
     )[0];
-    if (!row) return true;
-    if (row.account_id !== accountId) return false;
+    if (!row) return 'signed-out';
+    if (row.account_id !== accountId) return 'another-account';
     if (everywhere) this.sql('DELETE FROM sessions WHERE account_id = ?', accountId);
     else this.sql('DELETE FROM sessions WHERE token_hash = ?', tokenHash);
-    return true;
+    return 'done';
   }
 
   /** Who signs in again later gets a new number: nothing of the old account can come back to it. */
@@ -265,7 +276,8 @@ export class DirectoryCore {
   /** When there is something to do next; null without anything. */
   nextSweep(): number | null {
     const next = this.sql(
-      'SELECT MIN(expires) AS next FROM (SELECT expires FROM attempts UNION ALL SELECT expires FROM starts UNION ALL SELECT next FROM deletions)',
+      `SELECT MIN(next) AS next FROM (SELECT MIN(expires) AS next FROM attempts
+       UNION ALL SELECT MIN(expires) FROM starts UNION ALL SELECT MIN(next) FROM deletions)`,
     )[0]?.next;
     return typeof next === 'number' ? next : null;
   }
