@@ -286,6 +286,61 @@ describe('a newer sign-in in another tab', () => {
   });
 });
 
+describe('the stored sign-in that another tab has replaced', () => {
+  const newer = () => waiting({ mark: 'M4RK', at: Date.now() + 1 });
+
+  it.each<[string, Reply | null]>([
+    ['cancelling', null],
+    ['learning that it is over', [410, { error: 'over' }]],
+    ['the right code', [200, { email: 'ann@example.com', handle: 'h1' }]],
+  ])('stays after %s here', async (_, reply) => {
+    waiting();
+    if (reply) server.code = [reply];
+    show();
+    newer();
+    if (reply) {
+      type('12345678');
+      await press('Continue');
+    } else await press('Cancel');
+    expect(stored(PENDING_KEY)).toMatchObject({ mark: 'M4RK' });
+  });
+
+  it('is not written over once the browser has left for Google', async () => {
+    server.start = [[200, { url: 'https://accounts.google.com/x', mark: 'K7QF' }]];
+    show();
+    await press('Sign in with Google');
+    newer();
+    await screen.findByRole('button', { name: 'Continue' }, { timeout: 3000 });
+    expect(stored(PENDING_KEY)).toMatchObject({ mark: 'M4RK' });
+  });
+
+  it('is not cleared by the note of an older sign-in, which hides nothing', async () => {
+    waiting({ mark: 'M4RK' });
+    cookies = `${WHO_COOKIE}=a1.K7QF.ann%40example.com`;
+    server.session = [[200, { accountId: 'a1' }]];
+    show();
+    expect(heading().textContent).toBe('Waiting for the code');
+    await waitFor(() => expect(stored(ACCOUNT_KEY)).toMatchObject({ accountId: 'a1' }));
+    await waitFor(() => expect(cookies).toBe(''));
+    expect(stored(PENDING_KEY)).toMatchObject({ mark: 'M4RK' });
+    expect(heading().textContent).toBe('Waiting for the code');
+  });
+});
+
+describe('the field for the code', () => {
+  it('is empty when a new sign-in begins', async () => {
+    waiting();
+    server.code = [[410, { error: 'over' }]];
+    server.start = [[200, { url: 'https://accounts.google.com/x', mark: 'M4RK' }]];
+    show();
+    type('12345678');
+    await press('Continue');
+    await press('Sign in with Google');
+    const field = await screen.findByRole<HTMLInputElement>('textbox', {}, { timeout: 3000 });
+    expect(field.value).toBe('');
+  });
+});
+
 describe('back from Google in the same browser', () => {
   it('takes the whole address from the note, dots and all', async () => {
     cookies = `${WHO_COOKIE}=a1.K7QF.ann.b.smith%40example.co.uk`;

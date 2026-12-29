@@ -5,6 +5,7 @@ import { ta, type AccountKey } from '../../core/i18n/account';
 import * as api from '../../logic/account/account-api';
 import {
   ACCOUNT_KEY,
+  dropPending,
   forgetWho,
   keepAccount,
   keepPending,
@@ -36,15 +37,19 @@ const UNAVAILABLE: Notice = { key: 'bookshelf_account_unavailable', severity: 'w
 /** `deleted`: is told whose account is gone. */
 export function useAccount(go: (address: string) => void, deleted?: (accountId: string) => void) {
   const [kept, setKept] = useState(readKept);
-  // Back from Google in this browser: the sign-in that was under way is over.
-  const [returned] = useState(() => readWho() !== null);
-  const [pending, setPending] = useState(() => (returned ? null : readPending()));
+  // Back from Google in this browser: the sign-in that the server's note names by its mark is over.
+  // Another one, begun since, still waits.
+  const [returned] = useState(readWho);
+  const [pending, setPending] = useState(() => {
+    const stored = readPending();
+    return stored?.mark === returned?.mark ? null : stored;
+  });
   /**
    * After the right code: whose account it is, until the reader says yes or no. Only in memory:
    * after a reload the sign-in starts again.
    */
   const [found, setFound] = useState<{ email: string; handle: string } | null>(null);
-  const [checking, setChecking] = useState(returned);
+  const [checking, setChecking] = useState(returned !== null);
   const [busy, setBusy] = useState<Busy | null>(null);
   const [notice, setNotice] = useState<Notice | null>(null);
   const [codeError, setCodeError] = useState('');
@@ -61,8 +66,8 @@ export function useAccount(go: (address: string) => void, deleted?: (accountId: 
     keepAccount(account);
     setKept(account);
   }, []);
-  const wait = useCallback((next: PendingSignIn | null) => {
-    keepPending(next);
+  /** Shows the sign-in that waits for its code, or that none does. */
+  const show = useCallback((next: PendingSignIn | null) => {
     setPending(next);
     setFound(null);
     setCodeError('');
@@ -88,13 +93,14 @@ export function useAccount(go: (address: string) => void, deleted?: (accountId: 
         [who, readKept()].find((known) => known?.accountId === session.accountId)?.email ?? null;
       keep({ accountId: session.accountId, email });
     }
-    // Kept above, so the server's note of it can go. Without the note, a sign-in under way stays:
-    // its code may still be typed, also to sign in anew.
+    // Kept above, so the server's note of it can go. Only the sign-in that the note names is over:
+    // the code of another may still be typed, also to sign in anew.
     if (who !== null) {
       forgetWho();
-      wait(null);
+      dropPending({ mark: who.mark });
+      setPending((held) => (held?.mark === who.mark ? null : held));
     }
-  }, [keep, wait]);
+  }, [keep]);
 
   useEffect(() => {
     void check();
@@ -150,12 +156,18 @@ export function useAccount(go: (address: string) => void, deleted?: (accountId: 
       keepPending(next);
       go(answer.url);
       await new Promise((resolve) => setTimeout(resolve, LEAVING_MS));
-      wait(next);
+      // Not stored again: another tab may have begun a newer one meanwhile.
+      show(next);
       moveFocus();
     });
 
+  /** Forgets the sign-in that this tab holds, and no other. */
+  const drop = () => {
+    if (pending) dropPending(pending);
+    show(null);
+  };
   const end = (next?: Notice) => {
-    wait(null);
+    drop();
     if (next) setNotice(next);
     moveFocus();
   };
@@ -173,7 +185,7 @@ export function useAccount(go: (address: string) => void, deleted?: (accountId: 
       const answer = await api.sendCode(code, pending.mark);
       if (answer.kind === 'ok') {
         // The code is used up: nothing to wait for after a reload.
-        wait(null);
+        drop();
         setFound({ email: answer.email, handle: answer.handle });
         moveFocus();
       } else if (answer.kind === 'wrong')
