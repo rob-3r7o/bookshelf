@@ -12,6 +12,7 @@ export const newSince = (today: string): number => yearOf(today) - 2;
 export function fitsLength(filter: LengthFilter | null, pages: number): boolean {
   if (filter === null) return true;
   if (pages <= 0) return false;
+  if (typeof filter === 'number') return pages === filter;
   if (filter === 'short') return pages <= 250;
   return filter === 'long' ? pages > 500 : pages > 250 && pages <= 500;
 }
@@ -19,6 +20,7 @@ export function fitsLength(filter: LengthFilter | null, pages: number): boolean 
 export function fitsYears(filter: YearsFilter | null, year: number, today: string): boolean {
   if (filter === null) return true;
   if (year === 0) return false;
+  if (typeof filter === 'number') return year === filter;
   if (filter === 'new') return year >= newSince(today);
   if (filter === 'recent') return year >= 2000;
   if (filter === 'modern') return year >= 1950 && year < 2000;

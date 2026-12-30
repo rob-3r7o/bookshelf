@@ -43,6 +43,11 @@ export const CHART_COUNTRIES = [
 ] as const;
 export type ChartCountry = (typeof CHART_COUNTRIES)[number];
 
+/** All countries together: the job makes it, Apple has no such chart (scripts/discover/world.ts). */
+export const WORLD = 'world';
+/** What can be chosen: a country, or all of them. */
+export type ChartRegion = ChartCountry | typeof WORLD;
+
 /** Those that also have a chart for every genre. */
 export const GENRE_CHART_COUNTRIES: readonly ChartCountry[] = [
   'at',
@@ -61,6 +66,9 @@ export const GENRE_CHART_COUNTRIES: readonly ChartCountry[] = [
 
 export const isChartCountry = (value: unknown): value is ChartCountry =>
   (CHART_COUNTRIES as readonly unknown[]).includes(value);
+
+export const isChartRegion = (value: unknown): value is ChartRegion =>
+  value === WORLD || isChartCountry(value);
 
 /** Where a language without a region is most at home. */
 const HOME: Readonly<Record<string, ChartCountry>> = {

@@ -1,7 +1,7 @@
 // What the Discover pages and the engine behind them say to each other (plans/phase-10.md
 // contract 5). Types only, and plain data only: it crosses to a worker and back.
 import type { BookStatus } from '../../core/constants/enums/book-status';
-import type { ChartCountry } from '../../model/discover/countries';
+import type { ChartCountry, ChartRegion } from '../../model/discover/countries';
 import type { Genre } from '../../model/discover/genres';
 
 // ---- To the engine
@@ -44,8 +44,10 @@ export interface HiddenBook {
   author: string;
 }
 
-export type LengthFilter = 'short' | 'medium' | 'long';
-export type YearsFilter = 'new' | 'recent' | 'modern' | 'old';
+/** A number is exactly so many pages. */
+export type LengthFilter = 'short' | 'medium' | 'long' | number;
+/** A number is that year alone. */
+export type YearsFilter = 'new' | 'recent' | 'modern' | 'old' | number;
 
 export interface DiscoverFilters {
   /** Books of any of these; empty for all. */
@@ -85,6 +87,8 @@ export interface ChartFacts {
   publisher: string | null;
   /** The day the e-book came out, `YYYY-MM-DD`. */
   released: string | null;
+  /** In the chart of the world: the country whose shop has the book. */
+  store?: ChartCountry;
 }
 
 /** A book to show: of the catalogue, of a chart, of the library, or of several of them. */
@@ -161,7 +165,7 @@ export interface Basis {
 
 /** A file of the data site. */
 export type DataFile =
-  { kind: 'catalogue' } | { kind: 'charts'; country: ChartCountry } | { kind: 'trending' };
+  { kind: 'catalogue' } | { kind: 'charts'; country: ChartRegion } | { kind: 'trending' };
 
 /** The dates of what the engine has, `YYYY-MM-DD`; null for what it has not. */
 export interface DataDates {
@@ -202,8 +206,8 @@ export interface DiscoverState {
    */
   catalogue: 'loading' | 'ready' | 'failed';
   charts: 'loading' | 'ready' | 'failed';
-  /** The chosen country, or the browser's. */
-  country: ChartCountry;
+  /** The chosen country or the world, or the browser's country. */
+  country: ChartRegion;
   dates: DataDates;
   /**
    * Another number whenever an answer may be another one than before: the library, the hidden books,

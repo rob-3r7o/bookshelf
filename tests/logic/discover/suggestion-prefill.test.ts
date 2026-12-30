@@ -76,6 +76,7 @@ describe('suggestionPrefill', () => {
       seriesNumber: 1.5,
       cover: null,
       apple: null,
+      store: null,
     });
   });
 
@@ -176,6 +177,7 @@ describe('readSuggestionParams', () => {
     (apple) => {
       expect(readSuggestionParams(new URLSearchParams({ from: 'discover', apple }))).toMatchObject({
         apple: null,
+        store: null,
       });
     },
   );

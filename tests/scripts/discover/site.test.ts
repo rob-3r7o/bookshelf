@@ -1,12 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import { HISTORY_FORMAT } from '../../../scripts/discover/history';
 import { readBack, seal, SITE, waitUntilLive } from '../../../scripts/discover/site';
-import { CHART_COUNTRIES, type ChartCountry } from '../../../src/model/discover/countries';
+import { CHART_COUNTRIES, WORLD, type ChartRegion } from '../../../src/model/discover/countries';
 import { testCatalogue, testCharts, testTrending } from '../../helpers/discover-data';
 import { fakeInternet, filesOf, fill, newFolder, page } from './internet';
 
 const LIST = 'state/files.json';
-const chartFile = (country: ChartCountry): [string, string] => [
+const chartFile = (country: ChartRegion): [string, string] => [
   `v1/charts/${country}.json`,
   JSON.stringify(testCharts(country)),
 ];
@@ -16,6 +16,7 @@ const history: [string, string] = [
 ];
 const wholeSite = (): [string, string][] => [
   ...CHART_COUNTRIES.map(chartFile),
+  chartFile(WORLD),
   ['v1/trending.json', JSON.stringify(testTrending())],
   ['v1/books.json', JSON.stringify(testCatalogue())],
   history,

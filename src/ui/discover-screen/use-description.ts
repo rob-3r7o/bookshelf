@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import type { DiscoverBook } from '../../logic/discover/contract';
 import type { SuggestionDescription } from '../../logic/discover/describe-suggestion';
-import type { ChartCountry } from '../../model/discover/countries';
+import type { ChartRegion } from '../../model/discover/countries';
 import type { Book } from '../../model/book';
 import { useAppStores, type AppStores } from '../app-shell/app-stores';
 import { useCameAsSuggestion } from './use-came-as-suggestion';
@@ -28,7 +28,7 @@ export interface Description {
  */
 export function useDescription(
   book: DiscoverBook | null,
-  country: ChartCountry,
+  country: ChartRegion,
   language: string,
   copy: Book | undefined,
 ): Description {

@@ -53,7 +53,8 @@ describe('the charts', () => {
     expect(titlesIn(await books())[0]).toBe('The Long Table');
     fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Country of the charts' }));
     const names = (await screen.findAllByRole('option')).map((option) => option.textContent);
-    expect(names).toHaveLength(39);
+    expect(names).toHaveLength(40);
+    expect(names.shift()).toBe('All the world');
     expect(names).toEqual([...names].sort(new Intl.Collator('en').compare));
     fireEvent.click(screen.getByRole('option', { name: 'Germany' }));
     await waitFor(() =>
@@ -61,6 +62,28 @@ describe('the charts', () => {
     );
     expect(screen.getByTestId('shelf-source').textContent).toContain('Germany');
     expect(stores.discoverPrefs.getState().country).toBe('de');
+  });
+
+  it('of all the world can be chosen, and lead to the shop that has the book', async () => {
+    const { stores } = await openDiscover('/discover/shelf/charts', {
+      files: { 'charts/world.json': testCharts('world') },
+    });
+    await books();
+    fireEvent.mouseDown(screen.getByRole('combobox', { name: 'Country of the charts' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'All the world' }));
+    await waitFor(() =>
+      expect(screen.getByTestId('shelf-source').textContent).toContain('All the world'),
+    );
+    expect(stores.discoverPrefs.getState().country).toBe('world');
+    fireEvent.click(
+      within(cardIn(await books(), 'Paper Boats')).getByRole('link', { name: /Paper Boats/ }),
+    );
+    const elsewhere = await screen.findByTestId('elsewhere');
+    expect(
+      within(elsewhere)
+        .getByRole('link', { name: /Apple Books/ })
+        .getAttribute('href'),
+    ).toBe('https://books.apple.com/fr/book/id9004');
   });
 
   it('of a country without any say so, and go on when they are there', async () => {
