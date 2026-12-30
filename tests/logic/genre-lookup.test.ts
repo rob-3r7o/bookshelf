@@ -27,6 +27,7 @@ describe('a typed genre', () => {
     [' SCI-FI ', 'g:scifi'],
     ['Fantasia', 'g:fantasy'],
     ['giallo', 'g:crime'],
+    ['Historical novels', 'g:historical'], // its English name until 2026-12-30
     ['Dark fantasy', 'c:Dark fantasy'],
     ['  ', null],
   ])('%j is %j', (text, genre) => expect(genreFromText(text)).toBe(genre));

@@ -23,7 +23,7 @@ export const GENRE_NAMES: Readonly<Record<Genre, string>> = {
   romance: 'Romance | Liebesromane | Romántica | Romances | Romanzi rosa | love stories | rosa',
   horror: 'Horror | Terror | Horreur',
   historical:
-    'Historical novels | Historische Romane | Novela histórica | Romans historiques | Romanzi storici | historical fiction | historical novel | romanzo storico | historischer roman | roman historique',
+    'Historical fiction | Historische Romane | Novela histórica | Romans historiques | Romanzi storici | historical novels | historical novel | romanzo storico | historischer roman | roman historique',
   fiction:
     'General fiction | Romane | Narrativa | Romans | fiction | novel | novels | literary fiction | romanzo | romanzi | roman | novela | novelas',
   classics:
