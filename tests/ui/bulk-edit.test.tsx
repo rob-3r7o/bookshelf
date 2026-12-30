@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BookFormat } from '../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
+import type { Library } from '../../src/core/helpers/backup/backup-general';
 import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
@@ -165,6 +166,135 @@ describe('bulk edit', () => {
     goOn();
     await waitFor(() => expect(isEditing()).toBe(false));
     expect(await stored(repo, 'Alpha')).toBeUndefined(); // in the trash
+  });
+
+  describe('syncing has written while the dialog was opened', () => {
+    /** Straight into the database, as an exchange that was under way: nothing on the screen tells. */
+    const arrives = (lib: Library, sql: string, bind: (string | number)[]) =>
+      lib.db.batch([{ sql: `${sql} WHERE title = ?`, bind }]);
+
+    const save = async (dialog: HTMLElement) => {
+      const button = within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save' });
+      await waitFor(() => expect(button.disabled).toBe(false), { timeout: 3000 });
+      fireEvent.click(button);
+    };
+
+    it.each([
+      ['Change books author', 'author', 'From afar'],
+      ['Change books publisher', 'publisher', 'From afar'],
+      ['Change series', 'bs_series', 'From afar'],
+      ['Change books format', 'book_type', 'ebook'],
+    ])(
+      '%s: nothing is written, what was typed stays, and it is said',
+      async (name, column, value) => {
+        const { lib, repo, stores } = await setup();
+        select('Alpha');
+        select('Beta');
+        fireEvent.click(screen.getByRole('button', { name }));
+        const dialog = await screen.findByRole('dialog');
+        await arrives(lib, `UPDATE booksTable SET ${column} = ?`, [value, 'Alpha']);
+        const before = await lib.db.select('SELECT * FROM booksTable');
+        const field = within(dialog).queryByRole<HTMLInputElement>('textbox');
+        if (field) fireEvent.change(field, { target: { value: 'Mine' } });
+        else fireEvent.click(within(dialog).getByRole('radio', { name: /Audio/ }));
+        await save(dialog);
+        const note = await within(dialog).findByText(/^Meanwhile 1 of these books/);
+        expect(note.textContent).toContain('Alpha');
+        expect(note.textContent).not.toContain('Beta');
+        expect(await lib.db.select('SELECT * FROM booksTable')).toEqual(before);
+        expect([...stores.selected.getState().ids]).toHaveLength(2);
+        if (field) expect(field.value).toBe('Mine');
+        expect(isEditing()).toBe(true);
+        // Once more: the reader knows of it now.
+        await save(dialog);
+        await screen.findByText('Updated successfully!');
+        const after = await lib.db.select('SELECT * FROM booksTable');
+        expect(after[0]![column]).toBe(field ? 'Mine' : 'audiobook');
+        expect(after[1]![column]).toBe(after[0]![column]);
+        expect(await stored(repo, 'Gamma')).toBeDefined();
+      },
+    );
+
+    it('the second click of a double click does not agree to it', async () => {
+      const { lib, repo } = await setup();
+      select('Alpha');
+      fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+      const dialog = await screen.findByRole('dialog');
+      await arrives(lib, 'UPDATE booksTable SET author = ?', ['From afar', 'Alpha']);
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Mine' } });
+      await save(dialog);
+      await within(dialog).findByText(/^Meanwhile/);
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+      fireEvent.submit(dialog.querySelector('form')!);
+      await act(() => new Promise((resolve) => setTimeout(resolve, 100)));
+      expect((await stored(repo, 'Alpha'))?.author).toBe('From afar');
+    });
+
+    it('changed again after it was said: said again', async () => {
+      const { lib, repo } = await setup();
+      select('Alpha');
+      fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Mine' } });
+      for (const author of ['One', 'Two']) {
+        await arrives(lib, 'UPDATE booksTable SET author = ?', [author, 'Alpha']);
+        await save(dialog);
+        await within(dialog).findByText(/^Meanwhile/);
+        expect((await stored(repo, 'Alpha'))?.author).toBe(author);
+      }
+    });
+
+    it('a book that is gone or in the trash is named, and the others are changed the next time', async () => {
+      const { lib, repo } = await setup();
+      for (const title of ['Alpha', 'Beta', 'Gamma']) select(title);
+      fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+      const dialog = await screen.findByRole('dialog');
+      await arrives(lib, 'DELETE FROM booksTable', ['Alpha']);
+      await arrives(lib, 'UPDATE booksTable SET deleted = 1', ['Beta']);
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Mine' } });
+      await save(dialog);
+      const note = await within(dialog).findByText(/^Meanwhile 2 of these books/);
+      expect(note.textContent).toMatch(/Alpha.*Beta/);
+      expect((await stored(repo, 'Gamma'))?.author).toBe('Old C');
+      await save(dialog);
+      await screen.findByText('Updated successfully!');
+      expect((await stored(repo, 'Gamma'))?.author).toBe('Mine');
+      expect((await repo.getDeletedBooks())[0]?.author).toBe('Old B');
+    });
+
+    it('and the page was left before it was known: said too', async () => {
+      const { lib, repo, router } = await setup();
+      select('Alpha');
+      fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+      const dialog = await screen.findByRole('dialog');
+      await arrives(lib, 'UPDATE booksTable SET author = ?', ['From afar', 'Alpha']);
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Mine' } });
+      const read = lib.db.select.bind(lib.db);
+      let goOn: () => void = () => undefined;
+      const left = new Promise<void>((resolve) => (goOn = resolve));
+      lib.db.select = async (...what) => {
+        await left;
+        return read(...what);
+      };
+      await save(dialog);
+      await act(() => router.navigate('/settings'));
+      await waitFor(() => expect(screen.queryByTestId('book-collection')).toBeNull());
+      goOn();
+      expect(await screen.findByText('Could not update books details')).toBeTruthy();
+      expect((await stored(repo, 'Alpha'))?.author).toBe('From afar');
+    });
+
+    it('other fields that have changed do not matter, and stay', async () => {
+      const { lib, repo } = await setup();
+      select('Alpha');
+      fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+      const dialog = await screen.findByRole('dialog');
+      await arrives(lib, 'UPDATE booksTable SET notes = ?', ['From afar', 'Alpha']);
+      fireEvent.change(within(dialog).getByRole('textbox'), { target: { value: 'Mine' } });
+      await save(dialog);
+      await screen.findByText('Updated successfully!');
+      expect(await stored(repo, 'Alpha')).toMatchObject({ author: 'Mine', notes: 'From afar' });
+    });
   });
 
   it('changes the author', async () => {
