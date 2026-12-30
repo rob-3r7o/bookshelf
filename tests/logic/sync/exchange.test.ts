@@ -1009,6 +1009,102 @@ describe('what this device keeps is damaged', () => {
     expect(await (await device()).sync()).toEqual(DONE(true, false));
   });
 
+  /** Still the checksum at its end: the row is believed, the copy cannot be read. */
+  const breakBase = async (one: Device) => {
+    const state = (await readSyncState(one.lib.db))!;
+    const base = state.base!.slice();
+    base.fill(255, 12, -8);
+    await one.lib.db.batch([writeSyncStateStatement({ ...state, base })]);
+    expect((await readSyncState(one.lib.db))!.base).toEqual(base);
+    await expect(readCopy(base)).rejects.toThrow();
+  };
+  const breakRow = (one: Device) => raw(one, "UPDATE web_sync SET seal = 'x'");
+  const titles = async (one: Device) => (await one.books()).map((x) => x.title);
+
+  test.each([
+    ['nothing but what was deleted', breakBase, true],
+    ['a book', breakBase, false],
+    ['nothing but what was deleted, and the row is broken', breakRow, true],
+  ])(
+    'after a restore, the library online shall count, which has %s: nothing is sent',
+    async (_what, damage, isEmptied) => {
+      const [a, b] = [await device(), await device()];
+      await a.add(1);
+      const { bytes } = await createBackup(a.lib);
+      await a.sync();
+      await b.sync();
+      if (isEmptied) await b.delete(1);
+      else await b.set(1, 'notes', 'from b');
+      await b.sync();
+      // Of the newest copy, which it would not fetch again.
+      await a.sync();
+      await a.add(2);
+      await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+      await damage(a);
+      site.requests = [];
+      const asked = await a.sync();
+      if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+      const { question } = asked;
+      expect(await a.sync({ choice: { question, take: 'online' } })).toEqual(DONE(true, false));
+      expect(site.requests).not.toContain('PUT copy');
+      expect(await a.say()).toBe(await b.say());
+      expect(a.lib.safetyCopies.files.size).toBe(1);
+      expect(await a.sync()).toEqual(DONE(false, false));
+      expect(site.requests).not.toContain('PUT copy');
+    },
+  );
+
+  test.each([
+    ['its copy', breakBase],
+    ['its row', breakRow],
+  ])(
+    'replaced on another device by a library without books, %s broken here: asked, and then taken',
+    async (_what, damage) => {
+      const [a, b] = [await device(), await device()];
+      await a.add(1);
+      await a.sync();
+      await b.sync();
+      await restoreBackup(b.lib, (await createBackup(await memoryLibrary())).bytes, {
+        skipSafetyCopy: true,
+      });
+      const first = await b.sync();
+      if (first.kind !== 'after-restore') throw new Error(first.kind);
+      await b.sync({ choice: { question: first.question, take: 'mine' } });
+      await a.add(2);
+      expect((await a.sync()).kind).toBe('ask-generation');
+      await damage(a);
+      site.requests = [];
+      const asked = await a.sync();
+      if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+      const { question } = asked;
+      expect(asked.unsent).toBe(true);
+      expect(await titles(a)).toEqual(['B1', 'B2']);
+      expect(await a.sync({ choice: { question, take: 'online' } })).toEqual(DONE(true, false));
+      expect(site.requests).not.toContain('PUT copy');
+      expect(await titles(a)).toEqual([]);
+      expect(a.lib.safetyCopies.files.size).toBe(1);
+    },
+  );
+
+  test('replaced on another device, and the copy of before is broken: "both" is compared first', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.sync();
+    await b.sync();
+    await b.lib.db.batch([restoredStatement]);
+    const first = await b.sync();
+    if (first.kind !== 'after-restore') throw new Error(first.kind);
+    await b.sync({ choice: { question: first.question, take: 'mine' } });
+    await a.add(2);
+    await breakBase(a);
+    const asked = await a.sync();
+    if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+    site.requests = [];
+    const { question } = asked;
+    expect(await a.sync({ choice: { question, take: 'add' } })).toMatchObject({ kind: 'joining' });
+    expect(site.requests).not.toContain('PUT copy');
+  });
+
   test('the copy of before is missing: no library without books, so nothing counts as deleted', async () => {
     const a = await device();
     await a.add(1);

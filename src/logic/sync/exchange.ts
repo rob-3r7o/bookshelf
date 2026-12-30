@@ -268,16 +268,18 @@ async function step(session: Session): Promise<Outcome | null> {
     return null;
   }
 
-  const newest = await newestCopy(caller, state, head);
-  if (newest.kind !== 'ok') return newest;
-  const online = newest.bytes;
   const last = await readKept(state.base);
   const sent = await readKept(state.pending?.bytes ?? null);
-  if (last === null || sent === null) {
-    // What this device kept is broken, not what is online: they are brought together anew.
+  const broken = last === null || sent === null;
+  if (broken && (mode === 'ok' || mode === 'joining' || choice === 'add')) {
+    // What this device kept is broken, not what is online: they are brought together anew. Not when
+    // the reader is asked which library it shall be: whoever takes the one online sends nothing.
     await write(session, state, ANEW);
     return null;
   }
+  const newest = await newestCopy(caller, last ? state : { ...state, number: -1 }, head);
+  if (newest.kind !== 'ok') return newest;
+  const online = newest.bytes;
   const theirs = online === state.base ? last : await readKept(online);
   // Numbers only grow within a generation: a smaller one is no answer to build on.
   if (theirs === null || (head.generation === state.generation && head.number < state.number))
@@ -291,8 +293,9 @@ async function step(session: Session): Promise<Outcome | null> {
   }
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
-  const common = mode === 'joining' ? EMPTY : last;
-  const base = state.pending ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
+  const common = mode === 'joining' || broken ? EMPTY : last;
+  const base =
+    state.pending && !broken ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
   if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
     return {
       kind: 'joining',
