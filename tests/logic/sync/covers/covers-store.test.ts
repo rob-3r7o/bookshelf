@@ -452,6 +452,39 @@ describe('what the reader does', () => {
     expect(a.status.pairs).toHaveLength(1);
   }, 60_000);
 
+  test('that can be stopped, and nothing goes on by itself before there is a reason', async () => {
+    const [a] = await pair(6);
+    for (let n = 1; n <= 6; n++) {
+      const bytes = new Uint8Array(900_000);
+      bytes.set(picture(`big ${n}`));
+      await a.cover(n, bytes);
+    }
+    const { getAll, stopGetAll } = a.covers.getState();
+    let bundles = 0;
+    site.before = (path, method) => {
+      if (method === 'PUT' && path.endsWith('covers') && ++bundles === 1) stopGetAll();
+    };
+    expect(await getAll()).toBeNull();
+    await settled();
+    expect(a.covers.getState()).toMatchObject({ wantsAll: false, running: null, end: null });
+    await a.pass(30 * MINUTE);
+    expect(bundles).toBe(1);
+    expect(a.status.isOn).toBe(true);
+    // Before it has begun, too.
+    a.online = false;
+    const end = getAll();
+    await settled();
+    stopGetAll();
+    expect(await end).toBeNull();
+    a.online = true;
+    await settled();
+    expect(bundles).toBe(1);
+    // The next exchange is a reason.
+    await a.press();
+    await a.pass(MINUTE);
+    expect(a.status.online).toBe(6);
+  });
+
   test('asked for without a network, it says so, and begins when there is one', async () => {
     const [a] = await pair();
     await a.found(1, 'one');
@@ -501,6 +534,36 @@ describe('what the reader does', () => {
     await a.pass(DAY);
     expect(aboutCovers()).toEqual([]);
     expect(await a.covers.getState().getAll()).toEqual({ kind: 'off' });
+  });
+
+  test('an exchange ended long before anybody looked at the switch: the first press counts', async () => {
+    const a = new Browser(await memoryLibrary(), site.accountId);
+    keepAccount({ accountId: site.accountId, email: null });
+    await a.add(1);
+    await a.open(async () => void (await a.sync2.getState().start()));
+    expect(a.status.shown.epoch).toBe(1);
+    expect(a.covers.getState().possible).toBe(true);
+    expect(await a.covers.getState().switchOn(a.status.shown)).toEqual({ kind: 'done' });
+  });
+  test('but what was said of another account is not taken for that of this one', async () => {
+    const [a, b] = await pair();
+    await b.deleteOnline();
+    const bob = await site.signIn('bob');
+    await site.signIn('ann');
+    await a.open(async () => {
+      await a.sync2.getState().syncNow();
+      expect(a.sync2.getState().covers).toMatchObject({ epoch: 2 });
+      // In another tab; this one only reads it.
+      await a.moveTo(bob);
+      await site.signIn('bob');
+      await a.syncBooks();
+      await a.sync2.getState().refresh();
+    });
+    expect(a.status.shown).toMatchObject({ account: bob, epoch: null });
+    keepAccount({ accountId: bob, email: null });
+    expect(await a.covers.getState().switchOn(a.status.shown)).toEqual({ kind: 'outdated' });
+    expect(a.status.shown.epoch).toBe(1);
+    expect(await a.covers.getState().switchOn(a.status.shown)).toEqual({ kind: 'done' });
   });
 
   test('the yes counts only for the library and the account that it was said to', async () => {

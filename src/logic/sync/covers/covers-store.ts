@@ -12,8 +12,8 @@ import type { LibraryJobState } from '../../library-job-store';
 import { isEditing, watchEditors } from '../../open-editors';
 import { readAutoSync, watchAutoSync } from '../auto-pref';
 import { browserPage, type AutoSyncPage } from '../auto-sync';
-import { readHead, type HeadCovers } from '../sync-api';
-import { whileNothingSyncs, type SyncStoreState } from '../sync-store';
+import { readHead } from '../sync-api';
+import { whileNothingSyncs, type SaidOfCovers, type SyncStoreState } from '../sync-store';
 import { checkPicture } from './check-picture';
 import { fetchCovers, type CoversRefusal } from './covers-api';
 import { CoversLimits, midnightAfter, type CoversFound } from './covers-limits';
@@ -99,6 +99,11 @@ export interface CoversStoreState {
   readonly switchOff: () => Promise<void>;
   /** Past what moves by itself in a day, not past what the server allows. Resolves when it has ended. */
   readonly getAll: () => Promise<CoversEnd | null>;
+  /**
+   * Ends that, wherever it is, and what `getAll` gave resolves with null. By itself nothing goes on
+   * either before there is a new reason, such as the next exchange of the books.
+   */
+  readonly stopGetAll: () => void;
   /** For exactly these pairs. How many it counted for: the others have changed and are asked anew. */
   readonly answer: (pairs: readonly CoverPair[], answer: PairAnswer) => Promise<number>;
   readonly deleteOnline: (shown: Identity) => Promise<CoversEnd>;
@@ -231,10 +236,20 @@ export function createCoversStore({
       }
     }
     /** What the server has said of the covers of this start of syncing. */
-    async function hear(of: Pick<Identity, 'link' | 'account'>, covers: HeadCovers) {
-      heard = { link: of.link, epoch: covers.epoch };
-      set({ possible: covers.possible });
-      await learnEpoch(lib, of, covers.epoch);
+    async function hear({ link, account, epoch, possible }: SaidOfCovers) {
+      heard = { link, epoch };
+      set({ possible });
+      await learnEpoch(lib, { link, account }, epoch);
+    }
+    /** An exchange has ended well (`same` is also read from the storage): now the covers. */
+    async function goOn(covers: SaidOfCovers) {
+      isAsked = true;
+      rests = false;
+      await hear(covers).catch((error: unknown) =>
+        console.warn('Covers online: what the server said was not kept', error),
+      );
+      await refresh();
+      evaluate();
     }
     /** Asks it; null: it does not say. */
     async function ask(shown: Identity, signal: AbortSignal) {
@@ -244,7 +259,8 @@ export function createCoversStore({
       if (synced.device === null) return { kind: 'outdated' } as const;
       const head = await readHead({ accountId: shown.account, device: synced.device, signal });
       if (head.kind !== 'ok') return head;
-      if (head.covers) await hear(shown, head.covers);
+      const { link, account } = shown;
+      if (head.covers) await hear({ ...head.covers, link, account });
       else set({ possible: false });
       return { kind: 'ok', covers: head.covers } as const;
     }
@@ -407,7 +423,7 @@ export function createCoversStore({
         const auto = readAutoSync();
         const isAuto = auto?.link === state.link && !auto.off && !auto.attention;
         if (rests || !page.isVisible() || !(isAsked || isAuto)) return;
-        if (!isUnsettled(state, covers ?? undefined)) {
+        if (!isUnsettled(state, covers?.link === state.link ? covers : undefined)) {
           isAsked = false;
           return;
         }
@@ -445,11 +461,8 @@ export function createCoversStore({
       sync.subscribe((next, before) => {
         if (next.covers !== before.covers) {
           set({ possible: next.covers?.possible });
-          // An exchange has ended well (`same` is also read from the storage): now the covers.
-          if (next.covers && next.synced) {
-            isAsked = true;
-            rests = false;
-            void hear(next.synced, next.covers).then(refresh).then(evaluate);
+          if (next.covers) {
+            void goOn(next.covers);
             return;
           }
         }
@@ -458,7 +471,8 @@ export function createCoversStore({
           next.synced?.mode !== before.synced?.mode
         ) {
           current?.controller.abort();
-          set({ found: null });
+          const isAnother = next.synced?.link !== before.synced?.link;
+          set({ found: null, ...(isAnother && { possible: undefined }) });
           void refresh();
         }
         evaluate();
@@ -485,7 +499,13 @@ export function createCoversStore({
         evaluate();
       }),
     ];
-    begin = evaluate;
+    begin = () => {
+      // It is loaded when an exchange has just ended well, or when the reader looks at the switch: then
+      // one can have ended long before.
+      const { covers } = sync.getState();
+      if (covers) void goOn(covers);
+      else void refresh().then(evaluate);
+    };
     stopAll = () => {
       stopped = true;
       cancelTimer?.();
@@ -535,6 +555,15 @@ export function createCoversStore({
         if (current?.isRound) current.controller.abort();
         evaluate();
         return end;
+      },
+
+      stopGetAll() {
+        if (!get().wantsAll) return;
+        isAsked = false;
+        rests = true;
+        finishAll(null);
+        if (current?.isRound) current.controller.abort();
+        evaluate();
       },
 
       async answer(pairs, answer) {
@@ -612,14 +641,7 @@ export function createCoversStore({
     };
   });
 
-  void store
-    .getState()
-    .refresh()
-    .then(() => {
-      // It is loaded when an exchange has just ended well, or when the reader looks at the switch.
-      isAsked = !!sync.getState().covers;
-      begin();
-    });
+  begin();
   return { store, stop: () => stopAll() };
 }
 

@@ -80,7 +80,7 @@ export interface SyncStoreState {
    * What the server said of the covers when both sides last said the same, new with each exchange. Null:
    * nothing, it is from before them. Undefined: not asked yet.
    */
-  covers: HeadCovers | null | undefined;
+  covers: SaidOfCovers | null | undefined;
   /** The start of syncing (`link`) whose "Sync automatically" the browser refused to keep. */
   autoRefused: string | null;
   /** What came of the last exchange, until something else is started. */
@@ -125,6 +125,9 @@ export interface SyncStoreState {
   /** "Not now": the question comes again with the next exchange. */
   readonly dismissOutcome: () => void;
 }
+
+/** With the start of syncing that it was said about: this can be another one by now, by another tab. */
+export type SaidOfCovers = HeadCovers & { readonly link: string; readonly account: string };
 
 export const SYNC_LOCK_NAME = 'bookshelf:sync';
 export const SYNCED_KEY = 'bookshelf:synced:v1';
@@ -353,11 +356,11 @@ export function createSyncStore(
       itself?: ExchangeOptions['itself'],
     ): Promise<Change> {
       const { exchange } = await loadExchange();
-      let covers: SyncStoreState['covers'];
+      let said = null as HeadCovers | null;
       const outcome = await exchange(lib, accountId, {
         ...(itself ? { itself } : answers),
         signal,
-        onCovers: (said) => (covers = said),
+        onCovers: (covers) => (said = covers),
       });
       if (outcome.kind !== 'done') return { outcome };
       answers = {};
@@ -365,6 +368,7 @@ export function createSyncStore(
       const at = lib.now?.() ?? Date.now();
       const same = { revision: outcome.revision, at };
       if (link !== undefined && !signal.aborted) keepSame({ link, ...same });
+      const covers = said && link !== undefined ? { ...said, link, account: accountId } : null;
       return { outcome, lastAt: at, same, covers };
     }
 
