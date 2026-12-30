@@ -87,22 +87,25 @@ export function removeCoverStatements(bookId: number): SqlStatement[] {
 /**
  * What the reader did with the cover in the form, for covers online (web migration 11), in the same
  * transaction: only a picture that somebody chose may take the place of the one online, and one that
- * was taken away here does not come back by itself. `set`: after the statements that set it; `remove`:
+ * was taken away here does not come back by itself. Until the next exchange it is a change of the book
+ * too (`unsent`, src/logic/sync/exchange.ts). `set`: after the statements that set it; `remove`:
  * before those that remove it, as there has to be one to take away.
  */
 export const readersCoverStatement = (bookId: number, did: 'set' | 'remove'): SqlStatement =>
   did === 'set'
     ? {
         sql:
-          'INSERT INTO web_cover_sync (book_id, chosen) SELECT book_id, ' +
-          `coalesce((SELECT value FROM web_meta WHERE key = 'covers_generation'), '${DEFAULT_COVER_GENERATION}') || '/' || file ` +
-          'FROM web_covers WHERE book_id = ? ON CONFLICT(book_id) DO UPDATE SET chosen = excluded.chosen',
+          'INSERT INTO web_cover_sync (book_id, chosen, unsent) SELECT book_id, token, token ' +
+          'FROM (SELECT book_id, ' +
+          `coalesce((SELECT value FROM web_meta WHERE key = 'covers_generation'), '${DEFAULT_COVER_GENERATION}') || '/' || file AS token ` +
+          'FROM web_covers WHERE book_id = ?) WHERE true ON CONFLICT(book_id) ' +
+          'DO UPDATE SET chosen = excluded.chosen, unsent = excluded.unsent',
         bind: [bookId],
       }
     : {
         sql:
           'INSERT INTO web_cover_sync (book_id, removed) SELECT book_id, 1 FROM web_covers ' +
-          'WHERE book_id = ? ON CONFLICT(book_id) DO UPDATE SET removed = 1, chosen = NULL',
+          'WHERE book_id = ? ON CONFLICT(book_id) DO UPDATE SET removed = 1, chosen = NULL, unsent = NULL',
         bind: [bookId],
       };
 

@@ -378,7 +378,7 @@ describe('reopen after a crash (persisted storage, review round 2)', () => {
 
 describe('what the reader did in the form, for covers online', () => {
   const said = (lib: TestLibrary) =>
-    lib.sql.select('SELECT book_id, removed, chosen FROM web_cover_sync')[0];
+    lib.sql.select('SELECT book_id, removed, chosen, unsent FROM web_cover_sync')[0];
   const tokenOf = async (lib: TestLibrary) =>
     `${await currentCoverGeneration(lib.db)}/${String(lib.sql.select('SELECT file FROM web_covers')[0]!.file)}`;
   const saves = {
@@ -398,13 +398,15 @@ describe('what the reader did in the form, for covers online', () => {
     const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
     expect(said(lib)).toBeUndefined();
     await save(repo, id, { kind: 'set', bytes: bytes(2) });
-    expect(said(lib)).toEqual({ book_id: id, removed: 0, chosen: await tokenOf(lib) });
+    const first = await tokenOf(lib);
+    expect(said(lib)).toEqual({ book_id: id, removed: 0, chosen: first, unsent: first });
     await save(repo, id, { kind: 'keep' });
     expect(said(lib)).toMatchObject({ removed: 0, chosen: await tokenOf(lib) });
     await save(repo, id, { kind: 'remove' });
-    expect(said(lib)).toEqual({ book_id: id, removed: 1, chosen: null });
+    expect(said(lib)).toEqual({ book_id: id, removed: 1, chosen: null, unsent: null });
     await save(repo, id, { kind: 'set', bytes: bytes(3) });
-    expect(said(lib)).toEqual({ book_id: id, removed: 0, chosen: await tokenOf(lib) });
+    const token = await tokenOf(lib);
+    expect(said(lib)).toEqual({ book_id: id, removed: 0, chosen: token, unsent: token });
   });
 
   it('a picture that the app found is no choice, and there is nothing to take away', async () => {

@@ -23,6 +23,8 @@ interface Kept {
   lists: number;
   /** The day on which the server had enough. */
   stopped?: number | undefined;
+  /** The day on which what is left is more than may still move by itself. */
+  rested?: number | undefined;
   /** Nothing before this time (ms); after so many rounds in a row that did not get to an end. */
   next?: number | undefined;
   fails?: number | undefined;
@@ -51,6 +53,7 @@ export class CoversLimits {
       bytes: isToday ? kept.bytes : 0,
       lists: isToday ? kept.lists : 0,
       stopped: isMine && kept.stopped === today ? today : undefined,
+      rested: isToday ? kept.rested : undefined,
       next,
       fails: isMine ? kept.fails : undefined,
     };
@@ -73,6 +76,14 @@ export class CoversLimits {
   }
   stopForToday(): void {
     this.keep({ ...this.read(), stopped: dayOf(this.now()), next: undefined, fails: undefined });
+  }
+
+  /** By itself nothing more today; the reader can still ask for it. */
+  get isResting(): boolean {
+    return this.read().rested !== undefined;
+  }
+  restForToday(): void {
+    this.keep({ ...this.read(), rested: dayOf(this.now()) });
   }
 
   get bytesLeft(): number {

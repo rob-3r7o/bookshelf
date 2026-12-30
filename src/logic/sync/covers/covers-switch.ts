@@ -123,7 +123,7 @@ export async function deleteCoversOnline(
   { db }: Library,
   consent: CoversConsent,
   signal: AbortSignal,
-): Promise<{ kind: 'ok' } | { kind: 'outdated' } | CoversRefusal> {
+): Promise<{ kind: 'done' } | { kind: 'outdated' } | CoversRefusal> {
   const sync = await readSyncState(db);
   if (sync?.link !== consent.link || sync.account !== consent.account || sync.device === null)
     return { kind: 'outdated' };
@@ -171,5 +171,5 @@ export async function deleteCoversOnline(
   if (!(await keep(clearing))) return { kind: 'outdated' };
   const answer = await clearCovers(caller, epoch, id);
   if (answer.kind === 'ok' || answer.kind === 'old-epoch') await keep(null);
-  return answer.kind === 'ok' ? { kind: 'ok' } : answer;
+  return answer.kind === 'ok' ? { kind: 'done' } : answer;
 }

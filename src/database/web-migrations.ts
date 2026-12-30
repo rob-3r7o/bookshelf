@@ -187,6 +187,9 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'sent_token TEXT, sent_digest TEXT, ' +
         // The reader took it away in the form, or chose the one with this token there.
         'removed INTEGER NOT NULL DEFAULT 0, chosen TEXT, ' +
+        // The same, until the books were synced: like an edited text it keeps a book that was deleted
+        // for good elsewhere (merge-copies.ts).
+        'unsent TEXT, ' +
         // Why it is left as it is, or what the reader answered: for this token and this rev online.
         'note TEXT, note_token TEXT, note_rev INTEGER)',
     );
@@ -197,16 +200,13 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'rev INTEGER NOT NULL, covers_rev INTEGER NOT NULL, changes INTEGER NOT NULL, ' +
         'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT)',
     );
-    // Books in the trash that only this device still has (merge-copies.ts): deleted for good elsewhere,
-    // and kept because of their cover.
-    db.exec('CREATE TABLE IF NOT EXISTS web_kept_here (book_id INTEGER PRIMARY KEY)');
     const changed = 'UPDATE web_covers_state SET changes = changes + 1;';
     const pictureIsHere = 'UPDATE web_cover_sync SET removed = 0 WHERE book_id = NEW.book_id;';
     for (const [name, when, body] of [
       [
         'web_cover_sync_book_delete',
         'AFTER DELETE ON booksTable',
-        'DELETE FROM web_cover_sync WHERE book_id = OLD.id; DELETE FROM web_kept_here WHERE book_id = OLD.id;',
+        'DELETE FROM web_cover_sync WHERE book_id = OLD.id;',
       ],
       ['web_cover_sync_book_insert', 'AFTER INSERT ON booksTable', changed],
       // It is another book for the server now; what the reader said of the cover here stays.
@@ -215,15 +215,8 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'AFTER UPDATE OF uuid ON booksTable WHEN OLD.uuid IS NOT NEW.uuid',
         'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, sent_token = NULL, ' +
           'sent_digest = NULL, note = NULL, note_token = NULL, note_rev = NULL WHERE book_id = NEW.id; ' +
-          `DELETE FROM web_kept_here WHERE book_id = NEW.id; ${changed}`,
+          changed,
       ],
-      // The reader takes it back: from now on it is a book like the others.
-      [
-        'web_kept_here_restored',
-        'AFTER UPDATE OF deleted ON booksTable WHEN NEW.deleted = 0',
-        'DELETE FROM web_kept_here WHERE book_id = NEW.id;',
-      ],
-      ['web_kept_here_delete', 'AFTER DELETE ON web_kept_here', changed],
       ['web_cover_sync_insert', 'AFTER INSERT ON web_covers', pictureIsHere + changed],
       ['web_cover_sync_update', 'AFTER UPDATE OF file ON web_covers', pictureIsHere + changed],
       ['web_cover_sync_delete', 'AFTER DELETE ON web_covers', changed],

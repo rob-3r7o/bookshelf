@@ -9,7 +9,7 @@ import type { Book } from '../../model/book';
 import { contentRevision } from '../../resources/content-revision';
 import { canonicalIsbn } from '../../resources/open-library-ids';
 import { readKept } from '../account/account-device';
-import { readLibrary, sharedBooks, type ReadLibrary } from './exchange';
+import { readLibrary, type ReadLibrary } from './exchange';
 import { canonicalText, CopyError, packCopy, readCopy, schemaFor } from './online-copy';
 import { fetchCopy, listCopies, type Caller, type CopyInfo, type Refusal } from './sync-api';
 import { readSyncState, type SyncState } from './sync-state';
@@ -172,9 +172,7 @@ export class OlderCopies {
     if (!base) return false;
     try {
       const online = await readCopy(base);
-      const library = await readLibrary(this.lib);
-      const { goals } = library;
-      const books = sharedBooks(library);
+      const { books, goals } = await readLibrary(this.lib);
       if (books.length !== online.books.length) return false;
       const mine = await canonicalText({ books, goals, gone: online.gone });
       return mine === (await canonicalText(online));
@@ -250,7 +248,7 @@ async function sizeProblem(
   added: readonly Book[],
   { base, pending }: SyncState,
 ): Promise<'too-big' | 'unknown-size' | 'unsendable' | null> {
-  const books = [...sharedBooks(here), ...added];
+  const books = [...here.books, ...added];
   const gone = new Map<string, number>();
   // A save whose answer is not known can be what is online by now.
   const kept = [base, pending?.bytes].filter((bytes) => bytes != null);

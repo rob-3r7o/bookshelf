@@ -79,6 +79,7 @@ test('join, save, look, read back', async () => {
     number: 0,
     generation: 0,
     schema: 0,
+    covers: { possible: true, epoch: 1, coversRev: 0 },
   });
   const head = { number: 1, generation: 0, schema: 8 };
   expect(await sendCopy(caller, save())).toEqual({ kind: 'ok', ...head });

@@ -1,7 +1,7 @@
 // A device for the tests of syncing: a library of its own, and what its reader does.
 import { insertBookStatement } from '../../../src/database/database-controler';
 import { currentCoverGeneration } from '../../../src/core/helpers/backup/backup-general';
-import { exchange, readKeptHere, type ExchangeOptions } from '../../../src/logic/sync/exchange';
+import { exchange, type ExchangeOptions } from '../../../src/logic/sync/exchange';
 import { canonicalBook } from '../../../src/logic/sync/online-copy';
 import {
   newSyncState,
@@ -11,7 +11,11 @@ import {
 } from '../../../src/logic/sync/sync-state';
 import { Book, type BookInit } from '../../../src/model/book';
 import { newCoverFileName } from '../../../src/resources/cover-store';
-import { setCoverStatements } from '../../../src/resources/covers';
+import {
+  readersCoverStatement,
+  removeCoverStatements,
+  setCoverStatements,
+} from '../../../src/resources/covers';
 import { memoryLibrary, type TestLibrary } from '../../helpers/library';
 import { book, uuid } from '../../core/merge/books';
 
@@ -54,14 +58,18 @@ export class Device {
     await this.lib.covers.writeFile(await currentCoverGeneration(this.lib.db), file, bytes);
     await this.lib.db.batch(setCoverStatements(id, file));
   }
+  async removeCover(n: number) {
+    const id = await this.idOf(n);
+    await this.lib.db.batch([readersCoverStatement(id, 'remove'), ...removeCoverStatements(id)]);
+  }
   async idOf(n: number) {
     const rows = await this.lib.db.select('SELECT id FROM booksTable WHERE uuid = ?', [uuid(n)]);
     return Number(rows[0]!.id);
   }
-  /** Those in the trash that only this device still has. */
-  async keptHere() {
-    const kept = await readKeptHere(this.lib.db);
-    return (await this.books()).filter(({ id }) => kept.has(id!));
+  /** The reader chooses one in the form. */
+  async chooseCover(n: number) {
+    await this.cover(n, new TextEncoder().encode(`chosen ${n}`));
+    await this.lib.db.batch([readersCoverStatement(await this.idOf(n), 'set')]);
   }
   delete(n: number) {
     return this.lib.db.batch([{ sql: 'DELETE FROM booksTable WHERE uuid = ?', bind: [uuid(n)] }]);

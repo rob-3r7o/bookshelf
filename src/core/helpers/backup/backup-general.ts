@@ -162,6 +162,24 @@ let gone = false;
 );
 const never = <T>() => new Promise<T>(() => undefined);
 
+/** `fn` with a lock of the browser that outlives no page; null where there are none (Node tests). */
+export function withPageLock<T>(
+  name: string,
+  mode: LibraryLockMode,
+  fn: () => Promise<T>,
+): Promise<T> | null {
+  if (gone) return never();
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!locks) return null;
+  return locks.request(name, { mode }, fn).then(
+    (r) => r,
+    (e: unknown) => {
+      if (gone) return never<T>();
+      throw e;
+    },
+  );
+}
+
 /**
  * Run `fn` while holding the library lock. Mutations, restores, exports and cover GC hold it
  * exclusively (they never overlap); cover reads hold it shared, so they never see a cover being
@@ -173,16 +191,8 @@ export function withLibraryLock<T>(
   opts: { mode?: LibraryLockMode } = {},
 ): Promise<T> {
   const mode = opts.mode ?? 'exclusive';
-  if (gone) return never();
-  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (locks)
-    return locks.request(LIBRARY_LOCK_NAME, { mode }, fn).then(
-      (r) => r,
-      (e: unknown) => {
-        if (gone) return never<T>();
-        throw e;
-      },
-    );
+  const held = withPageLock(LIBRARY_LOCK_NAME, mode, fn);
+  if (held) return held;
   return fallbackLock.acquire(mode).then(async () => {
     try {
       return await fn();

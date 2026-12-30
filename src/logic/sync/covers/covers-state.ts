@@ -67,11 +67,6 @@ export const settledStatement = (coversRev: number, settled: number): SqlStateme
   sql: 'UPDATE web_covers_state SET covers_rev = ?, settled = ?',
   bind: [coversRev, settled],
 });
-/** For a write of the round itself, which gives nothing to do. The caller holds the library lock. */
-export const changesStatement = (changes: number): SqlStatement => ({
-  sql: 'UPDATE web_covers_state SET changes = ?',
-  bind: [changes],
-});
 /** Something is to be gone through again. */
 export const unsettledStatement: SqlStatement = {
   sql: 'UPDATE web_covers_state SET settled = -1',
@@ -83,9 +78,12 @@ export const forgetAgreedStatement: SqlStatement = {
     'sent_digest = NULL, note = NULL, note_token = NULL, note_rev = NULL',
 };
 
-/** Whether there may be something to do. `online`: what the server has just said, if it was asked. */
+/**
+ * Whether there may be something to do. `online`: what the server said last; this device may have sent
+ * some since. The number only grows, also when all of them are deleted.
+ */
 export const isUnsettled = (state: CoversState, online?: { coversRev: number }): boolean =>
-  state.changes !== state.settled || (online ?? state).coversRev !== state.coversRev;
+  state.changes !== state.settled || (online?.coversRev ?? 0) > state.coversRev;
 
 export const generationOf = async (db: Pick<AsyncDb, 'select'>): Promise<string> => {
   const row = (await db.select("SELECT value FROM web_meta WHERE key = 'covers_generation'"))[0];
@@ -99,10 +97,7 @@ export function fileOf(token: string): { generation: string; file: string } {
   return { generation: token.slice(0, at), file: token.slice(at + 1) };
 }
 
-/**
- * All books but those that only this device still has (`web_kept_here`): of them nobody else hears. The
- * caller holds the library lock. `ids`: only these.
- */
+/** All books. The caller holds the library lock. `ids`: only these. */
 export async function readCoversHere(
   db: Pick<AsyncDb, 'select'>,
   ids?: readonly number[],
@@ -111,8 +106,7 @@ export async function readCoversHere(
   const rows = await db.select(
     'SELECT b.id, lower(b.uuid) AS uuid, b.title, c.file, s.* FROM booksTable b ' +
       'LEFT JOIN web_covers c ON c.book_id = b.id LEFT JOIN web_cover_sync s ON s.book_id = b.id ' +
-      'WHERE b.id NOT IN (SELECT book_id FROM web_kept_here) ' +
-      (ids ? 'AND b.id IN (SELECT value FROM json_each(?)) ' : '') +
+      (ids ? 'WHERE b.id IN (SELECT value FROM json_each(?)) ' : '') +
       'ORDER BY b.deleted, b.id',
     ids ? [JSON.stringify(ids)] : [],
   );

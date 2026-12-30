@@ -5,6 +5,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   BackupError,
   withLibraryLock,
+  withPageLock,
   type Library,
 } from '../../core/helpers/backup/backup-general';
 import type { MergeReport } from '../../core/helpers/backup/backup-merge';
@@ -16,10 +17,13 @@ import { isRecord } from '../persist';
 import { keepAutoSync, readAutoSync } from './auto-pref';
 import type { ExchangeOptions, Outcome } from './exchange';
 import type { PreparedJoin } from './joining';
+import type { HeadCovers } from './sync-api';
 import {
+  areCoversOn,
   COPY_SCHEMA,
   newSyncState,
   readSyncState,
+  stopCoversStatement,
   stopSyncStatement,
   writeSyncStateStatement,
   type SyncMode,
@@ -73,6 +77,11 @@ export interface SyncStoreState {
   lastAt: number | null;
   /** The revision (`copyRevision`) of the library here that is online too, as the last exchange found (`at`). */
   same: { readonly revision: number | null; readonly at: number } | null;
+  /**
+   * What the server said of the covers when both sides last said the same, new with each exchange. Null:
+   * nothing, it is from before them. Undefined: not asked yet.
+   */
+  covers: HeadCovers | null | undefined;
   /** The start of syncing (`link`) whose "Sync automatically" the browser refused to keep. */
   autoRefused: string | null;
   /** What came of the last exchange, until something else is started. */
@@ -147,12 +156,21 @@ function keepSame(kept: (Same & { link: string }) | null) {
  * Taken once for all of a task, at its beginning: a page that is being closed must not ask for it
  * any more (withLibraryLock says why). Without Web Locks (Node tests) the store itself is enough.
  */
-function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
+async function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  return locks
-    ? locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'))
-    : work();
+  if (!locks) return work();
+  const once = () =>
+    locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'));
+  const end = await once();
+  if (end !== 'elsewhere') return end;
+  // Covers that another tab has just fetched are being written: that is soon over.
+  await new Promise((resolve) => setTimeout(resolve, WRITING_MS));
+  return once();
 }
+const WRITING_MS = 1000;
+/** For the covers, only while they are written: an exchange would begin again each time. */
+export const whileNothingSyncs = <T>(work: () => Promise<T>): Promise<T> =>
+  withPageLock(SYNC_LOCK_NAME, 'exclusive', work) ?? work();
 
 /** Waits until no form or dialog is open, and begins again when one is opened before it has written. */
 async function notWhileEditing<T>(
@@ -186,7 +204,10 @@ const suggestedChoices = ({ merge }: PreparedJoin): MergeChoices => ({
 });
 
 type Change = Partial<
-  Pick<SyncStoreState, 'outcome' | 'askedAgain' | 'preview' | 'report' | 'lastAt' | 'same'>
+  Pick<
+    SyncStoreState,
+    'outcome' | 'askedAgain' | 'preview' | 'report' | 'lastAt' | 'same' | 'covers'
+  >
 >;
 
 export function createSyncStore(
@@ -307,7 +328,7 @@ export function createSyncStore(
       if (task) set({ running: null, ...end });
       else if (end.outcome && NEEDS_READER.includes(end.outcome.kind))
         set({ outcome: end.outcome, askedAgain: false });
-      else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
+      else if (end.outcome?.kind === 'done') set({ same: end.same ?? null, covers: end.covers });
       return end;
     }
     const pressed = async (...what: Parameters<typeof run>) => (await run(...what)) !== null;
@@ -327,9 +348,11 @@ export function createSyncStore(
       itself?: ExchangeOptions['itself'],
     ): Promise<Change> {
       const { exchange } = await loadExchange();
+      let covers: SyncStoreState['covers'];
       const outcome = await exchange(lib, accountId, {
         ...(itself ? { itself } : answers),
         signal,
+        onCovers: (said) => (covers = said),
       });
       if (outcome.kind !== 'done') return { outcome };
       answers = {};
@@ -337,7 +360,7 @@ export function createSyncStore(
       const at = lib.now?.() ?? Date.now();
       const same = { revision: outcome.revision, at };
       if (link !== undefined && !signal.aborted) keepSame({ link, ...same });
-      return { outcome, lastAt: at, same };
+      return { outcome, lastAt: at, same, covers };
     }
 
     async function look(...what: Parameters<typeof lookOnce>): Promise<Change> {
@@ -375,6 +398,7 @@ export function createSyncStore(
       running: null,
       lastAt: null,
       same: null,
+      covers: undefined,
       autoRefused: null,
       outcome: null,
       askedAgain: false,
@@ -468,12 +492,12 @@ export function createSyncStore(
             const state = await readSyncState(lib.db);
             if (!state) return deleted === undefined;
             if (!isMeant(state)) return false;
-            await lib.db.batch([stopSyncStatement]);
+            await lib.db.batch([stopSyncStatement, stopCoversStatement]);
             return true;
           });
           if (!isStopped) return {};
           keepSame(null);
-          return { lastAt: null, same: null, outcome: { kind: 'stopped' } };
+          return { lastAt: null, same: null, covers: undefined, outcome: { kind: 'stopped' } };
         });
       },
 
@@ -551,9 +575,23 @@ const stores = new WeakMap<Library, StoreApi<SyncStoreState>>();
 /** The one of this library: an exchange goes on when the page is left. */
 export function syncStoreOf(
   lib: Library,
-  jobs: Pick<StoreApi<LibraryJobState>, 'getState'>,
+  jobs: Pick<StoreApi<LibraryJobState>, 'getState' | 'subscribe'>,
 ): StoreApi<SyncStoreState> {
-  const store = stores.get(lib) ?? createSyncStore(lib, jobs);
+  const known = stores.get(lib);
+  if (known) return known;
+  const store = createSyncStore(lib, jobs);
   stores.set(lib, store);
+  // The first time that an exchange has ended well: from then on the covers see to themselves.
+  const stop = store.subscribe(({ covers }, before) => {
+    if (covers === before.covers || !covers?.possible) return;
+    void areCoversOn(lib.db)
+      .then(async (isOn) => {
+        if (!isOn) return;
+        const { coversStoreOf } = await import('./covers/covers-store');
+        coversStoreOf(lib, store, jobs);
+        stop();
+      })
+      .catch((error: unknown) => console.warn('Covers online: not started', error));
+  });
   return store;
 }

@@ -157,11 +157,10 @@ describe('web migration 11: covers online', () => {
     const db = await memoryDb();
     open(db);
     for (const { name } of db.select(
-      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND (name LIKE 'web_co%' OR name LIKE 'web_kept%')",
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'web_co%'",
     ))
-      if (/cover_sync|kept|copy/.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
-    for (const table of ['web_cover_sync', 'web_covers_state', 'web_kept_here'])
-      db.exec(`DROP TABLE ${table}`);
+      if (/cover_sync|copy/.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
+    for (const table of ['web_cover_sync', 'web_covers_state']) db.exec(`DROP TABLE ${table}`);
     db.exec("DELETE FROM web_meta WHERE key = 'copy_revision'");
     db.exec("INSERT INTO booksTable (id, title) VALUES (1, 'kept')");
     db.exec("UPDATE web_meta SET value = '10' WHERE key = 'web_schema_version'");
@@ -216,19 +215,5 @@ describe('web migration 11: covers online', () => {
     expect(row()).toMatchObject({ removed: 0 });
     db.exec('DELETE FROM booksTable');
     expect(row()).toBeUndefined();
-  });
-
-  it('a book that is kept here is one like the others once it leaves the trash', async () => {
-    const { db } = await upgraded();
-    const kept = () => db.select('SELECT book_id FROM web_kept_here').length;
-    db.exec('UPDATE booksTable SET deleted = 1');
-    db.exec('INSERT INTO web_kept_here VALUES (1)');
-    db.exec('UPDATE booksTable SET deleted = 1');
-    expect(kept()).toBe(1);
-    db.exec('UPDATE booksTable SET deleted = 0');
-    expect(kept()).toBe(0);
-    db.exec('INSERT INTO web_kept_here VALUES (1)');
-    db.exec('DELETE FROM booksTable');
-    expect(kept()).toBe(0);
   });
 });

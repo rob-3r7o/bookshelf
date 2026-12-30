@@ -1,17 +1,20 @@
 // Whole devices with their covers, each with its own database and files, and the real server between them.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { writeBundle } from '../../../../server/cover-bundle';
 import { MAX_COVER_BYTES, MAX_COVERS_SENT_PER_DAY } from '../../../../server/sync-protocol';
 import { createBackup } from '../../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../../src/core/helpers/backup/backup-import';
 import { LAST_IMPORT_KEY } from '../../../../src/database/last-import';
 import { openEditor } from '../../../../src/logic/open-editors';
 import { isUnsettled } from '../../../../src/logic/sync/covers/covers-state';
+import { switchCoversOff } from '../../../../src/logic/sync/covers/covers-switch';
 import {
   newSyncState,
   stopSyncStatement,
   writeSyncStateStatement,
 } from '../../../../src/logic/sync/sync-state';
 import { cleanupCoverGenerations } from '../../../../src/resources/storage-cleanup';
+import { uuid } from '../../../core/merge/books';
 import { testSite, type TestSite } from '../site';
 import { newCoverDevice, picture, type CoverDevice } from './covers-device';
 
@@ -369,7 +372,7 @@ describe('answers that get lost', () => {
 describe('the covers online are deleted', () => {
   test('every device keeps its own, and sends nothing before its reader says yes again', async () => {
     const [a, b] = await agreedPair();
-    expect(await a.deleteOnline()).toEqual({ kind: 'ok' });
+    expect(await a.deleteOnline()).toEqual(DONE);
     expect(await a.state()).toMatchObject({ isOn: false, offWhy: 'deleted', clearing: null });
     await b.find(2, 'two');
     expect(await b.syncAll()).toEqual({ kind: 'off' });
@@ -398,19 +401,24 @@ describe('the covers online are deleted', () => {
     await a.round();
     expect((await a.entries()).filter(({ agreed }) => agreed)).toHaveLength(1);
   });
-  test('a book is deleted for good before this device knows of the clearing: its picture stays', async () => {
+  test('a book is deleted for good before this device knows of the clearing', async () => {
     const [a, b] = await agreedPair();
+    await a.find(2, 'two');
+    await a.syncAll();
+    await b.syncAll();
+    await b.choose(1, 'mine');
     await a.deleteOnline();
-    await a.delete(1);
+    for (const n of [1, 2]) await a.delete(n);
     await a.syncBooks();
-    await b.syncBooks();
-    expect(await b.word(1)).toBe('first');
-    expect(await b.keptHere()).toHaveLength(1);
-    // Nobody else has the book: its cover is not sent either.
+    // The one that the reader chose since stays, in the trash; the other goes with its book.
+    expect(await b.syncAll()).toEqual({ kind: 'off' });
+    expect((await b.books()).map((x) => [x.title, x.deleted])).toEqual([['B1', true]]);
+    expect(await b.word(1)).toBe('mine');
     await b.switchOn();
-    site.requests = [];
     expect(await b.round()).toEqual(DONE);
-    expect(site.requests).toEqual(['GET covers']);
+    await a.switchOn();
+    await a.syncAll();
+    expect(await a.word(1)).toBe('mine');
   });
   test('its answer is lost: pressed again it deletes nothing that was sent since', async () => {
     const [a, b] = await agreedPair();
@@ -421,7 +429,7 @@ describe('the covers online are deleted', () => {
     await b.syncAll();
     await b.switchOn();
     await b.round();
-    expect(await a.deleteOnline()).toEqual({ kind: 'ok' });
+    expect(await a.deleteOnline()).toEqual(DONE);
     site.requests = [];
     expect(await b.syncAll()).toBeNull();
     expect((await b.state())!.isOn).toBe(true);
@@ -496,6 +504,74 @@ test('nothing is written under an open form', async () => {
   close();
   await round;
   expect(await b.word(2)).toBe('two');
+});
+
+test('nor under one that is opened just before it would write', async () => {
+  const [a, b] = await agreedPair();
+  await a.find(2, 'two');
+  await a.syncAll();
+  await b.syncBooks();
+  let close: (() => void) | undefined;
+  const round = b.round({
+    holding: (work) => {
+      close ??= openEditor();
+      return work();
+    },
+  });
+  await vi.waitFor(() => expect(close).toBeDefined());
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  expect(await b.word(2)).toBeNull();
+  close!();
+  expect(await round).toEqual(DONE);
+  expect(await b.word(2)).toBe('two');
+});
+
+test('switched off and on again in the middle: what began before writes nothing', async () => {
+  const [a, b] = await agreedPair();
+  await a.find(2, 'two');
+  await a.syncAll();
+  await b.syncBooks();
+  site.before = async (path) => {
+    if (!path.endsWith('fetch')) return;
+    site.before = () => undefined;
+    await switchCoversOff(b.lib);
+    await b.switchOn();
+  };
+  expect(await b.round()).toEqual({ kind: 'off' });
+  expect(await b.word(2)).toBeNull();
+  expect(await b.round()).toEqual(DONE);
+  expect(await b.word(2)).toBe('two');
+});
+
+test('whatever the server answers, nothing is tried twice in a round', async () => {
+  const [a, b] = await agreedPair();
+  const { fetch } = globalThis;
+  /** `isSent`: a bundle, which then never reaches the server. */
+  const answering = (isSent: boolean, what: BodyInit) =>
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      if (isSent && init.method === 'PUT') return new Response(what);
+      const response = await fetch(path, init);
+      const isAsked = !isSent && path.endsWith('fetch');
+      return isAsked ? new Response(what, { headers: response.headers }) : response;
+    });
+  // No room, although by the numbers there is.
+  await a.find(2, 'two');
+  await a.syncBooks();
+  const { epoch } = (await a.state())!;
+  const none = { accountId: site.accountId, epoch, coversRev: 9, room: { bytes: 0, count: 0 } };
+  const covers = [{ uuid: uuid(2), result: 'full', online: null }];
+  answering(true, JSON.stringify({ ...none, covers }));
+  expect(await a.round()).toEqual(DONE);
+  expect((await a.entry(2)).note).toMatchObject({ kind: 'full' });
+  // A picture that is in the list, and does not come.
+  vi.stubGlobal('fetch', fetch);
+  await b.find(2, 'other');
+  await b.syncAll();
+  const c = await newCoverDevice(site.accountId);
+  await c.switchOn();
+  answering(false, writeBundle([]));
+  expect(await c.round()).toEqual({ kind: 'again' });
+  expect(await c.words()).toEqual([null, null]);
 });
 
 test('stopped in the middle, it writes nothing more', async () => {

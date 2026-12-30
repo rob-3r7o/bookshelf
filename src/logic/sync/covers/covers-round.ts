@@ -21,7 +21,6 @@ import { readSyncState } from '../sync-state';
 import { fetchCovers, listCovers, putCovers, type CoversRefusal } from './covers-api';
 import {
   agreedStatement,
-  changesStatement,
   fileOf,
   generationOf,
   noteStatement,
@@ -50,6 +49,7 @@ export interface RoundOptions {
   takeBytes?: (bytes: number) => boolean;
   /** What is still to move, as far as it is known. */
   onLeft?: (left: CoversLeft) => void;
+  onRoom?: (room: CoversRoom) => void;
 }
 export interface CoversLeft {
   count: number;
@@ -123,7 +123,7 @@ class Round {
     const list = await listCovers(caller, state.epoch);
     if (list.kind !== 'ok') return this.refused(state, list);
     this.online = new Map(list.covers);
-    this.room = list.room;
+    this.takeRoom(list.room);
     this.listRev = list.coversRev;
     for (;;) {
       const { here, changes } = await this.locked('shared', async ({ state: { changes } }) => ({
@@ -162,6 +162,11 @@ class Round {
         return { kind: 'done' };
       }
     }
+  }
+
+  private takeRoom(room: CoversRoom) {
+    this.room = room;
+    this.options.onRoom?.(room);
   }
 
   /** Under the library lock, and only while all is as when the round began. */
@@ -310,7 +315,7 @@ class Round {
     const answer = await putCovers(caller, state.epoch, this.listRev, writeBundle(covers));
     if (answer.kind !== 'ok') return this.refused(state, answer);
     this.listRev = answer.coversRev;
-    this.room = answer.room;
+    this.takeRoom(answer.room);
     let isEnough = false;
     const records: SqlStatement[] = [];
     for (const { uuid, result, online } of answer.covers) {
@@ -338,12 +343,9 @@ class Round {
     const answer = await fetchCovers(caller, state.epoch, [...asked.keys()]);
     if (answer.kind !== 'ok') return this.refused(state, answer);
     const came: { cover: Cover; blurHash: string | null }[] = [];
-    for (const cover of answer.covers) {
-      const { online } = asked.get(cover.uuid)!;
-      // Another device has sent another one since the list.
-      if (online.rev !== cover.rev || online.digest !== cover.digest) continue;
+    // One that another device has sent since the list is as good, unless the reader's answer was about it.
+    for (const cover of answer.covers)
       came.push({ cover, blurHash: (await this.options.check(cover.bytes))?.blurHash ?? null });
-    }
     const written = await this.install(came);
     // Each is tried once in a round.
     for (const uuid of asked.keys()) if (!written.has(uuid)) this.later.add(uuid);
@@ -355,8 +357,8 @@ class Round {
     for (;;) {
       await editorsClosed(this.options.signal);
       const written = await this.options.holding(() =>
-        this.locked('exclusive', ({ state }) =>
-          isEditing() ? Promise.resolve(null) : this.installNow(state, came),
+        this.locked('exclusive', () =>
+          isEditing() ? Promise.resolve(null) : this.installNow(came),
         ),
       );
       if (!written) continue;
@@ -365,10 +367,7 @@ class Round {
     }
   }
 
-  private async installNow(
-    { changes }: CoversState,
-    came: readonly { cover: Cover; blurHash: string | null }[],
-  ) {
+  private async installNow(came: readonly { cover: Cover; blurHash: string | null }[]) {
     const { db, covers } = this.lib;
     const byUuid = new Map((await readCoversHere(db)).map((here) => [here.uuid, here]));
     const generation = await generationOf(db);
@@ -399,7 +398,6 @@ class Round {
       }
       if (statements.length === 0) return { ids, uuids };
       if (ids.length > 0) statements.push(keepFromUndo(ids));
-      statements.push(changesStatement(changes));
       await db.batch(statements);
     } catch (error) {
       // First: with the files deleted, a full disk would no longer look full.

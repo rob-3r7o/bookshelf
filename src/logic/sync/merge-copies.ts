@@ -10,14 +10,9 @@ import { canonicalBook, type LibraryContent } from './online-copy';
 
 /** The library of this device; what it deleted for good is what `base` has and it has not. */
 export interface OwnLibrary extends Pick<LibraryContent, 'books' | 'goals'> {
-  /** Ids of books in the trash that only this device still has (`MergedCopies.keptHere`). */
-  readonly keptHere?: ReadonlySet<number>;
+  /** Ids of books whose cover the reader chose since the last exchange: a change, though the copy has no covers. */
+  readonly newCovers?: ReadonlySet<number>;
 }
-/** The other devices do not hear of these. Once taken back from the trash they are books like the rest. */
-export const isKeptHere = (
-  { keptHere }: Pick<OwnLibrary, 'keptHere'>,
-  { id, deleted }: Book,
-): boolean => deleted && id !== null && (keptHere?.has(id) ?? false);
 
 export interface GoalQuestion {
   readonly year: number;
@@ -32,11 +27,6 @@ export interface MergedCopies {
   readonly added: readonly Book[];
   readonly changed: readonly Book[];
   readonly removed: readonly Book[];
-  /**
-   * Deleted for good elsewhere, but their cover may be the only one there is, and it is not in the copy:
-   * they stay in the trash here, and are not in `content`. Nothing comes back by that anywhere.
-   */
-  readonly keptHere: ReadonlySet<number>;
   /** The books of the shelves here that are on none afterwards: in the trash or deleted. */
   readonly leaving: readonly Book[];
   /** Years whose goal was changed on both sides to something else; `prefer` answered them. */
@@ -65,7 +55,6 @@ export function* mergeCopies(
   const changed: Book[] = [];
   const removed: Book[] = [];
   const leaving: Book[] = [];
-  const keptHere = new Set<number>();
   const gone = new Map(theirs.gone);
 
   for (const [uuid, book] of own) {
@@ -73,28 +62,12 @@ export function* mergeCopies(
     const other = online.get(uuid);
     const before = old.get(uuid);
     let next: Book | null = book;
-    const isHere = isKeptHere(mine, book);
-    if (!other && isHere) {
-      keptHere.add(book.id!);
-      continue;
-    }
-    if (other)
-      // Added again elsewhere: that it is in the trash here has never been anybody's wish.
-      next = mergeOne(
-        before,
-        isHere && !other.deleted ? book.copyWith({ deleted: false }) : book,
-        other,
-      );
+    if (other) next = mergeOne(before, book, other);
     // Unless it was known here as deleted: then it has been added again since.
     else if (theirs.gone.has(uuid) && (before || !base.gone.has(uuid))) {
       // Deleted for good elsewhere. What was changed here since is not lost with it.
-      if (before && sameBook(before, book)) {
-        if (book.hasCover) {
-          keepHere(book, keptHere, changed, leaving);
-          continue;
-        }
-        next = null;
-      } else if (!book.deleted) next = book.copyWith({ deleted: true });
+      if (before && sameBook(before, book) && !mine.newCovers?.has(book.id!)) next = null;
+      else if (!book.deleted) next = book.copyWith({ deleted: true });
     }
     if (next === null) removed.push(book);
     else {
@@ -125,23 +98,12 @@ export function* mergeCopies(
     added,
     changed,
     removed,
-    keptHere,
     leaving,
     goalQuestions: questions,
   };
 }
 
-function keepHere(book: Book, keptHere: Set<number>, changed: Book[], leaving: Book[]) {
-  keptHere.add(book.id!);
-  if (book.deleted) return;
-  changed.push(book.copyWith({ deleted: true }));
-  leaving.push(book);
-}
-
-/**
- * The library of here becomes the one online; the books of both keep id and cover. Those with a cover
- * that are not online go to the trash here (`keptHere`).
- */
+/** The library of here becomes exactly the one online; the books of both keep id and cover. */
 export function takeOnline(mine: OwnLibrary, theirs: LibraryContent): MergedCopies {
   const own = byUuid(mine.books);
   const online = byUuid(theirs.books);
@@ -155,25 +117,15 @@ export function takeOnline(mine: OwnLibrary, theirs: LibraryContent): MergedCopi
     if (!book) added.push(next);
     else if (next !== book) changed.push(next);
   }
-  const removed: Book[] = [];
-  const leaving: Book[] = [];
-  const keptHere = new Set<number>();
-  for (const [uuid, book] of own) {
-    const other = online.get(uuid);
-    if (!other && (book.hasCover || isKeptHere(mine, book)))
-      keepHere(book, keptHere, changed, leaving);
-    else {
-      if (!other) removed.push(book);
-      if (!book.deleted && (other?.deleted ?? true)) leaving.push(book);
-    }
-  }
+  const removed = [...own].filter(([uuid]) => !online.has(uuid)).map(([, book]) => book);
   return {
     content: { ...theirs, books },
     added,
     changed,
     removed,
-    keptHere,
-    leaving,
+    leaving: [...own.values()].filter(
+      (b) => !b.deleted && (online.get(uuidOf(b))?.deleted ?? true),
+    ),
     goalQuestions: [],
   };
 }

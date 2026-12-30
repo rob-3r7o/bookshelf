@@ -24,7 +24,6 @@ import {
 } from '../bloc/challenge-bloc/challenge-storage';
 import {
   addUnsent,
-  isKeptHere,
   likelyBase,
   mergeCopies,
   takeOnline,
@@ -195,10 +194,12 @@ export async function exchange(
     prepared: null,
     preparedFrom: null,
   };
+  const newCovers = await readNewCovers(lib);
   let restarts = 0;
   for (;;) {
     try {
       const outcome = await step(session);
+      if (outcome?.kind === 'done' && newCovers.size > 0) await forgetNewCovers(lib, newCovers);
       if (outcome) return outcome;
     } catch (error) {
       if (error instanceof CopyError) {
@@ -319,7 +320,7 @@ async function step(session: Session): Promise<Outcome | null> {
     state.pending && !broken ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
   // Also when the one online is empty: it can have been emptied, or replaced, for a reason.
   // Reading goals alone are merged as ever: what differs is asked.
-  const books = { here: sharedBooks(mine).length > 0, online: theirs.books.length > 0 };
+  const books = { here: mine.books.length > 0, online: theirs.books.length > 0 };
   if (mode === 'joining' && number > 0 && (books.here || (books.online && mine.goals.length > 0)))
     return {
       kind: 'joining',
@@ -337,7 +338,7 @@ async function step(session: Session): Promise<Outcome | null> {
     merged = takeOnline(mine, theirs);
     if (choice !== 'online') {
       // Nothing here that was not sent, and no safety copy that would be lost: nothing to ask.
-      const differs = !(await saysTheSame(base, mine, now));
+      const differs = mine.newCovers.size > 0 || !(await saysTheSame(base, mine, now));
       const unsent = differs && isLost ? 'unknown' : differs;
       if (unsent || (isReceived(mine, merged) && (await openSafetyCopy(lib)) !== null))
         return { kind: 'ask-generation', question, unsent };
@@ -486,9 +487,8 @@ async function replaceOnline(
   // What was deleted for good stays so; a copy that cannot be read does not keep its successor out.
   const before = (await readKept(newest?.bytes ?? null)) ?? own;
   const gone = new Map(before?.gone);
-  const books = sharedBooks(mine);
-  for (const { uuid } of books) gone.delete(uuid!.toLowerCase());
-  const content = { books, goals: mine.goals, gone };
+  for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
+  const content = { books: mine.books, goals: mine.goals, gone };
   const schema = schemaFor(content, head.schema);
   const pending = {
     op: crypto.randomUUID(),
@@ -574,15 +574,12 @@ async function settle(
 
 export interface ReadLibrary extends OwnLibrary {
   readonly books: readonly Book[];
-  readonly keptHere: ReadonlySet<number>;
+  readonly newCovers: ReadonlySet<number>;
   /** `contentRevision`: whether it is still as it was read. */
   readonly revision: number;
   /** `copyRevision`: whether what is in the copy online is. */
   readonly copy: number;
 }
-/** What the other devices are to have. */
-export const sharedBooks = (library: OwnLibrary): Book[] =>
-  library.books.filter((book) => !isKeptHere(library, book));
 
 export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
   withLibraryLock(
@@ -591,15 +588,31 @@ export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
         Book.fromJSON(row),
       ),
       goals: parseChallenges(await lib.challenges.load()),
-      keptHere: await readKeptHere(lib.db),
+      newCovers: new Set((await readNewCovers(lib)).keys()),
       revision: await contentRevision(lib.db),
       copy: await copyRevision(lib.db),
     }),
     { mode: 'shared' },
   );
 
-export const readKeptHere = async (db: Library['db']): Promise<ReadonlySet<number>> =>
-  new Set((await db.select('SELECT book_id FROM web_kept_here')).map((row) => Number(row.book_id)));
+/** The covers that the reader chose since the last exchange (`readersCoverStatement`): book to picture. */
+const readNewCovers = async ({ db }: Library): Promise<ReadonlyMap<number, string>> =>
+  new Map(
+    (await db.select('SELECT book_id, unsent FROM web_cover_sync WHERE unsent IS NOT NULL')).map(
+      (row) => [Number(row.book_id), String(row.unsent)],
+    ),
+  );
+/** Only the pictures of before the exchange: one that was chosen while it ran waits for the next. */
+const forgetNewCovers = (lib: Library, covers: ReadonlyMap<number, string>) =>
+  lib.db
+    .batch([
+      {
+        sql: 'UPDATE web_cover_sync SET unsent = NULL WHERE unsent IN (SELECT value FROM json_each(?))',
+        bind: [JSON.stringify([...covers.values()])],
+      },
+    ])
+    // Then they count once more: a book too many in the trash, never one too few.
+    .catch((error: unknown) => console.warn('Sync: chosen covers still count as new', error));
 
 const isEmpty = async (content: LibraryContent) =>
   (await canonicalText(content)) === (await canonicalText(EMPTY));
@@ -616,8 +629,6 @@ const goalsDiffer = (mine: ReadLibrary, merged: MergedCopies) => {
 };
 const isReceived = (mine: ReadLibrary, merged: MergedCopies) =>
   merged.added.length + merged.changed.length + merged.removed.length > 0 ||
-  merged.keptHere.size !== mine.keptHere.size ||
-  [...merged.keptHere].some((id) => !mine.keptHere.has(id)) ||
   goalsDiffer(mine, merged);
 
 /** `revision`: of the library that was read. */
@@ -676,17 +687,6 @@ async function writeOnce(
         statements.push(updateBookStatement(book, { keepBlurHash: true }));
       for (const book of merged.added)
         statements.push(insertBookStatement(book.copyWith({ id: null, hasCover: false })));
-      const kept = JSON.stringify([...merged.keptHere]);
-      statements.push(
-        {
-          sql: 'DELETE FROM web_kept_here WHERE book_id NOT IN (SELECT value FROM json_each(?))',
-          bind: [kept],
-        },
-        {
-          sql: 'INSERT OR IGNORE INTO web_kept_here (book_id) SELECT value FROM json_each(?)',
-          bind: [kept],
-        },
-      );
       if (goals) {
         const texts = merged.content.goals.map((goal) => JSON.stringify(goal));
         statements.push(
