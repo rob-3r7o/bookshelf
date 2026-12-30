@@ -2,7 +2,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { MAX_COVERS_BYTES } from '../../../../server/sync-protocol';
 import { createBackup } from '../../../../src/core/helpers/backup/backup-export';
+import { currentCoverGeneration } from '../../../../src/core/helpers/backup/backup-general';
 import { restoreBackup } from '../../../../src/core/helpers/backup/backup-import';
+import { confirmJoin, prepareJoin } from '../../../../src/logic/sync/joining';
 import { isStill, type Identity } from '../../../../src/logic/sync/covers/covers-state';
 import {
   switchCoversOff,
@@ -10,6 +12,7 @@ import {
   type CoverPair,
 } from '../../../../src/logic/sync/covers/covers-switch';
 import { testSite, type TestSite } from '../site';
+import { uuid } from '../../../core/merge/books';
 import { newCoverDevice, picture, type CoverDevice } from './covers-device';
 
 let site: TestSite;
@@ -47,7 +50,7 @@ const isList = (path: string, method: string) => method === 'GET' && path.endsWi
 
 test('what was looked at is another thing as soon as any part of it is', () => {
   const then: Identity = {
-    ...{ account: 'ann', link: 'l', syncRev: 1, generation: 1 },
+    ...{ account: 'ann', link: 'l', library: 1, generation: 1 },
     ...{ pictures: 'g0', epoch: 1, switchRev: 1 },
   };
   expect(isStill(then, { ...then })).toBe(true);
@@ -57,7 +60,7 @@ test('what was looked at is another thing as soon as any part of it is', () => {
   for (const other of [
     { account: 'bob' },
     { link: 'm' },
-    { syncRev: 2 },
+    { library: 2 },
     { generation: 2 },
     { pictures: 'g1' },
     { epoch: 2 },
@@ -169,10 +172,8 @@ describe('3: a picture that was sent in vain', () => {
     'does not make the same one from another device its own (refused: %s)',
     async (isRefused) => {
       const [a, b] = await later(isRefused);
-      if (isRefused) expect((await a.entry(1)).sent).toBeNull();
       await a.choose(1, 'third');
       await a.syncAll();
-      expect((await a.entry(1)).sent).toBeNull();
       expect(await a.pairs()).toHaveLength(1);
       await b.choose(1, 'second');
       await b.syncAll();
@@ -213,7 +214,7 @@ describe('4: restored, and the books synced again, while a round is on its way',
     site.requests = [];
     expect(await b.round()).toEqual({ kind: 'moved' });
     expect(site.requests).not.toContain(PUT);
-    expect((await b.entries()).every(({ agreed, sent }) => !agreed && !sent)).toBe(true);
+    expect((await b.entries()).every(({ agreed }) => !agreed)).toBe(true);
   });
   test('one that was being sent then is not taken as agreed', async () => {
     const [, b] = await restoredBefore(isPut);
@@ -245,7 +246,7 @@ test('5: nothing that was agreed in one account counts in the next, also after a
   await other.syncAll();
   await a.switchOn();
   const after = await a.entries();
-  expect(after.every(({ agreed, sent, note }) => !agreed && !sent && !note)).toBe(true);
+  expect(after.every(({ agreed, note }) => !agreed && !note)).toBe(true);
   // What the reader did here stays.
   expect(after.map(({ removed }) => removed)).toEqual([false, false, true]);
   expect(after.map(({ chosen }) => chosen)).toEqual(before.map(({ chosen }) => chosen));
@@ -417,6 +418,28 @@ describe('9: the room here', () => {
     b.lib.db.batch = batch;
     expect(await b.words()).toEqual(['first', null]);
   });
+  test('a file that is not as long as what came: it goes, and nothing is agreed', async () => {
+    const [a, b] = await pair();
+    await a.choose(1, 'second');
+    await a.find(2, 'two');
+    await a.syncAll();
+    await b.syncBooks();
+    const { covers } = b.lib;
+    const files = async () => covers.listFiles((await covers.listGenerations())[0]!);
+    const before = [await files(), await b.entries()];
+    const writeFile = covers.writeFile.bind(covers);
+    let writes = 0;
+    // Only the second one: also the first is not to be left behind.
+    covers.writeFile = (generation, name, bytes) =>
+      writeFile(generation, name, ++writes === 2 ? new Uint8Array([...bytes, 0]) : bytes);
+    await expect(b.round()).rejects.toThrow('not written as it came');
+    expect(writes).toBe(2);
+    expect([await files(), await b.entries()]).toEqual(before);
+    expect(await b.words()).toEqual(['first', null]);
+    covers.writeFile = writeFile;
+    expect(await b.round()).toEqual(DONE);
+    expect(await b.words()).toEqual(['second', 'two']);
+  });
   test('the copies of the library are read once in a round, and all books only when some changed', async () => {
     const books = 100;
     const [a] = (await devices(1, books)) as [CoverDevice];
@@ -435,21 +458,273 @@ describe('9: the room here', () => {
   });
 });
 
-test('11: files are collected when the books may be synced again', async () => {
-  const [a, b] = await pair();
-  await a.choose(1, 'second');
-  await a.syncAll();
-  await b.syncBooks();
-  let isHeld = false;
-  const { covers } = b.lib;
-  const removeFile = covers.removeFile.bind(covers);
-  const during: boolean[] = [];
-  covers.removeFile = (generation, name) => (during.push(isHeld), removeFile(generation, name));
-  const holding = async <T>(work: () => Promise<T>) => {
-    isHeld = true;
-    return work().finally(() => (isHeld = false));
-  };
-  expect(await b.round({ holding })).toEqual(DONE);
-  expect(during).toEqual([false]);
-  expect(await b.word(1)).toBe('second');
+describe('the second review', () => {
+  test('A: a lost bundle proves nothing, though its picture is online with a rev that it could have given', async () => {
+    const [a, b] = await pair();
+    await a.find(2, 'before it');
+    await a.choose(1, 'sent in vain');
+    await a.syncBooks();
+    site.wire = (path, method) => (isPut(path, method) ? 'lost' : 'ok');
+    expect(await a.round()).toEqual({ kind: 'unavailable' });
+    site.wire = () => 'ok';
+    // Two revs further, as the second of that bundle would be.
+    for (const word of ['other', 'sent in vain']) {
+      await b.choose(1, word);
+      await b.syncAll();
+    }
+    await a.choose(1, 'last');
+    await a.syncAll();
+    await b.syncAll();
+    expect([await a.word(1), await b.word(1)]).toEqual(['last', 'sent in vain']);
+    expect(await a.pairs()).toHaveLength(1);
+  });
+
+  test('C: covers that are written while the books are synced do not make it begin again', async () => {
+    const [a, b] = await pair();
+    await a.set(1, 'title', 'Changed');
+    await a.syncBooks();
+    let covers = 0;
+    site.before = async (path) => {
+      if (path.includes('copy')) await b.find(2, `f${covers++}`);
+    };
+    expect(await b.syncBooks()).toMatchObject({ kind: 'done', received: true });
+    expect(covers).toBe(1);
+    // What was written meanwhile is still there, and the book knows of it.
+    expect(await b.word(2)).toBe('f0');
+    expect((await b.books()).map(({ title, hasCover }) => [title, hasCover])).toEqual([
+      ['Changed', true],
+      ['B2', true],
+    ]);
+  });
+
+  describe('C: covers written in the middle of an exchange that', () => {
+    const NAMES = ['deletes and changes books', 'merges after a restore', 'replaces the library'];
+    test.each(NAMES.flatMap((name) => [true, false].map((waits) => [name, waits] as const)))(
+      '%s: each book that is left has its cover, and no other file is left (one after the other: %s)',
+      async (name, waits) => {
+        const [a, b] = (await devices(2, 5)) as [CoverDevice, CoverDevice];
+        for (const n of [2, 3]) await b.find(n, `old ${n}`);
+        await b.syncAll();
+        await a.syncAll();
+        const { bytes } = await createBackup(b.lib);
+        // Online: 1 is gone, 2 is another, 3 is as it was, 4 has a new cover, 6 is new.
+        const before = await createBackup(a.lib);
+        await a.delete(1);
+        // And 5, which has no cover before.
+        for (const n of [2, 5]) {
+          await a.set(n, 'title', 'Changed');
+          await a.set(n, 'date_modified', '2030-01-01T00:00:00.000');
+        }
+        await a.choose(4, 'of a');
+        await a.add(6);
+        if (name === NAMES[2]) {
+          const after = await createBackup(a.lib);
+          await restoreBackup(a.lib, before.bytes, { skipSafetyCopy: true });
+          await restoreBackup(a.lib, after.bytes, { skipSafetyCopy: true });
+          const asked = await a.syncBooks();
+          if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+          await a.sync({ choice: { question: asked.question, take: 'mine' } });
+        }
+        await a.syncAll();
+        if (name === NAMES[1]) await restoreBackup(b.lib, bytes, { skipSafetyCopy: true });
+
+        let times = 0;
+        const beside: Promise<unknown>[] = [];
+        const last = new Map<number, string>();
+        const write = async (time: number) => {
+          for (const n of [1, 2, 3, 5]) {
+            await b.find(n, `${n} at ${time}`);
+            last.set(n, `${n} at ${time}`);
+          }
+        };
+        site.before = async (path) => {
+          if (path.includes('covers')) return;
+          const time = ++times;
+          if (waits) await write(time);
+          else beside.push(write(time), ...(time === 1 ? [b.round()] : []));
+        };
+        let outcome = await b.syncBooks();
+        if (outcome.kind === 'after-restore') {
+          const choice = { question: outcome.question, take: 'add' } as const;
+          outcome = await b.sync({ choice });
+          if (outcome.kind !== 'joining') throw new Error(outcome.kind);
+          await Promise.all(beside);
+          const prepared = await prepareJoin(b.lib, outcome);
+          const answers = prepared.merge.matches.suggested;
+          await confirmJoin(b.lib, prepared, { answers, goals: 'mine' });
+          outcome = await b.syncBooks();
+        }
+        await Promise.all(beside);
+        site.before = () => undefined;
+        // What came with the join is here before the last exchange.
+        expect(outcome).toMatchObject({ kind: 'done', received: name !== NAMES[1] });
+        expect(times).toBeGreaterThan(1);
+
+        const all = await b.books();
+        const isLeft = name === NAMES[1];
+        expect(all.map(({ uuid }) => uuid)).toEqual(
+          (isLeft ? [1, 2, 3, 4, 5, 6] : [2, 3, 4, 5, 6]).map(uuid),
+        );
+        const changed = all.filter(({ title }) => title === 'Changed').map((book) => book.uuid);
+        expect(changed).toEqual([uuid(2), uuid(5)]);
+        for (const n of [2, 3, 5]) expect(await b.word(n)).toBe(last.get(n));
+        // The book, its mapping and its file say the same, and nothing else is there.
+        const files: string[] = [];
+        const entries = await b.entries();
+        for (const { id, uuid, hasCover } of all) {
+          const { token } = entries.find((here) => here.id === id)!;
+          expect([uuid, hasCover]).toEqual([uuid, token !== null]);
+          expect([uuid, (await b.repo.readCover(id!)) !== null]).toEqual([uuid, hasCover]);
+          if (token) files.push(token.split('/')[1]!);
+        }
+        const { covers, db } = b.lib;
+        const there = await covers.listFiles(await currentCoverGeneration(db));
+        expect(there.sort()).toEqual(files.sort());
+      },
+    );
+
+    /** Begun after the library was read to be brought together, and before that is written. */
+    function afterRead(one: CoverDevice, work: () => Promise<void>) {
+      const { select } = one.lib.db;
+      let isOnline = false;
+      let done: Promise<void> | undefined;
+      site.before = (path) => void (isOnline ||= path.includes('copy'));
+      one.lib.db.select = (sql, bind) => {
+        // It waits for the lock that this is read under.
+        if (isOnline && sql.includes('unsent IS NOT NULL')) done ??= work();
+        return select(sql, bind);
+      };
+      return async () => (await done, done !== undefined);
+    }
+    test('changes a book, which gets its first cover just then: the book knows of it', async () => {
+      const [a, b] = await pair();
+      await a.set(2, 'title', 'Changed');
+      await a.syncAll();
+      const found = afterRead(b, () => b.find(2, 'found'));
+      expect(await b.syncBooks()).toMatchObject({ kind: 'done', received: true });
+      expect(await found()).toBe(true);
+      const second = (await b.books())[1]!;
+      expect([second.title, second.hasCover, await b.word(2)]).toEqual(['Changed', true, 'found']);
+    });
+
+    test('deletes a book, for which the reader chooses one just then: it is kept, in the trash', async () => {
+      const [a, b] = await pair();
+      await a.delete(1);
+      await a.syncAll();
+      const chosen = afterRead(b, () => b.choose(1, 'chosen'));
+      expect(await b.syncBooks()).toMatchObject({ kind: 'done' });
+      expect(await chosen()).toBe(true);
+      expect((await b.books()).map(({ uuid, deleted }) => [uuid, deleted])).toEqual([
+        [uuid(1), true],
+        [uuid(2), false],
+      ]);
+      expect(await b.word(1)).toBe('chosen');
+    });
+  });
+
+  test('D: the books are saved again and again: neither a round nor an open question minds', async () => {
+    const [a, b] = await pair();
+    for (const n of [1, 2]) {
+      await a.choose(n, `of a ${n}`);
+      if (n === 1) await b.find(n, 'of b');
+    }
+    await a.syncAll();
+    let saves = 0;
+    const save = async () => {
+      await b.set(2, 'notes', `note ${saves++}`);
+      expect(await b.syncBooks()).toMatchObject({ kind: 'done', sent: true });
+    };
+    await b.syncBooks();
+    site.before = async (path) => {
+      if (path.includes('covers')) await save();
+    };
+    expect(await b.round()).toEqual(DONE);
+    site.before = () => undefined;
+    expect(saves).toBe(2); // Once for the list, and once for the bundle.
+    expect(await b.word(2)).toBe('of a 2');
+    const pairs = await b.pairs();
+    await save();
+    expect(await b.answer('use-online', pairs)).toBe(1);
+    await b.syncAll();
+    expect(await b.word(1)).toBe('of a 1');
+  });
+
+  test('D: a book that went away while its cover was on its way is left out, the others stay', async () => {
+    const [a, b] = await pair();
+    for (const n of [1, 2]) await a.choose(n, `new ${n}`);
+    await a.syncAll();
+    await b.syncBooks();
+    beforeNext(isFetch, () => b.delete(1));
+    expect(await b.round()).toEqual(DONE);
+    expect(await b.words()).toEqual(['new 2']);
+    // The same on its way there.
+    const [c] = (await devices(1, 4)) as [CoverDevice];
+    for (const n of [3, 4]) await c.find(n, `c${n}`);
+    await c.syncBooks();
+    const { covers } = c.lib;
+    const readFile = covers.readFile.bind(covers);
+    let reads = 0;
+    covers.readFile = async (generation, name) => {
+      const bytes = await readFile(generation, name);
+      // Two are measured first.
+      if (++reads === 3) await c.set(3, 'uuid', uuid(33));
+      return bytes;
+    };
+    let rows = 0;
+    expect(await c.round({ onFound: ({ room }) => void (rows = room.count) })).toEqual(DONE);
+    const agreed = (await c.entries()).filter((here) => here.agreed).map((here) => here.uuid);
+    expect(agreed).toEqual(expect.arrayContaining([uuid(4), uuid(33)]));
+    // Nothing went there under the name of before.
+    expect(rows).toBe(4);
+  });
+
+  test('D: what was sent for one book is not taken as agreed for the one that it is by then', async () => {
+    const [a, b] = (await devices(2, 5)) as [CoverDevice, CoverDevice];
+    await b.find(5, 'of five');
+    await b.syncAll();
+    await a.find(2, 'two');
+    await a.syncBooks();
+    await a.delete(5);
+    // As a merge does it, which finds that both are the same book.
+    beforeNext(isPut, () => a.set(2, 'uuid', uuid(5)));
+    expect(await a.round()).toEqual(DONE);
+    expect(await a.word(5)).toBe('two');
+    expect(await a.pairs()).toMatchObject([{ uuid: uuid(5) }]);
+  });
+
+  test('F: an answer that is cut off is reckoned as far as it came, a list too', async () => {
+    const [a, b] = await pair();
+    await a.find(2, 'two');
+    await a.syncAll();
+    await b.syncBooks();
+    const { fetch } = globalThis;
+    let isCut = isList;
+    vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+      const response = await fetch(path, init);
+      if (!isCut(path, init.method ?? 'GET')) return response;
+      const pieces = [new Uint8Array(3_000), new Uint8Array(4_000)];
+      const body = new ReadableStream({
+        pull(controller) {
+          const piece = pieces.shift();
+          if (piece) controller.enqueue(piece);
+          else controller.error(new TypeError('cut off'));
+        },
+      });
+      return new Response(body, { headers: response.headers });
+    });
+    let moved = 0;
+    const allowance = {
+      left: () => 100_000 - moved,
+      take: (bytes: number) => ((moved += bytes), true),
+      charge: (bytes: number) => void (moved += bytes),
+    };
+    expect(await b.round({ allowance })).toEqual({ kind: 'unavailable' });
+    expect(moved).toBe(7_000);
+    isCut = isFetch;
+    moved = 0;
+    expect(await b.round({ allowance })).toEqual({ kind: 'unavailable' });
+    // The list is some hundred bytes.
+    expect(moved).toBeGreaterThan(7_000);
+    expect(moved).toBeLessThan(8_000);
+  });
 });

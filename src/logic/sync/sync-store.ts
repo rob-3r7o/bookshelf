@@ -5,7 +5,6 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   BackupError,
   withLibraryLock,
-  withPageLock,
   type Library,
 } from '../../core/helpers/backup/backup-general';
 import type { MergeReport } from '../../core/helpers/backup/backup-merge';
@@ -158,27 +157,12 @@ function keepSame(kept: (Same & { link: string }) | null) {
  * Taken once for all of a task, at its beginning: a page that is being closed must not ask for it
  * any more (withLibraryLock says why). Without Web Locks (Node tests) the store itself is enough.
  */
-async function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
+function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (!locks) return work();
-  const end = await locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) =>
-    lock ? work() : 'elsewhere',
-  );
-  if (end !== 'elsewhere') return end;
-  // Covers are being written (`whileNothingSyncs`): they do not sync the books, and are soon done.
-  const isShared = await locks.request(
-    SYNC_LOCK_NAME,
-    { mode: 'shared', ifAvailable: true },
-    (lock) => lock !== null,
-  );
-  return isShared ? locks.request(SYNC_LOCK_NAME, work) : 'elsewhere';
+  return locks
+    ? locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'))
+    : work();
 }
-/**
- * For the covers, only while they are written: an exchange would begin again each time. Shared, though
- * there is only one of them (covers-store.ts): so an exchange can tell them from another exchange.
- */
-export const whileNothingSyncs = <T>(work: () => Promise<T>): Promise<T> =>
-  withPageLock(SYNC_LOCK_NAME, 'shared', work) ?? work();
 
 /** Waits until no form or dialog is open, and begins again when one is opened before it has written. */
 async function notWhileEditing<T>(

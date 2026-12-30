@@ -1,5 +1,5 @@
 // What this device knows of the covers online (web migration 11): the switch, and for each book what
-// was agreed, sent, chosen or left. No Dart counterpart.
+// was agreed, chosen or left. No Dart counterpart.
 import type { AsyncDb } from '../../../core/helpers/backup/backup-general';
 import type { SqlStatement, SqlValue } from '../../../database/sql-db';
 import { DEFAULT_COVER_GENERATION } from '../../../resources/cover-store';
@@ -22,6 +22,8 @@ export interface CoversState {
   readonly settled: number;
   /** `deleted`: the covers online were deleted, here or elsewhere, and that switched it off. */
   readonly offWhy: 'deleted' | null;
+  /** Counted by the database: how often another library has taken the place of this one. */
+  readonly library: number;
   /** The press of "Delete the covers online" whose answer never came. */
   readonly clearing: { readonly id: string; readonly epoch: number } | null;
 }
@@ -34,8 +36,11 @@ export interface CoversState {
 export interface Identity {
   readonly account: string;
   readonly link: string;
-  /** Of the row of syncing: grows with whatever an exchange or a restore writes. */
-  readonly syncRev: number;
+  /**
+   * `CoversState.library`: grows with a restore, a join or a new generation, not with an ordinary save;
+   * what that does to a single book is compared for the books concerned.
+   */
+  readonly library: number;
   /** Of the library online: grows when another one takes its place. */
   readonly generation: number;
   /** Of the pictures here: another one after a restore. */
@@ -56,16 +61,14 @@ export interface Now {
 
 /** Null: this library is not synced. The caller holds the library lock. */
 export async function readNow(db: Pick<AsyncDb, 'select'>): Promise<Now | null> {
-  const row = (
-    await db.select('SELECT link, account, rev, state, device, generation FROM web_sync')
-  )[0];
+  const row = (await db.select('SELECT link, account, state, device, generation FROM web_sync'))[0];
   if (!row) return null;
   const state = await readCoversState(db);
   return {
     identity: {
       account: String(row.account),
       link: String(row.link),
-      syncRev: Number(row.rev),
+      library: state?.library ?? 0,
       generation: Number(row.generation),
       pictures: await generationOf(db),
       epoch: state?.epoch ?? null,
@@ -81,7 +84,7 @@ export async function readNow(db: Pick<AsyncDb, 'select'>): Promise<Now | null> 
 export const isStill = (then: Identity, now: Identity | undefined): boolean =>
   now?.account === then.account &&
   now.link === then.link &&
-  now.syncRev === then.syncRev &&
+  now.library === then.library &&
   now.generation === then.generation &&
   now.pictures === then.pictures &&
   (now.epoch === null || now.epoch === then.epoch) &&
@@ -101,6 +104,7 @@ export async function readCoversState(db: Pick<AsyncDb, 'select'>): Promise<Cove
     changes: Number(row.changes),
     settled: Number(row.settled),
     offWhy: row.off_why === 'deleted' ? 'deleted' : null,
+    library: Number(row.library),
     clearing: id && epoch ? { id, epoch: Number(epoch) } : null,
   };
 }
@@ -109,7 +113,7 @@ export async function readCoversState(db: Pick<AsyncDb, 'select'>): Promise<Cove
 export const writeCoversStateStatement = (state: CoversState): SqlStatement => ({
   sql:
     'INSERT OR REPLACE INTO web_covers_state (id, link, account, epoch, is_on, rev, covers_rev, ' +
-    'changes, settled, off_why, clear_op) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'changes, settled, off_why, library, clear_op) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   bind: [
     state.link,
     state.account,
@@ -120,6 +124,7 @@ export const writeCoversStateStatement = (state: CoversState): SqlStatement => (
     state.changes,
     state.settled,
     state.offWhy,
+    state.library,
     state.clearing && `${state.clearing.id} ${state.clearing.epoch}`,
   ],
 });
@@ -136,8 +141,8 @@ export const changedStatement: SqlStatement = {
 /** The covers online are others than those that these were agreed with. */
 const forgetAgreedStatement: SqlStatement = {
   sql:
-    'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, sent_token = NULL, ' +
-    'sent_digest = NULL, sent_from = NULL, sent_to = NULL, note = NULL, note_token = NULL, note_rev = NULL',
+    'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, ' +
+    'note = NULL, note_token = NULL, note_rev = NULL',
 };
 
 /**
@@ -194,11 +199,7 @@ export async function readCoversHere(
   return rows.map((row): CoverHere => {
     const file = text(row.file);
     const token = file === null ? null : tokenOf(generation, file);
-    const [agreed, sent, digest] = [
-      text(row.agreed_token),
-      text(row.sent_token),
-      text(row.own_digest),
-    ];
+    const [agreed, digest] = [text(row.agreed_token), text(row.own_digest)];
     return {
       id: Number(row.id),
       uuid: String(row.uuid),
@@ -209,15 +210,6 @@ export async function readCoversHere(
           ? { digest, size: Number(row.own_size), flaw: text(row.own_flaw) as Flaw | null }
           : null,
       agreed: agreed === null ? null : { token: agreed, rev: Number(row.agreed_rev) },
-      sent:
-        sent === null
-          ? null
-          : {
-              token: sent,
-              digest: String(row.sent_digest),
-              from: Number(row.sent_from),
-              to: Number(row.sent_to),
-            },
       removed: row.removed === 1,
       chosen: token !== null && row.chosen === token,
       note:
@@ -247,31 +239,12 @@ export const ownStatement = (id: number, token: string, own: NonNullable<CoverHe
     own_size: own.size,
     own_flaw: own.flaw,
   });
-const NOT_SENT = { sent_token: null, sent_digest: null, sent_from: null, sent_to: null };
-/** The same picture is here and online: nothing is left open. */
+const NO_NOTE = { note: null, note_token: null, note_rev: null };
+/** This picture is online with this rev, whether it still lies here or not: nothing is left open. */
 export const agreedStatement = (id: number, token: string, rev: number) =>
-  coverStatement(id, {
-    ...{ agreed_token: token, agreed_rev: rev, note: null, note_token: null, note_rev: null },
-    ...NOT_SENT,
-  });
-/** What was sent did arrive. When another picture lies here by now, what was said of that one stays. */
-export const arrivedStatement = ({ id, token, sent }: CoverHere, rev: number) =>
-  sent!.token === token
-    ? agreedStatement(id, token, rev)
-    : coverStatement(id, { agreed_token: sent!.token, agreed_rev: rev, ...NOT_SENT });
-/** Null: it did not arrive, and never will. */
-export const sentStatement = (id: number, sent: CoverHere['sent']) =>
-  coverStatement(
-    id,
-    sent
-      ? {
-          sent_token: sent.token,
-          sent_digest: sent.digest,
-          sent_from: sent.from,
-          sent_to: sent.to,
-        }
-      : NOT_SENT,
-  );
+  coverStatement(id, { agreed_token: token, agreed_rev: rev, ...NO_NOTE });
+/** What was said was about a picture online that is not there any more: it is looked at anew. */
+export const forgetNoteStatement = (id: number) => coverStatement(id, NO_NOTE);
 /** `token` null: there is no picture here. `rev` 0: none online. */
 export const noteStatement = (id: number, kind: NoteKind, token: string | null, rev: number) =>
   coverStatement(id, { note: kind, note_token: token ?? '', note_rev: rev });

@@ -5,6 +5,7 @@ import { withLibraryLock, type Library } from '../../../core/helpers/backup/back
 import { clearCovers, type CoversRefusal } from './covers-api';
 import {
   changedStatement,
+  forgetNoteStatement,
   isStill,
   newEpochStatements,
   noteStatement,
@@ -28,10 +29,12 @@ export interface CoverPair {
   readonly shown: Identity;
 }
 
+/** Nothing was gone through yet. */
+const ANEW = { coversRev: -1, settled: -1 };
 /** A state that begins with this. */
 const newState = ({ link, account }: Identity, epoch: number): CoversState => ({
-  ...{ link, account, epoch, isOn: false, rev: 0, coversRev: -1, changes: 0, settled: -1 },
-  ...{ offWhy: null, clearing: null },
+  ...{ link, account, epoch, isOn: false, rev: 0, changes: 0, ...ANEW },
+  ...{ offWhy: null, library: 0, clearing: null },
 });
 
 /** `online`: the epoch that the server has just named. False: the reader is to be asked anew. */
@@ -42,7 +45,7 @@ export function switchCoversOn({ db }: Library, shown: Identity, online: number)
     const state = now!.state ?? newState(shown, online);
     await db.batch([
       // All is compared anew.
-      writeCoversStateStatement({ ...state, isOn: true, offWhy: null, coversRev: -1, settled: -1 }),
+      writeCoversStateStatement({ ...state, isOn: true, offWhy: null, clearing: null, ...ANEW }),
     ]);
     return true;
   });
@@ -67,6 +70,28 @@ export const learnEpoch = (
     if (state?.link !== link || state.account !== account) return;
     const statements = newEpochStatements(state, epoch);
     if (statements.length > 0) await db.batch(statements);
+  });
+
+/** Online there is another picture than in these questions: they are taken back, for a round to compare. */
+export const forgetPairs = ({ db }: Library, pairs: readonly CoverPair[]): Promise<void> =>
+  withLibraryLock(async () => {
+    const identity = (await readNow(db))?.identity;
+    const books = new Map(
+      (
+        await readCoversHere(
+          db,
+          pairs.map(({ id }) => id),
+        )
+      ).map((here) => [here.id, here]),
+    );
+    const still = pairs.filter(
+      ({ id, uuid, rev, shown }) =>
+        isStill(shown, identity) &&
+        books.get(id)?.uuid === uuid &&
+        books.get(id)?.note?.rev === rev,
+    );
+    if (still.length > 0)
+      await db.batch([...still.map(({ id }) => forgetNoteStatement(id)), changedStatement]);
   });
 
 export type PairAnswer = 'use-online' | 'use-mine' | 'left';

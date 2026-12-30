@@ -183,8 +183,6 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'agreed_token TEXT, agreed_rev INTEGER, ' +
         // Of the picture here, so that it is read only once.
         'own_token TEXT, own_digest TEXT, own_size INTEGER, own_flaw TEXT, ' +
-        // Sent, and its answer not known: if it arrived, its rev online is above `from`, up to `to`.
-        'sent_token TEXT, sent_digest TEXT, sent_from INTEGER, sent_to INTEGER, ' +
         // The reader took it away in the form, or chose the one with this token there.
         'removed INTEGER NOT NULL DEFAULT 0, chosen TEXT, ' +
         // The same, until the books were synced: like an edited text it keeps a book that was deleted
@@ -193,18 +191,19 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         // Why it is left as it is, or what the reader answered: for this token and this rev online.
         'note TEXT, note_token TEXT, note_rev INTEGER)',
     );
-    // `changes` counts what may give covers something to do; up to `settled` all of it is done.
+    // `changes` counts what may give covers something to do; up to `settled` all of it is done. `library`
+    // counts how often another library has taken the place of this one, here or online.
     db.exec(
       'CREATE TABLE IF NOT EXISTS web_covers_state (id INTEGER PRIMARY KEY CHECK (id = 1), ' +
         'link TEXT NOT NULL, account TEXT NOT NULL, epoch INTEGER NOT NULL, is_on INTEGER NOT NULL, ' +
         'rev INTEGER NOT NULL, covers_rev INTEGER NOT NULL, changes INTEGER NOT NULL, ' +
-        'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT)',
+        'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT, library INTEGER NOT NULL DEFAULT 0)',
     );
     const changed = 'UPDATE web_covers_state SET changes = changes + 1;';
     // All that comes from the account. What the reader said of the cover here stays.
     const forget =
-      'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, sent_token = NULL, ' +
-      'sent_digest = NULL, sent_from = NULL, sent_to = NULL, note = NULL, note_token = NULL, note_rev = NULL';
+      'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, ' +
+      'note = NULL, note_token = NULL, note_rev = NULL';
     const pictureIsHere = 'UPDATE web_cover_sync SET removed = 0 WHERE book_id = NEW.book_id;';
     for (const [name, when, body] of [
       [
@@ -220,12 +219,18 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         `${forget} WHERE book_id = NEW.id; ${changed}`,
       ],
       // Another start of syncing, or another account, whoever writes it: nothing that was agreed, asked
-      // or allowed before counts for it. (It is written with INSERT OR REPLACE.)
+      // or allowed before counts for it. (An UPSERT comes by here too.)
       [
         'web_covers_link',
         'BEFORE INSERT ON web_sync WHEN NOT EXISTS ' +
           '(SELECT 1 FROM web_sync WHERE link = NEW.link AND account = NEW.account)',
         `DELETE FROM web_covers_state; ${forget};`,
+      ],
+      // A restore, a join, a new generation, and the answer to each: an ordinary save changes neither.
+      [
+        'web_covers_library',
+        'AFTER UPDATE ON web_sync WHEN OLD.state <> NEW.state OR OLD.generation <> NEW.generation',
+        'UPDATE web_covers_state SET library = library + 1;',
       ],
       ['web_covers_unlink', 'AFTER DELETE ON web_sync', `DELETE FROM web_covers_state; ${forget};`],
       ['web_cover_sync_insert', 'AFTER INSERT ON web_covers', pictureIsHere + changed],

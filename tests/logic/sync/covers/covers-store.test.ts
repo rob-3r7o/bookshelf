@@ -23,11 +23,7 @@ import {
   type CoversStoreState,
 } from '../../../../src/logic/sync/covers/covers-store';
 import { switchCoversOff } from '../../../../src/logic/sync/covers/covers-switch';
-import {
-  createSyncStore,
-  SYNC_LOCK_NAME,
-  type SyncStoreState,
-} from '../../../../src/logic/sync/sync-store';
+import { createSyncStore, type SyncStoreState } from '../../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../../helpers/library';
 import { testSite, type TestSite } from '../site';
 import { CoverDevice, newCoverDevice, picture, wordOf } from './covers-device';
@@ -191,11 +187,11 @@ async function pair(books = 3) {
   return [a, b] as const;
 }
 /** As another tab would; resolves when it has it, and what it gives lets go of it. */
-async function holdLock(name: string, mode: LockMode = 'exclusive') {
+async function holdLock(name: string) {
   let free = () => undefined as void;
   let held: Promise<unknown> = Promise.resolve();
   await new Promise<void>((has) => {
-    held = navigator.locks.request(name, { mode }, () => {
+    held = navigator.locks.request(name, () => {
       has();
       return new Promise<void>((resolve) => (free = resolve));
     });
@@ -618,15 +614,13 @@ describe('what the reader does', () => {
     await a.press();
     const { pairs } = a.status;
     expect(pairs.map(({ title }) => title)).toEqual(['B1', 'B2', 'B3']);
-    const both = (await a.covers.getState().pictures(pairs))!;
+    const both = await a.covers.getState().pictures(pairs);
+    if (both === null || both === 'outdated') throw new Error(String(both));
     expect([...both.values()].map(({ mine, online }) => [wordOf(mine), wordOf(online)])).toEqual([
       ['a1', 'b1'],
       ['a2', 'b2'],
       ['a3', 'b3'],
     ]);
-    const other = pairs.map((pair, i) => ({ ...pair, rev: pair.rev + (i === 0 ? 1 : 0) }));
-    const shown = [...(await a.covers.getState().pictures(other))!.values()];
-    expect(shown.map(({ online }) => online && wordOf(online))).toEqual([null, 'b2', 'b3']);
     const { answer } = a.covers.getState();
     expect(await answer(pairs.slice(0, 1), 'use-online')).toBe(1);
     expect(await answer(pairs.slice(1, 2), 'use-mine')).toBe(1);
@@ -732,25 +726,26 @@ describe('the histories of the review', () => {
     await switchCoversOff(a.lib);
     await a.switchOn();
     site.requests = [];
-    expect(await pictures(pairs)).toBeNull();
+    expect(await pictures(pairs)).toBe('outdated');
     expect(aboutCovers()).toEqual([]);
     const bob = await site.signIn('bob');
     keepAccount({ accountId: bob, email: null });
     site.requests = [];
     // Signed in as another one already, though the library is still synced with the first.
-    expect(await pictures(pairs)).toBeNull();
+    expect(await pictures(pairs)).toBe('outdated');
     expect(await answer(pairs, 'use-mine')).toBe(0);
     await a.moveTo(bob);
-    expect(await pictures(pairs)).toBeNull();
+    expect(await pictures(pairs)).toBe('outdated');
     expect(await answer(pairs, 'use-mine')).toBe(0);
     expect(site.requests).toEqual([]);
   });
 
-  test('4: a round that an exchange has overtaken begins again at once', async () => {
+  test('4: a round that a restore or a join has overtaken begins again at once', async () => {
     const [a, b] = await pair();
     await b.find(1, 'one');
     await b.syncAll();
-    const overtake = () => a.lib.db.batch([{ sql: 'UPDATE web_sync SET rev = rev + 1' }]);
+    const overtake = () =>
+      a.lib.db.batch([{ sql: 'UPDATE web_covers_state SET library = library + 1' }]);
     let times = 0;
     site.before = async (path) => {
       if (path.endsWith('fetch') && times++ === 0) await overtake();
@@ -813,25 +808,89 @@ describe('the histories of the review', () => {
     expect(await a.word(1)).toBe('one');
   });
 
-  test('11: books that are to be synced while covers are written go when that is done', async () => {
+  test('B and C: the books are synced while covers are on their way, in any tab', async () => {
     const [a] = await pair();
-    await a.set(1, 'title', 'Changed');
-    a.lib.events.emit({ kind: 'books', ids: [await a.idOf(1)] });
-    await settled();
-    const free = await holdLock(SYNC_LOCK_NAME, 'shared');
-    const passed = a.pass(30 * MINUTE);
-    for (let i = 0; i < 300; i++) await new Promise((resolve) => setImmediate(resolve));
-    expect(aboutBooks()).toEqual([]);
-    await free();
-    await passed;
-    expect(aboutBooks()).toContain('PUT copy');
-  });
-  test('11: and not when another tab syncs the books itself', async () => {
-    const [a] = await pair();
-    const free = await holdLock(SYNC_LOCK_NAME);
+    const free = await holdLock(COVERS_LOCK_NAME);
     await a.press();
-    expect(a.sync2.getState().outcome).toEqual({ kind: 'elsewhere' });
+    expect(a.sync2.getState().outcome).toMatchObject({ kind: 'done' });
     await free();
-    expect(site.requests).toEqual([]);
+  });
+
+  test('E: the picture online is another by now: the question goes, and comes anew with that one', async () => {
+    const [a, b] = await pair();
+    await b.find(1, 'other');
+    await b.syncAll();
+    await a.cover(1, picture('mine'));
+    await a.press();
+    const old = a.status.pairs;
+    expect(old).toHaveLength(1);
+    await b.choose(1, 'newer');
+    await b.syncAll();
+    // This one has asked for all the lists that it may by itself.
+    const limits = new CoversLimits(() => site.now);
+    while (limits.takeList());
+    limits.restForToday('device');
+    const { pictures, answer } = a.covers.getState();
+    expect(await pictures(old)).toBe('outdated');
+    expect(a.status.pairs).toEqual([]);
+    await settled();
+    expect(await answer(old, 'use-mine')).toBe(0);
+    const { pairs } = a.status;
+    expect(pairs).toHaveLength(1);
+    expect(pairs[0]!.rev).toBeGreaterThan(old[0]!.rev);
+    const both = await pictures(pairs);
+    if (both === null || both === 'outdated') throw new Error(String(both));
+    expect(wordOf(both.get(pairs[0]!.id)!.online)).toBe('newer');
+    // Deleted online: there is nothing to ask any more.
+    await b.deleteOnline();
+    expect(await pictures(pairs)).toBe('outdated');
+    expect(a.status).toMatchObject({ isOn: false, isDeleted: true, pairs: [] });
+  });
+
+  test('G: all books are read a few times in a round, however many bundles it has', async () => {
+    const [a, b] = await pair(170);
+    for (let n = 1; n <= 170; n++) await b.find(n, `p${n}`);
+    await b.syncAll();
+    const { select } = a.lib.db;
+    let reads = 0;
+    a.lib.db.select = (sql, bind) => {
+      if (sql.includes('LEFT JOIN web_covers') && !sql.includes('json_each')) reads++;
+      return select(sql, bind);
+    };
+    site.requests = [];
+    await a.press();
+    a.lib.db.select = select;
+    expect(site.requests.filter((request) => request.endsWith('fetch')).length).toBeGreaterThan(4);
+    expect(a.status.online).toBe(170);
+    // After the exchange, for the round, and after it.
+    expect(reads).toBe(3);
+  });
+
+  test('deleting them got no answer: nobody knows, also after a reload, until it is asked again', async () => {
+    const [a] = await pair();
+    await a.found(1, 'one');
+    await a.pass(2 * MINUTE);
+    site.wire = (path) => (path.endsWith('clear') ? 'lost' : 'ok');
+    const { shown } = a.status;
+    expect(await a.covers.getState().deleteOnline(shown)).toEqual({ kind: 'unavailable' });
+    site.wire = () => 'ok';
+    await a.open();
+    expect(a.status).toMatchObject({ isOn: false, isClearing: true, isDeleted: false });
+    expect(await a.covers.getState().deleteOnline(a.status.shown)).toEqual({ kind: 'done' });
+    expect(a.status).toMatchObject({ isOn: false, isClearing: false, isDeleted: true });
+    // The reader wants them online after all: then it is not open any more.
+    await a.covers.getState().switchOn(a.status.shown);
+    site.wire = (path) => (path.endsWith('clear') ? 'lost' : 'ok');
+    await a.covers.getState().deleteOnline(a.status.shown);
+    await a.covers.getState().switchOn(a.status.shown);
+    expect(a.status).toMatchObject({ isOn: true, isClearing: false });
+    await settled();
+    // Where only the answer was lost, the next exchange knows.
+    site.wire = (path) => (path.endsWith('clear') ? 'unanswered' : 'ok');
+    await a.covers.getState().deleteOnline(a.status.shown);
+    expect(a.status).toMatchObject({ isClearing: true, isDeleted: false });
+    site.wire = () => 'ok';
+    await a.press();
+    expect(a.status).toMatchObject({ isClearing: false, isDeleted: true });
   });
 });

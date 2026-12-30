@@ -66,7 +66,6 @@ export class CoverDevice extends Device {
       signal: NEVER,
       check: (bytes) =>
         Promise.resolve(wordOf(bytes)!.startsWith('!') ? null : { blurHash: 'hash' }),
-      holding: (work) => work(),
       ...options,
     });
   }
@@ -89,8 +88,13 @@ export class CoverDevice extends Device {
     const { book, rev } = (await this.repo.getBookSnapshot(await this.idOf(n)))!;
     await this.repo.updateBookIfUnchanged(book, rev, { kind: 'remove' });
   }
-  /** Any other part of the app. */
-  find = (n: number, word: string) => this.cover(n, picture(word));
+  /** Any other part of the app; nothing happens when the book has gone. */
+  async find(n: number, word: string) {
+    const [row] = await this.lib.db.select('SELECT id FROM booksTable WHERE uuid = ?', [uuid(n)]);
+    if (!row) return;
+    const cover = { bytes: picture(word), blurHash: null };
+    await this.repo.saveCovers(new Map([[Number(row.id), cover]]));
+  }
 
   async word(n: number) {
     return wordOf(await this.repo.readCover(await this.idOf(n)));

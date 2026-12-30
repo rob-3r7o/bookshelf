@@ -26,8 +26,6 @@ export interface CoverHere {
   readonly own: { digest: string; size: number; flaw: Flaw | null } | null;
   /** This picture was the same as the one with this rev online. */
   readonly agreed: { token: string; rev: number } | null;
-  /** Sent, and its answer never came. Had it arrived, its rev would be above `from`, up to `to`. */
-  readonly sent: { token: string; digest: string; from: number; to: number } | null;
   /** The reader took the cover away in the form. */
   readonly removed: boolean;
   /** The reader chose exactly this picture in the form. */
@@ -51,15 +49,8 @@ export type Decision =
 
 const NOTHING = { do: 'nothing' } as const;
 
-/** What was sent did arrive, though nobody said so: that much both sides have had. */
-export const hasArrived = ({ sent }: CoverHere, online: Online | undefined): boolean =>
-  sent !== null &&
-  online?.digest === sent.digest &&
-  online.rev > sent.from &&
-  online.rev <= sent.to;
-
 export function decide(here: CoverHere, online: Online | undefined): Decision {
-  const { token, own, removed, chosen } = here;
+  const { token, own, agreed, removed, chosen } = here;
   const rev = online?.rev ?? 0;
   const note = here.note?.rev === rev ? here.note.kind : null;
   if (token === null) {
@@ -67,8 +58,6 @@ export function decide(here: CoverHere, online: Online | undefined): Decision {
     if (!online) return NOTHING;
     return note === 'unusable' ? { do: 'leave', why: note } : { do: 'fetch', online };
   }
-  const agreed =
-    online && here.sent && hasArrived(here, online) ? { token: here.sent.token, rev } : here.agreed;
   const isAsAgreed = agreed?.token === token;
   if (online && isAsAgreed && agreed.rev === rev) return NOTHING;
   if (own === null) return { do: 'look' };

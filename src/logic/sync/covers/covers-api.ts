@@ -14,7 +14,7 @@ import type {
 } from '../../../../server/sync-protocol';
 import { readLimited } from '../../../resources/read-limited';
 import { isRecord } from '../../persist';
-import { ask, isCount, jsonOf, parsedJson, refusal, type Caller, type Refusal } from '../sync-api';
+import { ask, isCount, jsonOf, refusal, type Caller, type Refusal } from '../sync-api';
 
 export type CoversRefusal =
   | Refusal
@@ -32,11 +32,14 @@ export type CoversRefusal =
 export interface CoverList extends CoversHead {
   room: CoversRoom;
   covers: ReadonlyMap<string, Omit<CoverRow, 'uuid'>>;
-  /** What came, about. */
-  bytes: number;
 }
 
 const UNAVAILABLE = { kind: 'unavailable' } as const;
+/** 2,000 of them take some 300 KB. */
+const MAX_LIST_BYTES = 2_000_000;
+
+/** Hears of all that comes, piece by piece: also of an answer that is cut off or of no use. */
+export type OnRead = (bytes: number) => void;
 
 function coversRefusal(status: number, body: Record<string, unknown>): CoversRefusal {
   const { error, what, epoch } = body;
@@ -82,12 +85,19 @@ function commonOf(body: Record<string, unknown>, { accountId }: Caller, asked: n
 export async function listCovers(
   caller: Caller,
   epoch: number,
+  onRead?: OnRead,
 ): Promise<({ kind: 'ok' } & CoverList) | CoversRefusal> {
   const response = await ask(caller, 'GET', 'covers', { headers: epochHeader(epoch) });
   if (!response) return UNAVAILABLE;
-  const text = await response.text().catch(() => '');
-  const body = parsedJson(text);
-  if (response.status !== 200) return coversRefusal(response.status, body);
+  if (response.status !== 200) return coversRefusal(response.status, await jsonOf(response));
+  let body: unknown;
+  try {
+    const bytes = await readLimited(response, MAX_LIST_BYTES, undefined, onRead);
+    body = bytes && JSON.parse(new TextDecoder().decode(bytes));
+  } catch {
+    return UNAVAILABLE;
+  }
+  if (!isRecord(body)) return UNAVAILABLE;
   const common = commonOf(body, caller, epoch);
   if (!common) return UNAVAILABLE;
   const covers = new Map<string, Omit<CoverRow, 'uuid'>>();
@@ -98,7 +108,7 @@ export async function listCovers(
     covers.set(uuid, row);
   }
   const { coversRev, room } = common;
-  return { kind: 'ok', epoch, coversRev, room, covers, bytes: text.length };
+  return { kind: 'ok', epoch, coversRev, room, covers };
 }
 
 /** Some or all of them, each with the picture that its digest names. */
@@ -106,7 +116,8 @@ export async function fetchCovers(
   caller: Caller,
   epoch: number,
   uuids: readonly string[],
-): Promise<{ kind: 'ok'; covers: Cover[]; bytes: number } | CoversRefusal> {
+  onRead?: OnRead,
+): Promise<{ kind: 'ok'; covers: Cover[] } | CoversRefusal> {
   const response = await ask(caller, 'POST', 'covers/fetch', {
     headers: { ...epochHeader(epoch), 'Content-Type': 'application/json' },
     body: JSON.stringify({ uuids }),
@@ -119,12 +130,10 @@ export async function fetchCovers(
   )
     return UNAVAILABLE;
   try {
-    const bytes = await readLimited(response, MAX_BUNDLE_BYTES);
+    const bytes = await readLimited(response, MAX_BUNDLE_BYTES, undefined, onRead);
     const covers = bytes && (await readCheckedBundle(bytes as Uint8Array<ArrayBuffer>));
     const asked = new Set(uuids);
-    return covers?.every(({ uuid }) => asked.has(uuid))
-      ? { kind: 'ok', covers, bytes: bytes!.length }
-      : UNAVAILABLE;
+    return covers?.every(({ uuid }) => asked.has(uuid)) ? { kind: 'ok', covers } : UNAVAILABLE;
   } catch {
     return UNAVAILABLE;
   }

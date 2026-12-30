@@ -162,21 +162,31 @@ let gone = false;
 );
 const never = <T>() => new Promise<T>(() => undefined);
 
-/** `fn` with a lock of the browser that outlives no page; null where there are none (Node tests). */
-export function withPageLock<T>(
+function requestLock<T>(
+  locks: LockManager,
   name: string,
-  mode: LibraryLockMode,
-  fn: () => Promise<T>,
-): Promise<T> | null {
+  options: LockOptions,
+  fn: (lock: Lock | null) => Promise<T>,
+): Promise<T> {
   if (gone) return never();
-  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (!locks) return null;
-  return locks.request(name, { mode }, fn).then(
+  const granted = (lock: Lock | null) =>
+    // Asked for before the page went away: given back at once.
+    gone ? Promise.reject(new Error('The page is gone')) : fn(lock);
+  return locks.request(name, options, granted).then(
     (r) => r,
     (e: unknown) => {
       if (gone) return never<T>();
       throw e;
     },
+  );
+}
+
+/** `fn` with this lock of the browser, or 'elsewhere' at once when it is taken: nobody waits for it. */
+export function withFreeLock<T>(name: string, fn: () => Promise<T>): Promise<T | 'elsewhere'> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!locks) return fn();
+  return requestLock<T | 'elsewhere'>(locks, name, { ifAvailable: true }, (lock) =>
+    lock ? fn() : Promise.resolve('elsewhere'),
   );
 }
 
@@ -191,8 +201,9 @@ export function withLibraryLock<T>(
   opts: { mode?: LibraryLockMode } = {},
 ): Promise<T> {
   const mode = opts.mode ?? 'exclusive';
-  const held = withPageLock(LIBRARY_LOCK_NAME, mode, fn);
-  if (held) return held;
+  if (gone) return never();
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (locks) return requestLock(locks, LIBRARY_LOCK_NAME, { mode }, fn);
   return fallbackLock.acquire(mode).then(async () => {
     try {
       return await fn();
