@@ -1,10 +1,10 @@
 // The app in a browser profile of its own that can be closed, as a phone does it with an app in the
 // background, and opened again on the same storage.
 import type { BrowserContext, Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { dismissWelcome, test as base } from '../fixtures';
+import { dismissWelcome, quit, test as base } from '../fixtures';
 
 export interface RestartingApp {
   context: BrowserContext;
@@ -34,8 +34,7 @@ export const test = base.extend<{ app: RestartingApp }>({
     try {
       await use(app);
     } finally {
-      await app.context.close();
-      await rm(dir, { recursive: true, force: true });
+      await quit(app.context, dir);
     }
   },
 });

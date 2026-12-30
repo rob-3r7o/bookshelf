@@ -50,6 +50,24 @@ export function stoppedByPolicy(context: BrowserContext): string[] {
   return stopped;
 }
 
+const QUITS_WITHIN_MS = 10_000;
+
+/**
+ * The end of a test's own browser. About once in thirty times WebKit's program does not quit for up to
+ * half a minute, though its pages are closed (measured, 2026-12-30). The test is over by then, and
+ * Playwright ends the program with its worker.
+ */
+export async function quit(context: BrowserContext, dir: string | null): Promise<void> {
+  let late: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    context.close(),
+    new Promise((resolve) => (late = setTimeout(resolve, QUITS_WITHIN_MS))),
+  ]);
+  clearTimeout(late);
+  // It may still write there; the system empties its folder for temporary files.
+  if (dir) await rm(dir, { recursive: true, force: true, maxRetries: 5 }).catch(() => undefined);
+}
+
 export const test = base.extend<{ showWelcome: boolean }>({
   showWelcome: [false, { option: true }],
   context: async (
@@ -118,8 +136,7 @@ export const test = base.extend<{ showWelcome: boolean }>({
       await use(persistent);
       expect(stopped).toEqual([]);
     } finally {
-      await persistent.close();
-      await rm(dir, { recursive: true, force: true });
+      await quit(persistent, dir);
     }
   },
 });
