@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -64,6 +65,7 @@ it('after a delete it goes to "Add quote", after an undo to the quote, back at i
   edit(2).focus();
   fireEvent.click(edit(2));
   const remove = await screen.findByRole('button', { name: 'Delete quote' });
+  expect(isEditing()).toBe(true);
   // The book is read again while the dialog is open: its cover arrives, for example.
   const book = (await repo.getBook(1))!;
   await repo.updateBook(book.copyWith({ favourite: true }));
@@ -74,6 +76,7 @@ it('after a delete it goes to "Add quote", after an undo to the quote, back at i
   fireEvent.click(remove);
   await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
   await waitFor(() => expect(document.activeElement).toBe(screen.getByTestId('add-quote')));
+  expect(isEditing()).toBe(false);
 
   const undo = await screen.findByRole('button', { name: 'Undo' });
   undo.focus();

@@ -16,8 +16,10 @@ import {
 import { useCallback, useId, useRef, useState } from 'react';
 import { t } from '../../core/i18n/en';
 import { tr } from '../../core/i18n/rating';
+import { openEditor } from '../../logic/open-editors';
 import { RatingInput, type RatingInputHandle } from '../common/rating-input';
 import { formatRating } from '../common/rating-text';
+import { useOpenEditor } from '../common/use-open-editor';
 
 export function QuickRatingDialog({
   previous,
@@ -27,9 +29,12 @@ export function QuickRatingDialog({
   /** The book's rating from before, stars x 10. */
   previous: number | null;
   onCancel: () => void;
-  /** `rating` is stored units (stars x 10), or null to keep the book's rating. */
-  onFinish: (rating: number | null) => void;
+  /** `rating` is stored units (stars x 10), or null to keep the book's rating. Ends when it is saved. */
+  onFinish: (rating: number | null) => Promise<unknown>;
 }) {
+  useOpenEditor();
+  /** The dialog closes at once, but what was chosen is not saved yet. */
+  const finish = (chosen: number | null) => void onFinish(chosen).finally(openEditor());
   const [rating, setRating] = useState<number | null>(null);
   const input = useRef<RatingInputHandle>(null);
   const titleId = useId();
@@ -81,14 +86,14 @@ export function QuickRatingDialog({
           '& > *': { m: 0, minHeight: 44 },
         }}
       >
-        <Button variant="outlined" onClick={() => onFinish(null)}>
+        <Button variant="outlined" onClick={() => finish(null)}>
           {t('skip')}
         </Button>
         <Button
           variant="contained"
           onClick={() => {
             const chosen = input.current?.settle();
-            if (chosen !== undefined) onFinish(chosen);
+            if (chosen !== undefined) finish(chosen);
           }}
         >
           {t('save')}

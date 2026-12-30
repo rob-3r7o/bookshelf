@@ -51,6 +51,7 @@ import { seriesNames } from '../../logic/series';
 import { useLibrary } from '../app-shell/app-stores';
 import { focusAfter } from '../common/focus-after';
 import type { RatingInputHandle } from '../common/rating-input';
+import { useOpenEditor } from '../common/use-open-editor';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { useShortcut } from '../app-shell/shortcuts-context';
@@ -146,6 +147,7 @@ export function BookForm({
   /** Edit mode: discard the draft and open the stored book again. */
   onReload?: () => Promise<void>;
 }) {
+  useOpenEditor();
   const repo = useRepository();
   const navigate = useNavigate();
   const goBack = useGoBack(backFallback);

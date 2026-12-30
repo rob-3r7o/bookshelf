@@ -27,7 +27,12 @@ beforeEach(async () => {
 afterEach(() => vi.unstubAllGlobals());
 
 const device = (state?: SyncMode) => newDevice(site.accountId, state);
-const DONE = (received: boolean, sent: boolean) => ({ kind: 'done', received, sent });
+const DONE = (received: boolean, sent: boolean) => ({
+  kind: 'done',
+  received,
+  sent,
+  revision: expect.any(Number) as number,
+});
 
 test('two devices get the same library, and an idle one asks once and sends nothing', async () => {
   const [a, b] = [await device(), await device()];

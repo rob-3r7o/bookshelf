@@ -56,7 +56,7 @@ export const account = {
     'Nothing was deleted: your last sign-in is more than 10 minutes old. Sign in again, then delete the account.',
   bookshelf_account_sign_in_again: 'Sign in again',
 
-  bookshelf_privacy_updated: 'Last updated: 29 December 2026',
+  bookshelf_privacy_updated: 'Last updated: 30 December 2026',
   bookshelf_privacy_intro:
     'Bookshelf has no ads and no analytics. This page says where your data goes.',
   bookshelf_privacy_device_title: 'What stays on your device',
@@ -84,13 +84,13 @@ export const account = {
     'Signing in uses only cookies that it needs: one for the sign-in under way (a few minutes), one that hands your email address to the app (5 minutes) and one that keeps you signed in (up to 400 days). The app keeps your email address on this device until you sign out, to show it to you.',
   bookshelf_privacy_sync_title: 'If you sync your library',
   bookshelf_privacy_sync_what:
-    'Each time you start syncing or press “Sync now”, a complete copy of your library is sent if anything has changed: all your books, also those in the trash, with ratings, notes, reviews, quotes, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
+    'A complete copy of your library is sent if anything has changed: when you start syncing, when you press “Sync now”, and, while “Sync automatically” is on for this device, also by itself after changes and when you open the app or come back to it. Then the app also asks the server for changes from your other devices without sending anything. The copy holds all your books, also those in the trash, with ratings, notes, reviews, quotes, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
   bookshelf_privacy_sync_kept:
     'The server keeps up to three of the newest copies and the last one of each of the last seven days, 18 MB in all: when that is full, the oldest go first. Older ones are deleted when a new one is saved. It also keeps a random name for each device that syncs, when it was last seen, and how often was synced that day.',
   bookshelf_privacy_sync_read:
     'The copies are not encrypted with a key that only you have: Cloudflare and whoever runs Bookshelf could technically read them. They serve only to sync your devices.',
   bookshelf_privacy_sync_stop:
-    'If you stop syncing on a device or sign out, the copies stay online. They are deleted with the account.',
+    'If you switch off “Sync automatically”, stop syncing on a device or sign out, the copies stay online. They are deleted with the account.',
   bookshelf_privacy_host_title: 'The host: Cloudflare',
   bookshelf_privacy_host:
     'The site, its server and its database run at Cloudflare. Like every host, it sees your network address and what is asked for, may keep its own logs, and could technically read what the database holds.',

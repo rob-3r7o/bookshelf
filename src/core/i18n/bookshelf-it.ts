@@ -558,6 +558,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_progress_page_label: 'Pagina attuale',
   bookshelf_progress_percent_label: 'Percentuale letta',
   bookshelf_progress_range: 'Inserisci un numero intero da 0 a {}.',
+  bookshelf_progress_meanwhile:
+    'Nel frattempo il tuo avanzamento è cambiato: {}. Premi di nuovo Salva per annotare il tuo.',
   // Series. A numbered book: series name, number in it.
   bookshelf_series: 'Serie',
   bookshelf_series_all: 'Serie',
@@ -807,6 +809,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_rating_previous: 'Voto precedente: {}. Se salti, resta questo voto.',
   // The account and the privacy page (account.ts); the two first are the tiles that lead there.
   bookshelf_account: 'Account',
+  bookshelf_sync_attention: 'La sincronizzazione aspetta te',
   bookshelf_privacy: 'Privacy',
   bookshelf_account_optional:
     "L'account è facoltativo: Bookshelf funziona anche senza. Con un account puoi sincronizzare i tuoi libri tra i tuoi dispositivi.",
@@ -861,7 +864,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_account_delete_recent:
     "Non è stato eliminato nulla: l'ultimo accesso risale a più di 10 minuti fa. Accedi di nuovo, poi elimina l'account.",
   bookshelf_account_sign_in_again: 'Accedi di nuovo',
-  bookshelf_privacy_updated: 'Ultimo aggiornamento: 29 dicembre 2026',
+  bookshelf_privacy_updated: 'Ultimo aggiornamento: 30 dicembre 2026',
   bookshelf_privacy_intro:
     'Bookshelf non ha pubblicità né statistiche di utilizzo. Questa pagina spiega dove vanno i tuoi dati.',
   bookshelf_privacy_device_title: 'Cosa resta sul tuo dispositivo',
@@ -889,13 +892,13 @@ export const bookshelfIt: BookshelfTexts = {
     "Per l'accesso si usano solo i cookie necessari: uno per l'accesso in corso (pochi minuti), uno che passa il tuo indirizzo email all'app (5 minuti) e uno che ti mantiene collegato (fino a 400 giorni). L'app conserva il tuo indirizzo email su questo dispositivo finché non esci, per mostrartelo.",
   bookshelf_privacy_sync_title: 'Se sincronizzi i tuoi libri',
   bookshelf_privacy_sync_what:
-    "Ogni volta che inizi a sincronizzare o premi «Sincronizza ora», se qualcosa è cambiato viene inviata una copia completa dei tuoi libri: tutti, anche quelli nel cestino, con voti, note, recensioni, citazioni, etichette, date e avanzamento di lettura e le altre versioni conservate con un libro; i tuoi obiettivi di lettura; e i numeri casuali dei libri eliminati, con la data. Le copertine e le impostazioni dell'app non vengono inviate.",
+    "Una copia completa dei tuoi libri viene inviata se qualcosa è cambiato: quando inizi a sincronizzare, quando premi «Sincronizza ora» e, finché «Sincronizza automaticamente» è attivo su questo dispositivo, anche da sola dopo le modifiche e quando apri l'app o ci torni. In quel caso l'app chiede anche al server le modifiche degli altri tuoi dispositivi, senza inviare niente. La copia contiene tutti i tuoi libri, anche quelli nel cestino, con voti, note, recensioni, citazioni, etichette, date e avanzamento di lettura e le altre versioni conservate con un libro; i tuoi obiettivi di lettura; e i numeri casuali dei libri eliminati, con la data. Le copertine e le impostazioni dell'app non vengono inviate.",
   bookshelf_privacy_sync_kept:
     "Il server conserva fino a tre delle copie più recenti e l'ultima di ciascuno degli ultimi sette giorni, in tutto 18 MB: quando lo spazio è pieno, le più vecchie vengono eliminate per prime. Le copie superate vengono eliminate quando ne viene salvata una nuova. Conserva anche un nome casuale per ogni dispositivo che sincronizza, quando è stato visto l'ultima volta e quante sincronizzazioni ci sono state quel giorno.",
   bookshelf_privacy_sync_read:
     'Le copie non sono cifrate con una chiave che hai solo tu: tecnicamente Cloudflare e chi gestisce Bookshelf potrebbero leggerle. Servono solo a sincronizzare i tuoi dispositivi.',
   bookshelf_privacy_sync_stop:
-    "Se smetti di sincronizzare su un dispositivo o esci dall'account, le copie restano online. Vengono eliminate insieme all'account.",
+    "Se disattivi «Sincronizza automaticamente», smetti di sincronizzare su un dispositivo o esci dall'account, le copie restano online. Vengono eliminate insieme all'account.",
   bookshelf_privacy_host_title: 'Il fornitore di hosting: Cloudflare',
   bookshelf_privacy_host:
     'Il sito, il suo server e il suo database sono ospitati da Cloudflare. Come ogni fornitore di hosting, vede il tuo indirizzo di rete e cosa viene richiesto, può tenere registri propri e tecnicamente potrebbe leggere il contenuto del database.',
@@ -992,11 +995,15 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_what:
     "La sincronizzazione mantiene uguali i tuoi libri su tutti i tuoi dispositivi, con note, voti, citazioni e obiettivi di lettura. Le copertine non vengono ancora sincronizzate, e le impostazioni dell'app restano su ogni dispositivo.",
   bookshelf_sync_consent:
-    'Quando inizi, una copia dei tuoi libri viene inviata al server di Bookshelf presso Cloudflare. Tecnicamente Cloudflare potrebbe leggerla.',
+    "Quando inizi, una copia dei tuoi libri viene inviata al server di Bookshelf presso Cloudflare. Tecnicamente Cloudflare potrebbe leggerla. Da quel momento questo dispositivo sincronizza da solo, dopo le modifiche e quando apri l'app; puoi disattivarlo qui.",
   bookshelf_sync_privacy_link: 'Che cosa viene inviato, e per quanto tempo resta',
   bookshelf_sync_start: 'Inizia a sincronizzare',
-  bookshelf_sync_by_hand:
-    'Per ora niente si sincronizza da solo: premi «Sincronizza ora» su ogni dispositivo.',
+  bookshelf_sync_auto: 'Sincronizza automaticamente',
+  bookshelf_sync_auto_how:
+    "Dopo le modifiche e quando apri l'app o ci torni. Se è disattivato, questo dispositivo sincronizza solo quando premi «Sincronizza ora», e quello che è online resta lì.",
+  bookshelf_sync_hint_attention:
+    "Al momento niente si sincronizza da solo, perché serve il tuo intervento. Premi «Sincronizza ora» per vedere che cosa c'è da decidere.",
+  bookshelf_sync_open: 'Apri',
   bookshelf_sync_last: 'Ultima sincronizzazione: {}',
   bookshelf_sync_never: 'Non ancora sincronizzati',
   bookshelf_sync_now: 'Sincronizza ora',

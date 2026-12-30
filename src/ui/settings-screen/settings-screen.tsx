@@ -18,7 +18,7 @@ import SellIcon from '@mui/icons-material/Sell';
 import SettingsBackupRestoreIcon from '@mui/icons-material/SettingsBackupRestore';
 import TroubleshootIcon from '@mui/icons-material/Troubleshoot';
 import ViewColumnIcon from '@mui/icons-material/ViewColumn';
-import { Box, ListItem, ListItemIcon, ListItemText } from '@mui/material';
+import { Badge, Box, ListItem, ListItemIcon, ListItemText } from '@mui/material';
 import { useState } from 'react';
 import { BookFormat } from '../../core/constants/enums/book-format';
 import { t, type StringKey } from '../../core/i18n/en';
@@ -30,6 +30,7 @@ import {
 } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
+import { useSyncAttention } from '../app-shell/use-auto-sync';
 import { ChoiceDialog, Section, Tile } from './settings-parts';
 import { LanguageTile } from './widgets/language-tile';
 
@@ -53,6 +54,7 @@ export function SettingsScreen() {
   const formatLabel = FORMATS.find(([value]) => value === format)?.[1];
   const startPage = useDiscoverPrefs((s) => s.startPage);
   const [startOpen, setStartOpen] = useState(false);
+  const syncWaits = useSyncAttention();
 
   return (
     <>
@@ -76,8 +78,13 @@ export function SettingsScreen() {
         </Section>
         <Section title={t('app')}>
           <Tile
-            icon={<AccountCircleIcon />}
+            icon={
+              <Badge color="error" variant="dot" invisible={!syncWaits}>
+                <AccountCircleIcon />
+              </Badge>
+            }
             title={t('bookshelf_account')}
+            description={syncWaits && t('bookshelf_sync_attention')}
             to={paths.settingsAccount}
           />
           <Tile

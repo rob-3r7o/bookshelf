@@ -2,6 +2,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { isEditing } from '../../src/logic/open-editors';
 import type { BookInit } from '../../src/model/book';
 import { parseProgress, progressToString } from '../../src/model/progress-entry';
 import { Repository } from '../../src/resources/repository';
@@ -106,6 +107,48 @@ describe('the book screen', () => {
     await setup({ pages: null });
     await openDialog();
     expect(screen.getByLabelText('Percentage read')).toBeTruthy();
+  });
+
+  it('what came from another device meanwhile is said, and replaced only by a second Save', async () => {
+    const today = new Date().toLocaleDateString('sv');
+    const repo = await setup({});
+    await openDialog();
+    expect(isEditing()).toBe(true);
+    type('Current page', '80');
+    const arrives = async (progress: string) =>
+      repo.updateBook((await repo.getBook(1))!.copyWith({ progress: parseProgress(progress) }));
+    await arrives(`${today}|120`);
+    await screen.findByTestId('progress-line');
+    save();
+    const said = await screen.findByRole('alert');
+    expect(said.textContent).toBe(
+      'Meanwhile your progress has changed to Page 120 of 300 · 40%. Press Save again to note yours.',
+    );
+    expect(screen.getByLabelText<HTMLInputElement>('Current page').value).toBe('80');
+    expect(await stored(repo)).toBe(`${today}|120`);
+    // Another one after that is asked about again.
+    await arrives(`${today}|45%`);
+    await waitFor(() => expect(screen.getByTestId('progress-line').textContent).toBe('45%'));
+    save();
+    await waitFor(() => expect(said.textContent).toContain('45%'));
+    expect(await stored(repo)).toBe(`${today}|45%`);
+    save();
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(await stored(repo)).toBe(`${today}|80`);
+    expect(isEditing()).toBe(false);
+  });
+
+  it('a book that is not in progress any more: says that it was not saved, and keeps the text', async () => {
+    const repo = await setup({});
+    await openDialog();
+    type('Current page', '80');
+    await repo.updateBook((await repo.getBook(1))!.copyWith({ status: BookStatus.unfinished }));
+    await waitFor(() => expect(screen.queryByTestId('update-progress')).toBeNull());
+    save();
+    expect(await screen.findByText('Could not save the change. Please try again.')).toBeTruthy();
+    expect(screen.getByLabelText<HTMLInputElement>('Current page').value).toBe('80');
+    expect(await stored(repo)).toBeNull();
+    expect((await repo.getBook(1))!.status).toBe(BookStatus.unfinished);
   });
 
   it('goes on to finishing the book at its last page', async () => {

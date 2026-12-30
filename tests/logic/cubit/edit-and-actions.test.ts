@@ -369,7 +369,7 @@ describe('P2-2c review fixes', () => {
     const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
     const quote = { text: 'Kept', page: 3, added: '2026-12-15T10:00:00.000Z' };
     await addQuote(repo, id, quote);
-    await noteProgress(repo, id, { unit: 'page', value: 12 }, clock);
+    await noteProgress(repo, id, { unit: 'page', value: 12 }, clock, []);
     const noted = { quotes: [quote], progress: [{ day: '2026-12-15', unit: 'page', value: 12 }] };
     edit.getState().setNotes('mine');
     expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');

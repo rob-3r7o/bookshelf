@@ -2,6 +2,7 @@
 // which goes on when the page is left, and what else the texts name.
 import { useEffect, useState } from 'react';
 import { useStore, type StoreApi } from 'zustand';
+import { keepAutoSync } from '../../logic/sync/auto-pref';
 import { syncStoreOf, type SyncStoreState } from '../../logic/sync/sync-store';
 import { formatDateTime } from '../../core/i18n/dates';
 import { t } from '../../core/i18n/en';
@@ -9,6 +10,7 @@ import { ts } from '../../core/i18n/sync';
 import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy } from '../../resources/safety-copy';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
+import { useAutoSyncLink, useSyncAttention } from '../app-shell/use-auto-sync';
 
 export const dateText = (ms: number) => formatDateTime(DartDateTime.fromEpochMs(ms));
 
@@ -24,7 +26,9 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   const state = useStore(store);
   const job = useLibraryJobs((s) => s.job);
   const [copyAt, setCopyAt] = useState<number | null | undefined>(undefined);
-  const { running } = state;
+  const { running, synced } = state;
+  const isAuto = useAutoSyncLink() === (synced?.link ?? '');
+  const attention = useSyncAttention() && isAuto;
 
   useEffect(() => store.getState().follow(accountId), [store, accountId]);
   useEffect(() => {
@@ -56,6 +60,13 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   return {
     ...state,
     job,
+    /** Syncs by itself, as long as nothing (`attention`) needs the reader. */
+    isAuto,
+    attention,
+    /** At once: what runs by itself ends with it (logic/sync/auto-sync.ts). */
+    setAuto(on: boolean) {
+      if (synced) keepAutoSync(on ? { link: synced.link, account: synced.account } : null);
+    },
     // Only one copy is kept: the library from before a restore would be lost.
     copyNote:
       copyAt === null

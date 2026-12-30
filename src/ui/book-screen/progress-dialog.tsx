@@ -1,10 +1,14 @@
 // Asks for the page or the percentage the reader has reached. Loaded when it is first opened.
-import { Button, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
+import { Alert, Button, TextField, ToggleButton, ToggleButtonGroup } from '@mui/material';
 import { useRef, useState, type FormEvent } from 'react';
 import { t } from '../../core/i18n/en';
+import { tp } from '../../core/i18n/progress';
 import { currentRun, readingPosition } from '../../logic/progress';
 import type { Book } from '../../model/book';
 import { ResponsiveSheet } from '../app-shell/responsive-sheet';
+import { positionText } from '../common/position-text';
+import { isolate } from '../common/rtl';
+import { useOpenEditor } from '../common/use-open-editor';
 import type { ProgressNow } from './reading-progress';
 
 /** More pages than any book has, for a book whose pages are not known. */
@@ -17,8 +21,12 @@ export function ProgressDialog({
 }: {
   book: Book;
   onClose: () => void;
-  onSave: (now: ProgressNow, atEnd: boolean) => Promise<void>;
+  onSave: (now: ProgressNow, seen: Book['progress'], atEnd: boolean) => Promise<boolean | Book>;
 }) {
+  useOpenEditor();
+  /** The progress that the reader knows of: as the dialog was opened, or as it has said since. */
+  const [seen, setSeen] = useState(book.progress);
+  const [meanwhile, setMeanwhile] = useState<Book | null>(null);
   const last = currentRun(book).at(-1);
   const [unit, setUnit] = useState<ProgressNow['unit']>(
     last?.unit === 'percent' || (!last && book.pages === null) ? 'percent' : 'page',
@@ -56,10 +64,16 @@ export function ProgressDialog({
       return;
     }
     setSaving(true);
-    await onSave({ unit, value }, value === max && (unit === 'percent' || pages !== null));
+    const atEnd = value === max && (unit === 'percent' || pages !== null);
+    const answer = await onSave({ unit, value }, seen, atEnd);
+    if (typeof answer === 'object') {
+      setSeen(answer.progress);
+      setMeanwhile(answer);
+    }
     setSaving(false);
   };
 
+  const place = meanwhile && readingPosition(meanwhile);
   return (
     <ResponsiveSheet
       open
@@ -79,6 +93,13 @@ export function ProgressDialog({
       }
     >
       <form id="progress-form" onSubmit={(event) => void submit(event)} noValidate>
+        {meanwhile ? (
+          <Alert severity="warning" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
+            {tp('bookshelf_progress_meanwhile', [
+              place ? isolate(positionText(place, meanwhile.pages)) : '–',
+            ])}
+          </Alert>
+        ) : null}
         <ToggleButtonGroup
           exclusive
           fullWidth

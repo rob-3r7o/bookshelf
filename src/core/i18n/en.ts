@@ -11,6 +11,7 @@
 import type { AccountTexts } from './account';
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
+import type { ProgressTexts } from './progress';
 import type { RatingTexts } from './rating';
 import type { MergeTexts } from './merge';
 import type { SaveFileTexts } from './save-file';
@@ -25,6 +26,7 @@ export const en = {
   settings: 'Settings',
   // Their pages' texts are in account.ts.
   bookshelf_account: 'Account',
+  bookshelf_sync_attention: 'Syncing is waiting for you',
   bookshelf_privacy: 'Privacy',
   statistics: 'Statistics',
   search: 'Search',
@@ -891,6 +893,8 @@ export type BookshelfTexts = {
 } & { readonly [K in keyof ShareCoverTexts]: string } & {
   readonly [K in keyof SaveFileTexts]: string;
 } & { readonly [K in keyof RatingTexts]: string } & {
+  readonly [K in keyof ProgressTexts]: string;
+} & {
   readonly [K in keyof AccountTexts]: string;
 } & { readonly [K in keyof MergeTexts]: string } & {
   readonly [K in keyof SyncTexts]: string;

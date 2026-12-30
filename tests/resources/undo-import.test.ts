@@ -191,7 +191,7 @@ describe('undoing an import', () => {
       book('Reading', { status: BookStatus.inProgress, pages: 300 }),
       book('Other'),
     ]);
-    await noteProgress(repo, id!, { unit: 'page', value: 20 }, clock);
+    await noteProgress(repo, id!, { unit: 'page', value: 20 }, clock, []);
     expect(await undo(lib)).toEqual({ removed: 1, kept: 1 });
   });
 

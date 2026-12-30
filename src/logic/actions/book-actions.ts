@@ -12,6 +12,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { Book } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
 import type { Quote } from '../../model/quote';
+import { progressToString, type ProgressEntry } from '../../model/progress-entry';
 import { Reading } from '../../model/reading';
 import type { Repository } from '../../resources/repository';
 import { withProgress } from '../progress';
@@ -129,18 +130,30 @@ export const finishReading = (repo: Repository, id: number, rating: number | nul
         }),
   );
 
-/** Where the reader is today, in a book in progress; false when it is not in progress any more. */
-export const noteProgress = (
+/**
+ * Where the reader is today, in a book in progress; false when it is not in progress any more.
+ * `seen`: the progress that the reader was shown. When it is another one meanwhile nothing is written
+ * and the book is given back as it is now: the mark of a day would take the place of an unseen one.
+ */
+export async function noteProgress(
   repo: Repository,
   id: number,
   now: { unit: 'page' | 'percent'; value: number },
   clock: Clock,
-) =>
-  applyToCurrent(repo, id, (b) =>
-    b.status !== BookStatus.inProgress
-      ? null
-      : b.copyWith({ progress: withProgress(b, now, new Date(clock())) }),
-  );
+  seen: readonly ProgressEntry[],
+): Promise<boolean | Book> {
+  const other: { book?: Book } = {};
+  const saved = await applyToCurrent(repo, id, (b) => {
+    delete other.book;
+    if (b.status !== BookStatus.inProgress) return null;
+    if (progressToString(b.progress) !== progressToString(seen)) {
+      other.book = b;
+      return null;
+    }
+    return b.copyWith({ progress: withProgress(b, now, new Date(clock())) });
+  });
+  return other.book ?? saved;
+}
 
 /** The stored quote that `quote` was read from: another tab may have moved or changed it. */
 export const indexOfQuote = (book: Book, quote: Quote): number =>

@@ -6,6 +6,7 @@ import { formatDate, setDateLanguage } from '../../src/core/i18n/dates';
 import { coverSearch } from '../../src/core/i18n/cover-search';
 import { account } from '../../src/core/i18n/account';
 import { discover } from '../../src/core/i18n/discover';
+import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
@@ -56,6 +57,7 @@ describe('language files', () => {
       ...mergeTexts,
       ...syncTexts,
       ...ratingTexts,
+      ...progressTexts,
       ...account,
     };
     for (const { tag } of LANGUAGES)
@@ -168,6 +170,7 @@ describe("Bookshelf's own texts", () => {
         ...mergeTexts,
         ...syncTexts,
         ...ratingTexts,
+        ...progressTexts,
         ...account,
       }).filter(([key]) => key.startsWith('bookshelf_'));
       const same = ours.filter(([key, value]) => texts[key] === value).map(([key]) => key);

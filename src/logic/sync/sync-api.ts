@@ -41,6 +41,8 @@ export interface Caller {
   accountId: string;
   device?: string;
   signal?: AbortSignal;
+  /** Nobody pressed anything: the server keeps some of a day's saves for who does. */
+  auto?: boolean;
 }
 
 async function ask(
@@ -193,6 +195,7 @@ export async function sendCopy(
       'X-Bookshelf-Number': String(number),
       'X-Bookshelf-Generation': String(generation),
       'X-Bookshelf-Schema': String(schema),
+      ...(caller.auto && { 'X-Bookshelf-Auto': '1' }),
     },
     body: bytes,
   });

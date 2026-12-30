@@ -1,7 +1,7 @@
 // Layout route: navigation chrome around every screen. Phones get a bottom bar on the two
 // top-level screens; tablets a navigation rail; desktops a permanent drawer.
 import { Box } from '@mui/material';
-import { lazy, Suspense, useEffect, useRef } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { Outlet, useLocation } from 'react-router';
 import { useAppStores } from './app-stores';
 import { GlobalShortcuts } from './global-shortcuts';
@@ -9,6 +9,7 @@ import { InterruptedRestoreNotice } from './interrupted-restore-notice';
 import { RestoreResultNotice } from './restore-result-notice';
 import { BOTTOM_NAV_HEIGHT, BottomNav, SideNav } from './navigation';
 import { sectionOfPath, showsBottomNav } from './routes';
+import { useAutoSyncLink } from './use-auto-sync';
 import { useFocusOnNavigation } from './use-focus-on-navigation';
 import { useLayout } from './use-layout';
 
@@ -16,6 +17,10 @@ import { useLayout } from './use-layout';
 const SharedPictures = lazy(() =>
   import('./shared-pictures').catch(() => ({ default: () => null })),
 );
+
+/** Only for who has agreed to it, and not before the app has started. */
+const AutoSyncing = lazy(() => import('./auto-syncing').catch(() => ({ default: () => null })));
+const AFTER_START_MS = 3000;
 
 export function AppShell() {
   const layout = useLayout();
@@ -28,6 +33,12 @@ export function AppShell() {
   useEffect(() => {
     if (section !== 'books') selected.getState().clear();
   }, [section, selected]);
+  const syncs = useAutoSyncLink() !== null;
+  const [hasStarted, setStarted] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setStarted(true), AFTER_START_MS);
+    return () => clearTimeout(timer);
+  }, []);
   const bottomNav = layout === 'phone' && showsBottomNav(pathname);
 
   return (
@@ -38,6 +49,7 @@ export function AppShell() {
       <Suspense>
         <SharedPictures />
       </Suspense>
+      <Suspense>{syncs && hasStarted ? <AutoSyncing /> : null}</Suspense>
       {layout !== 'phone' ? <SideNav section={section} wide={layout === 'desktop'} /> : null}
       <Box
         component="main"

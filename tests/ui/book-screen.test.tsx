@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BookInit } from '../../src/model/book';
 import { RatingType } from '../../src/core/constants/enums/rating-type';
+import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -228,6 +229,23 @@ describe('start and finish', () => {
     await finished(repo);
     expect((await book(repo)).rating).toBe(37);
     expect(await screen.findByRole('img', { name: '3.7 out of 5' })).toBeTruthy();
+  });
+
+  it('counts as open until the rating is saved, though it closes at once', async () => {
+    const { lib, repo, press } = await finishing(null);
+    expect(isEditing()).toBe(true);
+    let goOn: () => void = () => undefined;
+    const batch = lib.db.batch.bind(lib.db);
+    vi.spyOn(lib.db, 'batch').mockImplementationOnce(async (statements) => {
+      await new Promise<void>((resolve) => (goOn = resolve));
+      return batch(statements);
+    });
+    press('Skip');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(isEditing()).toBe(true);
+    goOn();
+    await finished(repo);
+    await waitFor(() => expect(isEditing()).toBe(false));
   });
 
   it('Reset takes back the choice made here, not the rating of the book', async () => {

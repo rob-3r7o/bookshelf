@@ -2,18 +2,9 @@
 // contract 4). Nothing when it was never noted.
 import { Box, LinearProgress, Typography } from '@mui/material';
 import { t } from '../../core/i18n/en';
-import { readingPosition, type ReadingPosition } from '../../logic/progress';
+import { readingPosition } from '../../logic/progress';
 import type { Book } from '../../model/book';
-
-function positionText({ page, percent }: ReadingPosition, pages: number | null): string {
-  const share = percent === null ? null : t('bookshelf_goal_percentage', [percent]);
-  if (page === null) return share ?? '';
-  const place =
-    pages === null || pages <= 0
-      ? t('bookshelf_progress_page', [page])
-      : t('bookshelf_progress_page_of', [page, pages]);
-  return share === null ? place : `${place} · ${share}`;
-}
+import { positionText } from './position-text';
 
 export function ProgressLine({ book, small = false }: { book: Book; small?: boolean }) {
   const position = readingPosition(book);

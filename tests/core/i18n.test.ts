@@ -5,6 +5,7 @@ import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/date
 import { account } from '../../src/core/i18n/account';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
+import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
@@ -48,6 +49,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
+      ...Object.keys(progressTexts),
       ...Object.keys(account),
     ])
       if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
@@ -161,7 +163,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(470);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(471);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
@@ -181,6 +183,7 @@ describe('t', () => {
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
+      ...Object.keys(progressTexts),
       ...Object.keys(account),
     ];
     expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);

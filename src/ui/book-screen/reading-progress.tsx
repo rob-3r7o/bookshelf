@@ -29,52 +29,66 @@ export function ReadingProgress({
 }: {
   book: Book;
   busy: boolean;
-  /** False when it could not be saved. */
-  onSave: (now: ProgressNow) => Promise<boolean>;
+  /**
+   * `seen`: the progress as the reader has seen it. False when it could not be saved, and the book
+   * when its progress is another one meanwhile.
+   */
+  onSave: (now: ProgressNow, seen: Book['progress']) => Promise<boolean | Book>;
   /** The last page, or 100 percent, was saved. */
   onEnd: () => void;
 }) {
   const [open, setOpen] = useState(false);
-  if (book.status !== BookStatus.inProgress) return null;
-  const estimate = estimatedFinish(book, new Date());
+  const isInProgress = book.status === BookStatus.inProgress;
+  const estimate = isInProgress ? estimatedFinish(book, new Date()) : null;
   return (
-    <Box sx={{ mt: 2 }} data-testid="reading-progress">
-      {/* Read out when it changes. */}
-      <Box role="status">
-        <ProgressLine book={book} />
-        {estimate !== null ? (
-          <Typography
-            variant="body2"
-            color="text.secondary"
-            sx={{ mt: 0.75 }}
-            data-testid="progress-estimate"
+    <>
+      {isInProgress ? (
+        <Box sx={{ mt: 2 }} data-testid="reading-progress">
+          {/* Read out when it changes. */}
+          <Box role="status">
+            <ProgressLine book={book} />
+            {estimate !== null ? (
+              <Typography
+                variant="body2"
+                color="text.secondary"
+                sx={{ mt: 0.75 }}
+                data-testid="progress-estimate"
+              >
+                {t('bookshelf_progress_estimate', [isolate(formatDate(estimate))])}
+              </Typography>
+            ) : null}
+          </Box>
+          <Button
+            disabled={busy}
+            onClick={() => setOpen(true)}
+            sx={{ mt: 0.5, ml: -1 }}
+            data-testid="update-progress"
           >
-            {t('bookshelf_progress_estimate', [isolate(formatDate(estimate))])}
-          </Typography>
-        ) : null}
-      </Box>
-      <Button
-        disabled={busy}
-        onClick={() => setOpen(true)}
-        sx={{ mt: 0.5, ml: -1 }}
-        data-testid="update-progress"
-      >
-        {t(readingPosition(book) === null ? 'bookshelf_progress_add' : 'bookshelf_progress_update')}
-      </Button>
+            {t(
+              readingPosition(book) === null
+                ? 'bookshelf_progress_add'
+                : 'bookshelf_progress_update',
+            )}
+          </Button>
+        </Box>
+      ) : null}
+      {/* Stays with what was typed when the book is no longer in progress: saving says that it cannot. */}
       {open ? (
         <Suspense fallback={null}>
           <ProgressDialog
             book={book}
             onClose={() => setOpen(false)}
-            onSave={async (now, atEnd) => {
+            onSave={async (now, seen, atEnd) => {
               // Closed when the button can take the focus again; open with what was typed if it failed.
-              if (!(await onSave(now))) return;
+              const answer = await onSave(now, seen);
+              if (answer !== true) return answer;
               setOpen(false);
               if (atEnd) onEnd();
+              return true;
             }}
           />
         </Suspense>
       ) : null}
-    </Box>
+    </>
   );
 }

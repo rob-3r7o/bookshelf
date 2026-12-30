@@ -4,6 +4,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testi
 import { MemoryRouter } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
+import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -105,6 +106,7 @@ describe('merging a picked backup', () => {
     expect(within(dialog).queryByTestId('merge-questions')).toBeNull();
     expect((await repo.getAllBooks()).map((b) => b.notes)).toEqual(['here', null]);
 
+    expect(isEditing()).toBe(true);
     confirm(dialog);
     const report = await screen.findByTestId('merge-report');
     expect(report.textContent).toContain('New books: 2');
@@ -115,6 +117,7 @@ describe('merging a picked backup', () => {
     expect((await repo.getAllBooks()).map((b) => b.notes)).toEqual(['there', null, null, null]);
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(document.activeElement).toBe(screen.getByRole('button', { name: /^Restore backup/ }));
+    expect(isEditing()).toBe(false);
   });
 
   it('asks about books alike by title and author; one answer for all, each book once', async () => {

@@ -26,6 +26,7 @@ import type { StatisticsPeriod } from '../../../logic/statistics/compute-statist
 import { goalPace } from '../../../logic/statistics/goal-pace';
 import { tallyMonths } from '../../../logic/statistics/monthly-goal';
 import { useAppLibrary, useAppStores } from '../../app-shell/app-stores';
+import { useOpenEditor } from '../../common/use-open-editor';
 import { displayGoal, parseGoalInput, stepGoalInput } from './goal-editor';
 import { monthName } from './monthly-chart-data';
 
@@ -136,6 +137,7 @@ export function ReadingGoalCard({
   const [draftState, setDraft] = useState<Draft | null>(null);
   const draft = draftState?.generation === generation ? draftState : null;
   const stale = draftState !== null && draft === null;
+  useOpenEditor(draft !== null);
   const [confirm, setConfirm] = useState(false);
   const [dialogActive, setDialogActive] = useState(false);
   const [pending, setPending] = useState(false);
