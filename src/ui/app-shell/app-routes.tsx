@@ -2,7 +2,6 @@
 // placeholders; their routes and URL shapes are final.
 import type { ComponentType } from 'react';
 import { createBrowserRouter, replace, type RouteObject } from 'react-router';
-import { DisplayScreen } from '../display-screen/display-screen';
 import { HomeRoute } from '../welcome-screen/home-route';
 import { AppShell } from './app-shell';
 import { BookScreen } from '../book-screen/book-screen';
@@ -31,6 +30,10 @@ const loadSettings = () => import('../settings-screen/settings-screen');
 /** So are the searches in Open Library, with all that reads its answers. */
 const loadOlSearch = () => import('../search-ol-screen/search-ol-route');
 const loadOlEditions = () => import('../search-ol-editions-screen/search-ol-editions-screen');
+
+/** And how Home is sorted and shown: only the library itself has to be there at once. */
+const loadSortSheet = () => import('../home-screen/sort-bottom-sheet/sort-bottom-sheet');
+const loadDisplay = () => import('../display-screen/display-screen');
 
 /** And what looks for a book in the words that another app shares. */
 const loadSharedText = () => import('../../logic/open-library/shared-text');
@@ -122,7 +125,11 @@ export const appRoutes: RouteObject[] = [
                 .QuotesScreen,
             }),
           },
-          { path: 'display', element: <DisplayScreen /> },
+          {
+            path: 'display',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
+            lazy: async () => ({ Component: (await loadScreen(loadDisplay)).DisplayScreen }),
+          },
           {
             path: 'statistics',
             hydrateFallbackElement: <LoadingText text="bookshelf_stats_loading" />,
@@ -199,13 +206,21 @@ export const appRoutes: RouteObject[] = [
 ];
 
 /**
- * Fetches the statistics, Settings and the screens for adding a book as soon as the app is on screen: opening
+ * Fetches how Home is sorted and shown, the statistics, Settings and the screens for adding a book as soon as the app is on screen: opening
  * them is then immediate, and works when the connection goes away. A failure is not final, the route tries
  * again. Discover is not among them: it needs its data when opened (and the service worker keeps its code),
  * so those who never open it do not pay for reading the code at every start.
  */
 export function preloadScreens() {
-  for (const load of [loadBookForm, loadStatistics, loadSettings, loadOlSearch, loadOlEditions])
+  for (const load of [
+    loadSortSheet,
+    loadDisplay,
+    loadBookForm,
+    loadStatistics,
+    loadSettings,
+    loadOlSearch,
+    loadOlEditions,
+  ])
     load().catch(() => undefined);
 }
 

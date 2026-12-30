@@ -2,7 +2,7 @@
 // (list tabs, which replace lib/ui/books_screen/widgets/book_tag_chip.dart; the active list with sort and filters applied, selection mode). Bulk-edit actions,
 // the sort/filter panel and the display screen come with their own tasks.
 import { Box, Button, Tab, Tabs, Typography } from '@mui/material';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import { useLocation, useSearchParams } from 'react-router';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { t, type StringKey } from '../../core/i18n/en';
@@ -18,6 +18,7 @@ import {
   useSort,
 } from '../app-shell/app-stores';
 import { LIST_PARAM, listSlug, resolveActiveList } from '../app-shell/routes';
+import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout, useLowWindow } from '../app-shell/use-layout';
 import { useUnfinishedBook } from '../app-shell/use-unfinished-book';
@@ -28,12 +29,18 @@ import { FilteredEmpty, ThisListIsEmpty } from '../books-screen/this-list-is-emp
 import { focusList } from './focus-list';
 import { HomeAppBar } from './home-app-bar';
 import { HomeAddMenu } from './home-add-menu';
-import { SortFilterSheet } from './sort-bottom-sheet/sort-bottom-sheet';
 import { BulkSpeedDial, BulkToolbarButtons } from './multi-select-fab/bulk-actions';
 import { useBulkEdit } from './multi-select-fab/use-bulk-edit';
 import { SelectionAppBar } from './selection-app-bar';
 import { useGenreSections } from './use-genre-sections';
 import { useSelectionHistory } from './use-selection-history';
+
+/** Also fetched as soon as the app is on screen (app-routes.tsx). */
+const SortFilterSheet = lazy(async () => ({
+  default: (
+    await loadScreen(() => import('./sort-bottom-sheet/sort-bottom-sheet'), DialogLoadError)
+  ).SortFilterSheet,
+}));
 
 const SIDE_PANEL_WIDTH = 380;
 
@@ -89,8 +96,13 @@ export function HomeScreen() {
   };
 
   const [sheetOpen, setSheetOpen] = useState(false);
+  const [sheetNeeded, setSheetNeeded] = useState(false);
+  const openSheet = () => {
+    setSheetNeeded(true);
+    setSheetOpen(true);
+  };
   const filterCount = activeFilterCount(sortState, active);
-  useShortcut('f', () => setSheetOpen(true), { description: 'sort_filter' });
+  useShortcut('f', openSheet, { description: 'sort_filter' });
   // The side panel (>= 1200 px) does not cover the list: the page makes room for it.
   const panelWidth = sheetOpen && layout === 'desktop' ? SIDE_PANEL_WIDTH : 0;
 
@@ -150,7 +162,7 @@ export function HomeScreen() {
         />
       ) : (
         <HomeAppBar
-          onOpenSortFilter={() => setSheetOpen(true)}
+          onOpenSortFilter={openSheet}
           onSelect={total > 0 ? () => selectedStore.getState().start() : undefined}
           filtersActive={filterCount > 0}
         />
@@ -234,7 +246,11 @@ export function HomeScreen() {
         <HomeAddMenu status={active} panelWidth={panelWidth} />
       )}
       {dialogs}
-      <SortFilterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} listKind={active} />
+      {sheetNeeded ? (
+        <Suspense fallback={null}>
+          <SortFilterSheet open={sheetOpen} onClose={() => setSheetOpen(false)} listKind={active} />
+        </Suspense>
+      ) : null}
     </Box>
   );
 }
