@@ -10,4 +10,5 @@ export const RUNNING: Readonly<Record<JobKind, StringKey>> = {
   merge: 'bookshelf_merging',
   'csv-import': 'bookshelf_importing',
   'undo-import': 'bookshelf_undoing_import',
+  'add-books': 'bookshelf_importing',
 };

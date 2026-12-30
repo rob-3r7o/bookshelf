@@ -16,7 +16,7 @@ import { formatDateTime } from '../../core/i18n/dates';
 import { tm } from '../../core/i18n/merge';
 import {
   BACKUP_MIME,
-  type JobKind,
+  type JobResult,
   type MergeRequest,
   type RestoreSource,
 } from '../../logic/library-job-store';
@@ -45,7 +45,7 @@ import { RestoreConfirmDialog } from './restore-confirm-dialog';
 import { Section, Tile } from './settings-parts';
 import { waitingSx } from './waiting-sx';
 
-const DONE: Readonly<Record<JobKind, StringKey>> = {
+const DONE: Readonly<Record<JobResult['kind'], StringKey>> = {
   backup: 'bookshelf_backup_created',
   'csv-export': 'bookshelf_csv_created',
   restore: 'restore_successfull',

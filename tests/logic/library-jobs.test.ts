@@ -189,6 +189,26 @@ describe('library jobs', () => {
     expect(await repo.getAllBooks()).toHaveLength(2);
   });
 
+  it('adding books of an earlier copy: runs alone, and leaves no report', async () => {
+    const { jobs } = await setup();
+    let end!: (value: string) => void;
+    const adding = jobs.getState().addBooks(() => new Promise<string>((r) => (end = r)));
+    expect(jobs.getState().job).toEqual({ kind: 'add-books' });
+    jobs.getState().leaveScreen();
+    expect(jobs.getState().job).toEqual({ kind: 'add-books' });
+    const second = vi.fn(() => Promise.resolve(1));
+    expect(await jobs.getState().addBooks(second)).toBeNull();
+    expect(second).not.toHaveBeenCalled();
+    expect(await jobs.getState().buildBackup()).toBe(false);
+    end('done');
+    expect(await adding).toBe('done');
+    expect(jobs.getState()).toMatchObject({ job: null, report: null });
+    await expect(
+      jobs.getState().addBooks(() => Promise.reject(new Error('no room'))),
+    ).rejects.toThrow('no room');
+    expect(jobs.getState().job).toBeNull();
+  });
+
   it('a failure is a report with the error; the next job clears it', async () => {
     const { jobs, closingIsWarned } = await setup();
     expect(await jobs.getState().restore({ from: 'file', file: new File(['no'], 'x') })).toBe(

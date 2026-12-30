@@ -565,13 +565,13 @@ async function settle(
   }
 }
 
-interface ReadLibrary {
+export interface ReadLibrary {
   books: Book[];
   goals: LibraryContent['goals'];
   revision: number;
 }
 
-const readLibrary = (lib: Library): Promise<ReadLibrary> =>
+export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
   withLibraryLock(
     async () => ({
       books: (await lib.db.select('SELECT * FROM booksTable ORDER BY id')).map((row) =>
