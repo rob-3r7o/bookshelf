@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
+import { restoredStatement } from '../../../src/database/sync-row';
 import { keepAccount } from '../../../src/logic/account/account-device';
 import type { LibraryJobState } from '../../../src/logic/library-job-store';
 import { openEditor } from '../../../src/logic/open-editors';
@@ -240,6 +241,9 @@ async function pair(books = 1) {
   site.requests = [];
   return [a, b] as const;
 }
+/** The server says nothing else. */
+const answersOnly = (error: string, status: number) =>
+  vi.stubGlobal('fetch', () => Promise.resolve(Response.json({ error }, { status })));
 const saves = () => site.requests.filter((request) => request === 'PUT copy').length;
 
 describe('what the reader has agreed to', () => {
@@ -463,6 +467,91 @@ describe('what the reader has agreed to', () => {
       await pass(1, [a]);
       expect(saves()).toBe(1);
       expect(a.stored).toMatchObject({ fails: 0 });
+    },
+  );
+
+  /** `last`: the question after which it is known. */
+  it.each<{
+    kind: string;
+    last: string;
+    books?: number;
+    make: (a: Browser, b: Browser) => unknown;
+  }>([
+    {
+      kind: 'ask-goals',
+      last: 'copy?',
+      make: async (a, b) => {
+        await a.device.lib.challenges.change(2026, 12, null);
+        await b.device.lib.challenges.change(2026, 20, null);
+        await b.press();
+      },
+    },
+    {
+      kind: 'ask-leaving',
+      last: 'copy?',
+      books: 30,
+      make: async (_, b) => {
+        for (let n = 2; n <= 30; n++) await b.device.delete(n);
+        await b.press();
+      },
+    },
+    {
+      kind: 'after-restore',
+      last: 'head',
+      make: (a) => a.device.lib.db.batch([restoredStatement]),
+    },
+    { kind: 'signed-out', last: 'head', make: () => answersOnly('signed-out', 401) },
+    { kind: 'too-many', last: 'head', make: () => answersOnly('too-many', 429) },
+  ])(
+    'what holds it back could not be written down ($kind): asked again after a reload, nothing sent',
+    async ({ kind, last, books, make }) => {
+      const [a, b] = await pair(books);
+      await b.press();
+      await make(a, b);
+      const { fetch } = globalThis;
+      const asked: string[] = [];
+      vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
+        asked.push(init?.method ?? 'GET');
+        if (path.includes(last)) a.refuses = true;
+        return fetch(path, init);
+      });
+      const outcomes: unknown[] = [];
+      const watched = () => {
+        const { syncItself } = a.store.getState();
+        a.store.setState({
+          syncItself: (itself) => {
+            const run = syncItself(itself);
+            void run?.then((outcome) => outcomes.push(outcome?.kind));
+            return run;
+          },
+        });
+      };
+      watched();
+      const before = await a.device.say();
+      site.now += 10 * MINUTE;
+      await a.show();
+      expect(outcomes).toEqual([kind]);
+      expect(a.stored).toHaveProperty('open');
+      expect(a.stored).not.toHaveProperty('attention');
+
+      a.refuses = false;
+      last = 'nothing any more';
+      asked.splice(0);
+      await a.open();
+      watched();
+      await pass(5 * MINUTE, [a]);
+      expect(outcomes).toEqual([kind, kind]);
+      // Now it is written down.
+      expect(a.stored).toMatchObject(
+        kind === 'too-many'
+          ? { next: (Math.floor(site.now / DAY) + 1) * DAY }
+          : { attention: kind },
+      );
+      expect(await a.device.say()).toBe(before);
+      await a.type('typed');
+      await pass(2 * DAY, [a]);
+      expect(asked.length).toBeGreaterThan(0);
+      expect(asked).not.toContain('PUT');
     },
   );
 
