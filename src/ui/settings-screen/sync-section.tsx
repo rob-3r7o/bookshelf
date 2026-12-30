@@ -184,7 +184,6 @@ export function SyncSection({
               {ts('bookshelf_sync_now')}
             </Button>
           </Box>
-          {sync.lastAt !== null && <BooksWithoutCover />}
         </>
       ) : synced === undefined ? null : ( // Not known: neither on nor off.
         <>
@@ -252,6 +251,9 @@ export function SyncSection({
           onReadAgain={synced === undefined ? () => void sync.refresh() : null}
         />
       )}
+
+      {/* Below the result and what is asked: those come first, also for the keyboard. */}
+      {synced && !others && !asks && sync.lastAt !== null && <BooksWithoutCover />}
 
       {synced && (
         <Box sx={rowSx}>
