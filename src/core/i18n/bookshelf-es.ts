@@ -898,7 +898,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_privacy_server_not:
     'El servidor no recibe ni tu nombre ni tu foto, y ninguno de tus libros si no empiezas a sincronizar.',
   bookshelf_privacy_cookies:
-    'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (hasta 400 días). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
+    'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (400 días, que vuelven a empezar mientras usas la aplicación). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
   bookshelf_privacy_sync_title: 'Si sincronizas tu biblioteca',
   bookshelf_privacy_sync_what:
     'Se envía una copia completa de tu biblioteca si algo ha cambiado: cuando empiezas a sincronizar, cuando pulsas «Sincronizar ahora» y, mientras «Sincronizar automáticamente» esté activado en este dispositivo, también por sí sola después de los cambios y cuando abres la aplicación o vuelves a ella. Entonces la aplicación también pregunta al servidor por los cambios de tus otros dispositivos, sin enviar nada. La copia contiene todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, géneros, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
@@ -930,7 +930,7 @@ export const bookshelfEs: BookshelfTexts = {
     'Google: cuando inicias sesión, en la propia página de Google y según sus normas',
   bookshelf_privacy_delete_title: 'Borrado',
   bookshelf_privacy_delete_account:
-    '«Eliminar la cuenta», en Ajustes y después Cuenta, quita del servidor tu número de cuenta, el número de Google, todos tus inicios de sesión y las copias de tu biblioteca (copias de recuperación: hasta 30 días). Pide haber iniciado sesión en los últimos 10 minutos.',
+    '«Eliminar la cuenta», en Ajustes y después Cuenta, quita del servidor tu número de cuenta, el número de Google, todos tus inicios de sesión y las copias de tu biblioteca (copias de recuperación: hasta 30 días). La cuenta termina de inmediato; si en ese momento el servidor no puede quitar las copias, vuelve a intentarlo hasta que desaparezcan. Pide haber iniciado sesión en los últimos 10 minutos.',
   bookshelf_privacy_delete_google:
     'También puedes quitar Bookshelf de las aplicaciones conectadas de tu cuenta de Google.',
   bookshelf_privacy_delete_device:
