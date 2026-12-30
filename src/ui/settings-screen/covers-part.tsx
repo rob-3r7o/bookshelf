@@ -35,12 +35,6 @@ import { buttonSx, rowSx } from './waiting-sx';
 /** Which list the comparison is about: the open question, or what was left as it is. */
 export type Comparing = 'pairs' | 'left';
 
-/** All that was shown is as it was, but for the epoch. */
-const isSameBut = (now: Identity, then: Identity): boolean =>
-  (Object.keys(now) as (keyof Identity)[]).every(
-    (key) => key === 'epoch' || now[key] === then[key],
-  );
-
 const REASONS: Readonly<Record<Exclude<CoverException['why'], 'left'>, SyncKey>> = {
   'too-big': 'bookshelf_coversync_why_too_big',
   unsupported: 'bookshelf_coversync_why_unsupported',
@@ -149,16 +143,11 @@ export function CoversPart({
   async function switchOn(shown: Identity) {
     setAskOpen(false);
     onSay(ts('bookshelf_coversync_switching'));
-    let end = await store.getState().switchOn(shown);
-    const now = store.getState().status;
-    // Right after the app was opened nobody may know the covers' epoch yet, and the first press only
-    // finds it out. They were never on here then, and nothing that was shown depends on it.
-    if (end.kind === 'outdated' && shown.epoch === null && now && isSameBut(now.shown, shown))
-      end = await store.getState().switchOn(now.shown);
+    const end = await store.getState().switchOn(shown);
     if (end.kind === 'outdated') {
       // Something came between: the reader is asked again, with what is there now.
-      const latest = store.getState().status;
-      if (latest && !latest.isOn) openAsk(latest, true);
+      const now = store.getState().status;
+      if (now && !now.isOn) openAsk(now, true);
       onSay('');
     } else onSay(end.kind === 'done' ? ts('bookshelf_coversync_on') : endText(end));
   }

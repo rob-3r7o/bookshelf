@@ -185,21 +185,6 @@ describe('off', () => {
     expect(actions.switchOn).toHaveBeenLastCalledWith(later);
   });
 
-  it('does not ask twice only because the epoch was not known yet', async () => {
-    const unknown = { ...shown, epoch: null };
-    covers.setState({ status: status({ shown: unknown }) });
-    actions.switchOn.mockImplementationOnce(() => {
-      covers.setState({ status: status() });
-      return Promise.resolve({ kind: 'outdated' });
-    });
-    show();
-    await press('Sync covers too…');
-    await waitFor(() => expect(button('Sync covers').getAttribute('aria-disabled')).toBeNull());
-    await press('Sync covers');
-    expect(actions.switchOn.mock.calls).toEqual([[unknown], [shown]]);
-    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
-  });
-
   it('after a deletion says so, in the part and in the question', async () => {
     covers.setState({ status: status({ isDeleted: true, shown: { ...shown, switchRev: 4 } }) });
     show();
