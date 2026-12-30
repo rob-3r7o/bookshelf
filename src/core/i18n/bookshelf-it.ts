@@ -1090,6 +1090,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_restored_send: 'Metti online',
   bookshelf_bulk_meanwhile:
     'Nel frattempo alcuni di questi libri ({}) sono stati modificati o eliminati, perciò non è stato salvato niente: {}. Premi di nuovo «Salva» per modificarli comunque.',
+  bookshelf_bulk_none_left:
+    "Nessuno di questi libri c'è più, perciò non è stato salvato niente: {}.",
   bookshelf_sync_take_add: 'Tutti e due insieme',
   bookshelf_sync_take_add_how: 'I libri qui e quelli online vengono confrontati e uniti.',
   bookshelf_sync_take_online: 'I libri online',

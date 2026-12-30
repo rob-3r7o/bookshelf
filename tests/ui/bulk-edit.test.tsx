@@ -13,6 +13,7 @@ import {
   AppLibraryContext,
   AppStoresContext,
   createAppStores,
+  reconcileSelectionWithLibrary,
 } from '../../src/ui/app-shell/app-stores';
 import { appRoutes } from '../../src/ui/app-shell/app-routes';
 import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
@@ -40,6 +41,7 @@ async function setup(path = '/') {
   const ids = await repo.insertBooks(input);
   const stores = createAppStores(lib, { storage: null, warn: () => undefined });
   const stop = stores.library.getState().start();
+  reconcileSelectionWithLibrary(stores); // as the app's provider
   await stores.library.getState().load();
   const router = createMemoryRouter(appRoutes, { initialEntries: [path] });
   render(
@@ -261,6 +263,69 @@ describe('bulk edit', () => {
       await screen.findByText('Updated successfully!');
       expect((await stored(repo, 'Gamma'))?.author).toBe('Mine');
       expect((await repo.getDeletedBooks())[0]?.author).toBe('Old B');
+    });
+
+    /** As the app hears of it: the list is read again, and the selection forgets what is gone. */
+    const goes = async (
+      title: string,
+      { lib, repo, stores }: Awaited<ReturnType<typeof setup>>,
+    ) => {
+      const { id } = (await stored(repo, title))!;
+      await arrives(lib, 'DELETE FROM booksTable', [title]);
+      act(() => lib.events.emit({ kind: 'books' }));
+      await waitFor(() => expect(stores.selected.getState().ids.has(id!)).toBe(false));
+    };
+
+    it.each([
+      ['Change books author', { author: 'Mine' }],
+      ['Change genres', { genres: ['c:Mine'] }],
+    ])(
+      '%s: the list knows already that one is gone: named all the same',
+      async (name, expected) => {
+        const app = await setup();
+        select('Alpha');
+        select('Beta');
+        fireEvent.click(screen.getByRole('button', { name }));
+        const dialog = await screen.findByRole('dialog');
+        const field = await within(dialog).findByRole<HTMLInputElement>(
+          'author' in expected ? 'textbox' : 'combobox',
+        );
+        fireEvent.change(field, { target: { value: 'Mine' } });
+        await goes('Alpha', app);
+        await save(dialog);
+        const note = await within(dialog).findByText(/^Meanwhile 1 of these books/);
+        expect(note.textContent).toContain('Alpha');
+        expect(await stored(app.repo, 'Beta')).toMatchObject({ author: 'Old B', genres: [] });
+        await save(dialog);
+        await screen.findByText('Updated successfully!');
+        expect(await stored(app.repo, 'Beta')).toMatchObject(expected);
+      },
+    );
+
+    it('the only one is gone: said each time, and what was typed stays', async () => {
+      const app = await setup();
+      select('Alpha');
+      fireEvent.click(screen.getByRole('button', { name: 'Change books author' }));
+      const dialog = await screen.findByRole('dialog');
+      const field = within(dialog).getByRole<HTMLInputElement>('textbox');
+      fireEvent.change(field, { target: { value: 'Mine' } });
+      await goes('Alpha', app);
+      for (let i = 0; i < 2; i++) {
+        await save(dialog);
+        const note = await within(dialog).findByText(/^None of these books is in the library/);
+        expect(note.textContent).toContain('Alpha');
+      }
+      await waitFor(
+        () =>
+          expect(
+            within(dialog).getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled,
+          ).toBe(false),
+        { timeout: 3000 },
+      );
+      expect(field.value).toBe('Mine');
+      expect(screen.queryByText('Updated successfully!')).toBeNull();
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
+      await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     });
 
     it('and the page was left before it was known: said too', async () => {

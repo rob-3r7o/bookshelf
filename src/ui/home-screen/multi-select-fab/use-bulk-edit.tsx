@@ -28,6 +28,8 @@ interface OpenDialog {
   open: boolean;
   /** Changes on every opening, so the dialog starts from a clean state. */
   serial: number;
+  /** What was selected then: syncing can take a book away, and the selection forgets it. */
+  ids: ReadonlySet<number>;
   /** The books as the reader saw them: what is another by now is not replaced. */
   shown: readonly Book[];
   /** Why nothing was written, and what comes of trying again. */
@@ -62,9 +64,10 @@ export function useBulkEdit({
   const openAction = useCallback(
     (action: BulkAction) => {
       const shown = library.getState().books;
-      setDialog((d) => ({ action, open: true, serial: (d?.serial ?? 0) + 1, shown }));
+      const { ids } = selected.getState();
+      setDialog((d) => ({ action, open: true, serial: (d?.serial ?? 0) + 1, ids, shown }));
     },
-    [library],
+    [library, selected],
   );
   const close = useCallback(() => setDialog((d) => (d ? { ...d, open: false } : d)), []);
 
@@ -72,10 +75,11 @@ export function useBulkEdit({
 
   const run = async (
     write: (ids: Set<number>, check?: BulkCheck) => Promise<unknown>,
-    field?: BulkField,
+    /** What must still be as it was shown; null: only that the books are there. */
+    field?: BulkField | null,
   ) => {
-    // The whole selection at the moment of confirming, hidden books included.
-    const ids = new Set(selected.getState().ids);
+    // The whole selection, hidden books included.
+    const ids = new Set(dialog?.ids);
     if (ids.size === 0) {
       close();
       return;
@@ -84,7 +88,7 @@ export function useBulkEdit({
     // Also when the page is left before it is written.
     const written = openEditor();
     try {
-      if (field) {
+      if (field !== undefined) {
         const { ifUnchanged } = await import('./bulk-unchanged');
         const changed = await ifUnchanged(field, dialog!.shown, (check) => write(ids, check));
         // Now the reader is told: the next time the books count as they are now.
@@ -157,7 +161,9 @@ export function useBulkEdit({
           key={dialog.serial}
           open={dialog.open}
           {...common}
-          onSubmit={(genres, how) => void run((ids) => repo.bulkUpdateBookGenres(ids, genres, how))}
+          onSubmit={(genres, how) =>
+            void run((ids, check) => repo.bulkUpdateBookGenres(ids, genres, how, check), null)
+          }
         />
       ) : null}
       {dialog.action === 'delete' ? (

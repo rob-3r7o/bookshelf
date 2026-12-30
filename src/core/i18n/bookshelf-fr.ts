@@ -1117,6 +1117,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_restored_send: 'Mettre en ligne',
   bookshelf_bulk_meanwhile:
     "Entre-temps, certains de ces livres ({}) ont été modifiés ou supprimés, donc rien n'a été enregistré\u00a0: {}. Appuyez de nouveau sur «\u00a0Sauvegarder\u00a0» pour les modifier quand même.",
+  bookshelf_bulk_none_left:
+    "Plus aucun de ces livres n'est dans votre bibliothèque, donc rien n'a été enregistré\u00a0: {}.",
   bookshelf_sync_take_add: 'Les deux ensemble',
   bookshelf_sync_take_add_how:
     "La bibliothèque d'ici et celle en ligne sont comparées et n'en font plus qu'une.",

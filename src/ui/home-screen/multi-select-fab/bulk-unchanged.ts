@@ -10,7 +10,7 @@ const NAMED = 5;
 
 /** Null: it is written. Else nothing is: why, and the books as they are now. */
 export async function ifUnchanged(
-  field: BulkField,
+  field: BulkField | null,
   shown: readonly Book[],
   write: (check: BulkCheck) => Promise<unknown>,
 ): Promise<{ note: string; shown: readonly Book[] } | null> {
@@ -22,6 +22,8 @@ export async function ifUnchanged(
     const { books, changed } = error;
     const titles = changed.slice(0, NAMED).map(({ title }) => isolate(title));
     const names = titles.join(', ') + (changed.length > NAMED ? ' …' : '');
+    // Said each time: there is nothing left to agree to.
+    if (books.length === 0) return { note: ts('bookshelf_bulk_none_left', [names]), shown };
     return { note: ts('bookshelf_bulk_meanwhile', [changed.length, names]), shown: books };
   }
 }

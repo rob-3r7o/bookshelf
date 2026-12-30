@@ -1098,6 +1098,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_restored_send: 'Poner en línea',
   bookshelf_bulk_meanwhile:
     'Mientras tanto, algunos de estos libros ({}) se han modificado o eliminado, así que no se ha guardado nada: {}. Pulsa «Guardar» otra vez para cambiarlos de todos modos.',
+  bookshelf_bulk_none_left:
+    'Ninguno de estos libros está ya en tu biblioteca, así que no se ha guardado nada: {}.',
   bookshelf_sync_take_add: 'Las dos juntas',
   bookshelf_sync_take_add_how:
     'La biblioteca de aquí y la que está en línea se comparan y se convierten en una.',

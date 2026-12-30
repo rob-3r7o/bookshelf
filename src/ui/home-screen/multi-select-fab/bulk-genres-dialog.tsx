@@ -12,7 +12,7 @@ import { ResponsiveSheet } from '../../app-shell/responsive-sheet';
 import { genreName, sortedByName } from '../../common/genre-name';
 import { useLanguage } from '../../language-context';
 import { ChipStrip } from '../sort-bottom-sheet/chip-strip';
-import { HiddenNote, type DialogProps } from './bulk-edit-dialogs';
+import { Notes, type DialogProps } from './bulk-edit-dialogs';
 
 type How = 'add' | 'remove';
 
@@ -21,6 +21,7 @@ export function BulkGenresDialog({
   onClose,
   onClosed,
   hidden,
+  note,
   busy,
   onSubmit,
 }: DialogProps & { onSubmit: (genres: readonly BookGenre[], how: How) => void }) {
@@ -89,7 +90,7 @@ export function BulkGenresDialog({
       }
     >
       <form id="bulk-genres-form" onSubmit={submit} noValidate>
-        <HiddenNote hidden={hidden} />
+        <Notes hidden={hidden} note={note} />
         <RadioGroup
           aria-label={tg('bookshelf_genres_bulk')}
           value={how}

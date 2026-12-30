@@ -1125,6 +1125,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_sync_restored_send: 'Online stellen',
   bookshelf_bulk_meanwhile:
     'Inzwischen wurden einige dieser Bücher ({}) geändert oder gelöscht, deshalb wurde nichts gespeichert: {}. Drücke noch einmal „Speichern“, um sie trotzdem zu ändern.',
+  bookshelf_bulk_none_left:
+    'Keines dieser Bücher ist noch in deiner Bibliothek, deshalb wurde nichts gespeichert: {}.',
   bookshelf_sync_take_add: 'Beide zusammen',
   bookshelf_sync_take_add_how: 'Die Bibliothek hier und die online werden verglichen und zu einer.',
   bookshelf_sync_take_online: 'Die Bibliothek online',

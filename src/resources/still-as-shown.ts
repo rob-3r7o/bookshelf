@@ -18,17 +18,20 @@ export class BooksChangedError extends Error {
 
 /**
  * For the bulk edits of the repository, which call it under the lock that they write under. Gives the
- * ids of the books that are there, or throws when one is gone or its value is another by now.
+ * ids of the books that are there, or throws when one is gone or its value is another by now (`field`
+ * null: when one is gone).
  */
 export const stillAsShown =
-  (field: BulkField, shown: readonly Book[]) =>
+  (field: BulkField | null, shown: readonly Book[]) =>
   async (c: DatabaseController, ids: ReadonlySet<number>): Promise<Set<number>> => {
     const isOne = ({ id }: Book) => ids.has(id!);
     const books = (await c.getAllNotDeletedBooks()).filter(isOne);
     const now = new Map(books.map((book) => [book.id, book]));
     const before = new Map(shown.filter(isOne).map((book) => [book.id, book]));
     const isSame = ({ id }: Book) =>
-      now.has(id) && before.has(id) && now.get(id)![field] === before.get(id)![field];
+      now.has(id) &&
+      before.has(id) &&
+      (field === null || now.get(id)![field] === before.get(id)![field]);
     const changed = [...new Map([...before, ...now]).values()].filter((book) => !isSame(book));
     if (changed.length > 0) throw new BooksChangedError(books, changed);
     return new Set(books.map(({ id }) => id!));

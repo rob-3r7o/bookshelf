@@ -75,6 +75,8 @@ export const syncTexts = {
   bookshelf_sync_restored_send: 'Put it online',
   bookshelf_bulk_meanwhile:
     'Meanwhile {} of these books were changed or deleted, so nothing was saved: {}. Press “Save” again to change them all the same.',
+  bookshelf_bulk_none_left:
+    'None of these books is in the library any more, so nothing was saved: {}.',
   bookshelf_sync_take_add: 'Both together',
   bookshelf_sync_take_add_how: 'The library here and the one online are compared and become one.',
   bookshelf_sync_take_online: 'The library online',

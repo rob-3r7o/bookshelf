@@ -178,10 +178,11 @@ export class Repository {
     ids: Set<number>,
     genres: readonly BookGenre[],
     how: 'add' | 'remove',
+    check?: BulkCheck,
   ) => {
     const s = new Set(ids); // snapshot: the caller may change its set meanwhile
     return this.write(
-      (c) => c.bulkUpdateBookGenres(s, genres, how),
+      async (c) => c.bulkUpdateBookGenres(check ? await check(c, s) : s, genres, how),
       (changed) => changed,
     );
   };
