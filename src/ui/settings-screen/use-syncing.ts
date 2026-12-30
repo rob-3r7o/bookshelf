@@ -73,8 +73,8 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
       // What waits for the reader, and the limits of the day, are not forgotten with it.
       const auto = before?.link === link ? before : { link, account };
       if (keepAutoSync({ ...auto, off: on ? undefined : true })) return;
-      // Off it is as long as the app is open; on it would do nothing.
-      if (on) keepAutoSync(before);
+      // Off is off: a storage that takes nothing more can still forget all of it.
+      if (!on && keepAutoSync(null)) return;
       notify(t('bookshelf_action_failed'));
     },
     // Only one copy is kept: the library from before a restore would be lost.

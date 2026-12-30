@@ -538,11 +538,20 @@ describe('joining when both have books', () => {
       ]);
   });
 
-  test('restored before anything is online: nothing to ask, it goes there', async () => {
+  test('restored before anything is online: asked too, and goes there when it is agreed', async () => {
     const a = await device();
     await a.add(1);
     await a.lib.db.batch([restoredStatement]);
-    expect(await a.sync()).toEqual(DONE(false, true));
+    const asked = await a.sync();
+    if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+    const { question } = asked;
+    expect(question.number).toBe(0);
+    // There is nothing to take, and nothing to replace.
+    for (const take of ['online', 'mine'] as const)
+      expect(await a.sync({ choice: { question, take } })).toEqual(asked);
+    expect(await a.books()).toHaveLength(1);
+    expect(site.requests).not.toContain('PUT copy');
+    expect(await a.sync({ choice: { question, take: 'add' } })).toEqual(DONE(false, true));
     expect(await readSyncState(a.lib.db)).toMatchObject({ state: 'ok', number: 1 });
   });
 

@@ -54,6 +54,8 @@ export function SyncQuestion(props: Props) {
       );
     case 'after-restore':
     case 'ask-generation':
+      if (outcome.kind === 'after-restore' && outcome.question.number === 0)
+        return <NothingOnline {...props} outcome={outcome} />;
       // Another question starts with its own first choice.
       return outcome.kind === 'ask-generation' && !outcome.unsent ? (
         <OnlyTheCopy {...props} outcome={outcome} />
@@ -177,6 +179,20 @@ function WhichLibrary({
           {props.copyNote}
         </Typography>
       )}
+    </Panel>
+  );
+}
+
+/** After a restore, with nothing online yet: only whether the library goes there. */
+function NothingOnline({ outcome, ...props }: Props & { outcome: Of<'after-restore'> }) {
+  return (
+    <Panel
+      {...props}
+      outcome={outcome}
+      action={ts('bookshelf_sync_restored_send')}
+      onAction={() => props.onAnswer({ choice: { question: outcome.question, take: 'add' } })}
+    >
+      <Typography variant="body2">{ts('bookshelf_sync_restored_empty_how')}</Typography>
     </Panel>
   );
 }

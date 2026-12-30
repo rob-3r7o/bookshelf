@@ -1056,6 +1056,13 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_join_without_copy: 'Unisci senza copia',
   bookshelf_sync_restored_title:
     'I libri qui sono stati sostituiti da un backup. Che cosa deve valere?',
+  bookshelf_sync_restored_empty:
+    "I libri qui sono stati sostituiti da un backup e online non c'è ancora niente. Vuoi metterli online?",
+  bookshelf_sync_restored_empty_how:
+    'Una copia dei tuoi libri viene inviata al server di Bookshelf. Finché non accetti, restano solo su questo dispositivo.',
+  bookshelf_sync_restored_send: 'Metti online',
+  bookshelf_bulk_meanwhile:
+    'Nel frattempo alcuni di questi libri ({}) sono stati modificati o eliminati, perciò non è stato salvato niente: {}. Premi di nuovo «Salva» per modificarli comunque.',
   bookshelf_sync_take_add: 'Tutti e due insieme',
   bookshelf_sync_take_add_how: 'I libri qui e quelli online vengono confrontati e uniti.',
   bookshelf_sync_take_online: 'I libri online',

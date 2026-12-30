@@ -1091,6 +1091,13 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_sync_join_without_copy: 'Ohne Kopie zusammenführen',
   bookshelf_sync_restored_title:
     'Die Bibliothek hier wurde durch eine Sicherung ersetzt. Was soll gelten?',
+  bookshelf_sync_restored_empty:
+    'Die Bibliothek hier wurde durch eine Sicherung ersetzt, und online ist noch nichts. Soll sie online gehen?',
+  bookshelf_sync_restored_empty_how:
+    'Eine Kopie dieser Bibliothek wird an den Server von Bookshelf geschickt. Solange du nicht zustimmst, bleibt sie nur auf diesem Gerät.',
+  bookshelf_sync_restored_send: 'Online stellen',
+  bookshelf_bulk_meanwhile:
+    'Inzwischen wurden einige dieser Bücher ({}) geändert oder gelöscht, deshalb wurde nichts gespeichert: {}. Drücke noch einmal „Speichern“, um sie trotzdem zu ändern.',
   bookshelf_sync_take_add: 'Beide zusammen',
   bookshelf_sync_take_add_how: 'Die Bibliothek hier und die online werden verglichen und zu einer.',
   bookshelf_sync_take_online: 'Die Bibliothek online',

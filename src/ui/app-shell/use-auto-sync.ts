@@ -1,7 +1,8 @@
 // What the app's frame shows of the syncing: in the first script, so nothing else is.
 import { useSyncExternalStore } from 'react';
 import { t } from '../../core/i18n/en';
-import { readAutoSync, watchAutoSync } from '../../logic/sync/auto-pref';
+import { readRecord } from '../../logic/persist';
+import { ACCOUNT_KEY, readAutoSync, watchAutoSync } from '../../logic/sync/auto-pref';
 
 /** The start of syncing for which this device syncs by itself; null: none. */
 export const useAutoSyncLink = () =>
@@ -10,11 +11,13 @@ export const useAutoSyncLink = () =>
     return auto && !auto.off ? auto.link : null;
   });
 
-/** Syncing waits for the reader. */
+/** Syncing waits for the reader: for who is signed in, or has to sign in again, not for anybody else. */
 export const useSyncAttention = () =>
   useSyncExternalStore(watchAutoSync, () => {
     const auto = readAutoSync();
-    return !!auto?.attention && !auto.off;
+    if (!auto?.attention || auto.off) return false;
+    const who = readRecord(ACCOUNT_KEY)?.accountId;
+    return who ? who === auto.account : auto.attention === 'signed-out';
   });
 
 /** What a dot says, for who does not see it. */

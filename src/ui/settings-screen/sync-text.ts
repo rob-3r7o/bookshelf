@@ -30,7 +30,9 @@ function keyOf(outcome: Exclude<SyncOutcome, { kind: 'ask-goals' | 'ask-leaving'
     case 'stopped':
       return 'bookshelf_sync_stopped';
     case 'after-restore':
-      return 'bookshelf_sync_restored_title';
+      return outcome.question.number === 0
+        ? 'bookshelf_sync_restored_empty'
+        : 'bookshelf_sync_restored_title';
     case 'ask-generation':
       return outcome.unsent ? 'bookshelf_sync_replaced_title' : 'bookshelf_sync_replaced_only';
     case 'joining':

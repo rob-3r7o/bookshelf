@@ -67,6 +67,13 @@ export const syncTexts = {
   bookshelf_sync_join_goals_changed: 'Reading goals: added from the library online.',
   bookshelf_sync_join_without_copy: 'Bring together without a copy',
   bookshelf_sync_restored_title: 'The library here was replaced by a backup. What shall count?',
+  bookshelf_sync_restored_empty:
+    'The library here was replaced by a backup, and nothing is online yet. Shall it go online?',
+  bookshelf_sync_restored_empty_how:
+    'A copy of this library is sent to Bookshelf’s server. Until you agree, it stays on this device only.',
+  bookshelf_sync_restored_send: 'Put it online',
+  bookshelf_bulk_meanwhile:
+    'Meanwhile {} of these books were changed or deleted, so nothing was saved: {}. Press “Save” again to change them all the same.',
   bookshelf_sync_take_add: 'Both together',
   bookshelf_sync_take_add_how: 'The library here and the one online are compared and become one.',
   bookshelf_sync_take_online: 'The library online',

@@ -41,16 +41,20 @@ export interface Caller {
   accountId: string;
   device?: string;
   signal?: AbortSignal;
-  /** Nobody pressed anything: the server keeps some of a day's saves for who does. */
-  auto?: boolean;
+  /**
+   * Nobody pressed anything: the server keeps some of a day's saves for who does. Called before each
+   * request; false: this device has asked enough today.
+   */
+  auto?: () => boolean;
 }
 
 async function ask(
-  { accountId, device, signal }: Caller,
+  { accountId, device, signal, auto }: Caller,
   method: 'GET' | 'POST' | 'PUT',
   path: string,
   sent?: { headers?: Record<string, string>; body?: BodyInit },
 ): Promise<Response | null> {
+  if (auto && !auto()) return Response.json({ error: 'too-many' }, { status: 429 });
   // `copies`, the list, is short.
   const timeout = AbortSignal.timeout(path.startsWith('copy') ? SYNC_TIMEOUT_MS : SHORT_TIMEOUT_MS);
   try {

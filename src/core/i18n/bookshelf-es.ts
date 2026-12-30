@@ -1064,6 +1064,13 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_join_without_copy: 'Combinar sin copia',
   bookshelf_sync_restored_title:
     'Una copia de seguridad ha sustituido la biblioteca de aquí. ¿Qué debe valer?',
+  bookshelf_sync_restored_empty:
+    'Una copia de seguridad ha sustituido la biblioteca de aquí y todavía no hay nada en línea. ¿Quieres ponerla en línea?',
+  bookshelf_sync_restored_empty_how:
+    'Una copia de esta biblioteca se envía al servidor de Bookshelf. Mientras no aceptes, se queda solo en este dispositivo.',
+  bookshelf_sync_restored_send: 'Poner en línea',
+  bookshelf_bulk_meanwhile:
+    'Mientras tanto, algunos de estos libros ({}) se han modificado o eliminado, así que no se ha guardado nada: {}. Pulsa «Guardar» otra vez para cambiarlos de todos modos.',
   bookshelf_sync_take_add: 'Las dos juntas',
   bookshelf_sync_take_add_how:
     'La biblioteca de aquí y la que está en línea se comparan y se convierten en una.',

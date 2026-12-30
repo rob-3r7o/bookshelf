@@ -58,8 +58,11 @@ async function play(seed: number) {
       else if (what === 1) close = openEditor();
     };
     const mayJoin = () => random(3) > 0;
+    // Sometimes the device has asked enough for the day, wherever it is.
+    let asks = random(4) ? 99 : random(4);
+    const mayAsk = () => asks-- > 0;
     const before = await one.say();
-    const outcome = await one.sync({ itself: { link, mayJoin }, signal: ended.signal });
+    const outcome = await one.sync({ itself: { link, mayAsk, mayJoin }, signal: ended.signal });
     site.before = () => undefined;
     if (!['done', 'unavailable', 'too-many'].includes(outcome.kind)) throw new Error(outcome.kind);
     // Under an open dialog nothing has changed.

@@ -225,18 +225,21 @@ export function createSyncStore(
       (task === 'stop' || jobs.getState().job === null);
 
     /** What an exchange asked holds back what would run by itself, until one has ended well. */
-    function noteAttention(outcome: SyncOutcome | null | undefined) {
+    function noteAttention(outcome: SyncOutcome | null | undefined, itself: boolean) {
       const auto = readAutoSync();
       if (!outcome || !auto || auto.link !== get().synced?.link) return;
-      const { attention, fails } = auto;
+      // What the owner of the library has to decide is not for somebody else to replace.
+      if (auto.account !== account) return;
+      const { attention, fails, open } = auto;
       if (NEEDS_READER.includes(outcome.kind)) {
         if (attention !== outcome.kind) keepAutoSync({ ...auto, attention: outcome.kind });
-      } else if (outcome.kind === 'done' && (attention || fails))
-        // It works again: what was waited for is over.
+      } else if (outcome.kind === 'done' && !itself && (attention || fails || open))
+        // It works again: what was waited for is over. (What ran by itself notes its own end.)
         keepAutoSync({
           ...auto,
           attention: undefined,
           fails: undefined,
+          open: undefined,
           ...(fails && { next: undefined }),
         });
     }
@@ -294,14 +297,11 @@ export function createSyncStore(
         if (task) set({ running: null });
         return null;
       }
-      noteAttention(end.outcome);
+      noteAttention(end.outcome, task === null);
       if (task) set({ running: null, ...end });
-      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind)) {
-        const { outcome } = end;
-        // With nothing online there is nothing to choose from: the account page says what to press.
-        if (outcome.kind !== 'after-restore' || outcome.question.number > 0)
-          set({ outcome, askedAgain: false });
-      } else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
+      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind))
+        set({ outcome: end.outcome, askedAgain: false });
+      else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
       return end;
     }
     const pressed = async (...what: Parameters<typeof run>) => (await run(...what)) !== null;

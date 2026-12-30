@@ -112,9 +112,10 @@ export interface ExchangeOptions {
   goals?: { prefer: 'mine' | 'theirs'; questions: readonly GoalQuestion[] };
   /**
    * Nobody has pressed anything (auto-sync.ts). Only for the start of syncing (`link`) that the
-   * reader has agreed to; `mayJoin` is asked before the server is asked for a new device name.
+   * reader has agreed to; `mayAsk` is called before each request, and `mayJoin` before the one for a
+   * new device name.
    */
-  itself?: { link: string; mayJoin: () => boolean };
+  itself?: { link: string; mayAsk: () => boolean; mayJoin: () => boolean };
 }
 
 /**
@@ -159,7 +160,11 @@ export async function exchange(
   const { signal } = options;
   const session: Session = {
     lib,
-    caller: { accountId, ...(signal && { signal }), ...(options.itself && { auto: true }) },
+    caller: {
+      accountId,
+      ...(signal && { signal }),
+      ...(options.itself && { auto: options.itself.mayAsk }),
+    },
     options,
     received: false,
     sent: false,
@@ -234,10 +239,9 @@ async function step(session: Session): Promise<Outcome | null> {
   if (mode === 'after-restore') {
     if (choice === 'mine' && head.number > 0)
       return replaceOnline(session, caller, state, head, revision);
-    // Restored books go online only when the reader has pressed something, also where nothing is yet.
-    if (options.itself) return { kind: mode, question };
-    // With nothing online there is nothing to choose from: the library goes there as it is.
-    if (choice === 'add' || head.number === 0) {
+    // Restored books go online only when the reader has said so to this question, also where nothing is
+    // yet: then there is no more to choose from than whether they do (`add`).
+    if (choice === 'add') {
       // If it cannot be read, this library may have to replace it: what it knows of deleted books
       // is needed for that, so it is not given up before.
       let next: Partial<SyncState> = { ...ANEW, generation };
@@ -251,7 +255,7 @@ async function step(session: Session): Promise<Outcome | null> {
       await write(session, state, next, { revision, merged: null });
       return null;
     }
-    if (choice !== 'online') return { kind: mode, question };
+    if (choice !== 'online' || number === 0) return { kind: mode, question };
   } else if (mode === 'ok' && head.generation !== state.generation) {
     await write(session, state, { state: 'ask-generation' });
     return null;

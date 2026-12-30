@@ -3,6 +3,7 @@
 // message. When it runs is in tests/logic/sync/auto-sync.test.ts.
 import { act, cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { keepAccount } from '../../src/logic/account/account-device';
 import { keepAutoSync } from '../../src/logic/sync/auto-pref';
 import AutoSyncing from '../../src/ui/app-shell/auto-syncing';
 import { renderRoutes } from './helpers/app-harness';
@@ -17,6 +18,7 @@ const NEEDED = 'Syncing is waiting for you';
 const AUTO = { link: 'l', account: 'a1' };
 beforeEach(() => {
   localStorage.clear();
+  keepAccount({ accountId: AUTO.account, email: null });
   window.scrollTo = () => undefined;
   played.startAutoSync.mockReturnValue(() => undefined);
 });
@@ -35,6 +37,11 @@ describe('the dot', () => {
     act(() => void keepAutoSync(AUTO));
     expect(settings().getAttribute('aria-label')).toBeNull();
     act(() => void keepAutoSync({ ...AUTO, attention: 'joining' }));
+    expect(settings().getAttribute('aria-label')).toBe(`Settings. ${NEEDED}`);
+    // Of no use to somebody else.
+    act(() => keepAccount({ accountId: 'b2', email: null }));
+    expect(settings().getAttribute('aria-label')).toBeNull();
+    act(() => keepAccount({ accountId: AUTO.account, email: null }));
     expect(settings().getAttribute('aria-label')).toBe(`Settings. ${NEEDED}`);
     act(() => void keepAutoSync(null));
     expect(settings().getAttribute('aria-label')).toBeNull();

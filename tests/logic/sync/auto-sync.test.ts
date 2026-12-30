@@ -13,12 +13,30 @@ import {
   readAutoSync,
   type AutoSync,
 } from '../../../src/logic/sync/auto-pref';
-import { LOOKS_A_DAY, startAutoSync, type PageEvent } from '../../../src/logic/sync/auto-sync';
+import {
+  ASKS_A_DAY,
+  ASKS_BY_LOOKING,
+  startAutoSync,
+  type PageEvent,
+} from '../../../src/logic/sync/auto-sync';
 import { readSyncState } from '../../../src/logic/sync/sync-state';
 import { createSyncStore, type SyncStoreState } from '../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../helpers/library';
 import { Device, forget, newDevice } from './device';
 import { testSite, type TestSite } from './site';
+
+/** Whose storage it is at the moment: the listeners are one browser's, as in the app. */
+const using = vi.hoisted((): { browser: unknown } => ({ browser: null }));
+vi.mock('../../../src/logic/sync/auto-pref', async (original) => {
+  const real = await original<typeof import('../../../src/logic/sync/auto-pref')>();
+  return {
+    ...real,
+    watchAutoSync: (listener: () => void) => {
+      const { browser } = using;
+      return real.watchAutoSync(() => using.browser === browser && listener());
+    },
+  };
+});
 
 const MINUTE = 60_000;
 const DAY = 24 * 60 * MINUTE;
@@ -58,6 +76,7 @@ class Browser {
 
   /** All that this browser does happens with its own storage. */
   async use<T>(work: () => T | Promise<T>): Promise<T> {
+    using.browser = this;
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => this.kept.get(key) ?? null,
       setItem: (key: string, value: string) => {
@@ -154,16 +173,26 @@ class Browser {
       this.device.lib.events.emit({ kind: 'books' });
     });
   }
-  /** "Sync now" on the account page, which says who is signed in. */
   /** The switch on the account page. */
   turn(on: boolean) {
     return this.use(() => keepAutoSync({ ...readAutoSync()!, off: on ? undefined : true }));
   }
+  /** "Sync now" on the account page, which says who is signed in. */
   press() {
     return this.use(() => {
       this.store.getState().follow(site.accountId);
       return this.store.getState().syncNow();
     });
+  }
+  /** What the storage has: also what this page would find after a reload. */
+  get stored(): AutoSync | null {
+    return JSON.parse(this.kept.get(AUTO_SYNC_KEY) ?? 'null') as AutoSync | null;
+  }
+  /** Another tab changes it: without a word, or with the browser's event. */
+  otherTab(auto: AutoSync | null, tells = true) {
+    if (auto) this.kept.set(AUTO_SYNC_KEY, JSON.stringify(auto));
+    else this.kept.delete(AUTO_SYNC_KEY);
+    if (tells) this.tell('kept');
   }
   auto(): Promise<AutoSync | null> {
     return this.use(readAutoSync);
@@ -327,7 +356,7 @@ describe('what the reader has agreed to', () => {
       next: site.now + 9 * MINUTE,
       fails: 2,
       joined: Math.floor(site.now / DAY),
-      looks: { day: Math.floor(site.now / DAY), count: 3, wait: 1, next: 1 },
+      asked: { day: Math.floor(site.now / DAY), count: 3 },
     };
     await a.use(() => keepAutoSync(kept));
     await a.type('typed');
@@ -340,7 +369,7 @@ describe('what the reader has agreed to', () => {
     // Off, but the reader syncs by hand and that goes well: it does not wait any more.
     await a.turn(false);
     await a.press();
-    expect(await a.auto()).toMatchObject({ off: true, joined: kept.joined, looks: kept.looks });
+    expect(await a.auto()).toMatchObject({ off: true, joined: kept.joined, asked: kept.asked });
     expect(await a.auto()).not.toHaveProperty('attention');
     site.requests = [];
     await a.type('typed again');
@@ -366,7 +395,7 @@ describe('what the reader has agreed to', () => {
     await a.use(() =>
       keepAutoSync({
         ...readAutoSync()!,
-        looks: { day: Math.floor(site.now / DAY), count: LOOKS_A_DAY, wait: 1, next: 1 },
+        asked: { day: Math.floor(site.now / DAY), count: ASKS_BY_LOOKING },
       }),
     );
     await a.open();
@@ -393,47 +422,132 @@ describe('what the reader has agreed to', () => {
     await a.show();
     expect(a.attention).toBe(1);
     await a.open();
-    expect(await a.auto()).toMatchObject({ attention: 'signed-out', looks: { count: 1 } });
+    expect(await a.auto()).toMatchObject({ attention: 'signed-out', asked: { count: 1 } });
   });
 
-  it('storage that refuses from one moment to the next: it holds, and is said', async () => {
-    const [a, b] = await pair();
-    for (const [answer, auto] of [
-      [() => Response.json({ error: 'signed-out' }, { status: 401 }), { attention: 'signed-out' }],
-      [() => new Response('', { status: 503 }), { fails: 1 }],
-    ] as const) {
-      const one = auto === undefined ? b : 'fails' in auto ? b : a;
-      let asked = 0;
+  it.each([
+    ['signed out', () => Response.json({ error: 'signed-out' }, { status: 401 })],
+    ['enough for today', () => Response.json({ error: 'too-many' }, { status: 429 })],
+    ['unavailable', () => new Response('', { status: 503 })],
+  ])(
+    'the storage refuses in the middle of an attempt (%s): it stays open, and has failed',
+    async (_, answer) => {
+      const [a] = await pair();
+      const { fetch } = globalThis;
+      const asked: number[] = [];
       vi.stubGlobal('fetch', () => {
-        asked++;
-        one.refuses = true;
+        asked.push(site.now);
+        a.refuses = true;
         return Promise.resolve(answer());
       });
       site.now += 10 * MINUTE;
-      await one.show();
-      expect(asked).toBe(1);
-      expect(await one.auto()).toMatchObject(auto);
-      expect(one.attention).toBe('attention' in auto ? 1 : 0);
-      await one.type('typed');
-      await pass(DAY, [one]);
-      await one.show();
-      expect(asked).toBe(1);
-      one.close();
-      one.refuses = false;
-      await one.use(() => keepAutoSync(null));
+      const begun = site.now;
+      await a.show();
+      expect(a.stored).toMatchObject({ open: begun });
+      expect(await a.auto()).toEqual(a.stored);
+      // As long as nothing can be written down, nothing is asked.
+      await a.type('typed');
+      await pass(2 * MINUTE, [a]);
+      await a.show();
+      await pass(2 * MINUTE, [a]);
+      expect(asked).toEqual([begun]);
+      // Loaded again, and the storage works: as after any failure.
+      a.refuses = false;
+      await a.open();
+      expect(a.stored).toMatchObject({ fails: 1, next: begun + 5 * MINUTE });
+      expect(a.stored).not.toHaveProperty('open');
+      await pass(MINUTE - 1, [a]);
+      expect(asked).toEqual([begun]);
+      vi.stubGlobal('fetch', fetch);
+      await pass(1, [a]);
+      expect(saves()).toBe(1);
+      expect(a.stored).toMatchObject({ fails: 0 });
+    },
+  );
+
+  it('the page is closed in the middle, again and again: each time counts as a failure', async () => {
+    const [a] = await pair();
+    await a.type('typed');
+    const tried: number[] = [];
+    const begun = site.now;
+    // Never answered.
+    vi.stubGlobal('fetch', (_: string, { signal }: RequestInit) => {
+      tried.push((site.now - begun) / MINUTE);
+      return new Promise((_resolve, reject) =>
+        signal!.addEventListener('abort', () => reject(new Error('closed'))),
+      );
+    });
+    for (let minute = 0; minute < 100; minute++) {
+      site.now += MINUTE;
+      if (a.next === null || a.next > site.now) continue;
+      const rung = a.ring();
+      while (tried.at(-1) !== minute + 1) await new Promise((resolve) => setImmediate(resolve));
+      // Killed: what still ends in this test wrote nothing in truth.
+      const kept = a.kept.get(AUTO_SYNC_KEY)!;
+      a.close();
+      await rung;
+      a.kept.set(AUTO_SYNC_KEY, kept);
+      await a.open();
     }
+    expect(tried).toEqual([1, 6, 21, 81]);
   });
 
-  it('switched off in a browser that refuses to keep it: off as long as it is open', async () => {
+  it('switched off in another tab: nothing that this one remembers brings it back', async () => {
     const [a] = await pair();
-    a.refuses = true;
-    expect(await a.turn(false)).toBe(false);
+    // How an attempt ended cannot be written down, and then the storage recovers.
+    site.before = () => void (a.refuses = true);
+    site.now += 10 * MINUTE;
+    await a.show();
+    site.before = () => undefined;
     a.refuses = false;
+    const off = { ...a.stored!, off: true, attention: 'ask-goals' };
+    a.otherTab(off, false);
+    site.requests = [];
     await a.type('typed');
-    await pass(DAY, [a]);
+    await a.hide();
+    await a.show();
+    await pass(2 * DAY, [a]);
     expect(site.requests).toEqual([]);
-    await a.turn(true);
+    expect(a.stored).toEqual(off);
+    // Switched on there: heard here.
+    await a.use(() => a.otherTab({ ...off, off: undefined, attention: undefined }));
+    await pass(5 * MINUTE, [a]);
     expect(saves()).toBe(1);
+  });
+
+  it('switched off in another tab after the last question: nothing is written any more', async () => {
+    const [a, b] = await pair();
+    await b.type('from b');
+    await b.press();
+    const before = await a.device.say();
+    site.now += 10 * MINUTE;
+    site.before = (path) => {
+      if (path.includes('copy?')) a.otherTab({ ...a.stored!, off: true });
+    };
+    await a.show();
+    expect(site.requests.at(-1)).toMatch('GET copy');
+    expect(await a.device.say()).toBe(before);
+  });
+
+  it.each([
+    ['switched off', true, true],
+    ['switched off, unheard', true, false],
+    ['forgotten', false, true],
+    ['forgotten, unheard', false, false],
+  ])('in the middle of an exchange, in another tab: %s', async (_, isKept, tells) => {
+    const [a, b] = await pair();
+    await b.type('from b');
+    await b.press();
+    const before = await a.device.say();
+    site.now += 10 * MINUTE;
+    site.before = () => a.otherTab(isKept ? { ...a.stored!, off: true } : null, tells);
+    await a.show();
+    // Not the copy, which would be the next question.
+    expect(site.requests.at(-1)).toBe('GET head');
+    expect(await a.device.say()).toBe(before);
+    expect(a.stored?.off).toBe(isKept ? true : undefined);
+    expect(a.stored?.fails ?? 0).toBe(0);
+    expect(a.stored?.open).toBeUndefined();
   });
 
   it('nothing runs that the browser cannot write down', async () => {
@@ -495,7 +609,21 @@ describe('when', () => {
     expect(site.requests).toEqual(['GET head']);
   });
 
-  it('without a change here it looks after longer and longer waits, and not often a day', async () => {
+  it('opened soon after both said the same: it still looks, without anything else happening', async () => {
+    const [a, b] = await pair();
+    await a.press();
+    await b.type('from b');
+    await b.press();
+    site.now += 2 * MINUTE;
+    await a.open();
+    expect(await a.notes()).toEqual([null]);
+    await pass(3 * MINUTE - 1, [a]);
+    expect(await a.notes()).toEqual([null]);
+    await pass(1, [a]);
+    expect(await a.notes()).toEqual(['from b']);
+  });
+
+  it('the more it has asked the longer it waits, and something is left for a change', async () => {
     const [a, b] = await pair();
     site.now = (Math.floor(site.now / DAY) + 1) * DAY;
     const start = site.now;
@@ -508,23 +636,22 @@ describe('when', () => {
         await pass(MINUTE, [a]);
       }
     };
-    await until(200);
-    expect(looked).toEqual([0, 5, 15, 35, 75, 155]);
-    // When another device is in use, it looks again soon.
+    await until(DAY / MINUTE - 5);
+    expect(looked.slice(0, 7)).toEqual([0, 5, 15, 30, 50, 75, 105]);
+    expect(looked).toHaveLength(ASKS_BY_LOOKING - 2);
+    // A change goes online all the same, and brings what is there.
     site.before = () => undefined;
     await b.type('from b');
     await b.press();
-    site.before = (path) =>
-      void (path.includes('head') && looked.push((site.now - start) / MINUTE));
-    await until(DAY / MINUTE - 1);
-    expect(looked.slice(6)).toEqual([275, 280, 290, 310]);
-    expect(looked).toHaveLength(LOOKS_A_DAY);
-    // A change goes online all the same, and brings what is there.
-    await a.type('typed');
+    site.requests = [];
+    await a.device.add(2);
+    await a.type('typed', 2);
     await pass(MINUTE, [a]);
-    expect(saves()).toBe(2);
-    await until((2 * DAY) / MINUTE - 1);
-    expect(looked).toHaveLength(2 * LOOKS_A_DAY + 1);
+    expect(site.requests).toEqual(['GET head', 'GET copy?number=2', 'PUT copy']);
+    // The next day it looks again: after what is left of that wait, and then soon.
+    site.before = () => void looked.push((site.now - start) / MINUTE);
+    await until(DAY / MINUTE + 60);
+    expect(looked.slice(ASKS_BY_LOOKING - 2).map((at) => at - DAY / MINUTE)).toEqual([47.5, 52.5]);
   });
 
   it('a change made while the clock was wrong is sent a minute after it is right again', async () => {
@@ -695,6 +822,69 @@ describe('when it does not get through', () => {
     expect(await a.auto()).toMatchObject({ fails: 0 });
   });
 
+  it('a look that fails is tried again as soon as a change, however often it has looked', async () => {
+    const [a] = await pair();
+    await a.use(() =>
+      keepAutoSync({ ...readAutoSync()!, asked: { day: Math.floor(site.now / DAY), count: 16 } }),
+    );
+    // As long as this one waits after so many.
+    site.now += 80 * MINUTE;
+    const begun = site.now;
+    site.wire = () => 'lost';
+    const tried: number[] = [];
+    site.before = () => void tried.push((site.now - begun) / MINUTE);
+    await a.show();
+    await pass(3 * 60 * MINUTE, [a]);
+    expect(tried).toEqual([0, 5, 20, 80]);
+  });
+
+  it('begins no exchange that it may not finish today', async () => {
+    const [a] = await pair();
+    const day = Math.floor(site.now / DAY);
+    await a.use(() => keepAutoSync({ ...readAutoSync()!, asked: { day, count: ASKS_A_DAY - 2 } }));
+    await a.type('typed');
+    await pass((day + 1) * DAY - 1 - site.now, [a]);
+    expect(site.requests).toEqual([]);
+    await pass(1, [a]);
+    expect(site.requests).toEqual(['GET head', 'PUT copy']);
+  });
+
+  it('an exchange that has to begin again and again stops at what is left for the day', async () => {
+    const [a, b] = await pair();
+    await a.use(() =>
+      keepAutoSync({
+        ...readAutoSync()!,
+        asked: { day: Math.floor(site.now / DAY), count: ASKS_A_DAY - 3 },
+      }),
+    );
+    await a.type('typed');
+    // The other device is faster each time.
+    let i = 0;
+    site.before = async (_, method) => {
+      if (method !== 'PUT' || !site.requests.at(-1)) return;
+      const { before } = site;
+      site.before = () => undefined;
+      await b.device.set(1, 'pages', 100 + ++i);
+      await b.device.sync();
+      site.before = before;
+    };
+    site.requests = [];
+    await pass(MINUTE, [a]);
+    site.before = () => undefined;
+    expect(a.stored).toMatchObject({ asked: { count: ASKS_A_DAY }, fails: 0 });
+    expect(a.stored!.next! % DAY).toBe(0);
+    const { length } = site.requests;
+    await a.type('more');
+    await a.show();
+    await pass(12 * 60 * MINUTE, [a]);
+    expect(site.requests).toHaveLength(length);
+    // By hand at any time.
+    await a.press();
+    expect(a.store.getState().outcome?.kind).toBe('done');
+    await b.press();
+    expect(await b.notes()).toEqual(['more']);
+  });
+
   it('after the last save of a day it asks no more before midnight (UTC)', async () => {
     const [a, b] = await pair();
     site.now = (Math.floor(site.now / DAY) + 1) * DAY + 6 * 60 * MINUTE;
@@ -820,9 +1010,9 @@ it('ten devices all day long: 40 saves by themselves, and "Sync now" still works
     await pass(7 * MINUTE, all);
   }
   expect((await number()) - before).toBe(40);
-  // server/sync-protocol.ts counts on it: saves, looks, and a refused save of each device.
+  // server/sync-protocol.ts counts on it.
   expect(site.objects).toBe(2 * site.requests.length);
-  expect(site.objects).toBeLessThanOrEqual(40 * 6 + 10 * LOOKS_A_DAY * 4 + 10 * 6);
+  expect(site.objects).toBeLessThanOrEqual(10 * ASKS_A_DAY * 2);
   for (const one of all.slice(0, 5)) {
     await one.type(`by hand ${all.indexOf(one)}`);
     await one.press();
@@ -842,6 +1032,71 @@ it('ten devices all day long: 40 saves by themselves, and "Sync now" still works
   await pass(3 * DAY, all);
   expect(site.requests).toEqual([]);
 }, 120_000);
+
+describe('what the free plan gives in a day (server/sync-protocol.ts)', () => {
+  const FREE = 100_000;
+  const ACCOUNTS = 200;
+  const DEVICES = 4;
+  /** Every five minutes of a day something happens on each of the four. */
+  async function oneDay(what: (one: Browser, i: number) => Promise<unknown>) {
+    const all = [await started()];
+    while (all.length < DEVICES) all.push(await started(0));
+    site.now = (Math.floor(site.now / DAY) + 1) * DAY;
+    const end = site.now + DAY;
+    site.objects = 0;
+    site.requests = [];
+    for (let i = 0; site.now + 5 * MINUTE < end; i++) {
+      for (const one of all) await what(one, i);
+      await pass(5 * MINUTE, all);
+    }
+    expect(site.objects).toBeLessThanOrEqual(2 * site.requests.length);
+    for (const one of all) expect(one.stored!.asked!.count).toBeLessThanOrEqual(ASKS_A_DAY);
+    return site.objects;
+  }
+  const cover = (one: Browser, i: number) =>
+    one.use(async () => {
+      await one.device.set(1, 'has_cover', i % 2);
+      one.device.lib.events.emit({ kind: 'covers' });
+    });
+
+  it.each<[string, (one: Browser, i: number) => Promise<unknown>]>([
+    ['they are only looked at', (one) => one.show()],
+    // A question each time, and never anything to send.
+    ['covers change', cover],
+    ['all of them type all day', (one, i) => one.type(`${opened.indexOf(one)} ${i}`)],
+    [
+      'nothing goes well',
+      async (one, i) => {
+        // Lost, or answered and the answer lost; the others save meanwhile; the page is closed.
+        site.wire = () => (i % 4 === 1 ? 'lost' : i % 4 === 3 ? 'unanswered' : 'ok');
+        if (i === 150) await forget(one.device);
+        if (i % 5 === 0) await one.open();
+        if (i % 3 === 0) await one.hide();
+        await one.type(`${opened.indexOf(one)} ${i}`);
+        await cover(one, i);
+        await one.show();
+      },
+    ],
+    [
+      'it is an ordinary day: seen every two hours, and something typed on one of them each time',
+      async (one, i) => {
+        if (i % 24 !== 0) return;
+        if (opened.indexOf(one) % DEVICES === (i / 24) % DEVICES) await one.type(`typed ${i}`);
+        await one.show();
+      },
+    ],
+  ])(
+    '200 accounts with four devices leave a third of it, also when %s',
+    async (_, what) => {
+      const most = DEVICES * ASKS_A_DAY * 2;
+      expect(ACCOUNTS * most).toBeLessThanOrEqual(FREE * (2 / 3));
+      const objects = await oneDay(what);
+      expect(objects).toBeGreaterThan(0);
+      expect(objects).toBeLessThanOrEqual(most);
+    },
+    120_000,
+  );
+});
 
 describe('what the reader has to decide', () => {
   async function restored() {
@@ -901,11 +1156,35 @@ describe('what the reader has to decide', () => {
     expect(saves()).toBe(0);
     expect(a.attention).toBe(1);
     expect(await a.auto()).toMatchObject({ attention: 'after-restore' });
-    // Nothing to choose from: the account page says what to press.
-    expect(a.store.getState().outcome).toBeNull();
+    // By hand it is asked too: nothing goes online before the reader has said so.
+    expect(a.store.getState().outcome).toMatchObject({ kind: 'after-restore' });
     await a.press();
+    await a.press();
+    expect(saves()).toBe(0);
+    const { outcome } = a.store.getState();
+    if (outcome?.kind !== 'after-restore') throw new Error(outcome?.kind);
+    const { question } = outcome;
+    for (const take of ['online', 'mine'] as const) {
+      await a.use(() => a.store.getState().syncNow({ choice: { question, take } }));
+      expect(saves()).toBe(0);
+    }
+    expect(await a.device.books()).toHaveLength(1);
+    await a.use(() => a.store.getState().syncNow({ choice: { question, take: 'add' } }));
     expect(saves()).toBe(1);
     expect(a.store.getState().outcome).toMatchObject({ kind: 'done', sent: true });
+    expect(await a.auto()).not.toHaveProperty('attention');
+  });
+
+  it('what one account has to decide is not replaced by what another meets', async () => {
+    const [a] = await pair();
+    await a.use(() => keepAutoSync({ ...readAutoSync()!, attention: 'ask-goals' }));
+    await a.use(() => {
+      keepAccount({ accountId: 'somebody-else', email: null });
+      a.store.getState().follow('somebody-else');
+      return a.store.getState().syncNow();
+    });
+    expect(a.store.getState().outcome?.kind).toBe('another-account');
+    expect(await a.auto()).toMatchObject({ attention: 'ask-goals' });
   });
 
   it('the server does not know who it is any more', async () => {

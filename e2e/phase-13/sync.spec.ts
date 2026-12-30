@@ -224,6 +224,37 @@ test.describe('after a restore', () => {
   });
 });
 
+for (const [name, viewport, font] of [
+  ['small phone, text at 200 %', { width: 320, height: 640 }, '32px'],
+  ['desktop', { width: 1440, height: 900 }, '16px'],
+] as const)
+  test(`restored with nothing online yet: goes there only when it is agreed (${name})`, async ({
+    site,
+    context,
+  }, info) => {
+    const page = await device(site, context, []);
+    await page.setViewportSize(viewport);
+    await start(page);
+    await restoreLibrary(page, [spec(7, 'Old')]);
+    await openAccount(page);
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), font);
+    await expect(part(page)).toContainText('The library here was replaced by a backup.');
+    await button(page, 'Sync now').click();
+    await expect(question(page)).toContainText('nothing is online yet. Shall it go online?');
+    expect(await layoutProblems(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('question.png'), fullPage: true });
+    await tabTo(page, button(page, 'Not now'));
+    await page.keyboard.press('Enter');
+    await expect(question(page)).toHaveCount(0);
+    expect(site.requests).not.toContain('PUT copy');
+    await button(page, 'Sync now').click();
+    await tabTo(page, button(page, 'Put it online'));
+    await page.keyboard.press('Enter');
+    await expect(result(page)).toHaveText(DONE);
+    expect(site.requests.filter((request) => request === 'PUT copy')).toHaveLength(1);
+    expect(await titles(page)).toEqual(['Old']);
+  });
+
 test('replaced elsewhere, nothing unsent, but a safety copy: asked by keyboard, small phone, large text, Italian', async ({
   site,
   context,
