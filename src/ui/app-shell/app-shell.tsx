@@ -9,7 +9,7 @@ import { InterruptedRestoreNotice } from './interrupted-restore-notice';
 import { RestoreResultNotice } from './restore-result-notice';
 import { BOTTOM_NAV_HEIGHT, BottomNav, SideNav } from './navigation';
 import { sectionOfPath, showsBottomNav } from './routes';
-import { useAutoSyncLink } from './use-auto-sync';
+import { useAutoSyncing, useAutoSyncLink } from './use-auto-sync';
 import { useFocusOnNavigation } from './use-focus-on-navigation';
 import { useLayout } from './use-layout';
 
@@ -18,8 +18,6 @@ const SharedPictures = lazy(() =>
   import('./shared-pictures').catch(() => ({ default: () => null })),
 );
 
-/** Only for who has agreed to it, and not before the app has started. */
-const AutoSyncing = lazy(() => import('./auto-syncing').catch(() => ({ default: () => null })));
 const AFTER_START_MS = 3000;
 
 export function AppShell() {
@@ -39,6 +37,8 @@ export function AppShell() {
     const timer = setTimeout(() => setStarted(true), AFTER_START_MS);
     return () => clearTimeout(timer);
   }, []);
+  // Only for who has agreed to it, and not before the app has started.
+  const autoSyncing = useAutoSyncing(syncs && hasStarted);
   const bottomNav = layout === 'phone' && showsBottomNav(pathname);
 
   return (
@@ -49,7 +49,7 @@ export function AppShell() {
       <Suspense>
         <SharedPictures />
       </Suspense>
-      <Suspense>{syncs && hasStarted ? <AutoSyncing /> : null}</Suspense>
+      {autoSyncing}
       {layout !== 'phone' ? <SideNav section={section} wide={layout === 'desktop'} /> : null}
       <Box
         component="main"

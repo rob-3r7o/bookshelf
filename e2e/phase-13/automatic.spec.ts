@@ -146,6 +146,42 @@ test('switched off by keyboard: nothing is asked any more; on again, it goes on'
   }).toPass();
 });
 
+test('what syncs by itself cannot be loaded: said, and tried again when the app is online', async ({
+  site,
+  context,
+}, info) => {
+  await ownTime(context);
+  const page = await device(site, context, [reading(1, 'Alpha')]);
+  await start(page);
+  const files = /\/assets\/auto-syncing-[^/]*\.js/;
+  let asked = 0;
+  await context.route(files, (route) => {
+    asked++;
+    return route.abort();
+  });
+  await openAccount(page);
+  await expect(part(page)).not.toContainText('could not be loaded');
+  await expect(async () => {
+    await page.clock.fastForward(4000);
+    expect(asked).toBeGreaterThan(0);
+  }).toPass();
+  await expect(part(page)).toContainText('Automatic syncing could not be loaded');
+  await expect(button(page, 'Reload the page')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  expect(await layoutProblems(page)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('missing.png'), fullPage: true });
+
+  await context.unroute(files);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(part(page)).not.toContainText('could not be loaded');
+  const before = site.requests.length;
+  await expect(async () => {
+    await minutes(page, 6);
+    expect(site.requests.slice(before)).toContain('GET head');
+  }).toPass();
+});
+
 for (const [name, viewport, font] of [
   ['small phone, text at 200 %, by keyboard', { width: 320, height: 640 }, '32px'],
   ['desktop', { width: 1440, height: 900 }, '16px'],

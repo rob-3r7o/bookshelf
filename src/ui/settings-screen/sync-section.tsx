@@ -163,6 +163,21 @@ export function SyncSection({
                   {ts('bookshelf_sync_auto_refused')}
                 </Alert>
               )}
+              {sync.autoMissing && (
+                <Alert role="note" severity="warning" sx={{ mt: 1 }}>
+                  {ts('bookshelf_sync_auto_missing')}
+                  <Box>
+                    <Button
+                      color="inherit"
+                      variant="outlined"
+                      {...waits}
+                      onClick={press(() => window.location.reload())}
+                    >
+                      {ts('bookshelf_sync_reload')}
+                    </Button>
+                  </Box>
+                </Alert>
+              )}
             </>
           ) : (
             <Typography variant="body2" sx={{ mt: 1 }}>

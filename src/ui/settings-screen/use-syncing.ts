@@ -11,7 +11,7 @@ import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy } from '../../resources/safety-copy';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
 import { useSnackbar } from '../app-shell/snackbar-context';
-import { useAutoSyncLink, useSyncAttention } from '../app-shell/use-auto-sync';
+import { useAutoSyncLink, useAutoSyncMissing, useSyncAttention } from '../app-shell/use-auto-sync';
 
 export const dateText = (ms: number) => formatDateTime(DartDateTime.fromEpochMs(ms));
 
@@ -30,6 +30,7 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   const { running, synced } = state;
   const isAuto = useAutoSyncLink() === (synced?.link ?? '');
   const attention = useSyncAttention() && isAuto;
+  const autoMissing = useAutoSyncMissing() && isAuto;
   const { notify } = useSnackbar();
 
   useEffect(() => store.getState().follow(accountId), [store, accountId]);
@@ -65,6 +66,7 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
     /** Syncs by itself, as long as nothing (`attention`) needs the reader. */
     isAuto,
     attention,
+    autoMissing,
     /** The reader was told at the start that it would, and nothing was agreed to since. */
     autoRefused:
       !!synced && state.autoRefused === synced.link && readAutoSync()?.link !== synced.link,

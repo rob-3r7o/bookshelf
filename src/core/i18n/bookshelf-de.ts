@@ -1087,6 +1087,8 @@ export const bookshelfDe: BookshelfTexts = {
     'Nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Ausgeschaltet synchronisiert dieses Gerät nur, wenn du „Jetzt synchronisieren“ drückst, und was online ist, bleibt dort.',
   bookshelf_sync_auto_refused:
     'Der Browser konnte die Einstellung „Automatisch synchronisieren“ nicht speichern, deshalb synchronisiert dieses Gerät nicht von selbst. Drücke nach Änderungen „Jetzt synchronisieren“ oder versuche es noch einmal mit dem Schalter.',
+  bookshelf_sync_auto_missing:
+    'Das automatische Synchronisieren konnte nicht geladen werden, deshalb geschieht zurzeit nichts von selbst. Lade die Seite neu, sobald du online bist, oder drücke „Jetzt synchronisieren“.',
   bookshelf_sync_hint_attention:
     'Im Moment wird nichts automatisch synchronisiert, weil du gebraucht wirst. Drücke „Jetzt synchronisieren“, um zu sehen, was zu entscheiden ist.',
   bookshelf_sync_open: 'Öffnen',

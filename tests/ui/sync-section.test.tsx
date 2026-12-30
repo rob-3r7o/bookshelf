@@ -36,7 +36,7 @@ import {
   createAppStores,
   type AppStores,
 } from '../../src/ui/app-shell/app-stores';
-import { useSyncAttention } from '../../src/ui/app-shell/use-auto-sync';
+import { useAutoSyncing, useSyncAttention } from '../../src/ui/app-shell/use-auto-sync';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { SettingsAccountScreen } from '../../src/ui/settings-screen/settings-account-screen';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
@@ -256,6 +256,26 @@ describe('syncing', () => {
       expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(on);
       expect(section.textContent).not.toContain('could not keep');
     }
+  });
+
+  it('what syncs by itself could not be loaded: said, with what to do, as long as it is on', async () => {
+    await synced();
+    keepAutoSync({ link: 'l', account: 'a1' });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failing = () => Promise.reject<{ default: () => null }>(new Error('offline'));
+    const works = () => Promise.resolve({ default: () => null });
+    const { rerender } = renderHook(({ load }) => useAutoSyncing(true, load), {
+      initialProps: { load: failing },
+    });
+    const section = await show();
+    await shown(/^Automatic syncing could not be loaded.* press “Sync now”\.$/);
+    expect(button('Reload the page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(section.textContent).not.toContain('could not be loaded');
+    fireEvent.click(screen.getByRole('switch'));
+    expect(section.textContent).toContain('could not be loaded');
+    rerender({ load: works });
+    await waitFor(() => expect(section.textContent).not.toContain('could not be loaded'));
   });
 
   it('the dot is for the account that has to decide, not for another one', () => {
