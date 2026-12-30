@@ -24,6 +24,7 @@ import { ts, type SyncKey } from '../../core/i18n/sync';
 import type { Question } from '../../logic/sync/exchange';
 import type { SyncOutcome } from '../../logic/sync/sync-store';
 import type { SyncMode } from '../../logic/sync/sync-state';
+import { useLibrary } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
 import { RUNNING } from './job-running';
 import { MergeDone } from './merge-result';
@@ -251,6 +252,9 @@ export function SyncSection({
         />
       )}
 
+      {/* Below the result and what is asked: those come first, also for the keyboard. */}
+      {synced && !others && !asks && sync.lastAt !== null && <BooksWithoutCover />}
+
       {synced && (
         <Box sx={rowSx}>
           <Button
@@ -307,6 +311,20 @@ export function SyncSection({
         </DialogActions>
       </Dialog>
     </Box>
+  );
+}
+
+/** Books come from the other devices without their covers. */
+function BooksWithoutCover() {
+  const count = useLibrary((s) => s.books.filter((b) => !b.deleted && !b.hasCover).length);
+  if (count === 0) return null;
+  return (
+    <Typography data-testid="sync-no-covers" sx={{ mt: 2 }}>
+      {ts('bookshelf_sync_no_covers', [count])}{' '}
+      <Link component={RouterLink} to={paths.settingsMissingCovers}>
+        {t('download_missing_covers')}
+      </Link>
+    </Typography>
   );
 }
 

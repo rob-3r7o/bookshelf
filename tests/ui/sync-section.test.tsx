@@ -163,6 +163,24 @@ describe('syncing', () => {
     expect(document.activeElement).toBe(title());
   });
 
+  it('says how many books have no cover here, once it has synced', async () => {
+    const book = (id: number, more: object) =>
+      new Book({ id, title: `Book ${id}`, author: 'Ann', uuid: String(id), ...more } as never);
+    act(() =>
+      stores.library.setState({
+        books: [book(1, {}), book(2, { hasCover: true }), book(3, { deleted: true }), book(4, {})],
+      }),
+    );
+    await show();
+    expect(screen.queryByTestId('sync-no-covers')).toBeNull();
+    await press('Start syncing');
+    const note = await screen.findByTestId('sync-no-covers');
+    expect(note.textContent).toContain('Books without a cover on this device: 2.');
+    expect(within(note).getByRole('link').getAttribute('href')).toBe('/settings/missing-covers');
+    act(() => stores.library.setState({ books: [book(2, { hasCover: true })] }));
+    expect(screen.queryByTestId('sync-no-covers')).toBeNull();
+  });
+
   it('says while it runs that it does, and waits for its turn', async () => {
     await synced();
     await show();

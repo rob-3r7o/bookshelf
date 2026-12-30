@@ -1056,6 +1056,8 @@ export const bookshelfEs: BookshelfTexts = {
     'Después de los cambios y cuando abres la aplicación o vuelves a ella. Si está desactivado, este dispositivo solo sincroniza cuando pulsas «Sincronizar ahora», y lo que está en línea se queda allí.',
   bookshelf_sync_auto_refused:
     'El navegador no ha podido guardar el ajuste «Sincronizar automáticamente», así que este dispositivo no sincroniza por sí solo. Pulsa «Sincronizar ahora» después de los cambios o prueba otra vez con el interruptor.',
+  bookshelf_sync_no_covers:
+    'Libros sin portada en este dispositivo: {}. Las portadas no se sincronizan, pero la aplicación puede buscarlas en internet.',
   bookshelf_sync_auto_missing:
     'No se ha podido cargar la sincronización automática, así que por ahora nada se sincroniza solo. Vuelve a cargar la página cuando tengas conexión o pulsa «Sincronizar ahora».',
   bookshelf_sync_hint_attention:
