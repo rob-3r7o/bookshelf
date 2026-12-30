@@ -3,6 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { backupFromHome } from '../helpers/backup-page';
 import { restoreLibrary } from '../helpers/library';
 
 // The app's service worker would carry the cross-origin cover requests past `page.route`.
@@ -171,7 +172,7 @@ for (const vp of VIEWPORTS) {
       // "No" goes to the books, as in Dart.
       await importReport(page).getByRole('button', { name: 'No', exact: true }).click();
       await expect.poll(() => path(page)).toBe('/');
-      await page.goBack();
+      await backupFromHome(page);
       await expect(section(page)).toBeVisible();
       await expect(importReport(page)).toHaveCount(0);
     });

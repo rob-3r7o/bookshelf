@@ -240,8 +240,7 @@ for (const vp of VIEWPORTS) {
     test('opening a book in the same task as clearing the selection is not undone by the marker pop', async ({
       page,
     }) => {
-      await page.goto('/statistics');
-      await page.getByRole('link', { name: 'Books' }).click();
+      await openAfterStatistics(page);
       await links(page)
         .nth(0)
         .click({ modifiers: ['Control'] });
@@ -306,8 +305,7 @@ for (const vp of VIEWPORTS) {
     test('browser Back clears the selection first and stays on the page; Back again leaves', async ({
       page,
     }) => {
-      await page.goto('/statistics');
-      await page.getByRole('link', { name: 'Books' }).click();
+      await openAfterStatistics(page);
       await expect(page).toHaveURL(/\/$/);
       await links(page)
         .nth(0)
@@ -327,8 +325,7 @@ for (const vp of VIEWPORTS) {
     });
 
     test('clearing the selection with Esc or X leaves no extra history entry', async ({ page }) => {
-      await page.goto('/statistics');
-      await page.getByRole('link', { name: 'Books' }).click();
+      await openAfterStatistics(page);
       await links(page)
         .nth(0)
         .click({ modifiers: ['Control'] });
@@ -370,10 +367,9 @@ for (const vp of VIEWPORTS) {
             ?.bookshelfSelection === true,
       );
 
-    /** Opens Books from Statistics (so Back has somewhere to go) and selects the first book. */
+    /** Opens Books after Statistics (so Back has somewhere to go) and selects the first book. */
     async function selectFromStatistics(page: Page) {
-      await page.goto('/statistics');
-      await page.getByRole('link', { name: 'Books' }).click();
+      await openAfterStatistics(page);
       await expect(page).toHaveURL(/\/$/);
       await links(page)
         .nth(0)
@@ -458,6 +454,14 @@ for (const vp of VIEWPORTS) {
       await expect(page).toHaveURL(/\/statistics$/);
     });
   });
+}
+
+/** Books by its address, so that the page before is one of the browser's: a link would replace it. */
+async function openAfterStatistics(page: Page) {
+  await page.goto('/statistics');
+  await expect(page.getByTestId('route-statistics')).toBeVisible();
+  await page.goto('/');
+  await expect(cards(page).first()).toBeVisible();
 }
 
 test.describe('3,000-book library', () => {

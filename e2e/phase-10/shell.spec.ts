@@ -304,15 +304,20 @@ test.describe('the page the app opens with', () => {
     await onBooks(page);
     await navLink(page, 'Statistics').click();
     await expect(page).toHaveURL(/\/statistics$/);
+    // Discover is the page the app opened with: Back from any other goes there.
     await page.goBack();
+    await onDiscover(page);
+
+    await navLink(page, 'Books').click();
     await onBooks(page);
     await page.reload();
     await onBooks(page);
-
     await navLink(page, 'Discover').click();
     await onDiscover(page);
-    await page.goBack();
+    await navLink(page, 'Books').click();
     await onBooks(page);
+    await page.goBack();
+    await onDiscover(page);
   });
 
   test('is not asked again in the same tab', async ({ page }) => {

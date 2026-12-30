@@ -85,12 +85,8 @@ for (const viewport of [
       await page.keyboard.press('Enter');
       await expect(page).toHaveURL(/year=2030/);
       await expect(year).toHaveText('2030');
-      await page.goBack();
-      await expect(page).toHaveURL(/year=all/);
-      await expect(year).toHaveText('All');
-      await page.goForward();
-      await expect(page).toHaveURL(/year=2030/);
-      await expect(year).toHaveText('2030');
+      // The year that was chosen has left no page behind.
+      expect(await page.evaluate(() => (history.state as { idx: number }).idx)).toBe(0);
       await page.reload();
       await expect(year).toHaveText('2030');
       await noOverflow(page);

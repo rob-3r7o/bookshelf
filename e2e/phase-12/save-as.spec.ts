@@ -2,6 +2,7 @@
 // of the system's, which writes real files into the browser's private storage.
 import { unzipSync } from 'fflate';
 import { expect, test, type Page } from '../fixtures';
+import { backupFromHome } from '../helpers/backup-page';
 import { restoreLibrary } from '../helpers/library';
 
 type Mode = 'ok' | 'cancel' | 'refused' | 'write-fails';
@@ -169,7 +170,7 @@ test('the safety copy too', async ({ page }) => {
     .setInputFiles({ name: 'mine.backup', mimeType: '', buffer: bytes });
   await page.getByRole('dialog').getByRole('button', { name: 'Restore backup' }).click();
   await expect.poll(() => new URL(page.url()).pathname).toBe('/');
-  await page.goBack();
+  await backupFromHome(page);
   await page.getByRole('button', { name: 'Save safety copy as…' }).click();
   await expect(page.getByText('Saved as')).toBeVisible();
   expect((await asked(page)).at(-1)!.suggestedName).toBe('Bookshelf-before-restore.backup');

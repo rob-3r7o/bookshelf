@@ -12,6 +12,7 @@ import { sectionOfPath, showsBottomNav } from './routes';
 import { useAutoSyncing, useAutoSyncLink } from './use-auto-sync';
 import { useFocusOnNavigation } from './use-focus-on-navigation';
 import { useLayout } from './use-layout';
+import { useBottomOfHistory } from './use-section-link';
 
 /** Not in the first script; without it, only what other windows share is not taken over. */
 const SharedPictures = lazy(() =>
@@ -25,6 +26,7 @@ export function AppShell() {
   const { pathname } = useLocation();
   const main = useRef<HTMLElement>(null);
   useFocusOnNavigation(main);
+  useBottomOfHistory();
   const section = sectionOfPath(pathname);
   const { selected } = useAppStores();
   // The selection belongs to the books section: leaving it clears it (like Dart's tab switch).

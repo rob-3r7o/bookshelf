@@ -18,6 +18,7 @@ import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from './nav-items';
 import type { Section } from './routes';
+import { useSectionLink } from './use-section-link';
 import { useSyncAttention, withAttention } from './use-auto-sync';
 
 /** Grows with the browser's font size, so the labels are not cut. */
@@ -32,6 +33,7 @@ const useIsWideFont = (): boolean =>
 
 export function BottomNav({ section }: { section: Section }) {
   // In a wide font the letters stop growing sooner.
+  const linkTo = useSectionLink();
   const cap = useIsWideFont() ? '4.8vw' : '6vw';
   return (
     <Paper
@@ -81,7 +83,7 @@ export function BottomNav({ section }: { section: Section }) {
             key={s}
             value={s}
             component={Link}
-            to={path}
+            {...linkTo(path)}
             label={t(label)}
             icon={<Icon />}
             aria-current={s === section ? 'page' : undefined}
@@ -94,6 +96,7 @@ export function BottomNav({ section }: { section: Section }) {
 
 /** Rail (icon above label) from 600 px, permanent drawer (icon beside label) from 1200 px. */
 export function SideNav({ section, wide }: { section: Section; wide: boolean }) {
+  const linkTo = useSectionLink();
   const attention = useSyncAttention() ? 'settings' : null;
   // With a wide font the rail is a little wider, so that "Discover" and "Statistics" stay whole.
   const rail = useIsWideFont() ? RAIL_WIDTH + 8 : RAIL_WIDTH;
@@ -116,7 +119,7 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
             <ListItem key={s} disablePadding>
               <ListItemButton
                 component={Link}
-                to={path}
+                {...linkTo(path)}
                 selected={s === section}
                 aria-label={s === attention ? withAttention(t(label), true) : undefined}
                 aria-current={s === section ? 'page' : undefined}
