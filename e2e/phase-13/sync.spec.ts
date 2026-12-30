@@ -25,7 +25,13 @@ const preview = (page: Page) =>
   page.getByRole('dialog', { name: 'Bring the two libraries together' });
 
 const DONE = /^(Done\.|Everything is up to date\.)/;
-const byHand = (page: Page) => part(page).getByRole('switch').uncheck();
+/** One press, which has to count; `uncheck` looks at once, too early for a slow machine. */
+async function byHand(page: Page) {
+  const auto = part(page).getByRole('switch');
+  await expect(auto).toBeChecked();
+  await auto.click();
+  await expect(auto).not.toBeChecked();
+}
 async function start(page: Page) {
   await button(page, 'Start syncing').click();
   await byHand(page);
