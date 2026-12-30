@@ -18,13 +18,29 @@ export const useAutoSyncLink = () =>
     return auto && !auto.off ? auto.link : null;
   });
 
-/** Syncing waits for the reader: for who is signed in, or has to sign in again, not for anybody else. */
+/** The books' exchange waits for the reader: for who is signed in, or has to sign in again. */
+export const useBooksAttention = () => useSyncExternalStore(watchAutoSync, booksWait);
+function booksWait() {
+  const auto = readAutoSync();
+  if (!auto?.attention || auto.off) return false;
+  const who = readRecord(ACCOUNT_KEY)?.accountId;
+  return who ? who === auto.account : auto.attention === 'signed-out';
+}
+
+/** Whose covers differ, so that the reader is asked (covers-question.ts). Only while the app is open. */
+let coversAsk: string | null = null;
+export function setCoversAsk(account: string | null) {
+  if (account === coversAsk) return;
+  coversAsk = account;
+  tellAutoSync();
+}
+/** Syncing waits for the reader, about the books or about covers: what the dot says. */
 export const useSyncAttention = () =>
   useSyncExternalStore(watchAutoSync, () => {
     const auto = readAutoSync();
-    if (!auto?.attention || auto.off) return false;
-    const who = readRecord(ACCOUNT_KEY)?.accountId;
-    return who ? who === auto.account : auto.attention === 'signed-out';
+    if (booksWait()) return true;
+    if (!auto || auto.off || coversAsk !== auto.account) return false;
+    return readRecord(ACCOUNT_KEY)?.accountId === coversAsk;
   });
 
 let isMissing = false;

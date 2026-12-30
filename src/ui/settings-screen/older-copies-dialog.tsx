@@ -30,6 +30,7 @@ import {
   type OpenedCopy,
 } from '../../logic/sync/older-copies';
 import type { CopyInfo } from '../../logic/sync/sync-api';
+import { areCoversOn } from '../../logic/sync/sync-state';
 import type { Book } from '../../model/book';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
@@ -72,6 +73,7 @@ export function OlderCopiesDialog({
   open,
   link,
   accountId,
+  canSyncCovers,
   onClose,
   onClosed,
   onSignIn,
@@ -80,6 +82,8 @@ export function OlderCopiesDialog({
   /** Which start of syncing it was opened for, and whose copies it shows. */
   link: string;
   accountId: string;
+  /** The server keeps covers for this account, as far as it has said. */
+  canSyncCovers: boolean;
   onClose: () => void;
   onClosed: () => void;
   onSignIn: () => void;
@@ -99,6 +103,13 @@ export function OlderCopiesDialog({
   const top = useRef<HTMLHeadingElement>(null);
   const problemBox = useRef<HTMLDivElement>(null);
   const reading = useRef<AbortController | null>(null);
+  const [areCoversOff, setCoversOff] = useState(false);
+  useEffect(() => {
+    areCoversOn(lib.db).then(
+      (isOn) => setCoversOff(!isOn),
+      (error: unknown) => console.warn('Earlier copies: the covers were not read', error),
+    );
+  }, [lib]);
 
   /** `busy` is set already. Null: it was stopped. */
   async function read<T extends { kind: 'ok' }>(
@@ -215,6 +226,9 @@ export function OlderCopiesDialog({
           <DialogContentText ref={top} tabIndex={-1} sx={{ outline: 'none' }}>
             {ts('bookshelf_older_how')}
           </DialogContentText>
+        )}
+        {view.at === 'list' && canSyncCovers && areCoversOff && (
+          <DialogContentText sx={{ mt: 1 }}>{ts('bookshelf_older_no_covers')}</DialogContentText>
         )}
         {view.at === 'copy' && (
           <Typography ref={top} component="h3" tabIndex={-1} sx={headingSx}>

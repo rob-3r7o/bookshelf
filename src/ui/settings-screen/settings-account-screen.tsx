@@ -49,6 +49,8 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   const [asking, setAsking] = useState<string | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const field = useRef<HTMLInputElement>(null);
+  /** What the covers have to say, until syncing has something new. */
+  const [coversSaid, setCoversSaid] = useState('');
   const dialogTitle = useId();
   const dialogText = useId();
   // The digits were typed for one sign-in: another starts with an empty field.
@@ -87,11 +89,17 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
   }[view];
 
   const said = notice ? ta(notice.key) : '';
+  const syncNow = syncSaid(sync);
+  const [syncBefore, setSyncBefore] = useState(syncNow);
+  if (syncBefore !== syncNow) {
+    setSyncBefore(syncNow);
+    setCoversSaid('');
+  }
   const announcement = [
     said,
     codeError,
     busy === 'start' ? ta('bookshelf_account_opening') : '',
-    view === 'account' ? syncSaid(sync) : '',
+    view === 'account' ? coversSaid || syncNow : '',
   ]
     .filter(Boolean)
     .join(' ');
@@ -229,6 +237,8 @@ export function SettingsAccountScreen({ go = leaveFor }: { go?: (address: string
             )}
             <SyncSection
               sync={sync}
+              store={syncStore}
+              onSay={setCoversSaid}
               accountId={account.accountId}
               busy={waiting}
               onSignIn={account.start}
