@@ -2,7 +2,6 @@
 // exchange of the books that ended well, and a while after a cover changed here; one round at a time
 // over all tabs. Loaded only for who has switched it on, or looks at the switch. No Dart counterpart.
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import type { CoversRoom } from '../../../../server/sync-protocol';
 import { withLibraryLock, type Library } from '../../../core/helpers/backup/backup-general';
 import { ACCOUNT_KEY, readKept, watchAccount } from '../../account/account-device';
 import type { LibraryJobState } from '../../library-job-store';
@@ -14,8 +13,8 @@ import { readSyncState } from '../sync-state';
 import { whileNothingSyncs, type SyncStoreState } from '../sync-store';
 import { checkPicture } from './check-picture';
 import { fetchCovers, type CoversRefusal } from './covers-api';
-import { CoversLimits, midnightAfter } from './covers-limits';
-import { coversRound, type CheckPicture, type CoversLeft, type RoundEnd } from './covers-round';
+import { CoversLimits, midnightAfter, type CoversFound } from './covers-limits';
+import { coversRound, type CheckPicture, type RoundEnd } from './covers-round';
 import { fileOf, isUnsettled, readCoversHere, readCoversState } from './covers-state';
 import {
   answerPairs,
@@ -68,10 +67,8 @@ export interface CoversStoreState {
   running: 'round' | 'switch' | 'delete' | null;
   /** The reader has asked for all covers now. */
   wantsAll: boolean;
-  /** Still to move, as the last round found; null: not known. */
-  left: CoversLeft | null;
-  /** What is used online, as the last round found. */
-  room: CoversRoom | null;
+  /** Still to move, and what is used online, as the last round found; null: there was none yet. */
+  found: CoversFound | null;
   /** How the last thing ended. `enough` and `no-space` are worth a word also when it ran by itself. */
   end: CoversEnd | null;
   readonly refresh: () => Promise<void>;
@@ -189,7 +186,9 @@ export function createCoversStore({
       const mine = ++reading;
       try {
         const status = await readStatus();
-        if (mine === reading) set({ status });
+        if (mine !== reading) return;
+        const kept = status && new CoversLimits(status.account, now).found;
+        set({ status, found: status && (kept ?? get().found) });
       } catch (error) {
         console.warn('Covers online: the state was not read', error);
       }
@@ -257,8 +256,10 @@ export function createCoversStore({
               bytesLeft: () => limits.bytesLeft,
               takeBytes: (bytes: number) => limits.takeBytes(bytes),
             }),
-            onLeft: (left) => set({ left }),
-            onRoom: (room) => set({ room }),
+            onFound(found) {
+              limits.keepFound(found);
+              set({ found });
+            },
           }),
         );
         return end === 'elsewhere' ? { kind: 'elsewhere' } : end;
@@ -284,6 +285,11 @@ export function createCoversStore({
           limits.wait();
           // It was begun, and so it goes on.
           if (end.kind === 'again' && !isAll) return end;
+          break;
+        case 'off':
+          limits.keepFound(null);
+          set({ found: null });
+          rests = true;
           break;
         default:
           rests = true;
@@ -370,6 +376,7 @@ export function createCoversStore({
           next.synced?.mode !== before.synced?.mode
         ) {
           current?.controller.abort();
+          set({ found: null });
           void refresh();
         }
         evaluate();
@@ -414,8 +421,7 @@ export function createCoversStore({
       possible: sync.getState().covers?.possible,
       running: null,
       wantsAll: false,
-      left: null,
-      room: null,
+      found: null,
       end: null,
       refresh,
 
@@ -468,11 +474,15 @@ export function createCoversStore({
 
       deleteOnline(consent) {
         finishAll(null);
-        return run('delete', async (signal) =>
-          accountOf(consent) === null
-            ? { kind: 'outdated' }
-            : deleteCoversOnline(lib, consent, signal),
-        );
+        return run('delete', async (signal) => {
+          if (accountOf(consent) === null) return { kind: 'outdated' };
+          const end = await deleteCoversOnline(lib, consent, signal);
+          if (end.kind === 'done') {
+            new CoversLimits(consent.account, now).keepFound(null);
+            set({ found: null });
+          }
+          return end;
+        });
       },
 
       async sizeHere() {

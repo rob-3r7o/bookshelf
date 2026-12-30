@@ -2,6 +2,7 @@
 // ways and what was tried in vain together; nothing at all before midnight (UTC) once the server has
 // said that it is enough; and ever longer waits while devices get in each other's way. For all tabs,
 // so it is kept in the browser. No Dart counterpart.
+import type { CoversRoom } from '../../../../server/sync-protocol';
 import { readRecord } from '../../persist';
 
 export const COVERS_KEY = 'bookshelf:covers:v1';
@@ -28,6 +29,16 @@ interface Kept {
   /** Nothing before this time (ms); after so many rounds in a row that did not get to an end. */
   next?: number | undefined;
   fails?: number | undefined;
+  /** As the last round left it. */
+  found?: CoversFound | undefined;
+}
+
+/** What the screens say beside the switch. */
+export interface CoversFound {
+  /** Still to move. */
+  readonly left: { readonly count: number; readonly bytes: number };
+  /** Used online. */
+  readonly room: CoversRoom;
 }
 
 export class CoversLimits {
@@ -56,7 +67,16 @@ export class CoversLimits {
       rested: isToday ? kept.rested : undefined,
       next,
       fails: isMine ? kept.fails : undefined,
+      found: isMine ? kept.found : undefined,
     };
+  }
+
+  get found(): CoversFound | null {
+    return this.read().found ?? null;
+  }
+  /** Null: the covers online are not there any more. */
+  keepFound(found: CoversFound | null): void {
+    this.keep({ ...this.read(), found: found ?? undefined });
   }
 
   private keep(kept: Kept): boolean {

@@ -2,7 +2,7 @@
 // another device beside it.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { MAX_BUNDLE_COVERS } from '../../../../server/sync-protocol';
+import { COVER_ROW_BYTES, MAX_BUNDLE_COVERS } from '../../../../server/sync-protocol';
 import { keepAccount } from '../../../../src/logic/account/account-device';
 import type { LibraryJobState } from '../../../../src/logic/library-job-store';
 import { openEditor } from '../../../../src/logic/open-editors';
@@ -261,7 +261,7 @@ describe('by itself', () => {
     await a.tell('shown');
     await a.pass(30 * MINUTE);
     expect(a.covers.getState().end).toEqual({ kind: 'enough', whose: 'device' });
-    expect(a.covers.getState().left!.count).toBe(5);
+    expect(a.covers.getState().found!.left.count).toBe(5);
     await a.open();
     await a.tell('shown');
     await a.pass(30 * MINUTE);
@@ -269,11 +269,12 @@ describe('by itself', () => {
     // Beside the pictures a bundle has a head of some hundred bytes.
     expect(moved).toBeLessThan(BYTES_BY_ITSELF + 5000);
     expect(a.status.hadEnough).toBe('device');
+    expect(a.covers.getState().found!.left).toEqual({ count: 5, bytes: 5 * 990_000 });
     site.requests = [];
     await a.pass(MINUTE);
     expect(aboutCovers()).toEqual([]);
     await a.pass(DAY);
-    expect(a.covers.getState().left!.count).toBe(0);
+    expect(a.covers.getState().found!.left.count).toBe(0);
     expect((await a.words()).filter((word) => word !== null)).toHaveLength(15);
   }, 60_000);
 
@@ -418,7 +419,7 @@ describe('what the reader does', () => {
     expect(await a.covers.getState().getAll()).toEqual({ kind: 'done' });
     expect(a.covers.getState()).toMatchObject({ wantsAll: false, running: null });
     expect(a.status).toMatchObject({ covers: 14, online: 14 });
-    expect(a.covers.getState().room!.count).toBe(14);
+    expect(a.covers.getState().found!.room.count).toBe(14);
     // The day's allowance is as it was.
     await a.found(1, 'small');
     await a.pass(2 * MINUTE);
@@ -562,8 +563,13 @@ describe('what the reader does', () => {
     const [a, b] = await pair();
     await a.found(1, 'one');
     await a.pass(2 * MINUTE);
+    expect(a.covers.getState().found).toEqual({
+      left: { count: 0, bytes: 0 },
+      room: { count: 1, bytes: COVER_ROW_BYTES + 3 },
+    });
     expect(await a.covers.getState().deleteOnline(a.status)).toEqual({ kind: 'done' });
     expect(a.status).toMatchObject({ isOn: false, isDeleted: true });
+    expect(a.covers.getState().found).toBeNull();
     expect(await b.syncAll()).toEqual({ kind: 'off' });
     await a.covers.getState().switchOn(a.status);
     await settled();

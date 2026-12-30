@@ -33,6 +33,7 @@ import {
   writeCoversStateStatement,
   type CoversState,
 } from './covers-state';
+import type { CoversFound } from './covers-limits';
 import { decide, hasArrived, roomWith, type CoverHere, type Online } from './covers-table';
 
 /** Whether this browser can show a picture; null: it cannot, or it is too large to be tried. */
@@ -47,15 +48,9 @@ export interface RoundOptions {
   /** Nobody has pressed anything: called before anything moves, with its bytes; false: not today. */
   bytesLeft?: () => number;
   takeBytes?: (bytes: number) => boolean;
-  /** What is still to move, as far as it is known. */
-  onLeft?: (left: CoversLeft) => void;
-  onRoom?: (room: CoversRoom) => void;
+  /** Whenever something has moved: what is still to move, as far as it is known, and the room used. */
+  onFound?: (found: CoversFound) => void;
 }
-export interface CoversLeft {
-  count: number;
-  bytes: number;
-}
-
 export type RoundEnd =
   /** Nothing is left that can be done without the reader. */
   | { kind: 'done' }
@@ -123,7 +118,7 @@ class Round {
     const list = await listCovers(caller, state.epoch);
     if (list.kind !== 'ok') return this.refused(state, list);
     this.online = new Map(list.covers);
-    this.takeRoom(list.room);
+    this.room = list.room;
     this.listRev = list.coversRev;
     for (;;) {
       const { here, changes } = await this.locked('shared', async ({ state: { changes } }) => ({
@@ -137,13 +132,9 @@ class Round {
           await this.look(plan.looks.slice(i, i + LOOKS_AT_ONCE));
         continue;
       }
-      this.options.onLeft?.({
-        count: plan.sends.length + plan.fetches.length,
-        bytes: [...plan.sends, ...plan.fetches.map(({ online }) => online)].reduce(
-          (sum, { size }) => sum + size,
-          0,
-        ),
-      });
+      const all = [...plan.sends, ...plan.fetches.map(({ online }) => online)];
+      const left = { count: all.length, bytes: all.reduce((sum, { size }) => sum + size, 0) };
+      this.options.onFound?.({ left, room: this.room });
       const sends = this.bundleOf(plan.sends, ({ size }) => size);
       const fetches = sends.length > 0 ? [] : this.bundleOf(plan.fetches, (x) => x.online.size);
       if (sends.length > 0) {
@@ -162,11 +153,6 @@ class Round {
         return { kind: 'done' };
       }
     }
-  }
-
-  private takeRoom(room: CoversRoom) {
-    this.room = room;
-    this.options.onRoom?.(room);
   }
 
   /** Under the library lock, and only while all is as when the round began. */
@@ -315,7 +301,7 @@ class Round {
     const answer = await putCovers(caller, state.epoch, this.listRev, writeBundle(covers));
     if (answer.kind !== 'ok') return this.refused(state, answer);
     this.listRev = answer.coversRev;
-    this.takeRoom(answer.room);
+    this.room = answer.room;
     let isEnough = false;
     const records: SqlStatement[] = [];
     for (const { uuid, result, online } of answer.covers) {

@@ -125,7 +125,11 @@ const shown = async (text: string | RegExp) =>
   within(await screen.findByTestId('syncing')).findByText(text);
 const title = () => screen.getByRole('heading', { level: 3, name: 'Syncing' });
 const answers = () =>
-  played.exchange.mock.calls.map(([, , opts]) => ({ ...opts, signal: undefined }));
+  played.exchange.mock.calls.map(([, , opts]) => ({
+    ...opts,
+    signal: undefined,
+    onCovers: undefined,
+  }));
 /** Syncs, and the exchange asks `outcome`. */
 async function asked(outcome: Outcome) {
   await synced();
