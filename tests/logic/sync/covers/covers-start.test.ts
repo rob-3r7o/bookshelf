@@ -4,7 +4,7 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import { keepAccount } from '../../../../src/logic/account/account-device';
 import type { LibraryJobState } from '../../../../src/logic/library-job-store';
 import { switchCoversOn } from '../../../../src/logic/sync/covers/covers-switch';
-import { readSyncState } from '../../../../src/logic/sync/sync-state';
+import { readNow } from '../../../../src/logic/sync/covers/covers-state';
 import { syncStoreOf } from '../../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../../helpers/library';
 import { testSite, type TestSite } from '../site';
@@ -42,8 +42,8 @@ test('once, and not before the reader has said yes', async () => {
     covers: { possible: true, epoch: 1, coversRev: 0 },
   });
   expect(loaded).not.toHaveBeenCalled();
-  const { link, account } = (await readSyncState(lib.db))!;
-  expect(await switchCoversOn(lib, { link, account }, 1)).toBe(true);
+  const { identity } = (await readNow(lib.db))!;
+  expect(await switchCoversOn(lib, { ...identity, epoch: 1 }, 1)).toBe(true);
   for (let i = 0; i < 2; i++) {
     await store.getState().syncNow();
     await vi.waitFor(() => expect(loaded).toHaveBeenCalled());

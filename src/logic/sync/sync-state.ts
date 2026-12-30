@@ -138,10 +138,9 @@ export function writeSyncStateStatement(state: SyncState): SqlStatement {
   };
 }
 
+/** With it goes all that was agreed about covers (web migration 11): that was for this start of syncing. */
 export const stopSyncStatement: SqlStatement = { sql: 'DELETE FROM web_sync' };
 
 // Of the covers (covers/covers-state.ts) only what is needed before their code is loaded.
-/** With it goes the yes to keeping covers online, which was for this start of syncing. */
-export const stopCoversStatement: SqlStatement = { sql: 'DELETE FROM web_covers_state' };
 export const areCoversOn = async (db: Pick<AsyncDb, 'select'>): Promise<boolean> =>
   (await db.select('SELECT 1 FROM web_covers_state WHERE is_on = 1')).length > 0;

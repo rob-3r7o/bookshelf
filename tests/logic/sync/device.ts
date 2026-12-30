@@ -22,7 +22,8 @@ import { book, uuid } from '../../core/merge/books';
 export class Device {
   constructor(
     readonly lib: TestLibrary,
-    readonly accountId: string,
+    /** `CoverDevice.moveTo` changes it. */
+    public accountId: string,
   ) {}
 
   sync(options?: ExchangeOptions) {

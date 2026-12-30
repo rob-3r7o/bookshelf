@@ -23,7 +23,6 @@ import {
   COPY_SCHEMA,
   newSyncState,
   readSyncState,
-  stopCoversStatement,
   stopSyncStatement,
   writeSyncStateStatement,
   type SyncMode,
@@ -159,18 +158,24 @@ function keepSame(kept: (Same & { link: string }) | null) {
 async function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
   if (!locks) return work();
-  const once = () =>
-    locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'));
-  const end = await once();
+  const end = await locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) =>
+    lock ? work() : 'elsewhere',
+  );
   if (end !== 'elsewhere') return end;
-  // Covers that another tab has just fetched are being written: that is soon over.
-  await new Promise((resolve) => setTimeout(resolve, WRITING_MS));
-  return once();
+  // Covers are being written (`whileNothingSyncs`): they do not sync the books, and are soon done.
+  const isShared = await locks.request(
+    SYNC_LOCK_NAME,
+    { mode: 'shared', ifAvailable: true },
+    (lock) => lock !== null,
+  );
+  return isShared ? locks.request(SYNC_LOCK_NAME, work) : 'elsewhere';
 }
-const WRITING_MS = 1000;
-/** For the covers, only while they are written: an exchange would begin again each time. */
+/**
+ * For the covers, only while they are written: an exchange would begin again each time. Shared, though
+ * there is only one of them (covers-store.ts): so an exchange can tell them from another exchange.
+ */
 export const whileNothingSyncs = <T>(work: () => Promise<T>): Promise<T> =>
-  withPageLock(SYNC_LOCK_NAME, 'exclusive', work) ?? work();
+  withPageLock(SYNC_LOCK_NAME, 'shared', work) ?? work();
 
 /** Waits until no form or dialog is open, and begins again when one is opened before it has written. */
 async function notWhileEditing<T>(
@@ -492,7 +497,7 @@ export function createSyncStore(
             const state = await readSyncState(lib.db);
             if (!state) return deleted === undefined;
             if (!isMeant(state)) return false;
-            await lib.db.batch([stopSyncStatement, stopCoversStatement]);
+            await lib.db.batch([stopSyncStatement]);
             return true;
           });
           if (!isStopped) return {};

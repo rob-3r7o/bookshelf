@@ -264,12 +264,14 @@ describe('what cannot go', () => {
       bytes.set(picture(`p${n}`));
       await a.cover(n + 1, bytes);
     }
-    let left = 100;
-    const end = await a.round({
-      bytesLeft: () => left,
-      takeBytes: (bytes) => bytes <= left && ((left -= bytes), true),
-    });
-    expect(end).toEqual({ kind: 'enough', whose: 'device' });
+    // Each picture counts 200 bytes more, for what is said beside it.
+    let left = 500;
+    const allowance = {
+      left: () => left,
+      take: (bytes: number) => bytes <= left && ((left -= bytes), true),
+      charge: () => undefined,
+    };
+    expect(await a.round({ allowance })).toEqual({ kind: 'enough', whose: 'device' });
     expect(left).toBe(20);
     expect((await a.entries()).map(({ agreed }) => agreed !== null)).toEqual([true, false, true]);
   });
@@ -537,7 +539,7 @@ test('switched off and on again in the middle: what began before writes nothing'
     await switchCoversOff(b.lib);
     await b.switchOn();
   };
-  expect(await b.round()).toEqual({ kind: 'off' });
+  expect(await b.round()).toEqual({ kind: 'moved' });
   expect(await b.word(2)).toBeNull();
   expect(await b.round()).toEqual(DONE);
   expect(await b.word(2)).toBe('two');

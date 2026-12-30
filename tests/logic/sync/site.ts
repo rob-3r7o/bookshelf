@@ -7,10 +7,11 @@ import { NodeLibrary } from '../../server/node-library';
 import { nodeSql } from '../../server/node-sql';
 
 const SITE = 'https://books.example';
-const TOKEN = 'token'.padEnd(43, '-');
 
 export interface TestSite {
+  /** Who is signed in, for the server; the first of them may keep covers. */
   accountId: string;
+  signIn: (name: string) => Promise<string>;
   /** `lost`: the server never got it; `unanswered`: it did, and its answer was lost. */
   wire: (path: string, method: string) => 'ok' | 'lost' | 'unanswered';
   /** Before a request arrives. */
@@ -24,6 +25,16 @@ export interface TestSite {
 export async function testSite(): Promise<TestSite> {
   const site: TestSite = {
     accountId: '',
+    async signIn(name) {
+      token = name.padEnd(43, '-');
+      const known = accounts.get(name);
+      if (known) return (site.accountId = known);
+      const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
+      const signedIn = directory.signIn(name, Buffer.from(digest).toString('base64url'), 200);
+      if (signedIn === 'full') throw new Error('full');
+      accounts.set(name, signedIn.accountId);
+      return (site.accountId = signedIn.accountId);
+    },
     wire: () => 'ok',
     before: () => undefined,
     now: Date.UTC(2026, 11, 29),
@@ -31,7 +42,14 @@ export async function testSite(): Promise<TestSite> {
     objects: 0,
   };
   const directory = new DirectoryCore(nodeSql().sql, () => site.now);
-  const library = new NodeLibrary(nodeSql().sql, () => site.now);
+  let token = '';
+  const accounts = new Map<string, string>();
+  const libraries = new Map<string, NodeLibrary>();
+  const libraryOf = (name: string) => {
+    const known = libraries.get(name) ?? new NodeLibrary(nodeSql().sql, () => site.now);
+    libraries.set(name, known);
+    return known;
+  };
   const counted = <T extends object>(object: T) =>
     new Proxy(object, {
       get(target, name) {
@@ -43,16 +61,13 @@ export async function testSite(): Promise<TestSite> {
     });
   const env: Env = {
     DIRECTORY: { getByName: () => counted(directory) },
-    LIBRARY: { getByName: () => counted(library) },
+    LIBRARY: { getByName: (name: string) => counted(libraryOf(name)) },
     SITE_ORIGIN: SITE,
     GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret',
     SIGN_IN: 'everyone',
   };
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN));
-  const signedIn = directory.signIn('ann', Buffer.from(digest).toString('base64url'), 200);
-  if (signedIn === 'full') throw new Error('full');
-  site.accountId = signedIn.accountId;
+  await site.signIn('ann');
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     const method = init.method ?? 'GET';
     site.requests.push(`${method} ${path.replace('/api/sync/', '')}`);
@@ -60,7 +75,7 @@ export async function testSite(): Promise<TestSite> {
     const wire = site.wire(path, method);
     if (wire === 'lost') throw new TypeError('Failed to fetch');
     const headers = new Headers(init.headers);
-    headers.set('Cookie', `__Host-bookshelf-session=${TOKEN}`);
+    headers.set('Cookie', `__Host-bookshelf-session=${token}`);
     if (method !== 'GET') headers.set('Origin', SITE);
     const response = await answer(
       new Request(SITE + path, { method, headers, body: init.body ?? null }),

@@ -159,7 +159,7 @@ describe('web migration 11: covers online', () => {
     for (const { name } of db.select(
       "SELECT name FROM sqlite_master WHERE type = 'trigger' AND name LIKE 'web_co%'",
     ))
-      if (/cover_sync|copy/.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
+      if (/cover_sync|covers_|copy/.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
     for (const table of ['web_cover_sync', 'web_covers_state']) db.exec(`DROP TABLE ${table}`);
     db.exec("DELETE FROM web_meta WHERE key = 'copy_revision'");
     db.exec("INSERT INTO booksTable (id, title) VALUES (1, 'kept')");
@@ -215,5 +215,43 @@ describe('web migration 11: covers online', () => {
     expect(row()).toMatchObject({ removed: 0 });
     db.exec('DELETE FROM booksTable');
     expect(row()).toBeUndefined();
+  });
+
+  it('another start of syncing, or another account, forgets all that was agreed, and only that', async () => {
+    const { db, one } = await upgraded();
+    const sync = (link: string, account: string, rev = 0) =>
+      db.exec(
+        `INSERT OR REPLACE INTO web_sync (id, link, account, rev, state, seq, number, generation, seal) VALUES (1, '${link}', '${account}', ${rev}, 'ok', 0, 0, 0, 'x')`,
+      );
+    const agree = () => {
+      db.exec('DELETE FROM web_cover_sync');
+      db.exec(
+        "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, sent_token, sent_from, sent_to, removed, unsent, note) VALUES (1, 'g0/a', 3, 'g0/b', 3, 4, 1, 'g0/b', 'left')",
+      );
+      db.exec(
+        "INSERT OR REPLACE INTO web_covers_state VALUES (1, 'l', 'a', 1, 1, 0, 0, 0, 0, NULL, NULL)",
+      );
+    };
+    const isKept = () => {
+      expect(db.select('SELECT removed, unsent FROM web_cover_sync')).toEqual([
+        { removed: 1, unsent: 'g0/b' },
+      ]);
+      const agreed = one(
+        'SELECT count(agreed_token) + count(sent_from) + count(note) FROM web_cover_sync',
+      );
+      return [agreed, one('SELECT count(*) FROM web_covers_state')];
+    };
+    sync('l', 'a');
+    agree();
+    sync('l', 'a', 1);
+    expect(isKept()).toEqual([3, 1]);
+    sync('m', 'a');
+    expect(isKept()).toEqual([0, 0]);
+    agree();
+    sync('m', 'b');
+    expect(isKept()).toEqual([0, 0]);
+    agree();
+    db.exec('DELETE FROM web_sync');
+    expect(isKept()).toEqual([0, 0]);
   });
 });

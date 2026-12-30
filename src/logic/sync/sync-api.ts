@@ -85,8 +85,11 @@ export async function ask(
 }
 
 export async function jsonOf(response: Response): Promise<Record<string, unknown>> {
+  return parsedJson(await response.text().catch(() => ''));
+}
+export function parsedJson(text: string): Record<string, unknown> {
   try {
-    const body: unknown = await response.json();
+    const body: unknown = JSON.parse(text);
     return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
   } catch {
     return {};

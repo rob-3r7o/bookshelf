@@ -3,6 +3,7 @@
 import type { AsyncDb } from '../../../core/helpers/backup/backup-general';
 import type { SqlStatement, SqlValue } from '../../../database/sql-db';
 import { DEFAULT_COVER_GENERATION } from '../../../resources/cover-store';
+import type { SyncMode } from '../sync-state';
 import type { CoverHere, Flaw, NoteKind } from './covers-table';
 
 export interface CoversState {
@@ -24,6 +25,67 @@ export interface CoversState {
   /** The press of "Delete the covers online" whose answer never came. */
   readonly clearing: { readonly id: string; readonly epoch: number } | null;
 }
+
+/**
+ * What was looked at, when a round began or something was shown to the reader. Whatever follows from it
+ * counts only while all of this is as it was (`isStill`): another account, another library, or covers
+ * online that somebody has deleted since can look the same otherwise, down to the numbers.
+ */
+export interface Identity {
+  readonly account: string;
+  readonly link: string;
+  /** Of the row of syncing: grows with whatever an exchange or a restore writes. */
+  readonly syncRev: number;
+  /** Of the library online: grows when another one takes its place. */
+  readonly generation: number;
+  /** Of the pictures here: another one after a restore. */
+  readonly pictures: string;
+  /** Of the covers online. Null: this device has not heard of it yet. */
+  readonly epoch: number | null;
+  /** `CoversState.rev`; 0: never switched on. */
+  readonly switchRev: number;
+}
+
+/** What is there now: read from small columns only, never the copies of the library. */
+export interface Now {
+  readonly identity: Identity;
+  readonly mode: SyncMode;
+  readonly device: string | null;
+  readonly state: CoversState | null;
+}
+
+/** Null: this library is not synced. The caller holds the library lock. */
+export async function readNow(db: Pick<AsyncDb, 'select'>): Promise<Now | null> {
+  const row = (
+    await db.select('SELECT link, account, rev, state, device, generation FROM web_sync')
+  )[0];
+  if (!row) return null;
+  const state = await readCoversState(db);
+  return {
+    identity: {
+      account: String(row.account),
+      link: String(row.link),
+      syncRev: Number(row.rev),
+      generation: Number(row.generation),
+      pictures: await generationOf(db),
+      epoch: state?.epoch ?? null,
+      switchRev: state?.rev ?? 0,
+    },
+    mode: row.state as SyncMode,
+    device: typeof row.device === 'string' ? row.device : null,
+    state,
+  };
+}
+
+/** The one place where that is compared. The epoch the server compares too, with what a request names. */
+export const isStill = (then: Identity, now: Identity | undefined): boolean =>
+  now?.account === then.account &&
+  now.link === then.link &&
+  now.syncRev === then.syncRev &&
+  now.generation === then.generation &&
+  now.pictures === then.pictures &&
+  (now.epoch === null || now.epoch === then.epoch) &&
+  now.switchRev === then.switchRev;
 
 export async function readCoversState(db: Pick<AsyncDb, 'select'>): Promise<CoversState | null> {
   const row = (await db.select('SELECT * FROM web_covers_state'))[0];
@@ -67,16 +129,34 @@ export const settledStatement = (coversRev: number, settled: number): SqlStateme
   sql: 'UPDATE web_covers_state SET covers_rev = ?, settled = ?',
   bind: [coversRev, settled],
 });
-/** Something is to be gone through again. */
-export const unsettledStatement: SqlStatement = {
-  sql: 'UPDATE web_covers_state SET settled = -1',
+/** The reader has said something that gives a round something to do, also one that is running. */
+export const changedStatement: SqlStatement = {
+  sql: 'UPDATE web_covers_state SET changes = changes + 1',
 };
 /** The covers online are others than those that these were agreed with. */
-export const forgetAgreedStatement: SqlStatement = {
+const forgetAgreedStatement: SqlStatement = {
   sql:
     'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, sent_token = NULL, ' +
-    'sent_digest = NULL, note = NULL, note_token = NULL, note_rev = NULL',
+    'sent_digest = NULL, sent_from = NULL, sent_to = NULL, note = NULL, note_token = NULL, note_rev = NULL',
 };
+
+/**
+ * The covers online were deleted: nothing goes there before the reader says yes again, and nothing that
+ * was agreed about them counts any more. Does nothing when that is known. The caller holds the lock.
+ */
+export const newEpochStatements = (state: CoversState, epoch: number): SqlStatement[] =>
+  epoch <= state.epoch
+    ? []
+    : [
+        writeCoversStateStatement({
+          ...state,
+          epoch,
+          isOn: false,
+          offWhy: state.isOn ? 'deleted' : state.offWhy,
+          clearing: null,
+        }),
+        forgetAgreedStatement,
+      ];
 
 /**
  * Whether there may be something to do. `online`: what the server said last; this device may have sent
@@ -129,7 +209,15 @@ export async function readCoversHere(
           ? { digest, size: Number(row.own_size), flaw: text(row.own_flaw) as Flaw | null }
           : null,
       agreed: agreed === null ? null : { token: agreed, rev: Number(row.agreed_rev) },
-      sent: sent === null ? null : { token: sent, digest: String(row.sent_digest) },
+      sent:
+        sent === null
+          ? null
+          : {
+              token: sent,
+              digest: String(row.sent_digest),
+              from: Number(row.sent_from),
+              to: Number(row.sent_to),
+            },
       removed: row.removed === 1,
       chosen: token !== null && row.chosen === token,
       note:
@@ -159,19 +247,31 @@ export const ownStatement = (id: number, token: string, own: NonNullable<CoverHe
     own_size: own.size,
     own_flaw: own.flaw,
   });
-/** Nothing is left open: what was sent has arrived or was not taken. */
+const NOT_SENT = { sent_token: null, sent_digest: null, sent_from: null, sent_to: null };
+/** The same picture is here and online: nothing is left open. */
 export const agreedStatement = (id: number, token: string, rev: number) =>
   coverStatement(id, {
-    agreed_token: token,
-    agreed_rev: rev,
-    sent_token: null,
-    sent_digest: null,
-    note: null,
-    note_token: null,
-    note_rev: null,
+    ...{ agreed_token: token, agreed_rev: rev, note: null, note_token: null, note_rev: null },
+    ...NOT_SENT,
   });
-export const sentStatement = (id: number, sent: { token: string; digest: string } | null) =>
-  coverStatement(id, { sent_token: sent?.token ?? null, sent_digest: sent?.digest ?? null });
+/** What was sent did arrive. When another picture lies here by now, what was said of that one stays. */
+export const arrivedStatement = ({ id, token, sent }: CoverHere, rev: number) =>
+  sent!.token === token
+    ? agreedStatement(id, token, rev)
+    : coverStatement(id, { agreed_token: sent!.token, agreed_rev: rev, ...NOT_SENT });
+/** Null: it did not arrive, and never will. */
+export const sentStatement = (id: number, sent: CoverHere['sent']) =>
+  coverStatement(
+    id,
+    sent
+      ? {
+          sent_token: sent.token,
+          sent_digest: sent.digest,
+          sent_from: sent.from,
+          sent_to: sent.to,
+        }
+      : NOT_SENT,
+  );
 /** `token` null: there is no picture here. `rev` 0: none online. */
 export const noteStatement = (id: number, kind: NoteKind, token: string | null, rev: number) =>
   coverStatement(id, { note: kind, note_token: token ?? '', note_rev: rev });

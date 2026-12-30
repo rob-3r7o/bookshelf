@@ -2,27 +2,37 @@
 // exchange of the books that ended well, and a while after a cover changed here; one round at a time
 // over all tabs. Loaded only for who has switched it on, or looks at the switch. No Dart counterpart.
 import { createStore, type StoreApi } from 'zustand/vanilla';
-import { withLibraryLock, type Library } from '../../../core/helpers/backup/backup-general';
+import {
+  withLibraryLock,
+  withPageLock,
+  type Library,
+} from '../../../core/helpers/backup/backup-general';
 import { ACCOUNT_KEY, readKept, watchAccount } from '../../account/account-device';
 import type { LibraryJobState } from '../../library-job-store';
 import { isEditing, watchEditors } from '../../open-editors';
 import { readAutoSync, watchAutoSync } from '../auto-pref';
 import { browserPage, type AutoSyncPage } from '../auto-sync';
-import { readHead } from '../sync-api';
-import { readSyncState } from '../sync-state';
+import { readHead, type HeadCovers } from '../sync-api';
 import { whileNothingSyncs, type SyncStoreState } from '../sync-store';
 import { checkPicture } from './check-picture';
 import { fetchCovers, type CoversRefusal } from './covers-api';
 import { CoversLimits, midnightAfter, type CoversFound } from './covers-limits';
 import { coversRound, type CheckPicture, type RoundEnd } from './covers-round';
-import { fileOf, isUnsettled, readCoversHere, readCoversState } from './covers-state';
+import {
+  fileOf,
+  isStill,
+  isUnsettled,
+  readCoversHere,
+  readNow,
+  type Identity,
+} from './covers-state';
 import {
   answerPairs,
+  learnEpoch,
   deleteCoversOnline,
   switchCoversOff,
   switchCoversOn,
   type CoverPair,
-  type CoversConsent,
   type PairAnswer,
 } from './covers-switch';
 import type { NoteKind } from './covers-table';
@@ -34,12 +44,18 @@ export interface CoverException {
   readonly why: Exclude<NoteKind, 'question' | 'use-online' | 'use-mine'>;
 }
 
-export interface CoversStatus extends CoversConsent {
+export interface CoversStatus {
+  /** What all of this is about: for `switchOn` and `deleteOnline`. */
+  shown: Identity;
   isOn: boolean;
   /** The covers online were deleted, and that switched it off. */
   isDeleted: boolean;
-  /** Nothing more before midnight (UTC): all that the server allows in a day, or that goes by itself. */
-  hadEnough: 'server' | 'device' | null;
+  /**
+   * Nothing more until then (ms, midnight UTC). `server`: enough for the account today. `device`: what
+   * moves by itself in a day has moved. `space`: too little room on this device. "Get all" goes past
+   * the last two.
+   */
+  hadEnough: { whose: 'server' | 'device' | 'space'; until: number } | null;
   /** Books with a cover here, and of these how many are online just so. */
   covers: number;
   online: number;
@@ -67,19 +83,25 @@ export interface CoversStoreState {
   running: 'round' | 'switch' | 'delete' | null;
   /** The reader has asked for all covers now. */
   wantsAll: boolean;
+  /** There is something to do, also what the reader has asked for, and it begins when that is over. */
+  waits: 'offline' | 'elsewhere' | null;
   /** Still to move, and what is used online, as the last round found; null: there was none yet. */
   found: CoversFound | null;
   /** How the last thing ended. `enough` and `no-space` are worth a word also when it ran by itself. */
   end: CoversEnd | null;
   readonly refresh: () => Promise<void>;
-  /** `consent`: what the text beside the switch was about. Then a round begins. */
-  readonly switchOn: (consent: CoversConsent) => Promise<CoversEnd>;
+  /**
+   * `shown`: that of the `status` which the text beside the switch was about. Then a round begins.
+   * `outdated`: it is not that any more, or the epoch was not known yet; `status` is new by now, and the
+   * reader is asked anew. The same for `deleteOnline`.
+   */
+  readonly switchOn: (shown: Identity) => Promise<CoversEnd>;
   readonly switchOff: () => Promise<void>;
   /** Past what moves by itself in a day, not past what the server allows. Resolves when it has ended. */
   readonly getAll: () => Promise<CoversEnd | null>;
   /** For exactly these pairs. How many it counted for: the others have changed and are asked anew. */
   readonly answer: (pairs: readonly CoverPair[], answer: PairAnswer) => Promise<number>;
-  readonly deleteOnline: (consent: CoversConsent) => Promise<CoversEnd>;
+  readonly deleteOnline: (shown: Identity) => Promise<CoversEnd>;
   /** All pictures of here together (bytes): so much is sent at most. */
   readonly sizeHere: () => Promise<number>;
   /**
@@ -96,6 +118,7 @@ const MINUTE = 60_000;
 const AFTER_CHANGE = MINUTE;
 /** While the reader waits, devices that get in each other's way try again sooner. */
 const AGAIN_FOR_READER = [5_000, 30_000, 2 * MINUTE] as const;
+const MOVES = 3;
 export const COVERS_LOCK_NAME = 'bookshelf:covers';
 
 /** One round at a time over all tabs; without Web Locks (Node tests) the store itself is enough. */
@@ -108,12 +131,22 @@ function holdingCoversLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> 
     : work();
 }
 
+/** Not for the work itself: nobody is kept waiting by who only waits. */
+const coversLockIsFree = () =>
+  withPageLock(COVERS_LOCK_NAME, 'shared', () => Promise.resolve()) ?? Promise.resolve();
+
 export interface CoversStoreOptions {
   lib: Library;
   sync: StoreApi<SyncStoreState>;
   jobs: Pick<StoreApi<LibraryJobState>, 'getState' | 'subscribe'>;
   page?: AutoSyncPage;
   check?: CheckPicture;
+  roomHere?: () => Promise<number | null>;
+}
+
+async function roomInBrowser(): Promise<number | null> {
+  const room = await navigator.storage?.estimate?.().catch(() => undefined);
+  return room?.quota === undefined || room.usage === undefined ? null : room.quota - room.usage;
 }
 
 export function createCoversStore({
@@ -122,6 +155,7 @@ export function createCoversStore({
   jobs,
   page = browserPage,
   check = checkPicture,
+  roomHere = roomInBrowser,
 }: CoversStoreOptions): { store: StoreApi<CoversStoreState>; stop: () => void } {
   const now = () => lib.now?.() ?? Date.now();
   let current: { controller: AbortController; isRound: boolean; done: Promise<unknown> } | null =
@@ -134,6 +168,12 @@ export function createCoversStore({
   /** Nothing more before there is a new reason. */
   let rests = false;
   let fails = 0;
+  /** Rounds in a row that something here has overtaken. */
+  let moves = 0;
+  /** Another tab is at it. */
+  let isElsewhere = false;
+  let heard: { link: string; epoch: number } | null = null;
+  const limits = new CoversLimits(now);
   let retryAt = 0;
   let stopped = false;
   let reading = 0;
@@ -144,39 +184,37 @@ export function createCoversStore({
     async function readStatus(): Promise<CoversStatus | null> {
       return withLibraryLock(
         async () => {
-          const synced = await readSyncState(lib.db);
+          const synced = await readNow(lib.db);
           if (!synced) return null;
-          const { link, account } = synced;
-          const state = await readCoversState(lib.db);
-          const isMine = state?.link === link && state.account === account;
-          const status = { link, account, isOn: isMine && state.isOn };
-          const limits = new CoversLimits(account, now);
-          const hadEnough = limits.isStopped ? 'server' : limits.isResting ? 'device' : null;
-          const isDeleted = isMine && !state.isOn && state.offWhy === 'deleted';
+          const { state, identity } = synced;
+          const { account, link } = identity;
+          const epoch = identity.epoch ?? (heard?.link === link ? heard.epoch : null);
+          const shown = { ...identity, epoch };
+          const whose = limits.isStopped(account) ? 'server' : limits.rested;
           const here = await readCoversHere(lib.db);
           const pairsOf = (kind: NoteKind) =>
             here.flatMap(({ id, uuid, title, token, note }) =>
-              isMine && token !== null && note?.kind === kind
-                ? [{ id, uuid, title, token, rev: note.rev, epoch: state.epoch }]
+              state?.isOn && token !== null && note?.kind === kind
+                ? [{ id, uuid, title, token, rev: note.rev, shown }]
                 : [],
             );
           return {
-            ...status,
-            isDeleted,
-            hadEnough,
+            shown,
+            isOn: state?.isOn ?? false,
+            isDeleted: state !== null && !state.isOn && state.offWhy === 'deleted',
+            hadEnough: whose && { whose, until: midnightAfter(now()) },
             covers: here.filter(({ token }) => token !== null).length,
             online: here.filter(({ token, agreed }) => token !== null && agreed?.token === token)
               .length,
             pairs: pairsOf('question'),
             left: pairsOf('left'),
-            exceptions: here.flatMap(({ id, title, note }) =>
-              note === null ||
-              note.kind === 'question' ||
-              note.kind === 'use-online' ||
-              note.kind === 'use-mine'
-                ? []
-                : [{ id, title, why: note.kind }],
-            ),
+            exceptions: here.flatMap(({ id, title, note }) => {
+              if (!note || note.kind === 'question' || note.kind === 'use-online') return [];
+              if (note.kind !== 'use-mine') return [{ id, title, why: note.kind }];
+              // Answered, and a whole round could not do it.
+              const isBlocked = state && !isUnsettled(state);
+              return isBlocked ? [{ id, title, why: 'full' as const }] : [];
+            }),
           };
         },
         { mode: 'shared' },
@@ -187,11 +225,28 @@ export function createCoversStore({
       try {
         const status = await readStatus();
         if (mine !== reading) return;
-        const kept = status && new CoversLimits(status.account, now).found;
-        set({ status, found: status && (kept ?? get().found) });
+        set({ status, found: status && (limits.found(status.shown.account) ?? get().found) });
       } catch (error) {
         console.warn('Covers online: the state was not read', error);
       }
+    }
+    /** What the server has said of the covers of this start of syncing. */
+    async function hear(of: Pick<Identity, 'link' | 'account'>, covers: HeadCovers) {
+      heard = { link: of.link, epoch: covers.epoch };
+      set({ possible: covers.possible });
+      await learnEpoch(lib, of, covers.epoch);
+    }
+    /** Asks it; null: it does not say. */
+    async function ask(shown: Identity, signal: AbortSignal) {
+      const synced = await withLibraryLock(() => readNow(lib.db), { mode: 'shared' });
+      if (readKept()?.accountId !== shown.account || synced?.identity.link !== shown.link)
+        return { kind: 'outdated' } as const;
+      if (synced.device === null) return { kind: 'outdated' } as const;
+      const head = await readHead({ accountId: shown.account, device: synced.device, signal });
+      if (head.kind !== 'ok') return head;
+      if (head.covers) await hear(shown, head.covers);
+      else set({ possible: false });
+      return { kind: 'ok', covers: head.covers } as const;
     }
 
     /** One thing at a time; whatever the reader presses ends a round first, which goes on later. */
@@ -237,57 +292,82 @@ export function createCoversStore({
       await refresh();
       if (current === mine) {
         current = null;
-        set({ running: null, end: end.kind === 'stopped' ? null : end });
+        const isOver = end.kind !== 'stopped' && end.kind !== 'moved';
+        set({ running: null, end: isOver ? end : null });
         // After a round `look` does it, which knows how to go on.
         if (what !== 'round') evaluate();
       }
       return end;
     }
 
-    async function round(isAll: boolean, limits: CoversLimits, accountId: string) {
-      const end = await run('round', async (signal) => {
-        const end = await holdingCoversLock(() =>
-          coversRound(lib, {
-            accountId,
-            signal,
-            check,
-            holding: whileNothingSyncs,
-            ...(!isAll && {
-              bytesLeft: () => limits.bytesLeft,
-              takeBytes: (bytes: number) => limits.takeBytes(bytes),
-            }),
-            onFound(found) {
-              limits.keepFound(found);
-              set({ found });
+    async function round(isAll: boolean, account: string) {
+      const work = (signal: AbortSignal): Promise<RoundEnd> => {
+        // With the lock: no two tabs take the same.
+        if (!isAll && !limits.takeList())
+          return Promise.resolve({ kind: 'enough', whose: 'device' });
+        return coversRound(lib, {
+          accountId: account,
+          signal,
+          check,
+          holding: whileNothingSyncs,
+          roomHere,
+          ...(!isAll && {
+            allowance: {
+              left: () => limits.bytesLeft,
+              take: (bytes: number) => limits.takeBytes(bytes),
+              charge: (bytes: number) => limits.chargeBytes(bytes),
             },
           }),
-        );
+          onFound(found) {
+            limits.keepFound(account, found);
+            set({ found });
+          },
+        });
+      };
+      const end = await run('round', async (signal) => {
+        const end = await holdingCoversLock(() => work(signal));
         return end === 'elsewhere' ? { kind: 'elsewhere' } : end;
       });
+      if (end.kind !== 'moved') moves = 0;
       switch (end.kind) {
         case 'stopped': // It goes on when what is in the way is over.
-          return end;
+          return;
+        case 'elsewhere':
+          // That tab can be closed before it has done all.
+          isElsewhere = true;
+          void coversLockIsFree().then(() => {
+            isElsewhere = false;
+            evaluate();
+          });
+          return;
         case 'done':
           fails = 0;
-          limits.endWaiting();
+          limits.endWaiting(account);
           break;
         case 'enough':
-          if (end.whose === 'server') limits.stopForToday();
-          else limits.restForToday();
+          if (end.whose === 'server') limits.stopForToday(account);
+          else limits.restForToday('device');
           void refresh();
           break;
+        case 'no-space':
+          limits.restForToday('space');
+          void refresh();
+          break;
+        case 'moved':
         case 'again':
         case 'unavailable':
+          // An exchange of the books came between: at once, but not for ever.
+          if (end.kind === 'moved' && ++moves <= MOVES) return;
           if (isAll && fails < AGAIN_FOR_READER.length) {
             retryAt = now() + AGAIN_FOR_READER[fails++]!;
-            return end;
+            return;
           }
-          limits.wait();
+          limits.wait(account);
           // It was begun, and so it goes on.
-          if (end.kind === 'again' && !isAll) return end;
+          if (end.kind !== 'unavailable' && !isAll) return;
           break;
         case 'off':
-          limits.keepFound(null);
+          limits.keepFound(account, null);
           set({ found: null });
           rests = true;
           break;
@@ -296,7 +376,6 @@ export function createCoversStore({
       }
       isAsked = false;
       if (isAll) finishAll(end);
-      return end;
     }
 
     /** Runs a round, sets the timer, or waits for whatever is in the way: all of that calls this again. */
@@ -309,35 +388,41 @@ export function createCoversStore({
     let looking = 0;
     async function look() {
       const mine = ++looking;
-      const [synced, state] = [await readSyncState(lib.db), await readCoversState(lib.db)];
+      const synced = await withLibraryLock(() => readNow(lib.db), { mode: 'shared' });
       if (mine !== looking || stopped || current) return;
       const { wantsAll } = get();
-      const isOn = state?.isOn && state.link === synced?.link && synced.state === 'ok';
-      if (!isOn || readKept()?.accountId !== synced.account) {
+      const state = synced?.state;
+      const waitFor = (waits: CoversStoreState['waits']) => {
+        if (get().waits !== waits) set({ waits });
+      };
+      waitFor(null);
+      const account = synced?.identity.account;
+      if (!state?.isOn || synced?.mode !== 'ok' || !account || readKept()?.accountId !== account) {
         if (wantsAll) finishAll({ kind: 'off' });
         return;
       }
       const { covers, running } = sync.getState();
-      if (jobs.getState().job !== null || running !== null || isEditing() || !page.isOnline())
-        return;
+      if (jobs.getState().job !== null || running !== null || isEditing()) return;
       if (!wantsAll) {
         const auto = readAutoSync();
-        const isAuto = auto?.link === synced.link && !auto.off && !auto.attention;
+        const isAuto = auto?.link === state.link && !auto.off && !auto.attention;
         if (rests || !page.isVisible() || !(isAsked || isAuto)) return;
         if (!isUnsettled(state, covers ?? undefined)) {
           isAsked = false;
           return;
         }
       }
-      const limits = new CoversLimits(synced.account, now);
+      if (!page.isOnline()) return waitFor('offline');
+      if (isElsewhere) return waitFor('elsewhere');
       const at = now();
+      const hasEnough = limits.isStopped(account) || limits.rested || limits.bytesLeft === 0;
       const due = wantsAll
         ? fails > 0
           ? retryAt
           : at
         : Math.max(
-            limits.isStopped || limits.isResting || limits.bytesLeft === 0 ? midnightAfter(at) : at,
-            limits.next,
+            hasEnough ? midnightAfter(at) : at,
+            limits.next(account),
             changedAt !== null && !isAsked ? Math.min(changedAt, at) + AFTER_CHANGE : at,
           );
       if (due > at) {
@@ -345,14 +430,9 @@ export function createCoversStore({
         return;
       }
       changedAt = null;
-      if (wantsAll && limits.isStopped) return finishAll({ kind: 'enough', whose: 'server' });
-      if (!wantsAll && !limits.takeList()) {
-        // Set here, not by another look: a browser that keeps nothing would look for ever.
-        limits.restForToday();
-        cancelTimer = page.later(midnightAfter(at) - at, evaluate);
-        return;
-      }
-      await round(wantsAll, limits, synced.account);
+      if (wantsAll && limits.isStopped(account))
+        return finishAll({ kind: 'enough', whose: 'server' });
+      await round(wantsAll, account);
       evaluate();
     }
     const waiting: ((end: CoversEnd | null) => void)[] = [];
@@ -366,9 +446,11 @@ export function createCoversStore({
         if (next.covers !== before.covers) {
           set({ possible: next.covers?.possible });
           // An exchange has ended well (`same` is also read from the storage): now the covers.
-          if (next.covers) {
+          if (next.covers && next.synced) {
             isAsked = true;
             rests = false;
+            void hear(next.synced, next.covers).then(refresh).then(evaluate);
+            return;
           }
         }
         if (
@@ -412,31 +494,25 @@ export function createCoversStore({
       finishAll(null);
     };
 
-    /** Whose it is and what for, as long as that is still what the reader was shown. */
-    const accountOf = ({ account }: CoversConsent) =>
-      readKept()?.accountId === account ? account : null;
+    const isSignedIn = ({ account }: Identity) => readKept()?.accountId === account;
 
     return {
       status: undefined,
       possible: sync.getState().covers?.possible,
       running: null,
       wantsAll: false,
+      waits: null,
       found: null,
       end: null,
       refresh,
 
-      switchOn: (consent) =>
+      switchOn: (shown) =>
         run('switch', async (signal) => {
-          const synced = await readSyncState(lib.db);
-          const accountId = accountOf(consent);
-          if (accountId === null || synced?.link !== consent.link || synced.device === null)
-            return { kind: 'outdated' };
-          const head = await readHead({ accountId, device: synced.device, signal });
+          const head = await ask(shown, signal);
           if (head.kind !== 'ok') return head;
-          set({ possible: head.covers?.possible ?? false });
           if (!head.covers?.possible) return { kind: 'not-possible' };
           if (signal.aborted) return { kind: 'stopped' };
-          if (!(await switchCoversOn(lib, consent, head.covers.epoch))) return { kind: 'outdated' };
+          if (!(await switchCoversOn(lib, shown, head.covers.epoch))) return { kind: 'outdated' };
           isAsked = true;
           rests = false;
           return { kind: 'done' };
@@ -462,9 +538,9 @@ export function createCoversStore({
       },
 
       async answer(pairs, answer) {
-        const { status } = get();
-        if (!status || accountOf(status) === null) return 0;
-        const counted = await answerPairs(lib, status, pairs, answer);
+        const counted = pairs.every(({ shown }) => isSignedIn(shown))
+          ? await answerPairs(lib, pairs, answer)
+          : 0;
         await refresh();
         isAsked = true;
         rests = false;
@@ -472,13 +548,17 @@ export function createCoversStore({
         return counted;
       },
 
-      deleteOnline(consent) {
+      deleteOnline(shown) {
         finishAll(null);
         return run('delete', async (signal) => {
-          if (accountOf(consent) === null) return { kind: 'outdated' };
-          const end = await deleteCoversOnline(lib, consent, signal);
+          if (!isSignedIn(shown)) return { kind: 'outdated' };
+          if (shown.epoch === null) {
+            const head = await ask(shown, signal);
+            return head.kind === 'ok' ? { kind: 'outdated' } : head;
+          }
+          const end = await deleteCoversOnline(lib, shown, signal);
           if (end.kind === 'done') {
-            new CoversLimits(consent.account, now).keepFound(null);
+            limits.keepFound(shown.account, null);
             set({ found: null });
           }
           return end;
@@ -497,26 +577,35 @@ export function createCoversStore({
       },
 
       async pictures(pairs) {
-        const synced = await readSyncState(lib.db);
-        const epoch = pairs[0]?.epoch;
-        if (!synced?.device || epoch === undefined || accountOf(synced) === null) return null;
-        const caller = { accountId: synced.account, device: synced.device };
-        const answer = await fetchCovers(
-          caller,
-          epoch,
-          pairs.map(({ uuid }) => uuid),
-        );
+        /** Null: it is not what these were about any more. */
+        const looking = <T>(work: (device: string) => Promise<T>) =>
+          withLibraryLock(
+            async () => {
+              const synced = await readNow(lib.db);
+              const isMeant = pairs.every(
+                ({ shown }) => isStill(shown, synced?.identity) && isSignedIn(shown),
+              );
+              return isMeant && synced?.device ? work(synced.device) : null;
+            },
+            { mode: 'shared' },
+          );
+        const device = await looking((name) => Promise.resolve(name));
+        const { account: accountId, epoch } = pairs[0]?.shown ?? { account: '', epoch: null };
+        if (device === null || epoch === null) return null;
+        const uuids = pairs.map(({ uuid }) => uuid);
+        const answer = await fetchCovers({ accountId, device }, epoch, uuids);
         if (answer.kind !== 'ok') return null;
         const online = new Map(answer.covers.map((cover) => [cover.uuid, cover]));
         const both = new Map<number, { mine: Uint8Array | null; online: Uint8Array | null }>();
         for (const { id, uuid, token, rev } of pairs) {
           const { generation, file } = fileOf(token);
-          const mine = await withLibraryLock(() => lib.covers.readFile(generation, file), {
-            mode: 'shared',
-          });
+          const mine = await looking(async () => ({
+            bytes: await lib.covers.readFile(generation, file),
+          }));
+          if (!mine) return null;
           // Another one than was compared would be answered for this one.
           const cover = online.get(uuid);
-          both.set(id, { mine, online: cover?.rev === rev ? cover.bytes : null });
+          both.set(id, { mine: mine.bytes, online: cover?.rev === rev ? cover.bytes : null });
         }
         return both;
       },

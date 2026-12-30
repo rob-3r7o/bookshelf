@@ -183,8 +183,8 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'agreed_token TEXT, agreed_rev INTEGER, ' +
         // Of the picture here, so that it is read only once.
         'own_token TEXT, own_digest TEXT, own_size INTEGER, own_flaw TEXT, ' +
-        // Sent, and its answer not known.
-        'sent_token TEXT, sent_digest TEXT, ' +
+        // Sent, and its answer not known: if it arrived, its rev online is above `from`, up to `to`.
+        'sent_token TEXT, sent_digest TEXT, sent_from INTEGER, sent_to INTEGER, ' +
         // The reader took it away in the form, or chose the one with this token there.
         'removed INTEGER NOT NULL DEFAULT 0, chosen TEXT, ' +
         // The same, until the books were synced: like an edited text it keeps a book that was deleted
@@ -201,6 +201,10 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT)',
     );
     const changed = 'UPDATE web_covers_state SET changes = changes + 1;';
+    // All that comes from the account. What the reader said of the cover here stays.
+    const forget =
+      'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, sent_token = NULL, ' +
+      'sent_digest = NULL, sent_from = NULL, sent_to = NULL, note = NULL, note_token = NULL, note_rev = NULL';
     const pictureIsHere = 'UPDATE web_cover_sync SET removed = 0 WHERE book_id = NEW.book_id;';
     for (const [name, when, body] of [
       [
@@ -209,14 +213,21 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'DELETE FROM web_cover_sync WHERE book_id = OLD.id;',
       ],
       ['web_cover_sync_book_insert', 'AFTER INSERT ON booksTable', changed],
-      // It is another book for the server now; what the reader said of the cover here stays.
+      // It is another book for the server now.
       [
         'web_cover_sync_book_uuid',
         'AFTER UPDATE OF uuid ON booksTable WHEN OLD.uuid IS NOT NEW.uuid',
-        'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, sent_token = NULL, ' +
-          'sent_digest = NULL, note = NULL, note_token = NULL, note_rev = NULL WHERE book_id = NEW.id; ' +
-          changed,
+        `${forget} WHERE book_id = NEW.id; ${changed}`,
       ],
+      // Another start of syncing, or another account, whoever writes it: nothing that was agreed, asked
+      // or allowed before counts for it. (It is written with INSERT OR REPLACE.)
+      [
+        'web_covers_link',
+        'BEFORE INSERT ON web_sync WHEN NOT EXISTS ' +
+          '(SELECT 1 FROM web_sync WHERE link = NEW.link AND account = NEW.account)',
+        `DELETE FROM web_covers_state; ${forget};`,
+      ],
+      ['web_covers_unlink', 'AFTER DELETE ON web_sync', `DELETE FROM web_covers_state; ${forget};`],
       ['web_cover_sync_insert', 'AFTER INSERT ON web_covers', pictureIsHere + changed],
       ['web_cover_sync_update', 'AFTER UPDATE OF file ON web_covers', pictureIsHere + changed],
       ['web_cover_sync_delete', 'AFTER DELETE ON web_covers', changed],
@@ -277,7 +288,10 @@ const contentUpdateTriggerSql = (db: SqlDb): string =>
 const COPY_BUMP =
   "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'copy_revision'; END";
 
-/** The same without the cover, which is not in the copy online (migration 11). */
+/**
+ * The same without the cover, which is not in the copy online (migration 11). For the covers that the
+ * app finds: one chosen in the form is an edit of the book, with a new `date_modified`.
+ */
 const copyUpdateTriggerSql = (db: SqlDb): string =>
   `CREATE TRIGGER web_copy_book_update AFTER UPDATE OF ${columnsExceptBlurHash(db)
     .filter((c) => c !== 'has_cover')

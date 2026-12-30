@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { COVER_ROW_BYTES, MAX_COVERS, MAX_COVERS_BYTES } from '../../../../server/sync-protocol';
 import {
   decide,
-  roomWith,
+  isRoomFor,
+  roomFor,
   type CoverHere,
   type NoteKind,
 } from '../../../../src/logic/sync/covers/covers-table';
@@ -97,20 +98,26 @@ describe('the answers count for exactly the pair that was shown', () => {
 });
 
 test('an answer that got lost: what was sent has arrived, and the reader has gone on from it', () => {
-  const sent = { token: 'g0/before', digest: 'B' };
+  const sent = { token: 'g0/before', digest: 'B', from: 2, to: 3 };
   const here = { ...agreed(1, 'g0/first'), sent };
   expect(decide({ ...here, chosen: true }, online('B', 3))).toEqual({ do: 'send', replaces: 3 });
   expect(decide(here, online('B', 3))).toEqual({ do: 'leave', why: 'question' });
   // It did not arrive, or something else came after it.
   expect(decide({ ...here, chosen: true }, online('C', 4)).do).toBe('leave');
+  // The same picture, but with a rev that this sending cannot have given it.
+  for (const rev of [2, 4])
+    expect(decide({ ...here, chosen: true }, online('B', rev)).do).toBe('leave');
 });
 
-test('room: a picture that is replaced gives its own back', () => {
-  const room = { bytes: MAX_COVERS_BYTES - COVER_ROW_BYTES - 10, count: 1 };
-  expect(roomWith(room, 10, undefined)).toEqual({ bytes: MAX_COVERS_BYTES, count: 2 });
-  expect(roomWith(room, 11, undefined)).toBeNull();
-  expect(roomWith({ bytes: 0, count: MAX_COVERS }, 1, undefined)).toBeNull();
+test('room: a smaller one needs none, and what it frees is not reckoned here', () => {
+  const more = roomFor(10, undefined);
+  expect(more).toEqual({ bytes: COVER_ROW_BYTES + 10, count: 1 });
+  const used = { bytes: MAX_COVERS_BYTES - COVER_ROW_BYTES - 10, count: MAX_COVERS - 1 };
+  expect(isRoomFor(used, more)).toBe(true);
+  expect(isRoomFor(used, roomFor(11, undefined))).toBe(false);
+  expect(isRoomFor({ bytes: 0, count: MAX_COVERS }, more)).toBe(false);
   const full = { bytes: MAX_COVERS_BYTES, count: MAX_COVERS };
-  expect(roomWith(full, 10, online('A', 1))).toEqual(full);
-  expect(roomWith(full, 11, online('A', 1))).toBeNull();
+  expect(roomFor(5, online('A', 1))).toEqual({ bytes: 0, count: 0 });
+  expect(isRoomFor(full, roomFor(10, online('A', 1)))).toBe(true);
+  expect(isRoomFor(full, roomFor(11, online('A', 1)))).toBe(false);
 });

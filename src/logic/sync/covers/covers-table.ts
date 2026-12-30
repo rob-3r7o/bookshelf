@@ -26,8 +26,8 @@ export interface CoverHere {
   readonly own: { digest: string; size: number; flaw: Flaw | null } | null;
   /** This picture was the same as the one with this rev online. */
   readonly agreed: { token: string; rev: number } | null;
-  /** Sent, and its answer never came. */
-  readonly sent: { token: string; digest: string } | null;
+  /** Sent, and its answer never came. Had it arrived, its rev would be above `from`, up to `to`. */
+  readonly sent: { token: string; digest: string; from: number; to: number } | null;
   /** The reader took the cover away in the form. */
   readonly removed: boolean;
   /** The reader chose exactly this picture in the form. */
@@ -53,7 +53,10 @@ const NOTHING = { do: 'nothing' } as const;
 
 /** What was sent did arrive, though nobody said so: that much both sides have had. */
 export const hasArrived = ({ sent }: CoverHere, online: Online | undefined): boolean =>
-  sent !== null && sent.digest === online?.digest;
+  sent !== null &&
+  online?.digest === sent.digest &&
+  online.rev > sent.from &&
+  online.rev <= sent.to;
 
 export function decide(here: CoverHere, online: Online | undefined): Decision {
   const { token, own, removed, chosen } = here;
@@ -81,15 +84,13 @@ export function decide(here: CoverHere, online: Online | undefined): Decision {
   return { do: 'leave', why: note === 'left' ? 'left' : 'question' };
 }
 
-/** What is used once a picture of `size` is there too; null: it does not go in. */
-export function roomWith(
-  { bytes, count }: CoversRoom,
-  size: number,
-  replaced: Online | undefined,
-): CoversRoom | null {
-  const next = {
-    bytes: bytes + size + COVER_ROW_BYTES - (replaced ? replaced.size + COVER_ROW_BYTES : 0),
-    count: count + (replaced ? 0 : 1),
-  };
-  return next.bytes <= MAX_COVERS_BYTES && next.count <= MAX_COVERS ? next : null;
-}
+/**
+ * What one picture more takes up, by the server's rule: a smaller one in the place of another needs
+ * nothing, and what it frees is there for the next bundle only.
+ */
+export const roomFor = (size: number, replaced: Online | undefined): CoversRoom =>
+  replaced
+    ? { bytes: Math.max(0, size - replaced.size), count: 0 }
+    : { bytes: size + COVER_ROW_BYTES, count: 1 };
+export const isRoomFor = (used: CoversRoom, more: CoversRoom): boolean =>
+  used.bytes + more.bytes <= MAX_COVERS_BYTES && used.count + more.count <= MAX_COVERS;

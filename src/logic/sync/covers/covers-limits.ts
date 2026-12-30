@@ -16,16 +16,19 @@ const AGAIN = [MINUTE, 5 * MINUTE, 15 * MINUTE, 60 * MINUTE] as const;
 const dayOf = (at: number) => Math.floor(at / DAY);
 
 interface Kept {
-  /** What follows is of this account. */
-  account: string;
-  /** What moved by itself on this day (UTC). */
+  /** What moved by itself on this day (UTC), whatever the account: the device pays for all of it. */
   day: number;
   bytes: number;
   lists: number;
+  /** Nothing more on that day by itself: the rest is more than may move, or has no room here. */
+  rested?: 'device' | 'space' | undefined;
+  /** Of the account that was asked last. */
+  of?: KeptOf | undefined;
+}
+interface KeptOf {
+  account: string;
   /** The day on which the server had enough. */
   stopped?: number | undefined;
-  /** The day on which what is left is more than may still move by itself. */
-  rested?: number | undefined;
   /** Nothing before this time (ms); after so many rounds in a row that did not get to an end. */
   next?: number | undefined;
   fails?: number | undefined;
@@ -45,41 +48,23 @@ export class CoversLimits {
   /** Where the browser keeps nothing: by itself nothing moves, and this is known until the app is closed. */
   private unkept: Kept | null = null;
 
-  constructor(
-    private readonly account: string,
-    private readonly now: () => number,
-  ) {}
+  constructor(private readonly now: () => number) {}
 
   private read(): Kept {
     const today = dayOf(this.now());
     const kept = this.unkept ?? (readRecord(COVERS_KEY) as unknown as Kept | null);
-    const isMine = kept?.account === this.account;
-    const isToday = isMine && kept.day === today;
+    return kept?.day === today ? kept : { day: today, bytes: 0, lists: 0, of: kept?.of };
+  }
+  private readOf(account: string): KeptOf {
+    const { of } = this.read();
+    if (of?.account !== account) return { account };
     // Further away than any wait: the clock was wrong then.
-    const next =
-      isMine && kept.next !== undefined && kept.next - this.now() <= DAY ? kept.next : undefined;
-    return {
-      account: this.account,
-      day: today,
-      bytes: isToday ? kept.bytes : 0,
-      lists: isToday ? kept.lists : 0,
-      stopped: isMine && kept.stopped === today ? today : undefined,
-      rested: isToday ? kept.rested : undefined,
-      next,
-      fails: isMine ? kept.fails : undefined,
-      found: isMine ? kept.found : undefined,
-    };
+    const isWrong = of.next !== undefined && of.next - this.now() > DAY;
+    return isWrong ? { ...of, next: undefined } : of;
   }
 
-  get found(): CoversFound | null {
-    return this.read().found ?? null;
-  }
-  /** Null: the covers online are not there any more. */
-  keepFound(found: CoversFound | null): void {
-    this.keep({ ...this.read(), found: found ?? undefined });
-  }
-
-  private keep(kept: Kept): boolean {
+  private keep(change: Partial<Kept>): boolean {
+    const kept = { ...this.read(), ...change };
     try {
       localStorage.setItem(COVERS_KEY, JSON.stringify(kept));
       this.unkept = null;
@@ -89,52 +74,59 @@ export class CoversLimits {
       return false;
     }
   }
+  private keepOf(account: string, change: Partial<KeptOf>) {
+    this.keep({ of: { ...this.readOf(account), ...change } });
+  }
 
   /** The server has said that it is enough for today: nobody asks it any more. */
-  get isStopped(): boolean {
-    return this.read().stopped !== undefined;
-  }
-  stopForToday(): void {
-    this.keep({ ...this.read(), stopped: dayOf(this.now()), next: undefined, fails: undefined });
+  isStopped = (account: string): boolean => this.readOf(account).stopped === dayOf(this.now());
+  stopForToday(account: string): void {
+    this.keepOf(account, { stopped: dayOf(this.now()), next: undefined, fails: undefined });
   }
 
   /** By itself nothing more today; the reader can still ask for it. */
-  get isResting(): boolean {
-    return this.read().rested !== undefined;
+  get rested(): 'device' | 'space' | null {
+    return this.read().rested ?? null;
   }
-  restForToday(): void {
-    this.keep({ ...this.read(), rested: dayOf(this.now()) });
+  restForToday(why: 'device' | 'space'): void {
+    this.keep({ rested: why });
   }
 
   get bytesLeft(): number {
     return Math.max(0, BYTES_BY_ITSELF - this.read().bytes);
   }
-  /** Before they move. False: not by itself. */
+  /** Before they move, with the lock of the round. False: not by itself. */
   takeBytes(bytes: number): boolean {
-    const kept = this.read();
-    return bytes <= this.bytesLeft && this.keep({ ...kept, bytes: kept.bytes + bytes });
+    return bytes <= this.bytesLeft && this.keep({ bytes: this.read().bytes + bytes });
   }
-  /** Before the list is asked for. */
+  /** They have moved, though nobody knew before. */
+  chargeBytes(bytes: number): void {
+    this.keep({ bytes: this.read().bytes + bytes });
+  }
+  /** Before the list is asked for, with the lock of the round. */
   takeList(): boolean {
-    const kept = this.read();
-    return kept.lists < LISTS_BY_ITSELF && this.keep({ ...kept, lists: kept.lists + 1 });
+    const { lists } = this.read();
+    return lists < LISTS_BY_ITSELF && this.keep({ lists: lists + 1 });
   }
 
   /** Not before this time (ms); 0: at once. */
-  get next(): number {
-    return this.read().next ?? 0;
-  }
-  wait(): void {
-    const kept = this.read();
-    const fails = (kept.fails ?? 0) + 1;
+  next = (account: string): number => this.readOf(account).next ?? 0;
+  wait(account: string): void {
+    const fails = (this.readOf(account).fails ?? 0) + 1;
     const next = this.now() + AGAIN[Math.min(fails, AGAIN.length) - 1]!;
-    this.keep({ ...kept, fails, next });
+    this.keepOf(account, { fails, next });
   }
   /** One got to its end. */
-  endWaiting(): void {
-    const kept = this.read();
-    if (kept.fails !== undefined || kept.next !== undefined)
-      this.keep({ ...kept, fails: undefined, next: undefined });
+  endWaiting(account: string): void {
+    const { fails, next } = this.readOf(account);
+    if (fails !== undefined || next !== undefined)
+      this.keepOf(account, { fails: undefined, next: undefined });
+  }
+
+  found = (account: string): CoversFound | null => this.readOf(account).found ?? null;
+  /** Null: the covers online are not there any more. */
+  keepFound(account: string, found: CoversFound | null): void {
+    this.keepOf(account, { found: found ?? undefined });
   }
 }
 /** The next midnight (UTC). */
