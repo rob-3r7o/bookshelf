@@ -81,4 +81,11 @@ export function deferred<T>() {
   return { promise, resolve };
 }
 
+/**
+ * Until `check` holds. The covers' checksums are made on another thread: a busy machine takes its time.
+ * With a made-up clock 1 ms goes by between two looks.
+ */
+export const until = (check: () => void) => vi.waitFor(check, { timeout: 4000, interval: 1 });
+
+/** Time enough for what must not happen, once all else has. For what must happen there is `until`. */
 export const settle = () => new Promise((resolve) => setTimeout(resolve, 10));

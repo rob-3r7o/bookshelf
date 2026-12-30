@@ -556,6 +556,7 @@ describe('a cover that had no connection', () => {
     const { repo, download, id } = await offlineOnce();
     download.mockResolvedValueOnce(OFFLINE);
     reconnect();
+    await vi.waitFor(() => expect(download).toHaveBeenCalledTimes(2));
     await settle();
     reconnect();
     await settle();

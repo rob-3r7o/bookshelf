@@ -16,6 +16,7 @@ import {
   picture,
   settle,
   status,
+  until,
   type Answer,
 } from './helpers';
 
@@ -105,7 +106,7 @@ describe('coverJobFor', () => {
     const net = deps({ [address(1)]: () => a.promise, [address(2)]: () => picture(2) });
     const form = draft();
     const first = form.getState().runCoverJob(coverJobFor(hit(1), net), { userAction: true });
-    await settle();
+    await until(() => expect(net.asked).toHaveLength(1));
     const second = form.getState().runCoverJob(coverJobFor(hit(2), net), { userAction: true });
     expect(await second).toEqual({ kind: 'applied' });
     a.resolve(picture(1));
