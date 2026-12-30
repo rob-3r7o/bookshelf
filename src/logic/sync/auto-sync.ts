@@ -18,6 +18,12 @@ const AFTER_FIRST_CHANGE = 10 * MINUTE;
 /** From one attempt to the next, whatever the reason; the second after one that saved. */
 const BETWEEN = 5 * MINUTE;
 const AFTER_SAVE = 10 * MINUTE;
+/**
+ * When nothing was changed here it only looks for what other devices have sent: each time after twice
+ * the wait, until one of them has, and so often a day (server/sync-protocol.ts says why).
+ */
+const LONGEST_WAIT = 120 * MINUTE;
+export const LOOKS_A_DAY = 10;
 /** After an attempt that did not get through; after the last of them only with a new reason. */
 const AGAIN = [5 * MINUTE, 15 * MINUTE, 60 * MINUTE] as const;
 
@@ -51,6 +57,20 @@ export const browserPage: AutoSyncPage = {
   },
 };
 
+const dayOf = (at: number) => Math.floor(at / DAY);
+
+function nextLook({ looks }: AutoSync, at: number): number {
+  const today = dayOf(at);
+  if (looks?.day !== today) return at;
+  return looks.count < LOOKS_A_DAY ? Math.min(looks.next, at + LONGEST_WAIT) : (today + 1) * DAY;
+}
+function oneMoreLook({ looks }: AutoSync, at: number): NonNullable<AutoSync['looks']> {
+  const day = dayOf(at);
+  const last = looks?.day === day ? looks : null;
+  const wait = last ? Math.min(last.wait * 2, LONGEST_WAIT) : BETWEEN;
+  return { day, count: (last?.count ?? 0) + 1, wait, next: at + wait };
+}
+
 /** The library is shown: from here on. Returns what ends it. */
 export function startAutoSync({
   lib,
@@ -68,9 +88,13 @@ export function startAutoSync({
 }): () => void {
   const now = () => lib.now?.() ?? Date.now();
   /** The app was opened, was seen again or went online. */
-  let look = now() - (store.getState().same?.at ?? 0) >= BETWEEN;
+  let look = false;
   /** What was changed here since both sides said the same. */
   let change: { first: number; last: number } | null = null;
+  /** It did not get through: nothing more before there is a new reason. */
+  let rests = false;
+  /** It is known what was changed here before. */
+  let ready = false;
   let running = false;
   /** The last change while it ran. */
   let touched: number | null = null;
@@ -81,18 +105,21 @@ export function startAutoSync({
   function evaluate() {
     cancelTimer?.();
     cancelTimer = undefined;
-    if (stopped || running) return;
+    if (stopped || running || !ready || rests) return;
     const auto = readAutoSync();
-    if (!auto || auto.attention || !page.isVisible() || !page.isOnline()) return;
+    if (!auto || auto.off || auto.attention || !page.isVisible() || !page.isOnline()) return;
     if (isEditing() || jobs.getState().job !== null || store.getState().running !== null) return;
     if (readKept()?.accountId !== auto.account) return;
     const at = now();
-    const wanted = look
-      ? at
-      : change && Math.min(change.last + AFTER_CHANGE, change.first + AFTER_FIRST_CHANGE);
-    if (wanted === null) return;
-    // Further away than a day: the clock was wrong then.
+    if (!change && !look) return;
+    // Later than now, or further away than a day: the clock was wrong then.
+    if (change && change.last > at) change = { first: at, last: at };
     const next = auto.next !== undefined && auto.next - at <= DAY ? auto.next : 0;
+    const wanted = !change
+      ? nextLook(auto, at)
+      : look
+        ? at
+        : Math.min(change.last + AFTER_CHANGE, change.first + AFTER_FIRST_CHANGE);
     const due = Math.max(wanted, next);
     if (due > at) cancelTimer = page.later(due - at, evaluate);
     else void run(auto, at);
@@ -102,10 +129,10 @@ export function startAutoSync({
     running = true;
     touched = null;
     // Before anything is asked: also when the page is closed or loaded again meanwhile.
-    if (!keepAutoSync({ ...auto, next: started + BETWEEN })) {
+    const looks = change ? auto.looks : oneMoreLook(auto, started);
+    if (!keepAutoSync({ ...auto, next: started + BETWEEN, ...(looks && { looks }) })) {
       running = false;
-      look = false;
-      change = null;
+      rests = true;
       return;
     }
     store.getState().follow(auto.account);
@@ -119,8 +146,6 @@ export function startAutoSync({
 
   /** Null, undefined: it was ended, or something else came first. */
   function settle(auto: AutoSync, started: number, outcome: SyncOutcome | null | undefined) {
-    change = null;
-    look = !outcome;
     const kept = readAutoSync();
     if (!outcome || kept?.link !== auto.link) return;
     if (kept.attention) {
@@ -128,21 +153,27 @@ export function startAutoSync({
       return;
     }
     switch (outcome.kind) {
-      case 'done':
-        keepAutoSync({ ...kept, fails: 0, next: started + (outcome.sent ? AFTER_SAVE : BETWEEN) });
+      case 'done': {
+        look = false;
+        const next = started + (outcome.sent ? AFTER_SAVE : BETWEEN);
+        // Another device is in use: it looks again soon.
+        const looks = outcome.received &&
+          kept.looks && { ...kept.looks, wait: BETWEEN, next: started + BETWEEN };
+        keepAutoSync({ ...kept, fails: 0, next, ...(looks && { looks }) });
         return;
+      }
       case 'off': // Another start of syncing, to which nobody has agreed here.
         keepAutoSync(null);
         return;
       case 'elsewhere':
+        rests = true;
         return;
       case 'too-many':
-        look = true;
-        keepAutoSync({ ...kept, next: (Math.floor(now() / DAY) + 1) * DAY });
+        keepAutoSync({ ...kept, fails: 0, next: (dayOf(now()) + 1) * DAY });
         return;
       default: {
         const fails = (kept.fails ?? 0) + 1;
-        look = fails <= AGAIN.length;
+        rests = fails > AGAIN.length;
         const wait = AGAIN[Math.min(fails, AGAIN.length) - 1]!;
         keepAutoSync({ ...kept, fails, next: now() + wait });
       }
@@ -152,7 +183,7 @@ export function startAutoSync({
   /** The server gives out ten names a day for all devices: by itself this one takes one of them. */
   function mayJoin(): boolean {
     const auto = readAutoSync();
-    const today = Math.floor(now() / DAY);
+    const today = dayOf(now());
     return auto !== null && auto.joined !== today && keepAutoSync({ ...auto, joined: today });
   }
 
@@ -166,14 +197,20 @@ export function startAutoSync({
     }
     const { same } = store.getState();
     if (same !== null && same.revision === revision) change = null;
-    else change = { first: change?.first ?? at, last: at };
+    else {
+      change = { first: change?.first ?? at, last: at };
+      rests = false;
+    }
     evaluate();
   }
 
   const ends = [
     page.watch((event) => {
       if (event === 'hidden') store.getState().stopItself();
-      else look = true;
+      else {
+        look = true;
+        rests = false;
+      }
       evaluate();
     }),
     watchEditors(() => {
@@ -181,24 +218,38 @@ export function startAutoSync({
       evaluate();
     }),
     watchAutoSync(() => {
-      if (!readAutoSync()) store.getState().stopItself();
+      const auto = readAutoSync();
+      if (!auto || auto.off) store.getState().stopItself();
       evaluate();
     }),
-    jobs.subscribe(evaluate),
+    jobs.subscribe(({ job }) => {
+      if (job) store.getState().stopItself();
+      evaluate();
+    }),
     lib.events.subscribe(() => {
       if (running) touched = now();
       else void changed(now());
     }),
     store.subscribe((state, before) => {
-      if (running) return;
+      if (running || !ready) return;
       if (state.same !== null && state.same !== before.same) {
         // "Sync now" has just done all of it.
         look = false;
+        rests = false;
         void changed(state.same.at);
       } else evaluate();
     }),
   ];
-  evaluate();
+  void store
+    .getState()
+    .refresh()
+    .then(() => {
+      const { same } = store.getState();
+      ready = true;
+      look = same === null || Math.abs(now() - same.at) >= BETWEEN;
+      // Also what was changed before the page was loaded, or while the switch was off.
+      return changed(same?.at ?? now());
+    });
   return () => {
     stopped = true;
     cancelTimer?.();

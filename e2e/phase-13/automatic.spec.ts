@@ -83,6 +83,7 @@ test('what is noted on one device is on the other when it is seen again, but not
     }).toPass();
   };
 
+  await minutes(laptop, 6);
   await openBook(laptop);
   // Opened: it looks by itself.
   let heads = count('GET head');

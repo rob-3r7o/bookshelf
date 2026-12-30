@@ -16,6 +16,7 @@ import {
   AppStoresContext,
   type AppStores,
 } from '../../src/ui/app-shell/app-stores';
+import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { SettingsAccountScreen } from '../../src/ui/settings-screen/settings-account-screen';
 import { stubLibrary, stubStores } from './helpers/app-harness';
 
@@ -65,11 +66,13 @@ afterEach(() => {
 
 const page = () => (
   <MemoryRouter>
-    <AppLibraryContext.Provider value={lib}>
-      <AppStoresContext.Provider value={stores}>
-        <SettingsAccountScreen go={go} />
-      </AppStoresContext.Provider>
-    </AppLibraryContext.Provider>
+    <SnackbarProvider>
+      <AppLibraryContext.Provider value={lib}>
+        <AppStoresContext.Provider value={stores}>
+          <SettingsAccountScreen go={go} />
+        </AppStoresContext.Provider>
+      </AppLibraryContext.Provider>
+    </SnackbarProvider>
   </MemoryRouter>
 );
 const show = () => render(<StrictMode>{page()}</StrictMode>);
