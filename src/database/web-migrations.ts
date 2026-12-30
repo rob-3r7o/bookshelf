@@ -170,12 +170,7 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
   // 10: genres (model/book-genre.ts). A copy online is of schema 10 only once a book has one.
   10: (db) => {
     addColumns(db, [['bs_genres', 'TEXT']]);
-    remakeColumnTriggers(db, [
-      ...TEXT_COLUMNS,
-      ...EXTRA_TEXT_COLUMNS,
-      'bs_versions',
-      'bs_genres',
-    ]);
+    remakeColumnTriggers(db, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS, 'bs_versions', 'bs_genres']);
   },
 };
 

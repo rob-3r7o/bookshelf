@@ -1,9 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import {
-  eroticShare,
-  genresOfShelves,
-  genresOfSubjects,
-} from '../../../scripts/discover/genre-table';
+import { genresOfSubjects } from '../../../src/model/discover/subject-genres';
+import { eroticShare, genresOfShelves } from '../../../scripts/discover/genre-table';
 import { genresOf } from '../../../src/model/discover/genres';
 
 const ofShelves = (shelves: Record<string, number>) =>

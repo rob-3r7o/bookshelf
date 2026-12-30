@@ -9,7 +9,8 @@ import {
 } from '../../src/model/discover/text-key.ts';
 import { genreMask } from '../../src/model/discover/genres.ts';
 import type { LeftOut, More, Rated } from './choose.ts';
-import { genresOfShelves, genresOfSubjects } from './genre-table.ts';
+import { genresOfSubjects } from '../../src/model/discover/subject-genres.ts';
+import { genresOfShelves } from './genre-table.ts';
 import { seriesName, splitSeries, type RatedBook } from './goodbooks.ts';
 import { SEVERAL } from './match.ts';
 import { bookKey, VOLUMES, firstYear } from './more-books.ts';

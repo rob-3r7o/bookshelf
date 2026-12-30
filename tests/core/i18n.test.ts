@@ -7,6 +7,7 @@ import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
 import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { genreTexts } from '../../src/core/i18n/genres';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';

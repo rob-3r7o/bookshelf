@@ -2,7 +2,8 @@
 // others the well-known, the new, and those read in the four other languages. No Dart counterpart.
 import { titleKey } from '../../src/model/discover/text-key.ts';
 import { genresOf } from '../../src/model/discover/genres.ts';
-import { eroticShare, genresOfSubjects } from './genre-table.ts';
+import { genresOfSubjects } from '../../src/model/discover/subject-genres.ts';
+import { eroticShare } from './genre-table.ts';
 import type { RatedBook } from './goodbooks.ts';
 import { isChecked } from './guard.ts';
 import {
