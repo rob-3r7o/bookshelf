@@ -397,6 +397,11 @@ const ROUTES: readonly (readonly [string, string, (page: Page) => Locator])[] = 
     (p) => p.getByRole('button', { name: /^start$/i }),
   ],
   [
+    paths.settingsMissingGenres,
+    '-missing-genres',
+    (p) => p.getByRole('button', { name: /^start$/i }),
+  ],
+  [
     paths.settingsBackup,
     '-backup',
     (p) => p.getByRole('button', { name: /^Import StoryGraph CSV/ }),

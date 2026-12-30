@@ -1,5 +1,6 @@
 // After an update the files of the version still open in a tab are gone from the server, and its
 // offline copy has been replaced: only a reload helps (P6-5).
+import { isActive } from '../../logic/lookup-run-store';
 import type { AppStores } from './app-stores';
 
 const KEY = 'bookshelf:reloaded-at';
@@ -12,14 +13,15 @@ const appIsReachable = () =>
     () => false,
   );
 
+/** Jobs of pages that load on their own; each says whether it is running. */
+export const otherJobs = new Set<() => boolean>();
+
 /** A restore, an import or covers on the way: a reload would cut it off. */
 export function jobsRunning(stores: AppStores | null): boolean {
-  const covers = stores?.missingCovers.getState().phase;
   return (
     stores?.jobs.getState().job != null ||
-    covers === 'running' ||
-    covers === 'waiting' ||
-    covers === 'rate-limited'
+    (stores !== null && isActive(stores.missingCovers.getState())) ||
+    [...otherJobs].some((isRunning) => isRunning())
   );
 }
 

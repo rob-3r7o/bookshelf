@@ -28,6 +28,7 @@ const SCREENS = [
     'missing-covers',
     'Download missing covers',
   ],
+  ['Find missing genres', '/settings/missing-genres', 'missing-genres', 'Find missing genres'],
   ['Backup and restore', '/settings/backup', 'backup', 'Backup'],
   ['Appearance', '/settings/appearance', 'appearance', 'Appearance'],
   ['Third-party licences', '/settings/licences', 'licences', 'Third-party licences'],

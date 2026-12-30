@@ -228,7 +228,9 @@ export function BookCollection({
     // Or it has gone before it was drawn: the list comes back a moment before it is told that a book
     // was deleted on its page.
     const missed = pendingFocus.current !== null && !indexOf.has(pendingFocus.current);
-    if ((lost || missed) && before.current) {
+    // Not when the reader has just moved on to a card that is far away, for which this one has gone.
+    const stays = before.current?.places[before.current.index]?.key === focused;
+    if ((lost || missed) && stays && before.current) {
       hadFocus.current = false;
       const next = survivor(before.current, rows);
       const element = next === null ? undefined : elementOf(next);
