@@ -1,4 +1,5 @@
 // Series, progress and quotes (web schema 7): the database, backups and CSV keep them.
+import type { BookGenre } from '../../src/model/book-genre';
 import { describe, expect, it } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/enums';
 import { csvExportRows, CSV_EXPORT_HEADER } from '../../src/core/helpers/backup/csv-export';
@@ -83,6 +84,35 @@ describe('series, progress and quotes', () => {
     await repo.bulkUpdateBookSeries(new Set([first, second]), 'New');
     expect((await repo.getBook(first))!).toMatchObject({ series: 'New', seriesNumber: 1 });
     expect((await repo.getBook(second))!.series).toBe('New');
+  });
+
+  it('adds genres to many books and takes them away; what else each has stays', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const ids: number[] = [];
+    for (const genres of [['c:Epic', 'g:horror'], [], ['g:fantasy']] as BookGenre[][])
+      ids.push(await repo.insertBook(book({ genres })));
+    const genres = async () => Promise.all(ids.map(async (id) => (await repo.getBook(id))!.genres));
+    const events: unknown[] = [];
+    lib.events.subscribe((event) => events.push(event));
+    await repo.bulkUpdateBookGenres(new Set(ids), ['g:fantasy', 'c:EPIC'], 'add');
+    expect(await genres()).toEqual([
+      ['c:Epic', 'g:fantasy', 'g:horror'],
+      ['c:EPIC', 'g:fantasy'],
+      ['c:EPIC', 'g:fantasy'],
+    ]);
+    await repo.bulkUpdateBookGenres(new Set(ids), ['c:epic', 'g:horror'], 'remove');
+    expect(await genres()).toEqual([['g:fantasy'], ['g:fantasy'], ['g:fantasy']]);
+    // Only the books that change are written, so that nothing else is sent to other devices.
+    await repo.bulkUpdateBookGenres(new Set(ids), ['g:horror'], 'remove');
+    await repo.bulkUpdateBookGenres(new Set([ids[0]!]), ['g:fantasy'], 'remove');
+    expect(await genres()).toEqual([[], ['g:fantasy'], ['g:fantasy']]);
+    expect(events.map((event) => (event as { ids: number[] }).ids)).toEqual([
+      ids,
+      ids,
+      [],
+      [ids[0]],
+    ]);
   });
 });
 

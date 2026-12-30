@@ -7,6 +7,7 @@
 import { splitByPresence, type PresenceKey } from '../core/helpers/backup/already-present';
 import { runInSlices } from '../core/helpers/in-slices';
 import { withLibraryLock, type Library } from '../core/helpers/backup/backup-general';
+import type { BookGenre } from '../model/book-genre';
 import type { BookFormat } from '../core/constants/enums/book-format';
 import {
   DatabaseController,
@@ -178,6 +179,17 @@ export class Repository {
     return this.write(
       (c) => c.bulkUpdateBookSeries(s, series),
       () => touched,
+    );
+  };
+  bulkUpdateBookGenres = (
+    ids: Set<number>,
+    genres: readonly BookGenre[],
+    how: 'add' | 'remove',
+  ) => {
+    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
+    return this.write(
+      (c) => c.bulkUpdateBookGenres(s, genres, how),
+      (changed) => changed,
     );
   };
   bulkSetDeleted = (ids: Set<number>, deleted: boolean) => {
