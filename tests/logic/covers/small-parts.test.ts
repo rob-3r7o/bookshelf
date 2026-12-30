@@ -5,7 +5,7 @@ import { readClipboardCover } from '../../../src/logic/covers/clipboard-cover';
 import { createCoverSearchPrefs } from '../../../src/logic/covers/cover-search-prefs';
 import { webSearchUrl } from '../../../src/logic/covers/web-search';
 import { prefKey, SettingsBackup, type PrefStorage } from '../../../src/logic/persist';
-import { decode, digest, fakeFetch, MARK, picture, settle, status } from './helpers';
+import { decode, digest, fakeFetch, MARK, picture, status, until } from './helpers';
 
 function storage(initial?: string): PrefStorage & { values: Map<string, string> } {
   const values = new Map(initial === undefined ? [] : [[prefKey('CoverSearch'), initial]]);
@@ -148,7 +148,7 @@ describe('readClipboardCover', () => {
       fetch: net.fetch,
       signal: stop.signal,
     });
-    await settle();
+    await until(() => expect(net.asked).toHaveLength(1));
     stop.abort();
     await result;
     expect(net.asked[0]!.signal.aborted).toBe(true);

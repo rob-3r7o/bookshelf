@@ -180,7 +180,9 @@ export function OlderCopiesDialog({
   // above: a list that was read again because of the problem does not take the focus from it.
   const isRefused = problem !== null && list !== null;
   useEffect(() => {
-    if (!isRefused) return;
+    // Without a list "Try again" keeps the focus, unless there is nothing more to try.
+    const isLost = problem !== null && document.activeElement === document.body;
+    if (!isRefused && !isLost) return;
     problemBox.current?.focus({ preventScroll: true });
     // Its beginning, also where all of it does not fit.
     problemBox.current?.scrollIntoView?.({ block: 'start' });
@@ -244,7 +246,8 @@ export function OlderCopiesDialog({
         {problem && (
           // Not an alert of its own: the announcer reads it.
           <Alert
-            key={problem} // Another one is read out too.
+            // Another one is read out too. Without a list the announcer does that, and "Try again" stays.
+            key={list ? problem : 'no list'}
             ref={problemBox}
             role="note"
             tabIndex={-1}
