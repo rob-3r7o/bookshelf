@@ -23,6 +23,7 @@ import {
   picture,
   settle,
   status,
+  until,
   type Answer,
 } from './helpers';
 
@@ -170,9 +171,11 @@ describe("Penguin's picture for no book", () => {
     });
     const stop = new AbortController();
     const first = all(DUNE, { ...deps, signal: stop.signal });
-    await settle();
+    await until(() => expect(asked).toBe(1));
     const second = penguin(deps);
-    await settle();
+    await until(() => expect(urls().filter((url) => url === PENGUIN)).toHaveLength(2));
+    await settle(); // It asks no question of its own while the other is under way.
+    expect(asked).toBe(1);
     stop.abort();
     expect(await first).toMatchObject({ penguin: { reason: 'aborted' } });
     expect(await second).toMatchObject({ kind: 'found', sure: true });
@@ -228,7 +231,7 @@ describe('firstShopCover, for the automatic run', () => {
     const { deps, urls, asked } = shops({ [AMAZON]: () => 'hang' });
     const stop = new AbortController();
     const result = firstShopCover(DUNE, { ...deps, signal: stop.signal });
-    await settle();
+    await until(() => expect(asked).toHaveLength(1));
     stop.abort();
     expect(await result).toMatchObject({ kind: 'error', reason: 'aborted' });
     expect(asked[0]!.signal.aborted).toBe(true);

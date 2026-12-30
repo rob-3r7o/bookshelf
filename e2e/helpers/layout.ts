@@ -1,9 +1,33 @@
 // What does not fit on a screen: a page that scrolls sideways, and controls, headings and labels
 // whose text is cut off or which lie over one another.
-import type { Page } from '@playwright/test';
+import { expect, type Page } from '@playwright/test';
+import { DESKTOP_MIN_WIDTH, TABLET_MIN_WIDTH } from '../../src/ui/app-shell/use-layout';
 
-export const layoutProblems = (page: Page): Promise<string[]> =>
-  page.evaluate(() => {
+/**
+ * After a change of size the navigation of before stands there until the browser is about to draw
+ * the next frame. No reader sees that, but a test can look in between.
+ */
+const navigationFits = (page: Page) =>
+  expect
+    .poll(
+      () =>
+        page.evaluate(
+          ([tablet, desktop]) => {
+            const right =
+              innerWidth < tablet ? 'nav-bottom' : innerWidth < desktop ? 'nav-rail' : 'nav-drawer';
+            return ['nav-bottom', 'nav-rail', 'nav-drawer'].filter(
+              (id) => id !== right && document.querySelector(`[data-testid=${id}]`),
+            );
+          },
+          [TABLET_MIN_WIDTH, DESKTOP_MIN_WIDTH] as const,
+        ),
+      { message: 'navigation for another width' },
+    )
+    .toEqual([]);
+
+export async function layoutProblems(page: Page): Promise<string[]> {
+  await navigationFits(page);
+  return page.evaluate(() => {
     const problems: string[] = [];
     const doc = document.documentElement;
     if (doc.scrollWidth > doc.clientWidth) {
@@ -126,3 +150,4 @@ export const layoutProblems = (page: Page): Promise<string[]> =>
     }
     return [...new Set(problems)].slice(0, 12);
   });
+}

@@ -259,6 +259,22 @@ it('the list was not read: again, or signing in again', async () => {
   expect(onSignIn).toHaveBeenCalledTimes(1);
 });
 
+it('the list is not read again and again, each time for another reason: the focus stays', async () => {
+  played.list.mockResolvedValueOnce({ kind: 'unavailable' });
+  await show();
+  const again = button('Try again');
+  played.list.mockResolvedValueOnce({ kind: 'too-many' });
+  await press('Try again');
+  await waitFor(() => expect(screen.getByRole('note').textContent).toMatch(/try again tomorrow/));
+  expect(document.activeElement).toBe(again);
+  await waitFor(() => expect(said()).toMatch(/try again tomorrow/));
+  // Now the button goes too: the reader has to sign in.
+  played.list.mockResolvedValueOnce({ kind: 'signed-out' });
+  await press('Try again');
+  await waitFor(() => expect(button('Sign in again')).toBeTruthy());
+  expect(document.activeElement).toBe(screen.getByRole('note'));
+});
+
 it('not added: says why, and what was ticked stays', async () => {
   played.open.mockResolvedValue({ kind: 'ok', missing: [missing(1)] });
   await show();

@@ -6,7 +6,10 @@ import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
 import { BookStatus } from '../../../src/core/constants/enums/book-status';
 import { withShops } from '../../../src/logic/covers/missing-shop-download';
 import { forgetPenguinAnswer } from '../../../src/logic/covers/shop-covers';
-import { startMissingCovers } from '../../../src/logic/download-missing-covers';
+import {
+  startMissingCovers,
+  type MissingCoversProgress,
+} from '../../../src/logic/download-missing-covers';
 import { createMissingCoversStore } from '../../../src/logic/missing-covers-store';
 import { downloadCover } from '../../../src/logic/open-library/download-cover';
 import { Book } from '../../../src/model/book';
@@ -16,7 +19,17 @@ import { Repository } from '../../../src/resources/repository';
 import { undoImport } from '../../../src/resources/undo-import';
 import { memoryLibrary } from '../../helpers/library';
 import { bookEntry, makeBackup } from '../../helpers/synthetic-backup';
-import { decode, digest, fakeFetch, MARK, picture, settle, status, type Answer } from './helpers';
+import {
+  decode,
+  digest,
+  fakeFetch,
+  MARK,
+  picture,
+  settle,
+  status,
+  until,
+  type Answer,
+} from './helpers';
 
 beforeEach(forgetPenguinAnswer);
 const open: (() => void)[] = [];
@@ -85,15 +98,19 @@ async function setup(
     prepare: (c: { bytes: Uint8Array }) => Promise.resolve({ bytes: c.bytes, blurHash: 'x' }),
     concurrency: 1,
   };
+  let last: Readonly<MissingCoversProgress> | undefined;
   const run = () => {
-    const started = startMissingCovers(deps);
+    const started = startMissingCovers(deps, { onProgress: (now) => (last = now) });
     open.push(() => started.cancel());
     return started;
   };
   const covers = () =>
     lib.sql.select('SELECT has_cover FROM booksTable ORDER BY id').map((r) => r.has_cover);
   const toShops = () => net.urls().filter((url) => SHOP.test(url));
-  return { lib, repo, ids, net, shops, deps, run, covers, toShops };
+  /** The first request to a shop is under way. */
+  const toAShop = () => until(() => expect(toShops()).toHaveLength(1));
+  const progress = () => last;
+  return { lib, repo, ids, net, shops, deps, run, progress, covers, toShops, toAShop };
 }
 
 describe('the switch off', () => {
@@ -153,8 +170,7 @@ describe('the switch on', () => {
   it('turned off in the middle: the request is given up, the book has no cover', async () => {
     const t = await setup({ [AMAZON]: () => 'hang' }, { books: 2 });
     const run = t.run();
-    await settle();
-    expect(t.toShops()).toHaveLength(1);
+    await t.toAShop();
     t.shops.turn(false);
     expect(await run.done).toMatchObject({ notFound: 2, found: 0, ended: 'finished' });
     expect(t.net.asked.find((a) => SHOP.test(a.url))!.signal.aborted).toBe(true);
@@ -177,7 +193,7 @@ describe('the switch on', () => {
     async (how) => {
       const t = await setup({ [AMAZON]: () => 'hang' }, { books: 2 });
       const run = t.run();
-      await settle();
+      await t.toAShop();
       if (how === 'cancel') run.cancel();
       else await restoreBackup(t.lib, makeBackup({ books: [bookEntry(1, { isbn: isbns[0]! })] }));
       expect(await run.done).toMatchObject({
@@ -199,7 +215,7 @@ describe('the switch on', () => {
       { books: 2 },
     );
     const run = t.run();
-    await settle();
+    await t.toAShop();
     expect(await undoImport(t.lib, t.ids[0]!)).toEqual({ removed: 2, kept: 0 });
     answer(picture(1));
     expect(await run.done).toMatchObject({ total: 0, found: 0, ended: 'finished' });
@@ -218,7 +234,7 @@ describe('the switch on', () => {
       { books: 2 },
     );
     const run = t.run();
-    await settle();
+    await until(() => expect(t.progress()?.wait).toMatchObject({ reason: 'throttled' }));
     // Nothing is asked of a shop for a book Open Library has not answered about.
     expect(t.toShops()).toEqual([]);
     limited = false;
@@ -239,7 +255,7 @@ describe('the switch on', () => {
     });
     const store = createMissingCoversStore(t.lib.events, () => Promise.resolve(t.deps));
     store.getState().start();
-    await expect.poll(() => t.toShops().length).toBe(1);
+    await t.toAShop();
     const added = await t.repo.importAdditionalBooks([
       new Book({
         title: 'Imported',

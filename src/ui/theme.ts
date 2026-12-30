@@ -159,6 +159,8 @@ export function buildTheme(look: ThemeLook) {
       },
       // Long words or large text: the buttons that do not fit go onto a line of their own.
       MuiDialogActions: { styleOverrides: { root: { flexWrap: 'wrap', rowGap: 8 } } },
+      // Beside a switch, a checkbox or a radio button: a word that is longer than its line is broken.
+      MuiFormControlLabel: { styleOverrides: { label: { overflowWrap: 'anywhere' } } },
       MuiBottomNavigation: { styleOverrides: { root: navigation } },
       // Only the navigation rail and drawer are permanent; sheets and side panels keep their colour.
       MuiDrawer: {
