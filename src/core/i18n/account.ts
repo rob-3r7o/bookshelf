@@ -86,7 +86,7 @@ export const account = {
   bookshelf_privacy_sync_what:
     'A complete copy of your library is sent if anything has changed: when you start syncing, when you press “Sync now”, and, while “Sync automatically” is on for this device, also by itself after changes and when you open the app or come back to it. Then the app also asks the server for changes from your other devices without sending anything. The copy holds all your books, also those in the trash, with ratings, notes, reviews, quotes, genres, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
   bookshelf_privacy_sync_kept:
-    'The server keeps up to three of the newest copies and the last one of each of the last seven days, 18 MB in all: when that is full, the oldest go first. Older ones are deleted when a new one is saved. It also keeps a random name for each device that syncs, when it was last seen, and how often was synced that day.',
+    'The server keeps up to three of the newest copies and the last one of each of the last seven days, 12 MB in all: when that is full, the oldest go first. Older ones are deleted when a new one is saved. It also keeps a random name for each device that syncs, when it was last seen, and how often was synced that day.',
   bookshelf_privacy_sync_read:
     'The copies are not encrypted with a key that only you have: Cloudflare and whoever runs Bookshelf could technically read them. They serve only to sync your devices.',
   bookshelf_privacy_sync_stop:
