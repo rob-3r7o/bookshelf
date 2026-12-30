@@ -7,9 +7,15 @@ import { afterEach, expect, test, vi } from 'vitest';
 import { digestOf } from '../../../../server/cover-bundle';
 import { BackupError } from '../../../../src/core/helpers/backup/backup-general';
 import { mergeBackup, prepareMerge } from '../../../../src/core/helpers/backup/backup-merge';
+import { readBundle } from '../../../../server/cover-bundle';
 import { createBackup } from '../../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../../src/core/helpers/backup/backup-import';
-import { switchCoversOff, type CoverPair } from '../../../../src/logic/sync/covers/covers-switch';
+import { isUnsettled, readNow } from '../../../../src/logic/sync/covers/covers-state';
+import {
+  forgetPairs,
+  switchCoversOff,
+  type CoverPair,
+} from '../../../../src/logic/sync/covers/covers-switch';
 import { listCovers } from '../../../../src/logic/sync/covers/covers-api';
 import { confirmJoin, prepareJoin } from '../../../../src/logic/sync/joining';
 import { readSyncState } from '../../../../src/logic/sync/sync-state';
@@ -30,8 +36,9 @@ test('random histories', { timeout: 120_000 }, async () => {
   for (let seed = FIRST; seed < FIRST + SEEDS; seed++) await play(seed, did);
   if (process.env.SYNC_SEEDS) console.log(Object.fromEntries(did));
   // Otherwise this would prove little.
-  for (const what of ['restored between', 'merged between'])
+  for (const what of ['restored between', 'merged between', 'too old'])
     expect(did.get(what) ?? 0, what).toBeGreaterThan(SEEDS / 20);
+  expect(did.get('outdated') ?? 0).toBeGreaterThan(SEEDS / 50);
   for (const what of ['replaced', 'fetched', 'asked', 'crashed', 'moved', 'in between', 'too late'])
     expect(did.get(what) ?? 0, what).toBeGreaterThan(SEEDS / 10);
 });
@@ -57,8 +64,49 @@ async function play(seed: number, did: Map<string, number>) {
   /** The server sees who acts now. */
   const as = (one: CoverDevice) => site.signIn(names.get(one.accountId)!);
 
-  /** Which picture may take the place of which: chosen after it, or answered. */
-  const mayReplace = new Set<string>();
+  /** Which picture may take the place of which, and why: chosen after it, or answered. */
+  interface Reason {
+    one: CoverDevice;
+    /** The picture that comes there, online or here. */
+    word: string;
+    where: 'online' | 'here';
+    isUsed: boolean;
+  }
+  const mayReplace = new Map<string, Set<Reason>>();
+  const reasons = new Set<Reason>();
+  const allow = (reason: Omit<Reason, 'isUsed'>, before: Iterable<string>) => {
+    const mine = { ...reason, isUsed: false };
+    reasons.add(mine);
+    for (const word of before) {
+      if (word === mine.word) continue;
+      const pair = `${word}>${mine.word}`;
+      mayReplace.set(pair, (mayReplace.get(pair) ?? new Set()).add(mine));
+    }
+  };
+  // It counts from when the picture leaves; whether it arrives nobody may know.
+  const { fetch } = globalThis;
+  vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
+    if (init.method === 'PUT' && path.endsWith('covers'))
+      for (const { bytes } of readBundle(init.body as Uint8Array<ArrayBuffer>)!)
+        for (const reason of reasons)
+          if (reason.where === 'online' && reason.word === wordOf(bytes)) reason.isUsed = true;
+    return fetch(path, init);
+  });
+  /** What was chosen or answered, and not done by then, was about the library of before. */
+  const libraries = new Map<CoverDevice, number>();
+  const noteLibrary = async (one: CoverDevice) => {
+    const now = (await readNow(one.lib.db))!.identity.library;
+    if (libraries.get(one) === now) return;
+    if (libraries.has(one)) log.push('  another library');
+    libraries.set(one, now);
+    for (const reason of reasons) {
+      if (reason.one !== one || reason.isUsed) continue;
+      count('too old');
+      reasons.delete(reason);
+      for (const [pair, all] of mayReplace)
+        if (all.delete(reason) && all.size === 0) mayReplace.delete(pair);
+    }
+  };
   /** What each device has ever had for a book. */
   const had = new Map<CoverDevice, Map<number, Set<string>>>();
   const words = new Map<string, string>();
@@ -81,13 +129,16 @@ async function play(seed: number, did: Map<string, number>) {
     covers.writeFile = (generation, name, bytes) => {
       const word = wordOf(bytes)!;
       hadOf(one, bookOf.get(word)!).add(word);
+      for (const reason of reasons)
+        if (reason.where === 'here' && reason.one === one && reason.word === word)
+          reason.isUsed = true;
       return writeFile(generation, name, bytes);
     };
   }
   const isAfter = (from: string, to: string) => {
     const seen = new Set([from]);
     for (const at of seen)
-      for (const pair of mayReplace) {
+      for (const pair of mayReplace.keys()) {
         const [before, after] = pair.split('>');
         if (before === at) seen.add(after!);
       }
@@ -112,6 +163,17 @@ async function play(seed: number, did: Map<string, number>) {
   };
 
   async function books(one: CoverDevice) {
+    const isDone = await syncedBooks(one);
+    await noteLibrary(one);
+    return isDone;
+  }
+  /** What it kept of the copy online is damaged: both are brought together anew, all else stays. */
+  async function rejoin(one: CoverDevice) {
+    count('rejoined');
+    await one.lib.db.batch([{ sql: "UPDATE web_sync SET base = x'00' WHERE base IS NOT NULL" }]);
+    return books(one);
+  }
+  async function syncedBooks(one: CoverDevice) {
     let asked = 0;
     for (let outcome = await one.syncBooks(); outcome.kind !== 'done';) {
       if (outcome.kind === 'unavailable') return false;
@@ -192,7 +254,16 @@ async function play(seed: number, did: Map<string, number>) {
   async function show(one: CoverDevice) {
     const there = await online(one);
     const shown: Shown = { pairs: [], pictures: [] };
-    for (const pair of await one.pairs()) {
+    const pairs = await one.pairs();
+    // As the screen does it: what is about another picture than the one online is taken back.
+    const revOf = ({ uuid, rev }: CoverPair) => there?.get(uuid)?.rev ?? rev;
+    const old = pairs.filter((pair) => revOf(pair) !== pair.rev);
+    if (old.length > 0) {
+      count('outdated');
+      log.push('  questions are outdated');
+      await forgetPairs(one.lib, old, Math.max(...old.map(revOf)));
+    }
+    for (const pair of pairs) {
       const row = there?.get(pair.uuid);
       const mine = await one.word([1, 2, 3].find((i) => uuid(i) === pair.uuid)!);
       if (row?.rev !== pair.rev || !mine) continue;
@@ -210,8 +281,8 @@ async function play(seed: number, did: Map<string, number>) {
     const how: How = (['use-online', 'use-mine', 'left'] as const)[random(3)]!;
     const counted = await one.answer(how, shown.pairs);
     for (const { mine, other } of counted > 0 ? shown.pictures : []) {
-      if (how === 'use-online') mayReplace.add(`${mine}>${other}`);
-      if (how === 'use-mine') mayReplace.add(`${other}>${mine}`);
+      if (how === 'use-online') allow({ one, word: other, where: 'here' }, [mine]);
+      if (how === 'use-mine') allow({ one, word: mine, where: 'online' }, [other]);
     }
     if (counted < shown.pairs.length) count('too late');
     log.push(`  answers ${how}: ${counted} of ${shown.pairs.length}`);
@@ -224,14 +295,27 @@ async function play(seed: number, did: Map<string, number>) {
       if (!(error instanceof BooksChangedError)) throw error;
       log.push('  too late');
     });
-    for (const before of hadOf(one, n)) if (before !== word) mayReplace.add(`${before}>${word}`);
+    allow({ one, word, where: 'online' }, hadOf(one, n));
   }
   const backups = new Map<CoverDevice, Uint8Array>();
   let tabs = 0;
+  let isOvertaking = false;
   /** During the round this device itself has put other pictures here: a restore, a merge, or one it found. */
   let isOwnDoing = false;
+  /** Another device puts a newer one in the place of one that is asked, and the reader looks just then. */
+  async function overtakeQuestion(one: CoverDevice) {
+    const [pair] = await one.pairs();
+    const other = devices.find((x) => x !== one && x.accountId === one.accountId);
+    const n = pair && [1, 2, 3].find((i) => uuid(i) === pair.uuid);
+    if (!other || !n || !(await books(other)) || !(await seen(other)).has(n)) return;
+    log.push('  another device');
+    await choose(other, n, `o${tabs++}`);
+    await other.syncAll();
+    await show(one);
+  }
   async function inOtherTab(one: CoverDevice) {
     log.push('  in another tab');
+    if (isOvertaking) return overtakeQuestion(one);
     const now = await seen(one);
     const n = 1 + random(BOOKS);
     const what = random(8);
@@ -267,6 +351,9 @@ async function play(seed: number, did: Map<string, number>) {
       isOwnDoing = true;
       await made(word, n);
       await one.find(n, word);
+    } else if (what === 6) {
+      log.push('  is damaged');
+      await rejoin(one);
     } else await answer(one);
   }
 
@@ -278,7 +365,7 @@ async function play(seed: number, did: Map<string, number>) {
     const n = 1 + random(BOOKS);
     const now = await seen(one);
     const note = (text: string) => log.push(`${d} ${text}`);
-    const what = random(22);
+    const what = random(23);
     if (what < 8) {
       const wire = random(6);
       note(`syncs ${['with a lost answer', 'and crashes'][wire] ?? ''}`);
@@ -289,6 +376,27 @@ async function play(seed: number, did: Map<string, number>) {
       }
       await round(one, wire === 1, wire > 1 && random(3) === 0);
       site.wire = () => 'ok';
+      if (random(3) === 0 && (await one.pairs()).length > 0) {
+        // Something for the next round to fetch, in the middle of which the question becomes an old one.
+        const other = devices.find((x) => x !== one && x.accountId === one.accountId);
+        note('has another device before it');
+        const asked = new Set((await one.pairs()).map((pair) => pair.uuid));
+        if (other && (await books(other)))
+          for (const i of (await seen(other)).keys())
+            if (!asked.has(uuid(i))) await choose(other, i, `g${step}-${i}`);
+        await other?.syncAll();
+        if (!(await books(one))) continue;
+        isOvertaking = true;
+        const before = did.get('outdated');
+        await round(one, false, true);
+        isOvertaking = false;
+        const state = await one.state();
+        const there = did.get('outdated') === before ? null : await online(one);
+        // Seen to be an old one: it is looked at again, or asked about what is there now.
+        if (there && state?.isOn && !isUnsettled(state))
+          for (const pair of await one.pairs())
+            expect(there.get(pair.uuid)?.rev, `${pair.title}\n${story()}`).toBe(pair.rev);
+      }
       // Often it stays open while other things happen.
       if (!screens.has(one) && random(2)) await show(one);
       if (random(4) === 0) await answer(one);
@@ -315,6 +423,7 @@ async function play(seed: number, did: Map<string, number>) {
       if (backup) {
         note('restores');
         await restoreBackup(one.lib, backup);
+        await noteLibrary(one);
         backups.delete(one);
       } else backups.set(one, (await createBackup(one.lib)).bytes);
     } else if (what === 17) {
@@ -334,6 +443,9 @@ async function play(seed: number, did: Map<string, number>) {
       await as(one);
       if (await books(one)) await one.switchOn();
       count('moved');
+    } else if (what >= 22 && random(3) === 0) {
+      note('is damaged');
+      await rejoin(one);
     } else if (what >= 20) {
       note('looks at what was asked');
       await answer(one);

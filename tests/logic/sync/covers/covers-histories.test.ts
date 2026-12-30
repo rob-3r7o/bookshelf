@@ -5,8 +5,13 @@ import { createBackup } from '../../../../src/core/helpers/backup/backup-export'
 import { currentCoverGeneration } from '../../../../src/core/helpers/backup/backup-general';
 import { restoreBackup } from '../../../../src/core/helpers/backup/backup-import';
 import { confirmJoin, prepareJoin } from '../../../../src/logic/sync/joining';
-import { isStill, type Identity } from '../../../../src/logic/sync/covers/covers-state';
 import {
+  isStill,
+  isUnsettled,
+  type Identity,
+} from '../../../../src/logic/sync/covers/covers-state';
+import {
+  forgetPairs,
   switchCoversOff,
   switchCoversOn,
   type CoverPair,
@@ -726,5 +731,156 @@ describe('the second review', () => {
     // The list is some hundred bytes.
     expect(moved).toBeGreaterThan(7_000);
     expect(moved).toBeLessThan(8_000);
+  });
+});
+
+describe('the third review', () => {
+  /** What this device kept of the copy online is damaged: both are brought together anew. */
+  async function rejoin(one: CoverDevice) {
+    await one.lib.db.batch([{ sql: "UPDATE web_sync SET base = x'00'" }]);
+    const asked = await one.syncBooks();
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    const prepared = await prepareJoin(one.lib, asked);
+    const answers = prepared.merge.matches.suggested;
+    await confirmJoin(one.lib, prepared, { answers, goals: 'mine' });
+    expect(await one.syncBooks()).toMatchObject({ kind: 'done' });
+  }
+  /** Another device puts its library in the place of the one online, and this one takes it. */
+  async function replaceBy(other: CoverDevice, one: CoverDevice) {
+    const { bytes } = await createBackup(other.lib);
+    await restoreBackup(other.lib, bytes, { skipSafetyCopy: true });
+    const asked = await other.syncBooks();
+    if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+    const done = await other.sync({ choice: { question: asked.question, take: 'mine' } });
+    expect(done.kind).toBe('done');
+    let outcome = await one.syncBooks();
+    if (outcome.kind === 'ask-generation')
+      outcome = await one.sync({ choice: { question: outcome.question, take: 'online' } });
+    expect(outcome.kind).toBe('done');
+  }
+  /** Book 1 has another picture here than online, and the reader is asked. */
+  async function questioned() {
+    const [a, b] = await pair();
+    await b.choose(1, 'of b');
+    await b.syncAll();
+    await a.find(1, 'of a');
+    await a.syncAll();
+    expect(await a.pairs()).toHaveLength(1);
+    return [a, b] as const;
+  }
+
+  test('1: the first yes, and the first deletion, were about the library of before a join', async () => {
+    const [a] = await pair();
+    const c = await newCoverDevice(site.accountId);
+    await c.syncBooks();
+    const shown = await c.shown();
+    expect(shown).toMatchObject({ switchRev: 0, epoch: 1 });
+    await rejoin(c);
+    const now = await c.shown();
+    // All but that looks the same.
+    expect(now).toEqual({ ...shown, library: now.library });
+    expect(await switchCoversOn(c.lib, shown, c.head!.epoch)).toBe(false);
+    site.requests = [];
+    expect(await c.deleteOnline(shown)).toEqual({ kind: 'outdated' });
+    expect(site.requests).toEqual([]);
+    expect(await c.state()).toBeNull();
+    expect(await switchCoversOn(c.lib, now, c.head!.epoch)).toBe(true);
+    expect(await a.word(1)).toBe('first');
+  });
+
+  test.each(['use-mine', 'use-online'] as const)(
+    '2: an answer that waited (%s) counts for nothing in another library: asked again',
+    async (answer) => {
+      for (const change of ['replaced', 'joined'] as const) {
+        const [a, b] = await questioned();
+        expect(await a.answer(answer)).toBe(1);
+        if (change === 'replaced') await replaceBy(b, a);
+        else await rejoin(a);
+        expect(await a.syncAll()).toEqual(DONE);
+        await b.syncAll();
+        expect([await a.word(1), await b.word(1)]).toEqual(['of a', 'of b']);
+        expect(await a.pairs()).toHaveLength(1);
+        site = await testSite();
+      }
+    },
+  );
+  test('2: but an exchange that only saves or takes books leaves it as it is', async () => {
+    const [a, b] = await questioned();
+    expect(await a.answer('use-mine')).toBe(1);
+    await b.set(2, 'title', 'Changed');
+    await b.syncBooks();
+    await a.set(1, 'notes', 'mine');
+    expect(await a.syncBooks()).toMatchObject({ kind: 'done', sent: true, received: true });
+    await a.syncAll();
+    await b.syncAll();
+    expect(await b.word(1)).toBe('of a');
+  });
+  test('2: what was agreed is not, either: the same is agreed again, and another one asked', async () => {
+    const [a, b] = await pair();
+    await b.find(2, 'two');
+    await b.syncAll();
+    await a.syncAll();
+    await a.takeAway(2);
+    await replaceBy(b, a);
+    expect((await a.entries()).every(({ agreed }) => agreed === null)).toBe(true);
+    // Chosen after what was agreed in the library of before.
+    await a.choose(1, 'chosen');
+    await a.syncAll();
+    await b.syncAll();
+    expect(await b.word(1)).toBe('first');
+    expect(await a.pairs()).toHaveLength(1);
+    // The one that the reader took away does not come back.
+    expect(await a.word(2)).toBeNull();
+    // Nothing moves for the pictures that are the same.
+    site.requests = [];
+    await b.syncAll();
+    expect(await b.pairs()).toEqual([]);
+    expect((await b.entries()).every(({ agreed }) => agreed !== null)).toBe(true);
+    expect(site.requests.filter((request) => request === PUT || request.endsWith('fetch'))).toEqual(
+      [],
+    );
+  });
+
+  test('3: a list that is older than what was seen settles nothing, also after a crash', async () => {
+    const [a, b] = await questioned();
+    const old = await a.pairs();
+    await b.find(2, 'two');
+    await b.syncAll();
+    beforeNext(isFetch, async () => {
+      await b.choose(1, 'newer');
+      await b.syncAll();
+      // As another tab does it that has just looked at the two pictures.
+      const rev = (await b.entry(1)).agreed!.rev;
+      await forgetPairs(a.lib, old, rev);
+    });
+    expect(await a.round()).toEqual({ kind: 'moved' });
+    expect((await a.entry(1)).note).toBeNull();
+    expect(isUnsettled((await a.state())!)).toBe(true);
+    expect(await a.round()).toEqual(DONE);
+    const [pair, ...more] = await a.pairs();
+    expect(more).toEqual([]);
+    expect(pair!.rev).toBeGreaterThan(old[0]!.rev);
+    expect(isUnsettled((await a.state())!)).toBe(false);
+  });
+  test('3: a question of one account says nothing about the list of another', async () => {
+    const [a] = await questioned();
+    const old = await a.pairs();
+    await a.moveTo(await site.signIn('bob'));
+    await a.switchOn();
+    await forgetPairs(a.lib, old, 100);
+    expect((await a.state())!.leastRev).toBe(0);
+    expect(await a.round()).toEqual(DONE);
+  });
+  test('3: also when the covers online are deleted after that: it hears of it', async () => {
+    const [a, b] = await questioned();
+    const old = await a.pairs();
+    await forgetPairs(a.lib, old, old[0]!.rev + 100);
+    await forgetPairs(a.lib, old, old[0]!.rev + 1);
+    expect((await a.state())!.leastRev).toBe(old[0]!.rev + 100);
+    await b.deleteOnline();
+    expect(await a.round()).toEqual({ kind: 'off' });
+    expect(await a.state()).toMatchObject({ isOn: false, offWhy: 'deleted' });
+    await a.switchOn();
+    expect(await a.round()).toEqual(DONE);
   });
 });
