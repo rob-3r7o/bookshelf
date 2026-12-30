@@ -1,7 +1,7 @@
 // When the library is synced by itself (src/logic/sync/auto-sync.ts), with a clock of its own, the
 // real store and exchange, and the real server code behind them.
 import { MAX_SAVES_BEFORE_AUTO_STOPS } from '../../../server/sync-protocol';
-import { WEB_SCHEMA_VERSION } from '../../../src/database/web-migrations';
+import { COPY_SCHEMA } from '../../../src/logic/sync/sync-state';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
@@ -933,14 +933,17 @@ describe('when', () => {
     expect(site.requests).toEqual(['GET head', 'GET copy?number=3']);
   });
 
-  it('a new cover makes it look, and sends nothing', async () => {
+  it('a new cover is not in the copy: nothing is asked for it', async () => {
     const [a] = await pair();
     await a.use(async () => {
       await a.device.set(1, 'has_cover', 1);
       a.device.lib.events.emit({ kind: 'covers' });
     });
     await pass(DAY, [a]);
-    expect(site.requests).toEqual(['GET head']);
+    expect(site.requests).toEqual([]);
+    await a.type('a word');
+    await pass(DAY, [a]);
+    expect(site.requests).toEqual(['GET head', 'PUT copy']);
   });
 });
 
@@ -1223,8 +1226,6 @@ describe('what the free plan gives in a day (server/sync-protocol.ts)', () => {
 
   it.each<[string, (one: Browser, i: number) => Promise<unknown>]>([
     ['they are only looked at', (one) => one.show()],
-    // A question each time, and never anything to send.
-    ['covers change', cover],
     ['all of them type all day', (one, i) => one.type(`${opened.indexOf(one)} ${i}`)],
     [
       'nothing goes well',
@@ -1268,10 +1269,10 @@ describe('an online copy of a newer app', () => {
         keepAutoSync({ ...readAutoSync()!, attention: 'newer', schema });
         return Promise.resolve();
       });
-    await wait(WEB_SCHEMA_VERSION);
+    await wait(COPY_SCHEMA);
     await a.open();
     expect(await a.auto()).toMatchObject({ attention: 'newer' });
-    for (const before of [WEB_SCHEMA_VERSION - 1, undefined]) {
+    for (const before of [COPY_SCHEMA - 1, undefined]) {
       await wait(before);
       await a.open();
       expect((await a.auto())?.attention).toBeUndefined();

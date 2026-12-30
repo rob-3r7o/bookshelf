@@ -5,6 +5,12 @@ import type { SqlStatement } from '../../database/sql-db';
 import type { PendingSave } from './sync-api';
 
 /**
+ * The highest schema of the copy online that this app understands (online-copy.ts): that of the
+ * database here (WEB_SCHEMA_VERSION) grows also for what only this device needs.
+ */
+export const COPY_SCHEMA = 10;
+
+/**
  * `joining`: this library and the one online have not been brought together yet.
  * `after-restore`: a backup has taken the place of the library, and the reader has not said yet
  * what that means for the copy online. `replacing`: the reader has said that it takes the place of

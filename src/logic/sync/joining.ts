@@ -17,7 +17,8 @@ import type { SqlStatement } from '../../database/sql-db';
 import { Book } from '../../model/book';
 import { contentRevision } from '../../resources/content-revision';
 import { CHALLENGE_SEPARATOR } from '../bloc/challenge-bloc/challenge-storage';
-import type { OnlineCopy, Outcome } from './exchange';
+import { readKeptHere, type OnlineCopy, type Outcome } from './exchange';
+import { isKeptHere } from './merge-copies';
 import { readCopy } from './online-copy';
 import { readSyncState, writeSyncStateStatement } from './sync-state';
 
@@ -42,11 +43,12 @@ export async function prepareJoin(
   { online, link, rev }: Extract<Outcome, { kind: 'joining' }>,
 ): Promise<PreparedJoin> {
   const theirs = await readCopy(online.bytes);
-  const { books, mine, revision } = await withLibraryLock(
+  const { books, keptHere, mine, revision } = await withLibraryLock(
     async () => ({
       books: (await lib.db.select('SELECT * FROM booksTable ORDER BY id')).map((row) =>
         Book.fromJSON(row),
       ),
+      keptHere: await readKeptHere(lib.db),
       mine: await lib.challenges.load(),
       revision: await contentRevision(lib.db),
     }),
@@ -64,7 +66,10 @@ export async function prepareJoin(
       coverDiffers: () => false,
     },
     online,
-    deletedOnline: books.filter(({ uuid }) => theirs.gone.has(uuid!.toLowerCase())),
+    // Of those that were kept here the reader knows.
+    deletedOnline: books.filter(
+      (book) => theirs.gone.has(book.uuid!.toLowerCase()) && !isKeptHere({ keptHere }, book),
+    ),
     link,
     rev,
   };

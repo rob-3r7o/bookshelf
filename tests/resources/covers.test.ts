@@ -11,7 +11,7 @@ import { openBooksDatabase } from '../../src/database/database-provider';
 import { Book } from '../../src/model/book';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { collectCoverGarbage } from '../../src/resources/covers';
-import { Repository } from '../../src/resources/repository';
+import { Repository, type CoverAction } from '../../src/resources/repository';
 import { asyncDb, memoryLibrary, reopenableLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, jpeg, makeBackup } from '../helpers/synthetic-backup';
 
@@ -373,5 +373,74 @@ describe('reopen after a crash (persisted storage, review round 2)', () => {
     expect(await new Repository(after).readCover(id)).toEqual(bytes(2));
     expect(await filesIn(after)).toHaveLength(1);
     await invariant(after);
+  });
+});
+
+describe('what the reader did in the form, for covers online', () => {
+  const said = (lib: TestLibrary) =>
+    lib.sql.select('SELECT book_id, removed, chosen FROM web_cover_sync')[0];
+  const tokenOf = async (lib: TestLibrary) =>
+    `${await currentCoverGeneration(lib.db)}/${String(lib.sql.select('SELECT file FROM web_covers')[0]!.file)}`;
+  const saves = {
+    unchanged: async (repo: Repository, id: number, cover: CoverAction) => {
+      const { book: stored, rev } = (await repo.getBookSnapshot(id))!;
+      expect(await repo.updateBookIfUnchanged(stored, rev, cover)).toMatchObject({ kind: 'saved' });
+    },
+    overwrite: async (repo: Repository, id: number, cover: CoverAction) =>
+      void (await repo.overwriteBook((await repo.getBook(id))!, cover)),
+    plain: async (repo: Repository, id: number, cover: CoverAction) =>
+      void (await repo.updateBookWithCover((await repo.getBook(id))!, cover)),
+  };
+
+  it.each(Object.entries(saves))('chosen or taken away is written with it: %s', async (_, save) => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    expect(said(lib)).toBeUndefined();
+    await save(repo, id, { kind: 'set', bytes: bytes(2) });
+    expect(said(lib)).toEqual({ book_id: id, removed: 0, chosen: await tokenOf(lib) });
+    await save(repo, id, { kind: 'keep' });
+    expect(said(lib)).toMatchObject({ removed: 0, chosen: await tokenOf(lib) });
+    await save(repo, id, { kind: 'remove' });
+    expect(said(lib)).toEqual({ book_id: id, removed: 1, chosen: null });
+    await save(repo, id, { kind: 'set', bytes: bytes(3) });
+    expect(said(lib)).toEqual({ book_id: id, removed: 0, chosen: await tokenOf(lib) });
+  });
+
+  it('a picture that the app found is no choice, and there is nothing to take away', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'keep' });
+    await saves.unchanged(repo, id, { kind: 'remove' });
+    expect(said(lib)).toBeUndefined();
+    await saves.unchanged(repo, id, { kind: 'set', bytes: bytes(1) });
+    const chosen = await tokenOf(lib);
+    await repo.saveCovers(new Map([[id, { bytes: bytes(2), blurHash: null }]]));
+    expect(said(lib)).toMatchObject({ chosen });
+    expect(await tokenOf(lib)).not.toBe(chosen);
+  });
+
+  it('a lost file is not taken away by the reader, and a restore forgets what was said', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    await saves.plain(repo, id, { kind: 'set', bytes: bytes(2) });
+    lib.covers.files.clear();
+    await cleanupCoverGenerations(lib);
+    expect((await repo.getBook(id))!.hasCover).toBe(false);
+    expect(said(lib)).toMatchObject({ removed: 0 });
+    const { bytes: backup } = await createBackup(lib);
+    await restoreBackup(lib, backup);
+    expect(said(lib)).toBeUndefined();
+  });
+
+  it('a save that fails says nothing', async () => {
+    const lib = await memoryLibrary();
+    const repo = new Repository(lib);
+    const id = await repo.addBook(book('a'), { kind: 'set', bytes: bytes(1) });
+    const failing = new Repository({ ...lib, db: asyncDb(lib.sql, { failAfterStatements: 3 }) });
+    await expect(saves.plain(failing, id, { kind: 'remove' })).rejects.toThrow();
+    expect(said(lib)).toBeUndefined();
+    expect(await repo.readCover(id)).toEqual(bytes(1));
   });
 });

@@ -1,7 +1,6 @@
 // Who calls the syncing, and what the account page shows of it (plans/sync/screens.md): one thing at
 // a time, over all tabs, and the reader's answers exactly for what was asked. Loaded with the
 // account page, or for who syncs automatically (auto-sync.ts). No Dart counterpart.
-import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   BackupError,
@@ -18,6 +17,7 @@ import { keepAutoSync, readAutoSync } from './auto-pref';
 import type { ExchangeOptions, Outcome } from './exchange';
 import type { PreparedJoin } from './joining';
 import {
+  COPY_SCHEMA,
   newSyncState,
   readSyncState,
   stopSyncStatement,
@@ -71,7 +71,7 @@ export interface SyncStoreState {
   running: SyncTask | null;
   /** When both sides last said the same (ms); known only on this device. */
   lastAt: number | null;
-  /** The revision of the library here that is online too, as the last exchange found (`at`). */
+  /** The revision (`copyRevision`) of the library here that is online too, as the last exchange found (`at`). */
   same: { readonly revision: number | null; readonly at: number } | null;
   /** The start of syncing (`link`) whose "Sync automatically" the browser refused to keep. */
   autoRefused: string | null;
@@ -238,7 +238,7 @@ export function createSyncStore(
       const { attention, fails, open } = auto;
       if (NEEDS_READER.includes(outcome.kind)) {
         if (attention !== outcome.kind)
-          keepAutoSync({ ...auto, attention: outcome.kind, schema: WEB_SCHEMA_VERSION });
+          keepAutoSync({ ...auto, attention: outcome.kind, schema: COPY_SCHEMA });
       } else if (outcome.kind === 'done' && !itself && (attention || fails || open))
         // It works again: what was waited for is over. (What ran by itself notes its own end.)
         keepAutoSync({

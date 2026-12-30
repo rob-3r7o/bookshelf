@@ -23,6 +23,7 @@ import { savedFormReceipt } from './saved-forms';
 import {
   collectCoverGarbageQuietly,
   readCoverOf,
+  readersCoverStatement,
   removeCoverStatements,
   setCoverStatements,
 } from './covers';
@@ -101,6 +102,14 @@ export class Repository {
     const file = newCoverFileName();
     await this.lib.covers.writeFile(await currentCoverGeneration(this.lib.db), file, cover.bytes);
     return setCoverStatements(bookId, file);
+  }
+
+  /** The same for what the reader did in the form. */
+  private async readersCoverStatements(id: number, cover: CoverAction): Promise<SqlStatement[]> {
+    const statements = await this.coverStatements(id, cover);
+    if (cover.kind === 'set') statements.push(readersCoverStatement(id, 'set'));
+    if (cover.kind === 'remove') statements.unshift(readersCoverStatement(id, 'remove'));
+    return statements;
   }
 
   // Reads (no lock).
@@ -271,7 +280,7 @@ export class Repository {
         if (id === null) throw new Error('updateBookWithCover needs a book id');
         const statements = [
           updateBookStatement(book, keepsHash(cover)),
-          ...(await this.coverStatements(id, cover)),
+          ...(await this.readersCoverStatements(id, cover)),
         ];
         return (await this.lib.db.batch(statements)).changes[0]!;
       },
@@ -304,7 +313,7 @@ export class Repository {
       }
       const statements = [
         updateBookStatement(book, keepsHash(cover)),
-        ...(await this.coverStatements(id, cover)),
+        ...(await this.readersCoverStatements(id, cover)),
         ...receiptOf(formToken),
       ];
       await this.lib.db.batch(statements);
@@ -406,7 +415,7 @@ export class Repository {
       });
       await this.lib.db.batch([
         updateBookStatement(book, keepsHash(cover)),
-        ...(await this.coverStatements(id, cover)),
+        ...(await this.readersCoverStatements(id, cover)),
         ...receiptOf(formToken),
       ]);
       result = { kind: 'saved', rev: (await this.dbController.getBookRev(id))!, book };

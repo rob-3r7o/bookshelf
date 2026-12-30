@@ -7,9 +7,8 @@ import { withLibraryLock, type Library } from '../../core/helpers/backup/backup-
 import { runInSlices } from '../../core/helpers/in-slices';
 import { insertBookStatement, updateBookStatement } from '../../database/database-controler';
 import type { SqlStatement } from '../../database/sql-db';
-import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import { Book } from '../../model/book';
-import { contentRevision } from '../../resources/content-revision';
+import { contentRevision, copyRevision } from '../../resources/content-revision';
 import { collectCoverGarbageQuietly } from '../../resources/covers';
 import { editorsClosed, isEditing } from '../open-editors';
 import {
@@ -25,11 +24,13 @@ import {
 } from '../bloc/challenge-bloc/challenge-storage';
 import {
   addUnsent,
+  isKeptHere,
   likelyBase,
   mergeCopies,
   takeOnline,
   type GoalQuestion,
   type MergedCopies,
+  type OwnLibrary,
 } from './merge-copies';
 import {
   canonicalText,
@@ -50,6 +51,7 @@ import {
   type Refusal,
 } from './sync-api';
 import {
+  COPY_SCHEMA,
   readSyncState,
   writeSyncStateStatement,
   type SyncMode,
@@ -59,7 +61,7 @@ import {
 export type Outcome =
   /**
    * Both sides say the same. `received`: something was written here; `sent`: online. `revision`: of
-   * the library here that is online; what was typed since is above it. Null: not known.
+   * the library here that is online (`copyRevision`); what was typed since is above it. Null: not known.
    */
   | { kind: 'done'; received: boolean; sent: boolean; revision: number | null }
   /** This library is not synced. */
@@ -166,7 +168,7 @@ interface Session {
   sent: boolean;
   /** The save that this exchange has prepared itself. */
   prepared: string | null;
-  /** The revision of the library that this save holds. */
+  /** The revision of the library that this save holds (`copyRevision`). */
   preparedFrom: number | null;
 }
 
@@ -250,7 +252,7 @@ async function step(session: Session): Promise<Outcome | null> {
     await write(session, state, { device: null });
     throw new Changed();
   }
-  if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
+  if (head.schema > COPY_SCHEMA) return { kind: 'newer' };
   const revision = await contentRevision(lib.db);
   const { number, generation } = head;
   const question = { link: state.link, rev: state.rev, revision, generation, number };
@@ -313,7 +315,7 @@ async function step(session: Session): Promise<Outcome | null> {
     state.pending && !broken ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
   // Also when the one online is empty: it can have been emptied, or replaced, for a reason.
   // Reading goals alone are merged as ever: what differs is asked.
-  const books = { here: mine.books.length > 0, online: theirs.books.length > 0 };
+  const books = { here: sharedBooks(mine).length > 0, online: theirs.books.length > 0 };
   if (mode === 'joining' && number > 0 && (books.here || (books.online && mine.goals.length > 0)))
     return {
       kind: 'joining',
@@ -382,7 +384,7 @@ async function step(session: Session): Promise<Outcome | null> {
     }
   const received = isReceived(mine, merged);
   /** Of the library as it is brought together with the one online. */
-  let same: number | null = revision;
+  let same: number | null = mine.copy;
   if (received || pending || state.pending || mode !== 'ok' || head.number !== state.number) {
     const written = await write(
       session,
@@ -480,8 +482,9 @@ async function replaceOnline(
   // What was deleted for good stays so; a copy that cannot be read does not keep its successor out.
   const before = (await readKept(newest?.bytes ?? null)) ?? own;
   const gone = new Map(before?.gone);
-  for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
-  const content = { books: mine.books, goals: mine.goals, gone };
+  const books = sharedBooks(mine);
+  for (const { uuid } of books) gone.delete(uuid!.toLowerCase());
+  const content = { books, goals: mine.goals, gone };
   const schema = schemaFor(content, head.schema);
   const pending = {
     op: crypto.randomUUID(),
@@ -503,7 +506,7 @@ async function replaceOnline(
     { revision, merged: null },
   );
   session.prepared = pending.op;
-  session.preparedFrom = revision;
+  session.preparedFrom = mine.copy;
   return null;
 }
 
@@ -565,11 +568,17 @@ async function settle(
   }
 }
 
-export interface ReadLibrary {
-  books: Book[];
-  goals: LibraryContent['goals'];
-  revision: number;
+export interface ReadLibrary extends OwnLibrary {
+  readonly books: readonly Book[];
+  readonly keptHere: ReadonlySet<number>;
+  /** `contentRevision`: whether it is still as it was read. */
+  readonly revision: number;
+  /** `copyRevision`: whether what is in the copy online is. */
+  readonly copy: number;
 }
+/** What the other devices are to have. */
+export const sharedBooks = (library: OwnLibrary): Book[] =>
+  library.books.filter((book) => !isKeptHere(library, book));
 
 export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
   withLibraryLock(
@@ -578,10 +587,15 @@ export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
         Book.fromJSON(row),
       ),
       goals: parseChallenges(await lib.challenges.load()),
+      keptHere: await readKeptHere(lib.db),
       revision: await contentRevision(lib.db),
+      copy: await copyRevision(lib.db),
     }),
     { mode: 'shared' },
   );
+
+export const readKeptHere = async (db: Library['db']): Promise<ReadonlySet<number>> =>
+  new Set((await db.select('SELECT book_id FROM web_kept_here')).map((row) => Number(row.book_id)));
 
 const isEmpty = async (content: LibraryContent) =>
   (await canonicalText(content)) === (await canonicalText(EMPTY));
@@ -598,6 +612,8 @@ const goalsDiffer = (mine: ReadLibrary, merged: MergedCopies) => {
 };
 const isReceived = (mine: ReadLibrary, merged: MergedCopies) =>
   merged.added.length + merged.changed.length + merged.removed.length > 0 ||
+  merged.keptHere.size !== mine.keptHere.size ||
+  [...merged.keptHere].some((id) => !mine.keptHere.has(id)) ||
   goalsDiffer(mine, merged);
 
 /** `revision`: of the library that was read. */
@@ -608,7 +624,7 @@ type LibraryWrite =
 /**
  * All in one transaction, or `Changed` when it is no longer about what was read. Books change only
  * when the reader has no form or dialog open: "Sync now" waits for that, outside the lock, which
- * saving what was typed needs. Gives the revision of the library afterwards, when books changed.
+ * saving what was typed needs. Gives the `copyRevision` of the library afterwards, when books changed.
  */
 async function write(...what: Parameters<typeof writeOnce>): Promise<number | null> {
   const [{ options }, , , library] = what;
@@ -656,6 +672,17 @@ async function writeOnce(
         statements.push(updateBookStatement(book, { keepBlurHash: true }));
       for (const book of merged.added)
         statements.push(insertBookStatement(book.copyWith({ id: null, hasCover: false })));
+      const kept = JSON.stringify([...merged.keptHere]);
+      statements.push(
+        {
+          sql: 'DELETE FROM web_kept_here WHERE book_id NOT IN (SELECT value FROM json_each(?))',
+          bind: [kept],
+        },
+        {
+          sql: 'INSERT OR IGNORE INTO web_kept_here (book_id) SELECT value FROM json_each(?)',
+          bind: [kept],
+        },
+      );
       if (goals) {
         const texts = merged.content.goals.map((goal) => JSON.stringify(goal));
         statements.push(
@@ -680,7 +707,7 @@ async function writeOnce(
         console.warn('Safety copy cleanup failed; will retry at startup', error),
       );
     // It is written: not to know the number only means to look once more.
-    return merged && (await contentRevision(lib.db).catch(() => null));
+    return merged && (await copyRevision(lib.db).catch(() => null));
   });
   if (merged && merged.added.length + merged.changed.length + merged.removed.length > 0)
     lib.events.emit({ kind: 'books' });

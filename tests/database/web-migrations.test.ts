@@ -151,3 +151,84 @@ describe('web migration 10: genres', () => {
       );
   });
 });
+
+describe('web migration 11: covers online', () => {
+  async function upgraded() {
+    const db = await memoryDb();
+    open(db);
+    for (const { name } of db.select(
+      "SELECT name FROM sqlite_master WHERE type = 'trigger' AND (name LIKE 'web_co%' OR name LIKE 'web_kept%')",
+    ))
+      if (/cover_sync|kept|copy/.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
+    for (const table of ['web_cover_sync', 'web_covers_state', 'web_kept_here'])
+      db.exec(`DROP TABLE ${table}`);
+    db.exec("DELETE FROM web_meta WHERE key = 'copy_revision'");
+    db.exec("INSERT INTO booksTable (id, title) VALUES (1, 'kept')");
+    db.exec("UPDATE web_meta SET value = '10' WHERE key = 'web_schema_version'");
+    open(db);
+    db.exec("INSERT INTO web_covers_state VALUES (1, 'link', 'ann', 1, 1, 0, 0, 0, 0, NULL, NULL)");
+    const one = (sql: string) => Object.values(db.select(sql)[0] ?? {})[0];
+    const meta = (key: string) =>
+      Number(one(`SELECT value FROM web_meta WHERE key = '${key}_revision'`));
+    const changes = () => Number(one('SELECT changes FROM web_covers_state'));
+    return { db, one, meta, changes };
+  }
+
+  it('the revision of the copy goes on from that of the library, and a cover is not in it', async () => {
+    const { db, meta } = await upgraded();
+    expect(meta('copy')).toBe(meta('content'));
+    db.exec("UPDATE booksTable SET has_cover = 1, blur_hash = 'x' WHERE id = 1");
+    expect(meta('copy')).toBe(meta('content') - 1);
+    db.exec("UPDATE booksTable SET title = 'other' WHERE id = 1");
+    db.exec("INSERT INTO web_meta (key, value) VALUES ('reading_challenges', 'x')");
+    db.exec('DELETE FROM booksTable');
+    expect(meta('copy')).toBe(meta('content') - 1);
+  });
+
+  it('counts what covers may have to do with', async () => {
+    const { db, changes } = await upgraded();
+    const steps = [
+      "INSERT INTO booksTable (id, title, uuid) VALUES (2, 'new', 'new')",
+      "INSERT INTO web_covers (book_id, file) VALUES (1, 'a.jpg')",
+      "UPDATE web_covers SET file = 'b.jpg'",
+      'DELETE FROM web_covers',
+      "UPDATE booksTable SET uuid = 'other' WHERE id = 1",
+    ];
+    for (const [i, sql] of steps.entries()) {
+      db.exec(sql);
+      expect(changes(), sql).toBe(i + 1);
+    }
+    db.exec("UPDATE booksTable SET title = 'x', uuid = uuid, deleted = 0");
+    expect(changes()).toBe(steps.length);
+  });
+
+  it('another uuid forgets what was agreed, not that the reader took the cover away', async () => {
+    const { db } = await upgraded();
+    const row = () => db.select('SELECT * FROM web_cover_sync')[0];
+    db.exec(
+      "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, sent_token, removed, note) VALUES (1, 'g0/a', 3, 'g0/b', 1, 'left')",
+    );
+    db.exec("UPDATE booksTable SET uuid = 'other' WHERE id = 1");
+    expect(row()).toMatchObject({ agreed_token: null, agreed_rev: null, sent_token: null });
+    expect(row()).toMatchObject({ removed: 1, note: null });
+    // Any picture that comes says that it is not without one any more.
+    db.exec("INSERT INTO web_covers (book_id, file) VALUES (1, 'a.jpg')");
+    expect(row()).toMatchObject({ removed: 0 });
+    db.exec('DELETE FROM booksTable');
+    expect(row()).toBeUndefined();
+  });
+
+  it('a book that is kept here is one like the others once it leaves the trash', async () => {
+    const { db } = await upgraded();
+    const kept = () => db.select('SELECT book_id FROM web_kept_here').length;
+    db.exec('UPDATE booksTable SET deleted = 1');
+    db.exec('INSERT INTO web_kept_here VALUES (1)');
+    db.exec('UPDATE booksTable SET deleted = 1');
+    expect(kept()).toBe(1);
+    db.exec('UPDATE booksTable SET deleted = 0');
+    expect(kept()).toBe(0);
+    db.exec('INSERT INTO web_kept_here VALUES (1)');
+    db.exec('DELETE FROM booksTable');
+    expect(kept()).toBe(0);
+  });
+});
