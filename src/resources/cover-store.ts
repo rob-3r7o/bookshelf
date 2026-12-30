@@ -63,9 +63,11 @@ export class OpfsCoverStore implements CoverStore {
     const dir = await this.genDir(generation, true);
     if (!dir) throw new Error('unreachable');
     const handle = await dir.getFileHandle(name, { create: true });
+    // WebKit writes the whole buffer that a view is of: a fetched cover would be all that came with it.
+    const own = bytes.byteLength < bytes.buffer.byteLength ? bytes.slice() : bytes;
     const w = await handle.createWritable();
     try {
-      await w.write(bytes as Uint8Array<ArrayBuffer>);
+      await w.write(own as Uint8Array<ArrayBuffer>);
       await w.close();
     } catch (e) {
       await w.abort().catch(() => undefined);
