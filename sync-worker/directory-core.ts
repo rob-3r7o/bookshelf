@@ -16,6 +16,7 @@ import {
   type Redeemed,
   type SignedOut,
 } from '../server/protocol.ts';
+import { MAX_COVER_ACCOUNTS } from '../server/sync-protocol.ts';
 import { REVISION } from '../server/revision.ts';
 import type { Sql } from './sql.ts';
 
@@ -52,9 +53,35 @@ export class DirectoryCore {
     sql(
       'CREATE TABLE IF NOT EXISTS deletions (account_id TEXT PRIMARY KEY, next INTEGER NOT NULL)',
     );
+    this.numberAccounts();
     // Strangers may knock as often as they like: nothing they cause reads a whole table.
     for (const table of ['attempts', 'starts', 'sessions'])
       sql(`CREATE INDEX IF NOT EXISTS ${table}_expires ON ${table} (expires)`);
+  }
+
+  /**
+   * Each account has a number for good, the first one 1: the first ones may keep covers online. The
+   * last one given is written down, so that a deleted account's never comes back. Accounts from before
+   * get theirs by age; with the index this start reads none that has one.
+   */
+  private numberAccounts(): void {
+    if (this.sql("SELECT 1 FROM pragma_table_info('accounts') WHERE name = 'ordinal'").length === 0)
+      this.sql('ALTER TABLE accounts ADD COLUMN ordinal INTEGER');
+    this.sql('CREATE UNIQUE INDEX IF NOT EXISTS accounts_ordinal ON accounts (ordinal)');
+    this.sql('CREATE TABLE IF NOT EXISTS counters (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
+    for (const { id } of this.sql(
+      'SELECT id FROM accounts WHERE ordinal IS NULL ORDER BY created, rowid',
+    ))
+      this.sql('UPDATE accounts SET ordinal = ? WHERE id = ?', this.nextOrdinal(), String(id));
+  }
+
+  private nextOrdinal(): number {
+    return Number(
+      this.sql(
+        `INSERT INTO counters (name, value) VALUES ('accounts', 1)
+         ON CONFLICT (name) DO UPDATE SET value = value + 1 RETURNING value`,
+      )[0]?.value,
+    );
   }
 
   health(): Health {
@@ -117,10 +144,11 @@ export class DirectoryCore {
       if (Number(taken) >= room) return 'full';
       id = this.newId();
       this.sql(
-        'INSERT INTO accounts (id, google_sub, created) VALUES (?, ?, ?)',
+        'INSERT INTO accounts (id, google_sub, created, ordinal) VALUES (?, ?, ?, ?)',
         String(id),
         sub,
         now,
+        this.nextOrdinal(),
       );
     }
     this.sql(
@@ -198,10 +226,11 @@ export class DirectoryCore {
     return row ? this.signIn(String(row.sub), tokenHash, room) : 'over';
   }
 
-  session(tokenHash: string): { accountId: string; renewed: boolean } | null {
+  session(tokenHash: string): { accountId: string; renewed: boolean; covers: boolean } | null {
     const now = this.now();
     const row = this.sql(
-      'SELECT account_id, expires FROM sessions WHERE token_hash = ? AND expires > ?',
+      `SELECT account_id, expires, ordinal FROM sessions LEFT JOIN accounts ON id = account_id
+       WHERE token_hash = ? AND expires > ?`,
       tokenHash,
       now,
     )[0];
@@ -209,7 +238,8 @@ export class DirectoryCore {
     const renewed = Number(row.expires) < now + SESSION_MS - RENEW_AFTER_MS;
     if (renewed)
       this.sql('UPDATE sessions SET expires = ? WHERE token_hash = ?', now + SESSION_MS, tokenHash);
-    return { accountId: String(row.account_id), renewed };
+    const covers = typeof row.ordinal === 'number' && row.ordinal <= MAX_COVER_ACCOUNTS;
+    return { accountId: String(row.account_id), renewed, covers };
   }
 
   signOut(tokenHash: string, accountId: string, everywhere: boolean): SignedOut {

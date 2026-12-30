@@ -39,6 +39,61 @@ export interface CopyInfo extends Head {
   size: number;
 }
 
+export interface CoversPut {
+  epoch: number;
+  /** `coversRev` of the list that the device compared with. */
+  listRev: number;
+}
+
+export type CoversTaken =
+  | ({ result: 'ok'; room: CoversRoom; covers: CoverOutcome[] } & CoversHead)
+  /** That list was not one of this epoch. */
+  | ({ result: 'old-list' } & CoversHead)
+  /** A picture is not the one its digest names: damaged on the way. */
+  | { result: 'digest' }
+  | CoversRefused;
+
+/** A cover without its picture. */
+export interface CoverRow {
+  /** The book's, which is the same on every device. */
+  uuid: string;
+  /** Of all covers of the account; grows with each one that is taken. */
+  rev: number;
+  /** SHA-256 of the picture, base64url. */
+  digest: string;
+  size: number;
+}
+
+export interface CoversHead {
+  /** From 1. Grows when the reader deletes the covers online: what was asked before counts no more. */
+  epoch: number;
+  /** Only ever grows, also through deleting. */
+  coversRev: number;
+}
+
+/** What is used of `MAX_COVERS_BYTES` and `MAX_COVERS`. */
+export interface CoversRoom {
+  bytes: number;
+  count: number;
+}
+
+/** What became of one cover that was sent, with the row that is online now (null: none). */
+export interface CoverOutcome {
+  uuid: string;
+  /**
+   * `moved`: not the row it was to replace. With the digest that was sent it is this very picture:
+   * the answer was lost. `full`: no room. `limit`: enough covers for today.
+   */
+  result: 'taken' | 'moved' | 'full' | 'limit';
+  online: Omit<CoverRow, 'uuid'> | null;
+}
+
+export type CoversRefused =
+  | ({ result: 'old-epoch' } & CoversHead)
+  /** Until midnight (UTC). */
+  | { result: 'limit'; what: 'lists' | 'requests' | 'covers' | 'clears' }
+  | { result: 'closed' };
+
 export interface LibraryApi {
   /** Answers when the database behind it can be read. */
   health(): Promise<Health>;
@@ -47,17 +102,31 @@ export interface LibraryApi {
    * so that a request from before it was retired can never count again.
    */
   join(): Promise<(Head & { device: string }) | 'too-many' | 'closed'>;
-  head(device: string): Promise<(Head & { known: boolean }) | 'closed'>;
+  head(device: string): Promise<(Head & CoversHead & { known: boolean }) | 'closed'>;
   copies(): Promise<CopyInfo[] | 'closed'>;
   copy(number: number): Promise<(CopyInfo & { bytes: ArrayBuffer }) | 'none' | 'closed'>;
   save(save: Save, bytes: ArrayBuffer): Promise<Saved>;
+  covers(
+    epoch: number,
+  ): Promise<({ result: 'ok'; room: CoversRoom; covers: CoverRow[] } & CoversHead) | CoversRefused>;
+  /** As many of these as go into one bundle (server/cover-bundle.ts), in this order. */
+  fetchCovers(
+    epoch: number,
+    uuids: string[],
+  ): Promise<({ result: 'ok'; bundle: ArrayBuffer } & CoversHead) | CoversRefused>;
+  putCovers(put: CoversPut, bundle: ArrayBuffer): Promise<CoversTaken>;
+  /** `id`: of this one press of the button; asked again with it, nothing more is deleted. */
+  clearCovers(epoch: number, id: string): Promise<{ result: 'ok'; epoch: number } | CoversRefused>;
   /** The account is being deleted: everything goes, and nothing is ever taken again. */
   close(): Promise<void>;
 }
 
 export const MAX_COPY_BYTES = 5 * 1024 * 1024;
-/** Of the copies; the database itself needs a little more. 200 accounts share 5 GB. */
-export const MAX_LIBRARY_BYTES = 18 * 1024 * 1024;
+/**
+ * Of the copies; the database itself needs a little more. All accounts share 5 GB: 200 with 12 MB of
+ * copies and 40 with 60 MB of covers are 4.8 GB.
+ */
+export const MAX_LIBRARY_BYTES = 12_000_000;
 export const MAX_DEVICES = 30;
 /**
  * The free plan (100,000 requests to objects and 100,000 written rows a day) is shared by everybody:
@@ -78,3 +147,23 @@ export const MAX_SAVES_BEFORE_AUTO_STOPS = 40;
 export const MAX_JOINS_PER_DAY = 10;
 export const NEWEST_KEPT = 3;
 export const DAYS_KEPT = 7;
+
+/** The first so many accounts ever made may keep their covers online; the others sync their books. */
+export const MAX_COVER_ACCOUNTS = 40;
+export const MAX_COVERS = 2000;
+export const MAX_COVERS_BYTES = 60_000_000;
+/** What a cover takes up beside its picture: the database gives out its room in pages of 4 KB. */
+export const COVER_ROW_BYTES = 4096;
+export const MAX_COVER_BYTES = 1_000_000;
+export const MAX_BUNDLE_COVERS = 40;
+export const MAX_BUNDLE_PICTURE_BYTES = 3_000_000;
+export const MAX_BUNDLE_HEAD_BYTES = 8192;
+/**
+ * A day and account; what is refused counts as well. The sums are in tests/server/limits.test.ts:
+ * whatever these accounts do, the books of all the others go on syncing.
+ */
+export const MAX_COVER_LISTS_PER_DAY = 20;
+export const MAX_COVER_REQUESTS_PER_DAY = 150;
+export const MAX_COVERS_SENT_PER_DAY = 800;
+/** On its own: who has used up the rest must still be able to delete. */
+export const MAX_COVER_CLEARS_PER_DAY = 5;

@@ -1,7 +1,8 @@
 // The Worker behind the site: it only holds the Durable Objects and answers nobody else.
 import { DurableObject } from 'cloudflare:workers';
 import type { DirectoryApi, NewAttempt, Person } from '../server/protocol.ts';
-import type { LibraryApi, Save } from '../server/sync-protocol.ts';
+import { readCheckedBundle } from '../server/cover-bundle.ts';
+import type { CoversPut, LibraryApi, Save } from '../server/sync-protocol.ts';
 import { DirectoryCore } from './directory-core.ts';
 import { LibraryCore } from './library-core.ts';
 
@@ -15,8 +16,10 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
 
   constructor(state: DurableObjectState, env: WorkerEnv) {
     super(state, env);
-    this.core = new DirectoryCore((query, ...values) =>
-      state.storage.sql.exec(query, ...values).toArray(),
+    // Its beginning is one transaction: accounts from before get their numbers all or not at all.
+    this.core = state.storage.transactionSync(
+      () =>
+        new DirectoryCore((query, ...values) => state.storage.sql.exec(query, ...values).toArray()),
     );
   }
 
@@ -144,8 +147,40 @@ export class Library extends DurableObject implements LibraryApi {
     return this.whole(() => this.core.save(save, bytes));
   }
 
-  close() {
-    return this.whole(() => this.core.close());
+  covers(epoch: number) {
+    return this.whole(() => this.core.covers(epoch));
+  }
+
+  fetchCovers(epoch: number, uuids: string[]) {
+    return this.whole(() => this.core.fetchCovers(epoch, uuids));
+  }
+
+  async putCovers(put: CoversPut, bundle: ArrayBuffer) {
+    // The digests take waiting: before the transaction, in which everything is looked at anew.
+    const covers = await readCheckedBundle(new Uint8Array(bundle));
+    return this.whole(() => this.core.takeCovers(put, covers));
+  }
+
+  async clearCovers(epoch: number, id: string) {
+    const answer = await this.whole(() => this.core.clearCovers(epoch, id));
+    if (this.core.hasLeftover()) await this.ctx.storage.setAlarm(Date.now());
+    return answer;
+  }
+
+  /** Goes on deleting covers that are out of reach already. */
+  override async alarm() {
+    // First the next one, in case this one fails altogether: Cloudflare gives up after six tries.
+    await this.ctx.storage.setAlarm(Date.now() + 3_600_000);
+    await this.whole(() => this.core.deleteSome());
+    if (this.core.hasLeftover()) await this.ctx.storage.setAlarm(Date.now());
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  /** Answers when everything is gone: only then the Directory's job is done. If not, it asks again. */
+  async close() {
+    await this.whole(() => this.core.close());
+    while (this.core.hasLeftover()) await this.whole(() => this.core.deleteSome());
+    await this.ctx.storage.deleteAlarm();
   }
 
   /** All of it or, when something fails (no room), nothing. */

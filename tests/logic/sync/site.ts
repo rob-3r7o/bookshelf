@@ -3,10 +3,11 @@
 import { vi } from 'vitest';
 import { answer, type Env } from '../../../server/api';
 import { DirectoryCore } from '../../../sync-worker/directory-core';
-import { LibraryCore } from '../../../sync-worker/library-core';
+import { NodeLibrary } from '../../server/node-library';
 import { nodeSql } from '../../server/node-sql';
 
 const SITE = 'https://books.example';
+const TOKEN = 'token'.padEnd(43, '-');
 
 export interface TestSite {
   accountId: string;
@@ -30,7 +31,7 @@ export async function testSite(): Promise<TestSite> {
     objects: 0,
   };
   const directory = new DirectoryCore(nodeSql().sql, () => site.now);
-  const library = new LibraryCore(nodeSql().sql, () => site.now);
+  const library = new NodeLibrary(nodeSql().sql, () => site.now);
   const counted = <T extends object>(object: T) =>
     new Proxy(object, {
       get(target, name) {
@@ -48,7 +49,7 @@ export async function testSite(): Promise<TestSite> {
     GOOGLE_CLIENT_SECRET: 'secret',
     SIGN_IN: 'everyone',
   };
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('token'));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN));
   const signedIn = directory.signIn('ann', Buffer.from(digest).toString('base64url'), 200);
   if (signedIn === 'full') throw new Error('full');
   site.accountId = signedIn.accountId;
@@ -59,7 +60,7 @@ export async function testSite(): Promise<TestSite> {
     const wire = site.wire(path, method);
     if (wire === 'lost') throw new TypeError('Failed to fetch');
     const headers = new Headers(init.headers);
-    headers.set('Cookie', '__Host-bookshelf-session=token');
+    headers.set('Cookie', `__Host-bookshelf-session=${TOKEN}`);
     if (method !== 'GET') headers.set('Origin', SITE);
     const response = await answer(
       new Request(SITE + path, { method, headers, body: init.body ?? null }),

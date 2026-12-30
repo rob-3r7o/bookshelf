@@ -9,14 +9,14 @@ import {
   MAX_SAVES_PER_DAY,
 } from '../../server/sync-protocol';
 import { DirectoryCore } from '../../sync-worker/directory-core';
-import { LibraryCore } from '../../sync-worker/library-core';
+import { NodeLibrary } from './node-library';
 import { nodeSql } from './node-sql';
 
 const SITE = 'https://books.example';
 const DAY = 86_400_000;
 let now: number;
 let directory: DirectoryCore;
-let libraries: Map<string, LibraryCore>;
+let libraries: Map<string, NodeLibrary>;
 let env: Env;
 
 beforeEach(() => {
@@ -27,7 +27,7 @@ beforeEach(() => {
     DIRECTORY: { getByName: () => directory },
     LIBRARY: {
       getByName: (name) => {
-        const known = libraries.get(name) ?? new LibraryCore(nodeSql().sql, () => now);
+        const known = libraries.get(name) ?? new NodeLibrary(nodeSql().sql, () => now);
         libraries.set(name, known);
         return known;
       },
@@ -62,7 +62,7 @@ class Device {
     readonly who: string,
     name: string,
   ) {
-    this.token = `token-${who}-${name}`;
+    this.token = `token-${who}-${name}`.padEnd(43, '-');
   }
 
   async signIn() {
@@ -276,7 +276,7 @@ describe('whose library', () => {
       await device('ann', `more-${i}`);
     }
     const head: unknown = await (await first.ask('GET', 'head')).json();
-    expect(head).toEqual({ number: 1, generation: 0, schema: 8, known: false });
+    expect(head).toMatchObject({ number: 1, generation: 0, schema: 8, known: false });
     now += DAY;
     await first.join();
     // What it sent before it was retired must not count now.
@@ -310,7 +310,7 @@ describe('whose library', () => {
     expect((await a.ask('GET', 'head')).headers.getSetCookie()).toEqual([]);
     now += 8 * DAY;
     const [line] = (await a.ask('GET', 'head')).headers.getSetCookie();
-    expect(line).toMatch(/^__Host-bookshelf-session=token-ann-laptop; .*Max-Age=34560000$/);
+    expect(line).toMatch(/^__Host-bookshelf-session=token-ann-laptop-+; .*Max-Age=34560000$/);
 
     // Also when the library behind it fails.
     now += 8 * DAY;
@@ -375,15 +375,34 @@ describe('older copies', () => {
       expect((await a.save(big)).status).toBe(200);
       now += DAY;
     }
-    expect(await a.numbers()).toEqual([7, 6, 5]);
+    expect(await a.numbers()).toEqual([7, 6]);
   });
 
   test('when room is short the oldest goes, never one between', async () => {
     const a = await device('ann', 'laptop');
-    for (const megabytes of [1, 5, 4, 4, 4, 4]) {
+    for (const megabytes of [1, 5, 3, 3, 3]) {
       await a.save(new Uint8Array(megabytes * 1024 * 1024));
       now += DAY;
     }
-    expect(await a.numbers()).toEqual([6, 5, 4, 3]);
+    expect(await a.numbers()).toEqual([5, 4, 3]);
+  });
+
+  test('a history from when there was room for more: kept until the next save, then the oldest go', () => {
+    const { sql } = nodeSql();
+    const library = new NodeLibrary(sql, () => now);
+    const joined = library.join();
+    if (typeof joined === 'string') throw new Error(joined);
+    const size = 6 * 1024 * 1024;
+    for (const number of [1, 2, 3])
+      sql('INSERT INTO copies VALUES (?, 0, 8, ?, ?, ?)', number, now, size, new ArrayBuffer(size));
+    const numbers = () => {
+      const copies = library.copies();
+      return copies === 'closed' ? copies : copies.map((copy) => copy.number);
+    };
+    expect(numbers()).toEqual([3, 2, 1]);
+    const save = { device: joined.device, seq: 1, op: 'operation-1', kind: 'save' } as const;
+    const head = { number: 3, generation: 0, schema: 8 };
+    expect(library.save({ ...save, ...head }, new ArrayBuffer(10))).toMatchObject({ number: 4 });
+    expect(numbers()).toEqual([4, 3]);
   });
 });

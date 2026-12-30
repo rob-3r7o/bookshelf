@@ -1,0 +1,561 @@
+// The covers online: server/covers-api.ts with the rules of the Durable Objects on a real SQLite.
+import type { DatabaseSync } from 'node:sqlite';
+import { beforeEach, describe, expect, test } from 'vitest';
+import { answer, type Env } from '../../server/api';
+import { digestOf, readBundle, writeBundle, type Cover } from '../../server/cover-bundle';
+import {
+  COVER_ROW_BYTES,
+  MAX_BUNDLE_COVERS,
+  MAX_COVER_ACCOUNTS,
+  MAX_COVER_BYTES,
+  MAX_COVER_CLEARS_PER_DAY,
+  MAX_COVER_LISTS_PER_DAY,
+  MAX_COVER_REQUESTS_PER_DAY,
+  MAX_COVERS,
+  MAX_COVERS_BYTES,
+  MAX_COVERS_SENT_PER_DAY,
+  type CoverOutcome,
+  type CoverRow,
+  type CoversRoom,
+} from '../../server/sync-protocol';
+import { DirectoryCore } from '../../sync-worker/directory-core';
+import { NodeLibrary } from './node-library';
+import { nodeSql } from './node-sql';
+
+const SITE = 'https://books.example';
+const DAY = 86_400_000;
+let now: number;
+let directory: DirectoryCore;
+let libraries: Map<string, { db: DatabaseSync; library: NodeLibrary }>;
+/** Which objects were asked for anything. */
+let objects: string[];
+let env: Env;
+
+beforeEach(() => {
+  now = Date.UTC(2026, 11, 30, 12);
+  directory = new DirectoryCore(nodeSql().sql, () => now);
+  libraries = new Map();
+  objects = [];
+  const noted = <T extends object>(name: string, object: T) =>
+    new Proxy(object, {
+      get(target, key) {
+        const value: unknown = Reflect.get(target, key);
+        if (typeof value !== 'function') return value;
+        objects.push(`${name} ${String(key)}`);
+        return (value as (...args: unknown[]) => unknown).bind(target);
+      },
+    });
+  env = {
+    DIRECTORY: { getByName: () => noted('directory', directory) },
+    LIBRARY: { getByName: (name) => noted('library', of(name).library) },
+    SITE_ORIGIN: SITE,
+    GOOGLE_CLIENT_ID: 'client',
+    GOOGLE_CLIENT_SECRET: 'secret',
+    SIGN_IN: 'everyone',
+  };
+});
+
+function of(accountId: string) {
+  const known = libraries.get(accountId);
+  if (known) return known;
+  const { db, sql } = nodeSql();
+  const made = { db, library: new NodeLibrary(sql, () => now) };
+  libraries.set(accountId, made);
+  return made;
+}
+
+interface Answer {
+  status: number;
+  error?: string;
+  what?: string;
+  epoch: number;
+  coversRev: number;
+  room: CoversRoom;
+  covers: CoverOutcome[];
+}
+
+const hash = (text: string) => digestOf(new TextEncoder().encode(text));
+const uuid = (n: number) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+const picture = (text: string) => new TextEncoder().encode(text);
+const cover = async (n: number, bytes: string | Uint8Array<ArrayBuffer>, rev = 0) => {
+  const of = typeof bytes === 'string' ? picture(bytes) : bytes;
+  return { uuid: uuid(n), rev, digest: await digestOf(of), size: of.byteLength, bytes: of };
+};
+
+/** A device of somebody, with the epoch and the list it believes in. */
+class Device {
+  accountId = '';
+  epoch = 1;
+  listRev = 0;
+  readonly token: string;
+
+  constructor(
+    readonly who: string,
+    name = 'laptop',
+  ) {
+    this.token = `token-${who}-${name}`.padEnd(43, '-');
+  }
+
+  async signIn() {
+    const signedIn = directory.signIn(this.who, await hash(this.token), 200);
+    if (signedIn !== 'full') this.accountId = signedIn.accountId;
+    return this;
+  }
+
+  ask(method: string, path: string, headers: Record<string, string> = {}, body?: BodyInit) {
+    return answer(
+      new Request(`${SITE}/api/sync/${path}`, {
+        method,
+        headers: {
+          Cookie: `__Host-bookshelf-session=${this.token}`,
+          'X-Bookshelf-Account': this.accountId,
+          'X-Bookshelf-Device': 'some-device',
+          'X-Bookshelf-Covers-Epoch': String(this.epoch),
+          ...(method === 'GET' ? {} : { Origin: SITE }),
+          ...headers,
+        },
+        ...(body === undefined ? {} : { body }),
+      }),
+      env,
+    );
+  }
+
+  async list() {
+    const response = await this.ask('GET', 'covers');
+    const body = (await response.json()) as Omit<Answer, 'covers'> & { covers: CoverRow[] };
+    if (response.status === 200) this.listRev = body.coversRev;
+    return { ...body, status: response.status };
+  }
+
+  sendBytes(bytes: Uint8Array<ArrayBuffer>, headers: Record<string, string> = {}) {
+    const more = {
+      'Content-Type': 'application/octet-stream',
+      'X-Bookshelf-Covers-Rev': String(this.listRev),
+    };
+    return this.ask('PUT', 'covers', { ...more, ...headers }, bytes);
+  }
+
+  async send(...covers: Cover[]): Promise<Answer> {
+    const response = await this.sendBytes(writeBundle(covers));
+    return { ...((await response.json()) as Answer), status: response.status };
+  }
+
+  /** `id`: another press of the button has another one. */
+  async clear(id: string) {
+    const response = await this.ask('POST', 'covers/clear', { 'X-Bookshelf-Op': id });
+    return { ...((await response.json()) as Answer), status: response.status };
+  }
+
+  /** What became of each. */
+  async results(...covers: Cover[]) {
+    return (await this.send(...covers)).covers.map(({ result }) => result);
+  }
+
+  askFor(uuids: unknown) {
+    const type = { 'Content-Type': 'application/json' };
+    return this.ask('POST', 'covers/fetch', type, JSON.stringify({ uuids }));
+  }
+
+  /** The pictures online, by the number of their book. */
+  async fetch(...books: number[]) {
+    const response = await this.askFor(books.map(uuid));
+    if (response.status !== 200) return response.status;
+    const covers = readBundle(new Uint8Array(await response.arrayBuffer()));
+    return covers!.map(({ bytes }) => new TextDecoder().decode(bytes));
+  }
+}
+const device = (who: string, name?: string) => new Device(who, name).signIn();
+
+describe('sending and fetching', () => {
+  test('what one device sends the other one lists and fetches', async () => {
+    const [a, b] = [await device('ann'), await device('ann', 'phone')];
+    const [one, two] = [await cover(1, 'one'), await cover(2, 'two!')];
+    const sent = await a.send(one, two);
+    const room = { bytes: 7 + 2 * COVER_ROW_BYTES, count: 2 };
+    expect(sent).toMatchObject({ status: 200, epoch: 1, coversRev: 2, room });
+    expect(sent.covers).toEqual([
+      { uuid: uuid(1), result: 'taken', online: { rev: 1, digest: one.digest, size: 3 } },
+      { uuid: uuid(2), result: 'taken', online: { rev: 2, digest: two.digest, size: 4 } },
+    ]);
+    expect(await b.list()).toEqual({
+      status: 200,
+      accountId: b.accountId,
+      epoch: 1,
+      coversRev: 2,
+      room,
+      covers: [
+        { uuid: uuid(1), rev: 1, digest: one.digest, size: 3 },
+        { uuid: uuid(2), rev: 2, digest: two.digest, size: 4 },
+      ],
+    });
+    const response = await b.askFor([uuid(2), uuid(9), uuid(1)]);
+    expect(response.headers.get('X-Bookshelf-Account')).toBe(b.accountId);
+    expect(response.headers.get('X-Bookshelf-Covers-Epoch')).toBe('1');
+    expect(response.headers.get('X-Bookshelf-Covers-Rev')).toBe('2');
+    expect(response.headers.get('Cache-Control')).toBe('no-store');
+    expect(readBundle(new Uint8Array(await response.arrayBuffer()))).toEqual([
+      { ...two, rev: 2 },
+      { ...one, rev: 1 },
+    ]);
+  });
+
+  test('head says where the covers are, and nothing else changes for an older app', async () => {
+    const a = await device('ann');
+    const head = async () => (await (await a.ask('GET', 'head')).json()) as unknown;
+    const before = { number: 0, generation: 0, schema: 0, known: false };
+    expect(await head()).toEqual({ ...before, covers: true, epoch: 1, coversRev: 0 });
+    await a.send(await cover(1, 'one'));
+    expect(await head()).toEqual({ ...before, covers: true, epoch: 1, coversRev: 1 });
+    expect(await (await a.ask('GET', 'copies')).json()).toEqual({ copies: [] });
+    expect(Object.keys((await (await a.ask('POST', 'join')).json()) as object)).toEqual([
+      'number',
+      'generation',
+      'schema',
+      'device',
+    ]);
+  });
+
+  test('two devices replace the same picture: the second is shown what is there now', async () => {
+    const [a, b] = [await device('ann'), await device('ann', 'phone')];
+    await a.send(await cover(1, 'old'));
+    const [mine, yours] = [await cover(1, 'of a', 1), await cover(1, 'of b', 1)];
+    expect(await a.results(mine)).toEqual(['taken']);
+    expect((await b.send(yours)).covers).toEqual([
+      { uuid: uuid(1), result: 'moved', online: { rev: 2, digest: mine.digest, size: 4 } },
+    ]);
+    expect(await b.fetch(1)).toEqual(['of a']);
+    // Knowing it, the reader may choose the other one.
+    expect(await b.results({ ...yours, rev: 2 })).toEqual(['taken']);
+    expect(await a.fetch(1)).toEqual(['of b']);
+  });
+
+  test('a lost answer: sent again it changes nothing, and names the very picture', async () => {
+    const a = await device('ann');
+    const first = await cover(1, 'one');
+    await a.send(first);
+    const again = await a.send(first);
+    expect(again.covers).toEqual([
+      { uuid: uuid(1), result: 'moved', online: { rev: 1, digest: first.digest, size: 3 } },
+    ]);
+    expect(again.coversRev).toBe(1);
+    // And one that arrives after a newer choice does not bring the old picture back.
+    expect(await a.results(await cover(1, 'newer', 1))).toEqual(['taken']);
+    expect(await a.results(first)).toEqual(['moved']);
+    expect(await a.fetch(1)).toEqual(['newer']);
+  });
+
+  test('a new cover, absent in the list of its device: only while there still is none', async () => {
+    const [a, b] = [await device('ann'), await device('ann', 'phone')];
+    await b.list();
+    await a.send(await cover(1, 'of a'), await cover(2, 'of a'));
+    // B's list is older than both, but nothing has ever been there for the third book.
+    expect(await b.results(await cover(1, 'of b'), await cover(3, 'of b'))).toEqual([
+      'moved',
+      'taken',
+    ]);
+    expect(await a.fetch(1, 2, 3)).toEqual(['of a', 'of a', 'of b']);
+    // Nor can one be replaced that is not there.
+    expect((await b.send(await cover(4, 'of b', 3))).covers[0]).toEqual({
+      uuid: uuid(4),
+      result: 'moved',
+      online: null,
+    });
+    b.listRev = 99;
+    expect(await b.send(await cover(5, 'of b'))).toMatchObject({ status: 409, error: 'old-list' });
+  });
+
+  test('fetching stops before 3 MB; what is first always comes', async () => {
+    const a = await device('ann');
+    const big = (n: number) => cover(n, new Uint8Array(900_000).fill(n));
+    for (const n of [1, 2, 3, 4]) await a.send(await big(n));
+    const read = async (...books: number[]) => {
+      const response = await a.askFor(books.map(uuid));
+      const covers = readBundle(new Uint8Array(await response.arrayBuffer()));
+      return covers!.map((each) => each.bytes[0]);
+    };
+    expect(await read(4, 3, 2, 1)).toEqual([4, 3, 2]);
+    expect(await read(1)).toEqual([1]);
+    expect(await read(9)).toEqual([]);
+  });
+});
+
+describe('what is damaged or wrong', () => {
+  test('a picture that is not the one its digest names: nothing of the bundle is taken', async () => {
+    const a = await device('ann');
+    const [good, bad] = [await cover(1, 'good'), await cover(2, 'bad')];
+    const damaged = { ...bad, bytes: picture('bat') };
+    expect(await a.send(good, damaged)).toMatchObject({ status: 400, error: 'digest' });
+    expect(await a.list()).toMatchObject({ coversRev: 0, covers: [] });
+  });
+
+  test('a damaged bundle is refused before the library is asked', async () => {
+    const a = await device('ann');
+    const whole = writeBundle([await cover(1, 'one'), await cover(2, 'two')]);
+    const longer = new Uint8Array(whole.length + 1);
+    longer.set(whole);
+    for (const bytes of [whole.slice(0, -1), longer, new Uint8Array(), writeBundle([])]) {
+      const response = await a.sendBytes(bytes);
+      expect([response.status, await response.json()]).toEqual([400, { error: 'bundle' }]);
+    }
+    expect(objects).not.toContain('library putCovers');
+  });
+
+  test('what cannot be right is refused before anybody is asked, also whose session it is', async () => {
+    const a = await device('ann');
+    const bundle = writeBundle([await cover(1, 'one')]);
+    const put = (headers: Record<string, string>) => a.sendBytes(bundle, headers);
+    const refusals = [
+      [404, await a.ask('GET', 'covers/other')],
+      [404, await a.ask('DELETE', 'covers')],
+      [404, await a.ask('GET', 'covers/fetch')],
+      [403, await put({ Origin: 'https://evil.example' })],
+      [403, await a.ask('POST', 'covers/clear', { Origin: '' })],
+      [400, await put({ 'X-Bookshelf-Account': 'x' })],
+      [400, await put({ 'X-Bookshelf-Device': '' })],
+      [400, await put({ 'X-Bookshelf-Covers-Epoch': 'one' })],
+      [400, await put({ 'X-Bookshelf-Covers-Rev': '' })],
+      [400, await a.ask('POST', 'covers/clear')],
+      [415, await put({ 'Content-Type': 'text/plain' })],
+      [413, await put({ 'Content-Length': '4000000' })],
+      // A session as nobody ever got one.
+      [401, await put({ Cookie: '__Host-bookshelf-session=guessed' })],
+    ] as const;
+    expect(refusals.map(([, { status }]) => status)).toEqual(refusals.map(([status]) => status));
+    expect(objects).toEqual([]);
+  });
+
+  test('more than is allowed is read no further, whatever its length is said to be', async () => {
+    const a = await device('ann');
+    const response = await a.sendBytes(new Uint8Array(3_100_000));
+    expect([response.status, await response.json()]).toEqual([413, { error: 'too-big' }]);
+    for (const uuids of [[], ['x'], [uuid(1), uuid(1)], null, 'x'.repeat(3000)]) {
+      const { status } = await a.askFor(uuids);
+      expect(status).toBe(typeof uuids === 'string' ? 413 : 400);
+    }
+    const many = Array.from({ length: MAX_BUNDLE_COVERS + 1 }, (_, i) => uuid(i));
+    expect((await a.askFor(many)).status).toBe(400);
+    expect(objects).not.toContain('library fetchCovers');
+  });
+});
+
+describe('whose covers', () => {
+  test('nobody gets to those of another account', async () => {
+    const [ann, bob] = [await device('ann'), await device('bob')];
+    await ann.send(await cover(1, 'private'));
+    expect((await bob.list()).covers).toEqual([]);
+    expect(await bob.fetch(1)).toEqual([]);
+    bob.accountId = ann.accountId;
+    expect(await bob.list()).toMatchObject({ status: 409, error: 'another-account' });
+    expect(await bob.fetch(1)).toBe(409);
+    expect((await new Device('eve').ask('GET', 'covers')).status).toBe(400);
+    const eve = Object.assign(new Device('eve'), { accountId: ann.accountId });
+    expect((await eve.list()).status).toBe(401);
+  });
+
+  test('the 41st account: no covers, nor is its library asked; its books go on', async () => {
+    for (let i = 0; i < MAX_COVER_ACCOUNTS; i++) await device(`person ${i}`);
+    const late = await device('late');
+    objects = [];
+    for (const response of [
+      await late.ask('GET', 'covers'),
+      await late.sendBytes(writeBundle([await cover(1, 'one')])),
+      await late.askFor([uuid(1)]),
+      await late.ask('POST', 'covers/clear', { 'X-Bookshelf-Op': 'operation-1' }),
+    ])
+      expect([response.status, await response.json()]).toEqual([403, { error: 'no-covers' }]);
+    expect(new Set(objects)).toEqual(new Set(['directory session']));
+    const head = await late.ask('GET', 'head');
+    expect(await head.json()).toMatchObject({ number: 0, covers: false });
+  });
+
+  test('the account is closed while covers are on their way: nothing comes back', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    const { db, library } = of(a.accountId);
+    const bundle = writeBundle([await cover(2, 'two')]).buffer;
+    // It has arrived, and its digests are being computed.
+    const late = library.putCovers({ epoch: 1, listRev: 0 }, bundle);
+    library.close();
+    expect(await late).toEqual({ result: 'closed' });
+    expect(library.covers(1)).toEqual({ result: 'closed' });
+    expect(library.fetchCovers(1, [uuid(1)])).toEqual({ result: 'closed' });
+    // Also when the object starts anew.
+    const again = new NodeLibrary(nodeSql(db).sql, () => now);
+    expect(await again.putCovers({ epoch: 1, listRev: 0 }, bundle)).toEqual({ result: 'closed' });
+    expect(db.prepare('SELECT COUNT(*) AS n FROM covers').get()).toEqual({ n: 0 });
+    expect(db.prepare('SELECT * FROM covers_state').all()).toEqual([]);
+    expect((await a.list()).status).toBe(401);
+  });
+});
+
+describe('deleting the covers online', () => {
+  const online = (a: Device) => of(a.accountId).db.prepare('SELECT uuid FROM covers').all().length;
+
+  test('they are gone at once for every device, and one that sends late brings none back', async () => {
+    const [a, b] = [await device('ann'), await device('ann', 'phone')];
+    await a.send(await cover(1, 'one'), await cover(2, 'two'));
+    await b.list();
+    const { library } = of(a.accountId);
+    // Its digests are being computed as the reader deletes.
+    const bundle = writeBundle([await cover(3, 'three')]).buffer;
+    const during = library.putCovers({ epoch: 1, listRev: 2 }, bundle);
+    expect(library.clearCovers(1, 'operation-1')).toEqual({ result: 'ok', epoch: 2 });
+    expect(await during).toEqual({ result: 'old-epoch', epoch: 2, coversRev: 3 });
+
+    const old = { status: 409, error: 'old-epoch', epoch: 2, coversRev: 3 };
+    // Late: a new cover, one that is replaced, a list, pictures.
+    expect(await b.send(await cover(4, 'four'))).toMatchObject(old);
+    expect(await b.send(await cover(1, 'other', 1))).toMatchObject(old);
+    expect(await b.list()).toMatchObject(old);
+    expect(await b.fetch(1)).toBe(409);
+    expect(await (await b.ask('GET', 'head')).json()).toMatchObject({ epoch: 2, coversRev: 3 });
+
+    // Who agrees to the new epoch finds nothing, though the rows are still there.
+    b.epoch = 2;
+    expect(online(a)).toBe(2);
+    expect(await b.fetch(1, 2)).toEqual([]);
+    expect(await b.list()).toMatchObject({ covers: [], room: { bytes: 0, count: 0 } });
+    expect(await b.results(await cover(1, 'other', 1))).toEqual(['moved']);
+    expect(await b.results(await cover(1, 'again'))).toEqual(['taken']);
+    library.deleteSome();
+    expect(library.hasLeftover()).toBe(false);
+    expect(online(a)).toBe(1);
+    expect(await b.fetch(1, 2)).toEqual(['again']);
+    expect((await b.list()).covers.map(({ rev }) => rev)).toEqual([4]);
+  });
+
+  test('a list from before says nothing about what is absent now', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    await a.list();
+    await a.clear('operation-1');
+    // The new epoch, but the old list.
+    a.epoch = 2;
+    expect(await a.send(await cover(2, 'two'))).toMatchObject({ status: 409, error: 'old-list' });
+    await a.list();
+    expect(await a.results(await cover(2, 'two'))).toEqual(['taken']);
+  });
+
+  test('asked again after a lost answer: the same answer, and nothing sent since is deleted', async () => {
+    const [a, b] = [await device('ann'), await device('ann', 'phone')];
+    await a.send(await cover(1, 'one'));
+    await a.clear('operation-1');
+    b.epoch = 2;
+    await b.list();
+    await b.send(await cover(2, 'two'));
+    expect(await a.clear('operation-1')).toMatchObject({ status: 200, epoch: 2 });
+    // Pressed on a page that has not heard of it.
+    expect(await a.clear('operation-2')).toMatchObject({ status: 409, error: 'old-epoch' });
+    expect(await b.fetch(2)).toEqual(['two']);
+  });
+
+  test('many rows go bit by bit, and until then they count as room that is used', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    const { db, library } = of(a.accountId);
+    for (let n = 2; n <= 1200; n++)
+      db.prepare('INSERT INTO covers VALUES (?, 1, ?, 1, ?)').run(uuid(n), 'd', new Uint8Array(1));
+    db.prepare('UPDATE covers_state SET bytes = ?').run(MAX_COVERS_BYTES);
+    await a.clear('operation-1');
+    a.epoch = 2;
+    await a.list();
+    expect(await a.results(await cover(3000, 'new'))).toEqual(['full']);
+    for (const left of [700, 200, 0]) {
+      expect(library.hasLeftover()).toBe(true);
+      library.deleteSome();
+      expect(online(a)).toBe(left);
+    }
+    expect(library.hasLeftover()).toBe(false);
+    expect(await a.results(await cover(3000, 'new'))).toEqual(['taken']);
+  });
+
+  test('it works when the rest of the day is used up, but not without end', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    const { db } = of(a.accountId);
+    const used = [MAX_COVER_LISTS_PER_DAY, MAX_COVER_REQUESTS_PER_DAY, MAX_COVERS_SENT_PER_DAY];
+    db.prepare('UPDATE covers_state SET lists = ?, requests = ?, sent = ?').run(...used);
+    for (let i = 0; i < MAX_COVER_CLEARS_PER_DAY; i++) {
+      expect((await a.clear(`operation-${i}`)).status).toBe(200);
+      a.epoch++;
+    }
+    expect(await a.clear('operation-x')).toMatchObject({ status: 429, what: 'clears' });
+    now += DAY;
+    expect((await a.clear('operation-x')).status).toBe(200);
+  });
+});
+
+describe('limits', () => {
+  /** As if so much were there already. */
+  const fill = (a: Device, bytes: number, count: number) =>
+    of(a.accountId).db.prepare('UPDATE covers_state SET bytes = ?, count = ?').run(bytes, count);
+
+  test('a day: lists, other requests, covers; what is refused counts; books go on', async () => {
+    const a = await device('ann');
+    for (let i = 0; i < MAX_COVER_LISTS_PER_DAY; i++) {
+      a.epoch = i % 2 === 0 ? 1 : 7;
+      expect((await a.list()).status).toBe(i % 2 === 0 ? 200 : 409);
+    }
+    const limit = (what: string) => ({ status: 429, error: 'covers-limit', what });
+    a.epoch = 1;
+    expect(await a.list()).toMatchObject(limit('lists'));
+    const one = await cover(1, 'one');
+    const damaged = { ...one, bytes: picture('owe') };
+    await a.send(one);
+    for (let i = 1; i < MAX_COVER_REQUESTS_PER_DAY; i++)
+      if (i % 2 === 0) expect((await a.send(damaged)).status).toBe(400);
+      else expect(await a.fetch(1)).toEqual(['one']);
+    expect(await a.send(one)).toMatchObject(limit('requests'));
+    expect(await a.fetch(1)).toBe(429);
+    expect((await a.ask('POST', 'join')).status).toBe(200);
+    now += DAY;
+    expect((await a.list()).status).toBe(200);
+    expect(await a.fetch(1)).toEqual(['one']);
+  });
+
+  test('a day: so many covers, tried ones too; the rest of a bundle waits', async () => {
+    const a = await device('ann');
+    const bundle = (from: number, count: number, rev = 0) =>
+      Promise.all(Array.from({ length: count }, (_, i) => cover(from + i, 'x', rev)));
+    // Never there, so all of them are refused.
+    for (let i = 0; i < MAX_COVERS_SENT_PER_DAY / 40 - 1; i++)
+      expect(new Set(await a.results(...(await bundle(0, 40, 5))))).toEqual(new Set(['moved']));
+    await a.send(...(await bundle(0, 38)));
+    expect(await a.results(...(await bundle(100, 3)))).toEqual(['taken', 'taken', 'limit']);
+    expect(await a.send(...(await bundle(200, 1)))).toMatchObject({ status: 429, what: 'covers' });
+    // What is online can still be had.
+    expect(await a.fetch(100, 101, 102)).toEqual(['x', 'x']);
+    now += DAY;
+    expect(await a.results(...(await bundle(102, 1)))).toEqual(['taken']);
+  });
+
+  test('room: a cover that does not fit is refused, a smaller one after it is taken', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'x'.repeat(100)));
+    fill(a, MAX_COVERS_BYTES - COVER_ROW_BYTES - 10, 5);
+    expect(await a.results(await cover(2, 'x'.repeat(11)), await cover(3, 'x'.repeat(10)))).toEqual(
+      ['full', 'taken'],
+    );
+    // It is full to the last byte: one may be replaced by one that is no bigger.
+    const { room } = await a.list();
+    expect(room).toEqual({ bytes: MAX_COVERS_BYTES, count: 6 });
+    expect(await a.results(await cover(1, 'y'.repeat(101), 1))).toEqual(['full']);
+    expect(await a.results(await cover(1, 'y'.repeat(100), 1))).toEqual(['taken']);
+    expect((await a.list()).room).toEqual(room);
+    expect(await a.fetch(1, 2)).toEqual(['y'.repeat(100)]);
+  });
+
+  test('so many covers of one account, and so big a picture', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    fill(a, 10_000, MAX_COVERS);
+    expect(await a.results(await cover(2, 'two'), await cover(1, 'new', 1))).toEqual([
+      'full',
+      'taken',
+    ]);
+    fill(a, 10_000, 1);
+    expect(await a.results(await cover(3, new Uint8Array(MAX_COVER_BYTES)))).toEqual(['taken']);
+    const tooBig = await cover(4, new Uint8Array(MAX_COVER_BYTES + 1));
+    expect(() => writeBundle([tooBig])).toThrow();
+  });
+});

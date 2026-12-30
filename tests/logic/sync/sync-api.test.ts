@@ -3,7 +3,6 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { answer, type Env } from '../../../server/api';
 import { MAX_COPY_BYTES as SERVER_MAX } from '../../../server/sync-protocol';
 import { DirectoryCore } from '../../../sync-worker/directory-core';
-import { LibraryCore } from '../../../sync-worker/library-core';
 import { MAX_COPY_BYTES } from '../../../src/logic/sync/online-copy';
 import {
   fetchCopy,
@@ -14,9 +13,11 @@ import {
   type Caller,
   type PendingSave,
 } from '../../../src/logic/sync/sync-api';
+import { NodeLibrary } from '../../server/node-library';
 import { nodeSql } from '../../server/node-sql';
 
 const SITE = 'https://books.example';
+const TOKEN = 'token'.padEnd(43, '-');
 let caller: Caller;
 let directory: DirectoryCore;
 /** What happens to a request on its way: null loses the answer after the server has worked. */
@@ -24,7 +25,7 @@ let wire: (response: Response) => Response | null;
 
 beforeEach(async () => {
   directory = new DirectoryCore(nodeSql().sql);
-  const library = new LibraryCore(nodeSql().sql);
+  const library = new NodeLibrary(nodeSql().sql);
   const env: Env = {
     DIRECTORY: { getByName: () => directory },
     LIBRARY: { getByName: () => library },
@@ -33,14 +34,14 @@ beforeEach(async () => {
     GOOGLE_CLIENT_SECRET: 'secret',
     SIGN_IN: 'everyone',
   };
-  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode('token'));
+  const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(TOKEN));
   const signedIn = directory.signIn('ann', Buffer.from(digest).toString('base64url'), 200);
   if (signedIn === 'full') throw new Error('full');
   caller = { accountId: signedIn.accountId };
   wire = (response) => response;
   vi.stubGlobal('fetch', async (path: string, init: RequestInit) => {
     const headers = new Headers(init.headers);
-    headers.set('Cookie', '__Host-bookshelf-session=token');
+    headers.set('Cookie', `__Host-bookshelf-session=${TOKEN}`);
     if (init.method !== 'GET') headers.set('Origin', SITE);
     const response = wire(
       await answer(
