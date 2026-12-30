@@ -115,6 +115,13 @@ test('two devices with books of their own come together, and stay the same', asy
   await sync(phone);
   for (const page of [phone, laptop])
     expect(await titles(page)).toEqual(['Alpha', 'Beta', 'Gamma']);
+  // Covers do not come along: how many are missing, and where to look for them.
+  const covers = part(laptop).getByTestId('sync-no-covers');
+  await expect(covers).toContainText('Books without a cover on this device: 3.');
+  await expect(covers.getByRole('link', { name: 'Download missing covers' })).toHaveAttribute(
+    'href',
+    '/settings/missing-covers',
+  );
 
   await onBook(phone, 'Alpha', 'Delete book');
   await sync(phone);

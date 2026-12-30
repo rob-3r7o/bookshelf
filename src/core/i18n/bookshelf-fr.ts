@@ -1074,6 +1074,8 @@ export const bookshelfFr: BookshelfTexts = {
     "Après des modifications et quand vous ouvrez l'application ou y revenez. Si c'est désactivé, cet appareil ne synchronise que lorsque vous appuyez sur «\u00a0Synchroniser maintenant\u00a0», et ce qui est en ligne y reste.",
   bookshelf_sync_auto_refused:
     "Le navigateur n'a pas pu enregistrer le réglage «\u00a0Synchroniser automatiquement\u00a0», donc cet appareil ne synchronise pas tout seul. Appuyez sur «\u00a0Synchroniser maintenant\u00a0» après des modifications, ou réessayez avec l'interrupteur.",
+  bookshelf_sync_no_covers:
+    "Livres sans couverture sur cet appareil\u00a0: {}. Les couvertures ne sont pas synchronisées, mais l'application peut les chercher en ligne.",
   bookshelf_sync_auto_missing:
     "La synchronisation automatique n'a pas pu être chargée, donc rien ne se synchronise tout seul pour le moment. Rechargez la page quand vous êtes en ligne, ou appuyez sur «\u00a0Synchroniser maintenant\u00a0».",
   bookshelf_sync_hint_attention:
