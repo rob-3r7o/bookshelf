@@ -47,6 +47,7 @@ import {
   sendCopy,
   type Caller,
   type Head,
+  type HeadCovers,
   type PendingSave,
   type Refusal,
 } from './sync-api';
@@ -137,6 +138,8 @@ export interface ExchangeOptions {
    * new device name.
    */
   itself?: { link: string; mayAsk: () => boolean; mayJoin: () => boolean };
+  /** What the server says of the covers, each time it is asked what is online (covers/). */
+  onCovers?: (covers: HeadCovers | null) => void;
 }
 
 /**
@@ -248,6 +251,7 @@ async function step(session: Session): Promise<Outcome | null> {
 
   const head = await readHead(caller);
   if (head.kind !== 'ok') return head;
+  options.onCovers?.(head.covers);
   if (!head.known) {
     await write(session, state, { device: null });
     throw new Changed();

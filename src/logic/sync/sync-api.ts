@@ -15,6 +15,14 @@ export interface Head {
   schema: number;
 }
 
+/** What the server says of the covers with it. */
+export interface HeadCovers {
+  /** Whether this account may keep covers online. */
+  possible: boolean;
+  epoch: number;
+  coversRev: number;
+}
+
 export interface CopyInfo extends Head {
   /** When it was saved (ms). */
   at: number;
@@ -48,7 +56,8 @@ export interface Caller {
   auto?: () => boolean;
 }
 
-async function ask(
+/** Null: no answer. Also for the covers (covers/covers-api.ts). */
+export async function ask(
   { accountId, device, signal, auto }: Caller,
   method: 'GET' | 'POST' | 'PUT',
   path: string,
@@ -56,7 +65,8 @@ async function ask(
 ): Promise<Response | null> {
   if (auto && !auto()) return Response.json({ error: 'too-many' }, { status: 429 });
   // `copies`, the list, is short.
-  const timeout = AbortSignal.timeout(path.startsWith('copy') ? SYNC_TIMEOUT_MS : SHORT_TIMEOUT_MS);
+  const isLong = path.startsWith('copy') || path.startsWith('covers');
+  const timeout = AbortSignal.timeout(isLong ? SYNC_TIMEOUT_MS : SHORT_TIMEOUT_MS);
   try {
     return await fetch(`/api/sync/${path}`, {
       method,
@@ -74,7 +84,7 @@ async function ask(
   }
 }
 
-async function jsonOf(response: Response): Promise<Record<string, unknown>> {
+export async function jsonOf(response: Response): Promise<Record<string, unknown>> {
   try {
     const body: unknown = await response.json();
     return typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {};
@@ -83,7 +93,7 @@ async function jsonOf(response: Response): Promise<Record<string, unknown>> {
   }
 }
 
-const isCount = (value: unknown): value is number =>
+export const isCount = (value: unknown): value is number =>
   Number.isSafeInteger(value) && (value as number) >= 0;
 
 function headOf({ number, generation, schema }: Record<string, unknown>): Head | null {
@@ -95,7 +105,7 @@ function headOf({ number, generation, schema }: Record<string, unknown>): Head |
 const UNAVAILABLE = { kind: 'unavailable' } as const;
 
 /** By status and by name: an error page of the host is none of these. */
-function refusal(status: number, { error }: Record<string, unknown>): Refusal {
+export function refusal(status: number, { error }: Record<string, unknown>): Refusal {
   if (status === 401 && error === 'signed-out') return { kind: 'signed-out' };
   if (status === 409 && error === 'another-account') return { kind: 'another-account' };
   if (status === 429 && error === 'too-many') return { kind: 'too-many' };
@@ -115,16 +125,22 @@ export async function join(
     : refusal(response.status, body);
 }
 
+/** Null: a server from before the covers, which says nothing of them. */
+const coversOf = ({ covers, epoch, coversRev }: Record<string, unknown>): HeadCovers | null =>
+  typeof covers === 'boolean' && isCount(epoch) && isCount(coversRev)
+    ? { possible: covers, epoch, coversRev }
+    : null;
+
 /** `known`: whether the server still remembers this device's last save; if not, join again. */
 export async function readHead(
   caller: Caller,
-): Promise<({ kind: 'ok'; known: boolean } & Head) | Refusal> {
+): Promise<({ kind: 'ok'; known: boolean; covers: HeadCovers | null } & Head) | Refusal> {
   const response = await ask(caller, 'GET', 'head');
   if (!response) return UNAVAILABLE;
   const body = await jsonOf(response);
   const head = headOf(body);
   return response.status === 200 && head && typeof body.known === 'boolean'
-    ? { kind: 'ok', known: body.known, ...head }
+    ? { kind: 'ok', known: body.known, covers: coversOf(body), ...head }
     : refusal(response.status, body);
 }
 
