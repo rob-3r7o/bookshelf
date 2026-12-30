@@ -565,6 +565,16 @@ test.describe('3,000-book library', () => {
     await page.mouse.move(200, 400);
     for (let i = 0; i < 12; i++) await page.mouse.wheel(0, 3000);
     await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(20_000);
+    // Until it stands still: a turn that came after the arrow key would scroll the next card away.
+    await expect
+      .poll(() =>
+        page.evaluate(async () => {
+          const at = window.scrollY;
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          return window.scrollY - at;
+        }),
+      )
+      .toBe(0);
     await expect(focused).toBeFocused();
     expect(await focusedBookId(page)).toBe(before);
     // Arrow keys still work from there: focus moves to a different card and the view follows.
