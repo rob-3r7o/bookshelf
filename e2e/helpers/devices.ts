@@ -1,14 +1,14 @@
 // Two devices of one reader, and the site's own server code (server/, sync-worker/) behind
 // /api/ in the test's process: no Google, no Cloudflare. As tests/logic/sync/site.ts, for browsers.
 import type { BrowserContext, Page } from '@playwright/test';
-import { mkdtemp, rm } from 'node:fs/promises';
+import { mkdtemp } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answer, type Env } from '../../server/api';
 import { DirectoryCore } from '../../sync-worker/directory-core';
 import { NodeLibrary } from '../../tests/server/node-library';
 import { nodeSql } from '../../tests/server/node-sql';
-import { dismissWelcome, expect, stoppedByPolicy, test as base } from '../fixtures';
+import { dismissWelcome, expect, quit, stoppedByPolicy, test as base } from '../fixtures';
 import { restoreLibrary, type BookSpec } from './library';
 
 const SITE = 'https://books.example';
@@ -105,8 +105,7 @@ export const test = base.extend<{ site: Site; other: BrowserContext }>({
       await use(context);
       expect(stopped).toEqual([]);
     } finally {
-      await context.close();
-      if (dir) await rm(dir, { recursive: true, force: true });
+      await quit(context, dir);
     }
   },
 });
