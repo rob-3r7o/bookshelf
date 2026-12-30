@@ -97,6 +97,17 @@ describe('searchBooks (pure)', () => {
     expect(searchBooks(books, '   ')).toEqual([]);
     expect(searchBooks(books, '!!!')).toEqual([]);
   });
+
+  it('finds books of a genre by its name, after those that say it themselves', () => {
+    const some = [
+      makeBook(1, { title: 'One', genres: ['g:scifi'] }),
+      makeBook(2, { title: 'A history of science fiction', genres: ['g:history'] }),
+      makeBook(3, { title: 'Three', genres: ['c:Café tales'] }),
+    ];
+    expect(searchBooks(some, 'Science fict').map((b) => b.id)).toEqual([2, 1]);
+    expect(searchBooks(some, 'cafe').map((b) => b.id)).toEqual([3]);
+    expect(searchBooks(some, 'scifi')).toEqual([]);
+  });
 });
 
 describe('search page', () => {

@@ -1,13 +1,14 @@
-// Statistics Openreads does not have (plans/phase-9.md contract 7): the authors and tags read most,
+// Statistics Openreads does not have (plans/phase-9.md contract 7): the authors, genres and tags read most,
 // pages per day, and months or days in a row. Pure.
 import { BookStatus } from '../../core/constants/enums/enums';
 import { normalizeForSearch } from '../../core/helpers/helpers';
 import type { Book } from '../../model/book';
+import { genreKey, sortedGenres, type BookGenre } from '../../model/book-genre';
 import { dayNumber, dayOf } from '../../model/progress-entry';
 
-export interface Ranked {
+export interface Ranked<Name extends string = string> {
   /** As the first book has it. */
-  readonly name: string;
+  readonly name: Name;
   /** Finished books, counted as `finishedBooks` does: a book read twice counts twice. */
   readonly count: number;
 }
@@ -19,6 +20,8 @@ export interface Streak {
 export interface MoreStatistics {
   /** Only names with more than one book: a list of single books says nothing. */
   readonly topAuthors: readonly Ranked[];
+  /** Not yet by their names, which are in the language of the app. */
+  readonly topGenres: readonly Ranked<BookGenre>[];
   readonly topTags: readonly Ranked[];
   /** Over the days on which at least one book was being read; null without such books. */
   readonly pagesPerDay: number | null;
@@ -28,14 +31,14 @@ export interface MoreStatistics {
 
 const TOP = 5;
 
-class Ranking {
-  private readonly names = new Map<string, { name: string; count: number }>();
-  add(name: string, key: string, count: number): void {
+class Ranking<Name extends string = string> {
+  private readonly names = new Map<string, { name: Name; count: number }>();
+  add(name: Name, key: string, count: number): void {
     const known = this.names.get(key);
     if (known) known.count += count;
     else this.names.set(key, { name, count });
   }
-  top(): Ranked[] {
+  top(): Ranked<Name>[] {
     return [...this.names.values()]
       .filter(({ count }) => count > 1)
       .sort((a, b) => b.count - a.count || (a.name < b.name ? -1 : 1))
@@ -73,6 +76,7 @@ function daysCovered(periods: readonly (readonly [number, number])[]): number {
 
 interface Bucket {
   readonly authors: Ranking;
+  readonly genres: Ranking<BookGenre>;
   readonly tags: Ranking;
   readonly months: Set<number>;
   readonly days: Set<number>;
@@ -85,6 +89,7 @@ export type ReadingIndex = ReadonlyMap<number | 'all', Bucket>;
 
 const bucket = (): Bucket => ({
   authors: new Ranking(),
+  genres: new Ranking(),
   tags: new Ranking(),
   months: new Set(),
   days: new Set(),
@@ -124,9 +129,11 @@ export function indexReadings(books: readonly Book[]): ReadingIndex {
     }
     if (times.size === 0) continue;
     const author = normalizeForSearch(book.author) || book.author;
+    const genres = sortedGenres(book.genres);
     const tags = new Set(book.tagList);
     for (const [b, count] of times) {
       b.authors.add(book.author, author, count);
+      for (const genre of genres) b.genres.add(genre, genreKey(genre), count);
       for (const tag of tags) b.tags.add(tag, tag, count);
     }
   }
@@ -138,9 +145,10 @@ export function moreStatistics(
   year: number | 'all',
   today: Date,
 ): MoreStatistics {
-  const { authors, tags, months, days, periods, pages } = index.get(year) ?? bucket();
+  const { authors, genres, tags, months, days, periods, pages } = index.get(year) ?? bucket();
   return {
     topAuthors: authors.top(),
+    topGenres: genres.top(),
     topTags: tags.top(),
     pagesPerDay: periods.length === 0 ? null : Math.round(pages / daysCovered(periods)),
     monthsInARow: streakOf(months, today.getFullYear() * 12 + today.getMonth()),
