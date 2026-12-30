@@ -284,3 +284,20 @@ describe('resolveAuthorNames', () => {
     expect(calls).toHaveLength(20);
   });
 });
+
+describe('genres of the edition', () => {
+  it('come from its own subjects, without another request', async () => {
+    const edition = JSON.stringify({
+      title: 'Soups',
+      publish_date: '2000',
+      authors: [{ key: '/authors/OL26320A' }],
+      subjects: ['Cooking', 4, 'Cooking (Soups)'],
+    });
+    const { service, calls } = routedService({
+      ...hobbitRoutes,
+      [`${B}/isbn/${ISBN13}.json`]: () => json(edition),
+    });
+    expect(found(await lookupIsbn(ISBN13, defaults, { service })).genres).toEqual(['leisure']);
+    expect(calls).toHaveLength(2);
+  });
+});

@@ -67,6 +67,10 @@ export function optStrList(json: JsonObject, key: string, ctx: string): string[]
   return [...(v as string[])];
 }
 
+/** For what the app can do without: whatever is no string is left out, and nothing throws. */
+export const stringsIn = (value: unknown): string[] =>
+  Array.isArray(value) ? value.filter((x): x is string => typeof x === 'string') : [];
+
 /** `List<int>.from(...)`: a list of non-null ints or null. */
 export function optIntList(json: JsonObject, key: string, ctx: string): number[] | null {
   const v = json[key];

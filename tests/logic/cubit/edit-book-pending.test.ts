@@ -47,8 +47,13 @@ function fakeDownloader() {
   const downloader: NonNullable<EditBookDeps['downloader']> = {
     downloadCover: (_t, signal) =>
       new Promise((resolve, reject) => covers.push({ signal, resolve, reject })),
-    fetchDescription: (_w, signal) =>
-      new Promise((resolve) => descriptions.push({ signal, resolve })),
+    fetchWorkDetails: (_w, signal) =>
+      new Promise((resolve) =>
+        descriptions.push({
+          signal,
+          resolve: (description) => resolve({ description, subjects: [] }),
+        }),
+      ),
   };
   return { downloader, covers, descriptions };
 }
@@ -215,7 +220,7 @@ describe('a suggestion of Discover (phase 10)', () => {
     ] as const) {
       const downloadCover = vi.fn(() => Promise.resolve(found()));
       const { store } = draftWith(pending, {
-        downloader: { downloadCover, fetchDescription: vi.fn() },
+        downloader: { downloadCover, fetchWorkDetails: vi.fn() },
       });
       store.getState().start();
       await flush();
@@ -231,8 +236,8 @@ describe('a suggestion of Discover (phase 10)', () => {
       signal = s;
       return new Promise<DescriptionResult>((r) => (resolve = r));
     };
-    const fetchDescription = vi.fn();
-    const downloader = { downloadCover: vi.fn(), fetchDescription };
+    const fetchWorkDetails = vi.fn();
+    const downloader = { downloadCover: vi.fn(), fetchWorkDetails };
 
     const one = draftWith({ work: 'OL1W', describe }, { downloader });
     one.store.getState().start();
@@ -240,7 +245,7 @@ describe('a suggestion of Discover (phase 10)', () => {
     await flush();
     expect(one.store.getState().draft.description).toBe('As the page showed it.');
     expect(one.store.getState().dirty).toBe(false);
-    expect(fetchDescription).not.toHaveBeenCalled();
+    expect(fetchWorkDetails).not.toHaveBeenCalled();
 
     const two = draftWith({ describe }, { downloader });
     two.store.getState().start();

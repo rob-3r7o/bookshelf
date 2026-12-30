@@ -601,6 +601,7 @@ describe('an online copy of a newer app', () => {
     const wait = (schema?: number) =>
       a.use(() => {
         keepAutoSync({ ...readAutoSync()!, attention: 'newer', schema });
+        return Promise.resolve();
       });
     await wait(WEB_SCHEMA_VERSION);
     await a.open();

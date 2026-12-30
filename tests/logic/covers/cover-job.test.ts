@@ -95,7 +95,7 @@ describe('coverJobFor', () => {
               height: 600,
             };
           },
-          fetchDescription: () => new Promise(() => {}),
+          fetchWorkDetails: () => new Promise(() => {}),
         },
       },
     );

@@ -6,11 +6,11 @@ import {
   type CoverDownloadResult,
   type CoverTarget,
 } from './download-cover';
-import { fetchDescription, type DescriptionResult } from './fetch-description';
+import { fetchWorkDetails, type WorkDetails } from './fetch-description';
 
 export interface OpenLibraryDownloader {
   downloadCover(target: CoverTarget, signal: AbortSignal): Promise<CoverDownloadResult>;
-  fetchDescription(work: string, signal: AbortSignal): Promise<DescriptionResult>;
+  fetchWorkDetails(work: string, signal: AbortSignal): Promise<WorkDetails>;
 }
 
 export function createOpenLibraryDownloader(
@@ -18,6 +18,6 @@ export function createOpenLibraryDownloader(
 ): OpenLibraryDownloader {
   return {
     downloadCover: (target, signal) => downloadCover(target, { ...base, signal }),
-    fetchDescription: (work, signal) => fetchDescription(work, { ...base, signal }),
+    fetchWorkDetails: (work, signal) => fetchWorkDetails(work, { ...base, signal }),
   };
 }

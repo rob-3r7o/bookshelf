@@ -2,7 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { normalizeForSearch } from '../../src/core/helpers/helpers';
 import { genreTexts } from '../../src/core/i18n/genres';
 import { loadTexts, OWN_TEXTS } from '../../src/core/i18n/languages';
-import { GENRE_NAMES, genreFromText } from '../../src/logic/genre-lookup';
+import { GENRE_NAMES, genreFromText, genreToAdd, matchesGenre } from '../../src/logic/genre-lookup';
+import { MAX_GENRES, type BookGenre } from '../../src/model/book-genre';
 import { GENRES } from '../../src/model/discover/genres';
 
 describe('a typed genre', () => {
@@ -32,5 +33,29 @@ describe('a typed genre', () => {
 
   it('of the reader keeps the spelling it has already', () => {
     expect(genreFromText('SPACE-opera', ['c:Space opera'])).toBe('c:Space opera');
+  });
+});
+
+describe('adding a typed genre', () => {
+  it('is the genre, nothing, or a mistake to be told', () => {
+    expect(genreToAdd('Fantasía', [], [])).toEqual({ genre: 'g:fantasy' });
+    expect(genreToAdd('space OPERA', [], ['c:Space opera'])).toEqual({ genre: 'c:Space opera' });
+    expect(genreToAdd('  ', [], [])).toBeNull();
+    expect(genreToAdd('fantascienza', ['g:scifi'], [])).toBeNull();
+    expect(genreToAdd('Épic', ['c:epic'], [])).toBeNull();
+    expect(genreToAdd('a@@@@@b', [], [])).toEqual({ mistake: 'invalid' });
+    expect(genreToAdd('x'.repeat(64), [], [])).toEqual({ genre: `c:${'x'.repeat(64)}` });
+    expect(genreToAdd('x'.repeat(65), [], [])).toEqual({ mistake: 'too-long' });
+    const full = Array.from({ length: MAX_GENRES }, (_, i): BookGenre => `c:${i}`);
+    expect(genreToAdd('one more', full, [])).toEqual({ mistake: 'too-many' });
+    expect(genreToAdd('3', full, [])).toBeNull();
+  });
+
+  it('is looked for in the name shown and at the start of the other ones', () => {
+    expect(matchesGenre('g:scifi', 'Science fiction', 'FICT')).toBe(true);
+    expect(matchesGenre('g:scifi', 'Science fiction', 'fantasci')).toBe(true);
+    expect(matchesGenre('g:scifi', 'Science fiction', 'ntasci')).toBe(false);
+    expect(matchesGenre('c:Épique', 'Épique', 'epi')).toBe(true);
+    expect(matchesGenre('c:Épique', 'Épique', '')).toBe(true);
   });
 });

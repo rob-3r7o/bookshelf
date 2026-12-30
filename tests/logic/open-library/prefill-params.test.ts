@@ -309,3 +309,18 @@ describe('toPrefillParams clips to the limits, so its output always validates', 
     expect(params.has('pages')).toBe(false);
   });
 });
+
+describe('genres', () => {
+  it('travel by their keys; anything else is left out', () => {
+    const prefill = {
+      ...fromPrefillParams('title=T', defaults),
+      genres: ['crime', 'fantasy'] as const,
+    };
+    const params = toPrefillParams(prefill);
+    expect(params.get('genres')).toBe('crime,fantasy');
+    expect(fromPrefillParams(params, defaults).genres).toEqual(['fantasy', 'crime']);
+    for (const none of ['genres=', 'genres=c%3AMine,g%3Afantasy,Fantasy,%3Cb%3E', 'title=T'])
+      expect(fromPrefillParams(none, defaults).genres, none).toEqual([]);
+    expect(toPrefillParams({ ...prefill, genres: [] }).has('genres')).toBe(false);
+  });
+});

@@ -177,6 +177,72 @@ describe('bulk edit', () => {
     },
   );
 
+  describe('genres', () => {
+    const open = async () => {
+      fireEvent.click(screen.getByTestId('bulk-genres'));
+      return screen.findByRole('dialog', { name: 'Change genres' });
+    };
+    const save = (dialog: HTMLElement) =>
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }));
+    const genresOf = async (repo: Repository) =>
+      Object.fromEntries(
+        (await repo.getAllNotDeletedBooks()).map(({ title, genres }) => [title, genres]),
+      );
+
+    it('are added to all selected books, a typed one too', async () => {
+      const { repo, ids, stores } = await setup();
+      await act(() => repo.bulkUpdateBookGenres(new Set([ids[0]!]), ['g:horror'], 'add'));
+      select('Alpha');
+      select('Beta');
+      const dialog = await open();
+      save(dialog);
+      expect(within(dialog).getByText('Choose at least one genre.')).toBeTruthy();
+      // Typed and not added yet: saving takes it.
+      fireEvent.change(within(dialog).getByRole('combobox'), { target: { value: 'Zines' } });
+      save(dialog);
+      await waitFor(() => expect(stores.selected.getState().ids.size).toBe(0));
+      expect(await genresOf(repo)).toEqual({
+        Alpha: ['c:Zines', 'g:horror'],
+        Beta: ['c:Zines'],
+        Gamma: [],
+        Delta: [],
+      });
+    });
+
+    it('are taken away, chosen among those the selected books have', async () => {
+      const { repo, ids, stores } = await setup();
+      await act(() => repo.bulkUpdateBookGenres(new Set(ids), ['g:horror', 'c:Zines'], 'add'));
+      await act(() => repo.bulkUpdateBookGenres(new Set([ids[2]!]), ['g:poetry'], 'add'));
+      select('Alpha');
+      select('Beta');
+      const dialog = await open();
+      fireEvent.click(within(dialog).getByRole('radio', { name: /Remove/ }));
+      const chips = within(dialog).getByTestId('bulk-genre-chips');
+      expect(
+        within(chips)
+          .getAllByRole('button')
+          .map((chip) => chip.textContent),
+      ).toEqual(['Horror', 'Zines']);
+      fireEvent.click(within(chips).getByRole('button', { name: 'Horror' }));
+      save(dialog);
+      await waitFor(() => expect(stores.selected.getState().ids.size).toBe(0));
+      expect(await genresOf(repo)).toMatchObject({
+        Alpha: ['c:Zines'],
+        Beta: ['c:Zines'],
+        Gamma: ['c:Zines', 'g:horror', 'g:poetry'],
+      });
+    });
+
+    it('cannot be taken away when there are none', async () => {
+      await setup();
+      select('Alpha');
+      const dialog = await open();
+      expect(within(dialog).getByRole<HTMLInputElement>('radio', { name: /Remove/ }).disabled).toBe(
+        true,
+      );
+    });
+  });
+
   it('changes the format', async () => {
     const { repo } = await setup();
     select('Alpha');

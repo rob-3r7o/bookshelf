@@ -2,7 +2,15 @@
 // or by another usual one; else it is the reader's own. Only whole names count, and only while one
 // is typed: what is stored is never taken for another genre later. No Dart counterpart.
 import { normalizeForSearch } from '../core/helpers/helpers';
-import { genreKey, listedGenre, typedGenre, type BookGenre } from '../model/book-genre';
+import {
+  GENRE_MAX_LENGTH,
+  genreKey,
+  listedGenre,
+  listedOf,
+  MAX_GENRES,
+  typedGenre,
+  type BookGenre,
+} from '../model/book-genre';
 import { GENRES, type Genre } from '../model/discover/genres';
 
 /** First those of the five languages, as the app shows them (a test compares), then others. */
@@ -58,4 +66,37 @@ export function genreFromText(text: string, known: Iterable<BookGenre> = []): Bo
   const key = genreKey(typed);
   for (const genre of known) if (genreKey(genre) === key) return genre;
   return typed;
+}
+
+export type GenreMistake = 'invalid' | 'too-long' | 'too-many';
+
+/**
+ * What adding this text to a book's genres comes to: null when there is nothing to add, as the text is
+ * blank or the book has that genre.
+ */
+export function genreToAdd(
+  text: string,
+  chosen: readonly BookGenre[],
+  known: Iterable<BookGenre>,
+): { genre: BookGenre } | { mistake: GenreMistake } | null {
+  if (text.trim() === '') return null;
+  const genre = genreFromText(text, known);
+  if (genre === null) {
+    const length = text.normalize('NFC').replace(/\s+/g, ' ').trim().length;
+    return { mistake: length > GENRE_MAX_LENGTH ? 'too-long' : 'invalid' };
+  }
+  const key = genreKey(genre);
+  if (chosen.some((each) => genreKey(each) === key)) return null;
+  return chosen.length >= MAX_GENRES ? { mistake: 'too-many' } : { genre };
+}
+
+/** Whether what is typed is part of the name shown, or begins another one of a listed genre. */
+export function matchesGenre(genre: BookGenre, shown: string, typed: string): boolean {
+  const query = normalizeForSearch(typed);
+  if (normalizeForSearch(shown).includes(query)) return true;
+  const listed = listedOf(genre);
+  return (
+    listed !== null &&
+    GENRE_NAMES[listed].split(' | ').some((name) => normalizeForSearch(name).startsWith(query))
+  );
 }

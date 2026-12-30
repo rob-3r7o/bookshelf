@@ -1,12 +1,17 @@
 // Port of lib/ui/book_screen/widgets/book_title_detail.dart: title, subtitle, author link and tag
 // chips (real links to the similar-books screens, so middle click and Ctrl+click work).
+// Bookshelf adds the series and the genres.
 import { Box, Chip, Divider, Link as MuiLink, Typography } from '@mui/material';
+import { lazy, Suspense } from 'react';
 import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
 import type { Book } from '../../model/book';
 import { paths } from '../app-shell/routes';
 import { seriesText } from '../common/series-text';
 import { sortedTagChips } from './sorted-tags';
+
+// Without its code the page has everything else; the names of the genres are not worth an error.
+const GenreChips = lazy(() => import('./genre-chips').catch(() => ({ default: () => null })));
 
 const wrapAnywhere = { overflowWrap: 'anywhere' } as const;
 
@@ -43,6 +48,11 @@ export function BookTitleDetail({ book }: { book: Book }) {
       >
         <bdi>{book.author}</bdi>
       </MuiLink>
+      {book.genres.length > 0 ? (
+        <Suspense fallback={<Box sx={{ mt: 1.5, height: 24 }} />}>
+          <GenreChips genres={book.genres} />
+        </Suspense>
+      ) : null}
       {tags.length > 0 ? (
         <Box
           component="ul"

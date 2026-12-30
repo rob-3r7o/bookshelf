@@ -9,6 +9,7 @@
 // - `classifications` carries no data (Dart's `Classifications` is an empty class); it only
 //   checks that the value is an object.
 // - `covers` is `List<int?>`: OpenLibrary sends `-1` and sometimes null entries.
+// Bookshelf addition: `subjects`, of which damaged entries are left out.
 import { BookFormat } from '../core/constants/enums/enums';
 import {
   asObject,
@@ -18,6 +19,7 @@ import {
   optObjectList,
   optStr,
   optStrList,
+  stringsIn,
   type JsonObject,
 } from './ol-json';
 
@@ -126,6 +128,7 @@ export class OLEditionResult {
   readonly created: OLEditionCreated | null;
   readonly lastModified: OLEditionCreated | null;
   readonly physicalFormat: BookFormat | null;
+  readonly subjects: readonly string[];
 
   constructor(init: Partial<OLEditionResult> = {}) {
     this.publishers = init.publishers ?? null;
@@ -152,6 +155,7 @@ export class OLEditionResult {
     this.created = init.created ?? null;
     this.lastModified = init.lastModified ?? null;
     this.physicalFormat = init.physicalFormat ?? null;
+    this.subjects = init.subjects ?? [];
   }
 
   static fromJSON(value: unknown): OLEditionResult {
@@ -181,6 +185,7 @@ export class OLEditionResult {
       created: optObject(json, 'created', CTX, OLEditionCreated.fromJSON),
       lastModified: optObject(json, 'last_modified', CTX, OLEditionCreated.fromJSON),
       physicalFormat: parsePhysicalFormat(json.physical_format),
+      subjects: stringsIn(json.subjects),
     });
   }
 }

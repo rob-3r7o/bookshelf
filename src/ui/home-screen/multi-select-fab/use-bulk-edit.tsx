@@ -4,23 +4,18 @@
 // of the selection and a snackbar reports the result. The Delete key opens the delete
 // confirmation. While a write runs the dialog cannot be dismissed (so the selection stays what
 // the user confirmed); when it fails the dialog stays open with what was typed, ready to retry.
-import { lazy, Suspense, useCallback, useState, type ReactNode } from 'react';
+import { Suspense, useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { BookFormat } from '../../../core/constants/enums/book-format';
 import { normalizeSeries } from '../../../model/book';
 import { useAppStores } from '../../app-shell/app-stores';
-import { DialogLoadError, loadScreen } from '../../app-shell/screen-load-error';
 import { useShortcut } from '../../app-shell/shortcuts-context';
 import { useSnackbar } from '../../app-shell/snackbar-context';
 import { useRepository } from '../../app-shell/use-repository';
 import { BulkDeleteDialog, BulkFormatDialog, BulkTextDialog } from './bulk-edit-dialogs';
+import { BulkGenresDialog } from './bulk-genres-lazy';
 
 export type BulkAction = 'format' | 'publisher' | 'author' | 'series' | 'genres' | 'delete';
-
-const BulkGenresDialog = lazy(async () => ({
-  default: (await loadScreen(() => import('./bulk-genres-dialog'), DialogLoadError))
-    .BulkGenresDialog,
-}));
 
 interface OpenDialog {
   action: BulkAction;

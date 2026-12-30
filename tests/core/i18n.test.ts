@@ -1,6 +1,7 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { GENRES } from '../../src/model/discover/genres';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
 import { account } from '../../src/core/i18n/account';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
@@ -175,7 +176,11 @@ describe('t', () => {
       .filter((f) => /\.tsx?$/.test(f) && !f.startsWith(path.join('core', 'i18n')))
       .map((f) => readFileSync(path.join('src', f), 'utf8'))
       .join('\n');
-    const named = new Set(source.match(/bookshelf_\w+/g));
+    const named = new Set([
+      ...(source.match(/bookshelf_\w+/g) ?? []),
+      // Put together from the genre in `listedName`.
+      ...GENRES.map((genre) => `bookshelf_discover_genre_${genre}`),
+    ]);
     const ours = [
       ...Object.keys(en),
       ...Object.keys(discover),
