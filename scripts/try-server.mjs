@@ -150,7 +150,7 @@ try {
   const big = await ask('PUT', '/api/sync/copy', save(6), new Uint8Array(copy.length + 1));
   check('more than 5 MB is refused', big.status === 413, big.status);
 
-  // 800 covers of 70 KB, as many as may be sent in a day: the last forty after a deleting.
+  // 500 covers of 70 KB, as many as may be sent in a day: the last sixty after a deleting.
   const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
   const cover = async (n) => {
     const bytes = copy.slice(n * 7, n * 7 + 70_000);
@@ -176,11 +176,11 @@ try {
   };
   const from = Date.now();
   let taken = 0;
-  for (let n = 0; n < 760; n += 40) taken += await sendForty('1', 0, n);
-  check(`760 covers sent in ${Date.now() - from} ms`, taken === 760, taken);
+  for (let n = 0; n < 440; n += 40) taken += await sendForty('1', n, n);
+  check(`440 covers sent in ${Date.now() - from} ms`, taken === 440, taken);
   const { covers, room } = await list('1');
-  check('all are in the list', covers.length === 760 && room.count === 760, room);
-  const wanted = [uuid(759), uuid(3)];
+  check('all are in the list', covers.length === 440 && room.count === 440, room);
+  const wanted = [uuid(439), uuid(3)];
   const fetched = await ask(
     'POST',
     '/api/sync/covers/fetch',
@@ -188,7 +188,7 @@ try {
     JSON.stringify({ uuids: wanted }),
   );
   const pictures = readBundle(new Uint8Array(await fetched.arrayBuffer()));
-  const originals = [await cover(759), await cover(3)];
+  const originals = [await cover(439), await cover(3)];
   const same = originals.every(
     ({ digest }, i) => pictures[i].digest === digest && pictures[i].uuid === wanted[i],
   );
@@ -198,7 +198,7 @@ try {
   );
   const damaged = writeBundle([await cover(900)]);
   damaged[damaged.length - 1] ^= 1;
-  const bad = await send('1', 760, damaged);
+  const bad = await send('1', 440, damaged);
   check('a damaged picture is refused', bad.status === 400, await bad.text());
   const clear = () =>
     ask('POST', '/api/sync/covers/clear', about('1', { 'X-Bookshelf-Op': 'operation-clear' }));
@@ -206,12 +206,13 @@ try {
   check('asked again: the same answer', (await (await clear()).json()).epoch === 2);
   check('a late request is refused', (await list('1')).error === 'old-epoch');
   const head = await (await ask('GET', '/api/sync/head', me)).json();
-  check('head says so', head.covers === true && head.epoch === 2 && head.coversRev === 761, head);
+  check('head says so', head.covers === true && head.epoch === 2 && head.coversRev === 441, head);
   const none = await list('2');
   check('nothing is there', none.covers.length === 0 && none.room.bytes === 0, none.room);
-  check('new ones can be sent', (await sendForty('2', 761, 0)) === 40);
-  const last = await (await send('2', 761, writeBundle([await cover(1)]))).text();
-  check('today no more covers can be sent', last.includes('covers-limit'), last);
+  check('new ones can be sent', (await sendForty('2', 441, 0)) === 40);
+  const twenty = await Promise.all(Array.from({ length: 21 }, (_, i) => cover(100 + i)));
+  const last = await (await send('2', 481, writeBundle(twenty))).json();
+  check('today no more covers can be sent', last.covers?.at(-1).result === 'limit', last);
 
   const gone = await ask('POST', '/api/auth/delete-account', {}, JSON.stringify({ accountId }));
   check('account deleted', gone.status === 200, await gone.text());

@@ -39,19 +39,35 @@ export interface CopyInfo extends Head {
   size: number;
 }
 
+/**
+ * Sending covers, the rule: a bundle is compared only when `listRev` is exactly the `coversRev` of
+ * now; else the answer is `old-list`, nothing has changed, and the device reads the list anew. Each
+ * bundle that was compared raises `coversRev`, also when none of its covers was taken.
+ *
+ * So the same request is never compared twice, however late it comes again: with a lost answer the
+ * device reads the list, and finds its digest there or not. And the `coversRev` of an answer `ok` is
+ * one that the device has seen completely: the list it had, and what the answer says of its own
+ * covers. It goes on with that number in the next bundle. The `coversRev` of `head`, `old-list` and
+ * `fetch` is not: when it is another than the device's own, there is something to read.
+ */
 export interface CoversPut {
+  /** Has joined; as for the copies. */
+  device: string;
   epoch: number;
-  /** `coversRev` of the list that the device compared with. */
   listRev: number;
 }
 
 export type CoversTaken =
   | ({ result: 'ok'; room: CoversRoom; covers: CoverOutcome[] } & CoversHead)
-  /** That list was not one of this epoch. */
   | ({ result: 'old-list' } & CoversHead)
   /** A picture is not the one its digest names: damaged on the way. */
   | { result: 'digest' }
+  /** Join again, then look at everything anew. */
+  | { result: 'unknown-device' }
   | CoversRefused;
+
+export type CoversCleared =
+  { result: 'ok'; epoch: number } | { result: 'unknown-device' } | CoversRefused;
 
 /** A cover without its picture. */
 export interface CoverRow {
@@ -67,7 +83,7 @@ export interface CoverRow {
 export interface CoversHead {
   /** From 1. Grows when the reader deletes the covers online: what was asked before counts no more. */
   epoch: number;
-  /** Only ever grows, also through deleting. */
+  /** Only ever grows, also through deleting and by bundles of which nothing was taken. */
   coversRev: number;
 }
 
@@ -81,8 +97,8 @@ export interface CoversRoom {
 export interface CoverOutcome {
   uuid: string;
   /**
-   * `moved`: not the row it was to replace. With the digest that was sent it is this very picture:
-   * the answer was lost. `full`: no room. `limit`: enough covers for today.
+   * `moved`: not the row it was to replace. `full`: no room; what another cover of the same bundle
+   * frees is there for the next one. `limit`: enough covers for today.
    */
   result: 'taken' | 'moved' | 'full' | 'limit';
   online: Omit<CoverRow, 'uuid'> | null;
@@ -91,7 +107,7 @@ export interface CoverOutcome {
 export type CoversRefused =
   | ({ result: 'old-epoch' } & CoversHead)
   /** Until midnight (UTC). */
-  | { result: 'limit'; what: 'lists' | 'requests' | 'covers' | 'clears' }
+  | { result: 'limit'; what: 'lists' | 'requests' | 'clears' }
   | { result: 'closed' };
 
 export interface LibraryApi {
@@ -116,7 +132,7 @@ export interface LibraryApi {
   ): Promise<({ result: 'ok'; bundle: ArrayBuffer } & CoversHead) | CoversRefused>;
   putCovers(put: CoversPut, bundle: ArrayBuffer): Promise<CoversTaken>;
   /** `id`: of this one press of the button; asked again with it, nothing more is deleted. */
-  clearCovers(epoch: number, id: string): Promise<{ result: 'ok'; epoch: number } | CoversRefused>;
+  clearCovers(device: string, epoch: number, id: string): Promise<CoversCleared>;
   /** The account is being deleted: everything goes, and nothing is ever taken again. */
   close(): Promise<void>;
 }
@@ -132,14 +148,14 @@ export const MAX_DEVICES = 30;
  * The free plan (100,000 requests to objects and 100,000 written rows a day) is shared by everybody:
  * an account gone wild stops at these, until midnight (UTC). Each question of the app is two requests
  * to objects: whose session it is, and the library. A sync that finds nothing asks once (head: 2);
- * a copy to fetch and one to save are one more each: up to 6, and a save writes five or six rows.
+ * a copy to fetch and one to save are one more each: up to 6, and a save writes four rows.
  *
  * By itself a device asks at most 40 times a day, whatever for: looking, sending, trying again, joining
  * (ASKS_A_DAY, src/logic/sync/auto-sync.ts). For 200 accounts with four devices each that is never more
  * than 200 x 4 x 40 x 2 = 64,000 requests. The 36,000 that are left, 180 for each account, are for
  * "Sync now" (2 to 6) and the account page (1 or 2 each time it is seen), which nothing else limits.
- * A day on which each device is seen twelve times comes to about 31,000. Written rows: 200 x 50 saves x 6
- * are 60,000.
+ * A day on which each device is seen twelve times comes to about 31,000. Written rows: 200 x 50 saves x 4
+ * are 40,000; all of the worst day is added up in tests/server/limits.test.ts.
  */
 export const MAX_SAVES_PER_DAY = 50;
 /** When so many of them are used up, the rest is kept for who presses "Sync now". */
@@ -162,8 +178,9 @@ export const MAX_BUNDLE_HEAD_BYTES = 8192;
  * A day and account; what is refused counts as well. The sums are in tests/server/limits.test.ts:
  * whatever these accounts do, the books of all the others go on syncing.
  */
-export const MAX_COVER_LISTS_PER_DAY = 20;
+/** Two devices that send at once make each other read it again. */
+export const MAX_COVER_LISTS_PER_DAY = 40;
 export const MAX_COVER_REQUESTS_PER_DAY = 150;
-export const MAX_COVERS_SENT_PER_DAY = 800;
+export const MAX_COVERS_SENT_PER_DAY = 500;
 /** On its own: who has used up the rest must still be able to delete. That gives none of it back. */
 export const MAX_COVER_CLEARS_PER_DAY = 5;

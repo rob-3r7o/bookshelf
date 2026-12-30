@@ -20,6 +20,7 @@ import {
   type CoverOutcome,
   type CoverRow,
   type CoversHead,
+  type CoversCleared,
   type CoversPut,
   type CoversRefused,
   type CoversRoom,
@@ -37,7 +38,8 @@ const COVERS_TABLE = `CREATE TABLE IF NOT EXISTS covers (
   uuid TEXT PRIMARY KEY, rev INTEGER NOT NULL, digest TEXT NOT NULL, size INTEGER NOT NULL,
   bytes BLOB NOT NULL) WITHOUT ROWID`;
 const DAY_MS = 86_400_000;
-const HOUR_MS = 3_600_000;
+/** How exactly it is known when a device was last seen: each time is a written row. */
+const SEEN_MS = 4 * 3_600_000;
 const headOf = (row: Record<string, unknown> | undefined): Head => ({
   number: Number(row?.number ?? 0),
   generation: Number(row?.generation ?? 0),
@@ -62,8 +64,6 @@ const coversHead = ({ epoch, rev }: CoversState): CoversHead => ({ epoch, covers
 /** What is known of the covers without looking at them, and what was asked about them today. */
 interface CoversState {
   epoch: number;
-  /** `rev` as this epoch began: a list from before it has a smaller one. */
-  epochRev: number;
   rev: number;
   bytes: number;
   count: number;
@@ -103,8 +103,7 @@ export class LibraryCore {
     sql(COVERS_TABLE);
     // One row, or none before the first request. As single facts they would be five written rows each time.
     sql(`CREATE TABLE IF NOT EXISTS covers_state (
-      one INTEGER PRIMARY KEY CHECK (one = 1), epoch INTEGER NOT NULL, epoch_rev INTEGER NOT NULL,
-      rev INTEGER NOT NULL, bytes INTEGER NOT NULL, count INTEGER NOT NULL,
+      one INTEGER PRIMARY KEY CHECK (one = 1), epoch INTEGER NOT NULL, rev INTEGER NOT NULL, bytes INTEGER NOT NULL, count INTEGER NOT NULL,
       day INTEGER NOT NULL, lists INTEGER NOT NULL, requests INTEGER NOT NULL, sent INTEGER NOT NULL,
       clears INTEGER NOT NULL, cleared_by TEXT NOT NULL)`);
   }
@@ -130,9 +129,9 @@ export class LibraryCore {
   head(device: string): (Head & CoversHead & { known: boolean }) | 'closed' {
     if (this.closed()) return 'closed';
     const row = this.sql('SELECT seen FROM devices WHERE id = ?', device)[0];
-    // Exact to the hour, which spares most of the writing. A device that was retired too early joins
+    // Not each time, which spares most of the writing. A device that was retired too early joins
     // again and has lost nothing.
-    if (row && Number(row.seen) < this.now() - HOUR_MS)
+    if (row && Number(row.seen) < this.now() - SEEN_MS)
       this.sql('UPDATE devices SET seen = ? WHERE id = ?', this.now(), device);
     return { ...this.current(), ...coversHead(this.coversState()), known: row !== undefined };
   }
@@ -203,10 +202,7 @@ export class LibraryCore {
       result: 'ok',
       ...coversHead(state),
       room: roomOf(state),
-      covers: this.sql(
-        'SELECT uuid, rev, digest, size FROM covers WHERE rev > ?',
-        state.epochRev,
-      ).map(coverOf),
+      covers: this.sql('SELECT uuid, rev, digest, size FROM covers').map(coverOf),
     }));
   }
 
@@ -233,32 +229,54 @@ export class LibraryCore {
     });
   }
 
-  /** `covers`: read and compared with their digests, which takes waiting; null: they were not right. */
-  takeCovers({ epoch, listRev }: CoversPut, covers: Cover[] | null): CoversTaken {
+  /** Null: covers of this device may be looked at. Writes nothing. */
+  refusesCovers(device: string): CoversRefused | { result: 'unknown-device' } | null {
+    if (this.closed()) return { result: 'closed' };
+    if (!this.knows(device)) return { result: 'unknown-device' };
+    return this.coversState().requests >= MAX_COVER_REQUESTS_PER_DAY
+      ? { result: 'limit', what: 'requests' }
+      : null;
+  }
+
+  /** `covers`: read and compared with their digests (put-covers.ts); null: they were not right. */
+  takeCovers({ device, epoch, listRev }: CoversPut, covers: Cover[] | null): CoversTaken {
+    const refused = this.refusesCovers(device);
+    if (refused) return refused;
     return this.asked('requests', MAX_COVER_REQUESTS_PER_DAY, epoch, (state): CoversTaken => {
       if (covers === null) return { result: 'digest' };
-      // Within an epoch no row ever goes, so what was absent in one of its lists and is absent now
-      // has been absent all the time. A list from before the last deleting says nothing about now.
-      if (listRev < state.epochRev || listRev > state.rev)
-        return { result: 'old-list', ...coversHead(state) };
-      if (state.sent >= MAX_COVERS_SENT_PER_DAY) return { result: 'limit', what: 'covers' };
-      const outcomes = covers.map((cover) => this.takeCover(state, cover));
+      // The rule is at `CoversPut`: compared is only what was made from the very newest list, and
+      // whatever comes of it, that list is an old one afterwards.
+      if (listRev !== state.rev) return { result: 'old-list', ...coversHead(state) };
+      const room = { bytes: MAX_COVERS_BYTES - state.bytes, count: MAX_COVERS - state.count };
+      const outcomes = covers.map((cover) => this.takeCover(state, room, cover));
+      if (state.rev === listRev) state.rev++;
       return { result: 'ok', ...coversHead(state), room: roomOf(state), covers: outcomes };
     });
   }
 
-  /** Changes `state`, which the caller keeps. */
-  private takeCover(state: CoversState, { uuid, rev, digest, bytes }: Cover): CoverOutcome {
+  /**
+   * Changes `state`, which the caller keeps, and `room`: what this bundle may still take up. What one
+   * of its covers frees is there for the next bundle only.
+   */
+  private takeCover(
+    state: CoversState,
+    room: CoversRoom,
+    { uuid, rev, digest, bytes }: Cover,
+  ): CoverOutcome {
     const row = this.coverRow(uuid);
     const online = row && { rev: row.rev, digest: row.digest, size: row.size };
     if (state.sent >= MAX_COVERS_SENT_PER_DAY) return { uuid, result: 'limit', online };
     state.sent++;
     if ((online?.rev ?? 0) !== rev) return { uuid, result: 'moved', online };
     const size = bytes.byteLength;
-    const count = state.count + (online ? 0 : 1);
-    const used = state.bytes + size + (online ? -online.size : COVER_ROW_BYTES);
-    if (count > MAX_COVERS || used > MAX_COVERS_BYTES) return { uuid, result: 'full', online };
-    Object.assign(state, { rev: state.rev + 1, bytes: used, count });
+    const change = online ? size - online.size : size + COVER_ROW_BYTES;
+    const more = { bytes: Math.max(change, 0), count: online ? 0 : 1 };
+    if (more.bytes > room.bytes || more.count > room.count) return { uuid, result: 'full', online };
+    room.bytes -= more.bytes;
+    room.count -= more.count;
+    state.bytes += change;
+    state.count += more.count;
+    state.rev++;
     this.sql(
       'INSERT OR REPLACE INTO covers (uuid, rev, digest, size, bytes) VALUES (?, ?, ?, ?, ?)',
       uuid,
@@ -275,8 +293,9 @@ export class LibraryCore {
    * What was asked in the epoch before is refused from now on, so nothing that is late brings a cover
    * back. The counters of the day stay: deleting is no way to send more.
    */
-  clearCovers(epoch: number, id: string): { result: 'ok'; epoch: number } | CoversRefused {
+  clearCovers(device: string, epoch: number, id: string): CoversCleared {
     if (this.closed()) return { result: 'closed' };
+    if (!this.knows(device)) return { result: 'unknown-device' };
     const state = this.coversState();
     // The answer was lost: the same one again, and what was sent since stays.
     if (state.clearedBy === id && epoch === state.epoch - 1)
@@ -288,8 +307,7 @@ export class LibraryCore {
       return { result: 'old-epoch', ...coversHead(state) };
     }
     this.dropCovers();
-    const rev = state.rev + 1;
-    const nothing = { epoch: state.epoch + 1, epochRev: rev, rev, bytes: 0, count: 0 };
+    const nothing = { epoch: state.epoch + 1, rev: state.rev + 1, bytes: 0, count: 0 };
     this.keepCoversState({ ...state, ...nothing, clearedBy: id });
     return { result: 'ok', epoch: nothing.epoch };
   }
@@ -312,6 +330,10 @@ export class LibraryCore {
   private dropCovers(): void {
     this.sql('DROP TABLE covers');
     this.sql(COVERS_TABLE);
+  }
+
+  private knows(device: string): boolean {
+    return this.sql('SELECT 1 FROM devices WHERE id = ?', device).length > 0;
   }
 
   private coverRow(uuid: string): CoverRow | null {
@@ -344,7 +366,6 @@ export class LibraryCore {
     const ofToday = (name: string) => (of('day') === today ? of(name) : 0);
     return {
       epoch: of('epoch', 1),
-      epochRev: of('epoch_rev'),
       rev: of('rev'),
       bytes: of('bytes'),
       count: of('count'),
@@ -359,10 +380,9 @@ export class LibraryCore {
 
   private keepCoversState(state: CoversState): void {
     this.sql(
-      `INSERT OR REPLACE INTO covers_state (one, epoch, epoch_rev, rev, bytes, count, day,
-       lists, requests, sent, clears, cleared_by) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO covers_state (one, epoch, rev, bytes, count, day,
+       lists, requests, sent, clears, cleared_by) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       state.epoch,
-      state.epochRev,
       state.rev,
       state.bytes,
       state.count,
@@ -389,8 +409,13 @@ export class LibraryCore {
     const name = `${what}-${Math.floor(this.now() / DAY_MS)}`;
     const count = Number(this.sql('SELECT value FROM facts WHERE name = ?', name)[0]?.value ?? 0);
     if (count >= most) return false;
-    if (count === 0) this.sql('DELETE FROM facts WHERE name LIKE ?', `${what}-%`);
-    this.sql('INSERT OR REPLACE INTO facts (name, value) VALUES (?, ?)', name, count + 1);
+    if (count > 0) {
+      // One written row; replacing it would be two.
+      this.sql('UPDATE facts SET value = ? WHERE name = ?', count + 1, name);
+    } else {
+      this.sql('DELETE FROM facts WHERE name LIKE ?', `${what}-%`);
+      this.sql('INSERT INTO facts (name, value) VALUES (?, 1)', name);
+    }
     return true;
   }
 

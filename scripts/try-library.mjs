@@ -44,17 +44,21 @@ export class TryLibrary extends DurableObject {
   }
 
   /** `count` covers of `size` bytes, over as many days as it takes. */
-  fill(epoch, listRev, count, size) {
+  fill(count, size) {
     const each = Math.min(40, Math.floor(3_000_000 / size));
+    const { device } = this.core.join();
+    let listRev = 0;
     for (let n = 0; n < count; n += each) {
-      if (n > 0 && n % 800 === 0) this.days++;
+      if (n > 0 && n % 480 === 0) this.days++;
       const covers = Array.from({ length: Math.min(each, count - n) }, (_, i) =>
         cover(n + i, size),
       );
-      const answer = this.whole(() => this.core.takeCovers({ epoch, listRev }, covers));
+      const answer = this.whole(() => this.core.takeCovers({ device, epoch: 1, listRev }, covers));
       if (!answer.covers?.every(({ result }) => result === 'taken'))
         throw new Error(JSON.stringify(answer).slice(0, 300));
+      listRev = answer.coversRev;
     }
+    return device;
   }
 
   /** Everything there is, to compare. */
@@ -89,20 +93,20 @@ export class TryLibrary extends DurableObject {
   }
 
   errors() {
-    this.fill(1, 0, 3, 5000);
+    const device = this.fill(3, 5000);
     return {
-      clear: this.failEverywhere(() => this.core.clearCovers(1, 'operation-1')),
+      clear: this.failEverywhere(() => this.core.clearCovers(device, 1, 'operation-1')),
       close: this.failEverywhere(() => this.core.close()),
     };
   }
 
   costs() {
-    this.fill(1, 0, 2000, 25_000);
+    const device = this.fill(2000, 25_000);
     const size = () => this.ctx.storage.sql.databaseSize;
     const full = size();
     this.days++;
     const { answer, ...list } = this.count(() => this.core.covers(1));
-    const clear = this.count(() => this.core.clearCovers(1, 'operation-1'));
+    const clear = this.count(() => this.core.clearCovers(device, 1, 'operation-1'));
     return { full, room: answer.room, listed: answer.covers.length, list, clear, empty: size() };
   }
 }

@@ -73,9 +73,4 @@ test('accounts from before get theirs by age, once', () => {
     .prepare('EXPLAIN QUERY PLAN SELECT id FROM accounts WHERE ordinal IS NULL ORDER BY created')
     .all();
   expect(JSON.stringify(plan)).toContain('SEARCH accounts USING INDEX accounts_ordinal');
-
-  // Made by the Worker of before, should it have come back for a while.
-  insert('while it was back', 50);
-  start();
-  expect(ordinals()).toEqual([...first, { who: 'while it was back', ordinal: 4 }]);
 });

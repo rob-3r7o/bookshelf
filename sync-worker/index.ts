@@ -1,10 +1,10 @@
 // The Worker behind the site: it only holds the Durable Objects and answers nobody else.
 import { DurableObject } from 'cloudflare:workers';
 import type { DirectoryApi, NewAttempt, Person } from '../server/protocol.ts';
-import { readCheckedBundle } from '../server/cover-bundle.ts';
 import type { CoversPut, LibraryApi, Save } from '../server/sync-protocol.ts';
 import { DirectoryCore } from './directory-core.ts';
 import { LibraryCore } from './library-core.ts';
+import { putCovers } from './put-covers.ts';
 
 interface WorkerEnv {
   DIRECTORY: DurableObjectNamespace<Directory>;
@@ -155,14 +155,12 @@ export class Library extends DurableObject implements LibraryApi {
     return this.whole(() => this.core.fetchCovers(epoch, uuids));
   }
 
-  async putCovers(put: CoversPut, bundle: ArrayBuffer) {
-    // The digests take waiting: before the transaction, in which everything is looked at anew.
-    const covers = await readCheckedBundle(new Uint8Array(bundle));
-    return this.whole(() => this.core.takeCovers(put, covers));
+  putCovers(put: CoversPut, bundle: ArrayBuffer) {
+    return putCovers(this.core, (work) => this.ctx.storage.transactionSync(work), put, bundle);
   }
 
-  clearCovers(epoch: number, id: string) {
-    return this.whole(() => this.core.clearCovers(epoch, id));
+  clearCovers(device: string, epoch: number, id: string) {
+    return this.whole(() => this.core.clearCovers(device, epoch, id));
   }
 
   close() {

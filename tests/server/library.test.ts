@@ -9,6 +9,7 @@ import {
   MAX_SAVES_PER_DAY,
 } from '../../server/sync-protocol';
 import { DirectoryCore } from '../../sync-worker/directory-core';
+import type { Sql } from '../../sync-worker/sql';
 import { NodeLibrary } from './node-library';
 import { nodeSql } from './node-sql';
 
@@ -18,16 +19,25 @@ let now: number;
 let directory: DirectoryCore;
 let libraries: Map<string, NodeLibrary>;
 let env: Env;
+/** Every statement the libraries were asked. */
+let sent: string[];
+const noted =
+  (sql: Sql): Sql =>
+  (query, ...values) => {
+    sent.push(query);
+    return sql(query, ...values);
+  };
 
 beforeEach(() => {
   now = Date.UTC(2026, 11, 29, 12);
   directory = new DirectoryCore(nodeSql().sql, () => now);
   libraries = new Map();
+  sent = [];
   env = {
     DIRECTORY: { getByName: () => directory },
     LIBRARY: {
       getByName: (name) => {
-        const known = libraries.get(name) ?? new NodeLibrary(nodeSql().sql, () => now);
+        const known = libraries.get(name) ?? new NodeLibrary(noted(nodeSql().sql), () => now);
         libraries.set(name, known);
         return known;
       },
@@ -297,6 +307,18 @@ describe('whose library', () => {
       ((await (await one.ask('GET', 'head')).json()) as { known: boolean }).known;
     expect(await known(busy)).toBe(true);
     expect(await known(quiet)).toBe(false);
+  });
+
+  test('when a device was last seen is written every four hours at most', async () => {
+    const a = await device('ann', 'laptop');
+    const before = sent.length;
+    const updates = () => sent.slice(before).filter((query) => query.startsWith('UPDATE devices'));
+    for (let hour = 0; hour < 24; hour++) {
+      now += DAY / 24;
+      await a.ask('GET', 'head');
+    }
+    expect(updates().length).toBeLessThanOrEqual(6);
+    expect(updates().length).toBeGreaterThan(3);
   });
 
   test('joining without end stops for the day', async () => {

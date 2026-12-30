@@ -1,6 +1,6 @@
 // The covers online: server/covers-api.ts with the rules of the Durable Objects on a real SQLite.
 import type { DatabaseSync } from 'node:sqlite';
-import { beforeEach, describe, expect, test } from 'vitest';
+import { beforeEach, describe, expect, test, vi } from 'vitest';
 import { answer, type Env } from '../../server/api';
 import { digestOf, readBundle, writeBundle, type Cover } from '../../server/cover-bundle';
 import {
@@ -85,6 +85,7 @@ const cover = async (n: number, bytes: string | Uint8Array<ArrayBuffer>, rev = 0
 /** A device of somebody, with the epoch and the list it believes in. */
 class Device {
   accountId = '';
+  id = 'never-joined';
   epoch = 1;
   listRev = 0;
   readonly token: string;
@@ -102,6 +103,12 @@ class Device {
     return this;
   }
 
+  join() {
+    const joined = of(this.accountId).library.join();
+    if (typeof joined !== 'string') this.id = joined.device;
+    return this;
+  }
+
   ask(method: string, path: string, headers: Record<string, string> = {}, body?: BodyInit) {
     return answer(
       new Request(`${SITE}/api/sync/${path}`, {
@@ -109,7 +116,7 @@ class Device {
         headers: {
           Cookie: `__Host-bookshelf-session=${this.token}`,
           'X-Bookshelf-Account': this.accountId,
-          'X-Bookshelf-Device': 'some-device',
+          'X-Bookshelf-Device': this.id,
           'X-Bookshelf-Covers-Epoch': String(this.epoch),
           ...(method === 'GET' ? {} : { Origin: SITE }),
           ...headers,
@@ -137,7 +144,10 @@ class Device {
 
   async send(...covers: Cover[]): Promise<Answer> {
     const response = await this.sendBytes(writeBundle(covers));
-    return { ...((await response.json()) as Answer), status: response.status };
+    const body = (await response.json()) as Answer;
+    // As the rule at `CoversPut` says: what it had, and what became of its own.
+    if (response.status === 200) this.listRev = body.coversRev;
+    return { ...body, status: response.status };
   }
 
   /** `id`: another press of the button has another one. */
@@ -164,7 +174,7 @@ class Device {
     return covers!.map(({ bytes }) => new TextDecoder().decode(bytes));
   }
 }
-const device = (who: string, name?: string) => new Device(who, name).signIn();
+const device = async (who: string, name?: string) => (await new Device(who, name).signIn()).join();
 
 describe('sending and fetching', () => {
   test('what one device sends the other one lists and fetches', async () => {
@@ -202,7 +212,7 @@ describe('sending and fetching', () => {
   test('head says where the covers are, and nothing else changes for an older app', async () => {
     const a = await device('ann');
     const head = async () => (await (await a.ask('GET', 'head')).json()) as unknown;
-    const before = { number: 0, generation: 0, schema: 0, known: false };
+    const before = { number: 0, generation: 0, schema: 0, known: true };
     expect(await head()).toEqual({ ...before, covers: true, epoch: 1, coversRev: 0 });
     await a.send(await cover(1, 'one'));
     expect(await head()).toEqual({ ...before, covers: true, epoch: 1, coversRev: 1 });
@@ -215,53 +225,98 @@ describe('sending and fetching', () => {
     ]);
   });
 
-  test('two devices replace the same picture: the second is shown what is there now', async () => {
+  test('two devices replace the same picture: the second reads what is there now', async () => {
     const [a, b] = [await device('ann'), await device('ann', 'phone')];
     await a.send(await cover(1, 'old'));
+    await b.list();
     const [mine, yours] = [await cover(1, 'of a', 1), await cover(1, 'of b', 1)];
     expect(await a.results(mine)).toEqual(['taken']);
+    const late = { status: 409, error: 'old-list', epoch: 1, coversRev: 2 };
+    expect(await b.send(yours)).toEqual(late);
+    expect(await b.fetch(1)).toEqual(['of a']);
+    // The new list, but what was meant for the old picture.
+    expect((await b.list()).covers[0]).toMatchObject({ rev: 2, digest: mine.digest });
     expect((await b.send(yours)).covers).toEqual([
       { uuid: uuid(1), result: 'moved', online: { rev: 2, digest: mine.digest, size: 4 } },
     ]);
-    expect(await b.fetch(1)).toEqual(['of a']);
     // Knowing it, the reader may choose the other one.
     expect(await b.results({ ...yours, rev: 2 })).toEqual(['taken']);
     expect(await a.fetch(1)).toEqual(['of b']);
   });
 
-  test('a lost answer: sent again it changes nothing, and names the very picture', async () => {
+  test('a lost answer: the same request again changes nothing, the list tells', async () => {
     const a = await device('ann');
     const first = await cover(1, 'one');
-    await a.send(first);
-    const again = await a.send(first);
-    expect(again.covers).toEqual([
-      { uuid: uuid(1), result: 'moved', online: { rev: 1, digest: first.digest, size: 3 } },
+    const request = writeBundle([first]);
+    expect((await a.sendBytes(request)).status).toBe(200);
+    const again = await a.sendBytes(request);
+    expect(await again.json()).toEqual({ error: 'old-list', epoch: 1, coversRev: 1 });
+    expect((await a.list()).covers).toEqual([
+      { uuid: uuid(1), rev: 1, digest: first.digest, size: 3 },
     ]);
-    expect(again.coversRev).toBe(1);
-    // And one that arrives after a newer choice does not bring the old picture back.
     expect(await a.results(await cover(1, 'newer', 1))).toEqual(['taken']);
-    expect(await a.results(first)).toEqual(['moved']);
+    const old = { 'X-Bookshelf-Covers-Rev': '0' };
+    expect((await a.sendBytes(request, old)).status).toBe(409);
     expect(await a.fetch(1)).toEqual(['newer']);
   });
 
-  test('a new cover, absent in the list of its device: only while there still is none', async () => {
+  test('a device goes on with the number of its answer, and never misses what another did', async () => {
     const [a, b] = [await device('ann'), await device('ann', 'phone')];
-    await b.list();
-    await a.send(await cover(1, 'of a'), await cover(2, 'of a'));
-    // B's list is older than both, but nothing has ever been there for the third book.
-    expect(await b.results(await cover(1, 'of b'), await cover(3, 'of b'))).toEqual([
-      'moved',
-      'taken',
-    ]);
-    expect(await a.fetch(1, 2, 3)).toEqual(['of a', 'of a', 'of b']);
-    // Nor can one be replaced that is not there.
-    expect((await b.send(await cover(4, 'of b', 3))).covers[0]).toEqual({
-      uuid: uuid(4),
-      result: 'moved',
-      online: null,
-    });
-    b.listRev = 99;
-    expect(await b.send(await cover(5, 'of b'))).toMatchObject({ status: 409, error: 'old-list' });
+    await a.list();
+    await b.send(await cover(2, 'of b'));
+    // Were it taken, A would go on with a number that hides the cover of B.
+    expect(await a.send(await cover(1, 'of a'))).toMatchObject({ error: 'old-list' });
+    expect((await a.list()).covers).toHaveLength(1);
+    expect(await a.results(await cover(1, 'of a'))).toEqual(['taken']);
+    expect(await a.results(await cover(3, 'of a'))).toEqual(['taken']);
+    expect(a.listRev).toBe((await a.list()).coversRev);
+    a.listRev = 99;
+    expect(await a.send(await cover(4, 'of a'))).toMatchObject({ error: 'old-list' });
+  });
+
+  test('a new cover only where there is none, and none is replaced that is not there', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    expect((await a.send(await cover(1, 'other'), await cover(4, 'four', 3))).covers).toMatchObject(
+      [
+        { result: 'moved', online: { rev: 1 } },
+        { uuid: uuid(4), result: 'moved', online: null },
+      ],
+    );
+    expect(await a.fetch(1, 4)).toEqual(['one']);
+  });
+
+  test('refused altogether, it is not compared again when there is room, nor after midnight', async () => {
+    const a = await device('ann');
+    await a.send(await cover(2, 'x'.repeat(100)));
+    const { db } = of(a.accountId);
+    const set = (what: string, value: number) =>
+      db.prepare(`UPDATE covers_state SET ${what} = ?`).run(value);
+    for (const [what, value, result] of [
+      ['bytes', MAX_COVERS_BYTES, 'full'],
+      ['sent', MAX_COVERS_SENT_PER_DAY, 'limit'],
+    ] as const) {
+      const request = writeBundle([await cover(1, 'old picture')]);
+      const listRev = { 'X-Bookshelf-Covers-Rev': String(a.listRev) };
+      set(what, value);
+      const answer = (await (await a.sendBytes(request)).json()) as Answer;
+      expect(answer).toMatchObject({ coversRev: a.listRev + 1, covers: [{ result }] });
+      set(what, 0);
+      now += DAY;
+      const late = await a.sendBytes(request, listRev);
+      expect(await late.json()).toMatchObject({ error: 'old-list' });
+      expect(await a.fetch(1)).toEqual([]);
+      await a.list();
+    }
+  });
+
+  test('room that a cover frees is there for the next bundle, whatever their order', async () => {
+    const a = await device('ann');
+    await a.send(await cover(2, 'x'.repeat(5000)));
+    of(a.accountId).db.prepare('UPDATE covers_state SET bytes = ?').run(MAX_COVERS_BYTES);
+    const [bigger, smaller] = [await cover(1, 'new'), await cover(2, 'y', 1)];
+    expect(await a.results(smaller, bigger)).toEqual(['taken', 'full']);
+    expect(await a.results(bigger)).toEqual(['taken']);
   });
 
   test('fetching stops before 3 MB; what is first always comes', async () => {
@@ -368,20 +423,47 @@ describe('whose covers', () => {
     expect(await head.json()).toMatchObject({ number: 0, covers: false });
   });
 
+  test('a device that never joined, or was retired, sends and deletes nothing', async () => {
+    const [a, old] = [await device('ann'), await device('ann', 'old')];
+    await a.send(await cover(1, 'one'));
+    await old.list();
+    of(a.accountId).db.prepare('DELETE FROM devices WHERE id = ?').run(old.id);
+    const digest = vi.spyOn(crypto.subtle, 'digest');
+    const request = writeBundle([await cover(1, 'late', 1)]);
+    const unknown = { status: 409, error: 'unknown-device' };
+    digest.mockClear();
+    const sent = await old.sendBytes(request);
+    expect({ status: sent.status, ...((await sent.json()) as object) }).toEqual(unknown);
+    // One, of its session: nor is anything computed for it.
+    expect(digest).toHaveBeenCalledTimes(1);
+    digest.mockRestore();
+    expect(await old.clear('operation-1')).toEqual(unknown);
+    expect(await a.fetch(1)).toEqual(['one']);
+    // Retired while its digests are being computed.
+    const { db, library } = of(a.accountId);
+    old.join();
+    const put = { device: old.id, epoch: 1, listRev: 1 };
+    const during = library.putCovers(put, request.buffer);
+    db.prepare('DELETE FROM devices WHERE id = ?').run(old.id);
+    expect(await during).toEqual({ result: 'unknown-device' });
+    expect(await old.join().results(await cover(1, 'now', 1))).toEqual(['taken']);
+  });
+
   test('the account is closed while covers are on their way: nothing comes back', async () => {
     const a = await device('ann');
     await a.send(await cover(1, 'one'));
     const { db, library } = of(a.accountId);
     const bundle = writeBundle([await cover(2, 'two')]).buffer;
     // It has arrived, and its digests are being computed.
-    const late = library.putCovers({ epoch: 1, listRev: 0 }, bundle);
+    const put = { device: a.id, epoch: 1, listRev: 1 };
+    const late = library.putCovers(put, bundle);
     library.close();
     expect(await late).toEqual({ result: 'closed' });
     expect(library.covers(1)).toEqual({ result: 'closed' });
     expect(library.fetchCovers(1, [uuid(1)])).toEqual({ result: 'closed' });
     // Also when the object starts anew.
     const again = new NodeLibrary(nodeSql(db).sql, () => now);
-    expect(await again.putCovers({ epoch: 1, listRev: 0 }, bundle)).toEqual({ result: 'closed' });
+    expect(await again.putCovers(put, bundle)).toEqual({ result: 'closed' });
     expect(db.prepare('SELECT COUNT(*) AS n FROM covers').get()).toEqual({ n: 0 });
     expect(db.prepare('SELECT * FROM covers_state').all()).toEqual([]);
     expect((await a.list()).status).toBe(401);
@@ -396,8 +478,8 @@ describe('deleting the covers online', () => {
     const { library } = of(a.accountId);
     // Its digests are being computed as the reader deletes.
     const bundle = writeBundle([await cover(3, 'three')]).buffer;
-    const during = library.putCovers({ epoch: 1, listRev: 2 }, bundle);
-    expect(library.clearCovers(1, 'operation-1')).toEqual({ result: 'ok', epoch: 2 });
+    const during = library.putCovers({ device: b.id, epoch: 1, listRev: 2 }, bundle);
+    expect(library.clearCovers(a.id, 1, 'operation-1')).toEqual({ result: 'ok', epoch: 2 });
     expect(await during).toEqual({ result: 'old-epoch', epoch: 2, coversRev: 3 });
 
     const old = { status: 409, error: 'old-epoch', epoch: 2, coversRev: 3 };
@@ -415,7 +497,7 @@ describe('deleting the covers online', () => {
     expect(await b.results(await cover(1, 'other', 1))).toEqual(['moved']);
     expect(await b.results(await cover(1, 'again'))).toEqual(['taken']);
     expect(await b.fetch(1, 2)).toEqual(['again']);
-    expect((await b.list()).covers.map(({ rev }) => rev)).toEqual([4]);
+    expect((await b.list()).covers.map(({ rev }) => rev)).toEqual([5]);
   });
 
   test('a list from before says nothing about what is absent now', async () => {
@@ -451,19 +533,19 @@ describe('deleting the covers online', () => {
     const everything = async (its: NodeLibrary, epoch: number) => [
       its.covers(epoch).result,
       its.fetchCovers(epoch, [uuid(1)]).result,
-      (await its.putCovers({ epoch, listRev: 2 * (epoch - 1) }, bundle)).result,
+      (await its.putCovers({ device: a.id, epoch, listRev: 2 * (epoch - 1) }, bundle)).result,
     ];
     expect(await everything(library, 1)).toEqual(['ok', 'ok', 'ok']);
-    library.clearCovers(1, 'operation-1');
+    library.clearCovers(a.id, 1, 'operation-1');
     expect(await everything(library, 2)).toEqual(['ok', 'ok', 'ok']);
-    library.clearCovers(2, 'operation-2');
+    library.clearCovers(a.id, 2, 'operation-2');
     const next = anew();
     expect(next.covers(3)).toMatchObject({ result: 'ok', coversRev: 4, covers: [] });
     expect(await everything(next, 3)).toEqual(['ok', 'ok', 'ok']);
     next.close();
     for (const its of [next, anew()]) {
       expect(await everything(its, 3)).toEqual(['closed', 'closed', 'closed']);
-      expect(its.clearCovers(3, 'operation-3')).toEqual({ result: 'closed' });
+      expect(its.clearCovers(a.id, 3, 'operation-3')).toEqual({ result: 'closed' });
       expect(its.head('some-device')).toBe('closed');
       its.close();
     }
@@ -490,7 +572,7 @@ describe('deleting the covers online', () => {
         db.exec('BEGIN');
         left = failures;
         try {
-          if (what === 'clear') breaking.clearCovers(1, 'operation-1');
+          if (what === 'clear') breaking.clearCovers(a.id, 1, 'operation-1');
           else breaking.close();
           break;
         } catch {
@@ -536,7 +618,7 @@ describe('deleting the covers online', () => {
       'taken',
       'limit',
     ]);
-    expect(await a.send(await cover(2, 'two'))).toMatchObject({ status: 429, what: 'covers' });
+    expect(await a.results(await cover(2, 'two'))).toEqual(['limit']);
   });
 });
 
@@ -560,7 +642,15 @@ describe('limits', () => {
     for (let i = 1; i < MAX_COVER_REQUESTS_PER_DAY; i++)
       if (i % 2 === 0) expect((await a.send(damaged)).status).toBe(400);
       else expect(await a.fetch(1)).toEqual(['one']);
-    expect(await a.send(one)).toMatchObject(limit('requests'));
+    const request = writeBundle([one]);
+    const digest = vi.spyOn(crypto.subtle, 'digest');
+    expect(await (await a.sendBytes(request)).json()).toEqual({
+      error: 'covers-limit',
+      what: 'requests',
+    });
+    // One, of its session: 3 MB are not computed again and again for who has used up the day.
+    expect(digest).toHaveBeenCalledTimes(1);
+    digest.mockRestore();
     expect(await a.fetch(1)).toBe(429);
     expect((await a.ask('POST', 'join')).status).toBe(200);
     now += DAY;
@@ -573,11 +663,13 @@ describe('limits', () => {
     const bundle = (from: number, count: number, rev = 0) =>
       Promise.all(Array.from({ length: count }, (_, i) => cover(from + i, 'x', rev)));
     // Never there, so all of them are refused.
-    for (let i = 0; i < MAX_COVERS_SENT_PER_DAY / 40 - 1; i++)
-      expect(new Set(await a.results(...(await bundle(0, 40, 5))))).toEqual(new Set(['moved']));
+    for (let left = MAX_COVERS_SENT_PER_DAY - 40; left > 0; left -= 40) {
+      const tried = await a.results(...(await bundle(0, Math.min(left, 40), 5)));
+      expect(new Set(tried)).toEqual(new Set(['moved']));
+    }
     await a.send(...(await bundle(0, 38)));
     expect(await a.results(...(await bundle(100, 3)))).toEqual(['taken', 'taken', 'limit']);
-    expect(await a.send(...(await bundle(200, 1)))).toMatchObject({ status: 429, what: 'covers' });
+    expect(await a.results(...(await bundle(200, 1)))).toEqual(['limit']);
     // What is online can still be had.
     expect(await a.fetch(100, 101, 102)).toEqual(['x', 'x']);
     now += DAY;

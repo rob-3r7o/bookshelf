@@ -13,6 +13,8 @@ What is kept of a library:
 - **Covers**, for who switched that on: the picture exactly as it is on the device, own photos with whatever the camera wrote into them; beside it only the book's random number, the size and a checksum. Not encrypted against us or Cloudflare. At most 2,000 covers and 60 MB for an account, 1 MB for a picture. Only the first 40 accounts ever made can have covers online (`MAX_COVER_ACCOUNTS`): more would not fit into the free plan.
 - A cover stays, also when its book is deleted, until the reader deletes the covers online or the account. Then all of them are gone at once, for every device, and nothing that is still on its way brings one back. Cloudflare's recovery copies can hold all of this for up to 30 days more.
 
+**Never go back to a Worker from before the covers.** It would delete an account and leave its covers behind, where nobody finds them any more. This version is therefore online before any app can send a cover; should a newer one be wrong, this is the oldest to go back to.
+
 All limits, and what they add up to beside the free plan, are in `sync-protocol.ts` and `tests/server/limits.test.ts`.
 
 Settings of the Pages project (Production only): the secret `GOOGLE_CLIENT_SECRET`. Everything else is in `wrangler.jsonc`. To let no new accounts in: `SIGN_IN` to `closed` there; who has an account still gets in.

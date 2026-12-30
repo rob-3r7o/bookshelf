@@ -8,8 +8,8 @@ import { MAX_BUNDLE_COVERS, type CoversRefused, type LibraryApi } from './sync-p
 export type CoversQuestion = { account: string; epoch: number } & (
   | { what: 'list' }
   | { what: 'fetch' }
-  | { what: 'put'; listRev: number }
-  | { what: 'clear'; id: string }
+  | { what: 'put'; device: string; listRev: number }
+  | { what: 'clear'; device: string; id: string }
 );
 interface Refusal {
   status: number;
@@ -42,7 +42,8 @@ export function coversQuestion(
     return refuse(403, 'origin');
   const account = header(request, 'Account');
   if (!NAME.test(account)) return refuse(400, 'account');
-  if (!NAME.test(header(request, 'Device'))) return refuse(400, 'device');
+  const device = header(request, 'Device');
+  if (!NAME.test(device)) return refuse(400, 'device');
   const epoch = numberIn(request, 'Covers-Epoch');
   if (epoch === null) return refuse(400, 'epoch');
   if (sent.type !== null && request.headers.get('Content-Type') !== sent.type)
@@ -57,11 +58,11 @@ export function coversQuestion(
       const listRev = numberIn(request, 'Covers-Rev');
       return listRev === null
         ? refuse(400, 'covers-rev')
-        : { what: 'put', account, epoch, listRev };
+        : { what: 'put', account, device, epoch, listRev };
     }
     default: {
       const id = header(request, 'Op');
-      return NAME.test(id) ? { what: 'clear', account, epoch, id } : refuse(400, 'op');
+      return NAME.test(id) ? { what: 'clear', account, device, epoch, id } : refuse(400, 'op');
     }
   }
 }
@@ -123,9 +124,10 @@ export async function coversAnswer(
       const bundle = await bytesOf(request, MAX_BUNDLE_BYTES);
       if (bundle === 'too-big') return json(413, { error: 'too-big' });
       if (!readBundle(new Uint8Array(bundle))?.length) return json(400, { error: 'bundle' });
-      const { listRev } = question;
-      const answer = await site.libraryOf(accountId).putCovers({ epoch, listRev }, bundle);
+      const { device, listRev } = question;
+      const answer = await site.libraryOf(accountId).putCovers({ device, epoch, listRev }, bundle);
       if (answer.result === 'digest') return json(400, { error: 'digest' });
+      if (answer.result === 'unknown-device') return json(409, { error: answer.result });
       if (answer.result === 'old-list')
         return json(409, { error: 'old-list', epoch: answer.epoch, coversRev: answer.coversRev });
       if (answer.result !== 'ok') return refused(answer);
@@ -133,7 +135,10 @@ export async function coversAnswer(
       return json(200, { accountId, epoch, coversRev, room, covers });
     }
     case 'clear': {
-      const answer = await site.libraryOf(accountId).clearCovers(epoch, question.id);
+      const answer = await site
+        .libraryOf(accountId)
+        .clearCovers(question.device, epoch, question.id);
+      if (answer.result === 'unknown-device') return json(409, { error: answer.result });
       if (answer.result !== 'ok') return refused(answer);
       return json(200, { accountId, epoch: answer.epoch });
     }
