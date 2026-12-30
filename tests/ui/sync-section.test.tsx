@@ -138,7 +138,7 @@ describe('syncing', () => {
   it('sends nothing before the first press, and says who could read it', async () => {
     const section = await show();
     expect(section.textContent).toContain('Cloudflare could technically read it');
-    expect(section.textContent).toContain('Cloudflare could technically read it.');
+    expect(section.textContent).toContain('From then on this device syncs automatically');
     expect(screen.queryByRole('switch')).toBeNull();
     expect(
       within(section)

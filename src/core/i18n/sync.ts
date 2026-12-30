@@ -8,10 +8,9 @@ export const syncTexts = {
   bookshelf_sync_what:
     'Syncing keeps your library the same on your devices: books, notes, ratings, quotes and reading goals. Covers are not synced yet, and the app’s settings stay on each device.',
   bookshelf_sync_consent:
-    'When you start, a copy of your library is sent to Bookshelf’s server at Cloudflare. Cloudflare could technically read it.',
+    'When you start, a copy of your library is sent to Bookshelf’s server at Cloudflare. Cloudflare could technically read it. From then on this device syncs automatically, after changes and when you open the app; you can switch that off here.',
   bookshelf_sync_privacy_link: 'What is sent, and how long it is kept',
   bookshelf_sync_start: 'Start syncing',
-  bookshelf_sync_by_hand: 'Nothing is synced by itself yet: press “Sync now” on each device.',
   bookshelf_sync_auto: 'Sync automatically',
   bookshelf_sync_auto_how:
     'After changes and when you open the app or come back to it. Switched off, this device syncs only when you press “Sync now”, and what is online stays there.',

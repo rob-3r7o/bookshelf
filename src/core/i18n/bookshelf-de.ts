@@ -926,13 +926,13 @@ export const bookshelfDe: BookshelfTexts = {
     'Die Anmeldung nutzt nur Cookies, die sie braucht: eines für die laufende Anmeldung (wenige Minuten), eines, das deine E-Mail-Adresse an die App übergibt (5 Minuten), und eines, das dich angemeldet hält (bis zu 400 Tage). Die App speichert deine E-Mail-Adresse auf diesem Gerät, bis du dich abmeldest, um sie dir zu zeigen.',
   bookshelf_privacy_sync_title: 'Wenn du deine Bibliothek synchronisierst',
   bookshelf_privacy_sync_what:
-    'Jedes Mal, wenn du zu synchronisieren beginnst oder „Jetzt synchronisieren“ drückst, wird eine vollständige Kopie deiner Bibliothek geschickt, falls sich etwas geändert hat: alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Genres, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Cover und die Einstellungen der App werden nicht geschickt.',
+    'Eine vollständige Kopie deiner Bibliothek wird geschickt, falls sich etwas geändert hat: wenn du zu synchronisieren beginnst, wenn du „Jetzt synchronisieren“ drückst und, solange „Automatisch synchronisieren“ auf diesem Gerät eingeschaltet ist, auch von selbst nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Dann fragt die App den Server auch nach Änderungen von deinen anderen Geräten, ohne etwas zu schicken. Die Kopie enthält alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Genres, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Cover und die Einstellungen der App werden nicht geschickt.',
   bookshelf_privacy_sync_kept:
     'Der Server behält bis zu drei der neuesten Kopien und die letzte von jedem der letzten sieben Tage, zusammen 18 MB: Ist der Platz voll, gehen die ältesten zuerst. Ältere werden gelöscht, wenn eine neue gespeichert wird. Er behält auch einen zufälligen Namen für jedes Gerät, das synchronisiert, wann es zuletzt da war und wie oft an dem Tag synchronisiert wurde.',
   bookshelf_privacy_sync_read:
     'Die Kopien sind nicht mit einem Schlüssel verschlüsselt, den nur du hast: Cloudflare und wer Bookshelf betreibt könnten sie technisch gesehen lesen. Sie dienen nur dazu, deine Geräte zu synchronisieren.',
   bookshelf_privacy_sync_stop:
-    'Wenn du auf einem Gerät nicht mehr synchronisierst oder dich abmeldest, bleiben die Kopien online. Sie werden mit dem Konto gelöscht.',
+    'Wenn du „Automatisch synchronisieren“ ausschaltest, auf einem Gerät nicht mehr synchronisierst oder dich abmeldest, bleiben die Kopien online. Sie werden mit dem Konto gelöscht.',
   bookshelf_privacy_host_title: 'Der Anbieter: Cloudflare',
   bookshelf_privacy_host:
     'Die Website, ihr Server und ihre Datenbank laufen bei Cloudflare. Wie jeder Anbieter sieht es deine Netzwerkadresse und was angefragt wird, kann eigene Protokolle führen und könnte technisch lesen, was in der Datenbank steht.',
@@ -1077,11 +1077,9 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_sync_what:
     'Synchronisieren hält deine Bibliothek auf deinen Geräten gleich: Bücher, Notizen, Bewertungen, Zitate und Leseziele. Cover werden noch nicht synchronisiert, und die Einstellungen der App bleiben auf jedem Gerät.',
   bookshelf_sync_consent:
-    'Wenn du beginnst, wird eine Kopie deiner Bibliothek an den Server von Bookshelf bei Cloudflare geschickt. Cloudflare könnte sie technisch gesehen lesen.',
+    'Wenn du beginnst, wird eine Kopie deiner Bibliothek an den Server von Bookshelf bei Cloudflare geschickt. Cloudflare könnte sie technisch gesehen lesen. Von da an synchronisiert dieses Gerät automatisch, nach Änderungen und wenn du die App öffnest; das kannst du hier ausschalten.',
   bookshelf_sync_privacy_link: 'Was geschickt wird und wie lange es bleibt',
   bookshelf_sync_start: 'Synchronisieren beginnen',
-  bookshelf_sync_by_hand:
-    'Noch geschieht nichts von selbst: Drücke auf jedem Gerät „Jetzt synchronisieren“.',
   bookshelf_sync_auto: 'Automatisch synchronisieren',
   bookshelf_sync_auto_how:
     'Nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Ausgeschaltet synchronisiert dieses Gerät nur, wenn du „Jetzt synchronisieren“ drückst, und was online ist, bleibt dort.',

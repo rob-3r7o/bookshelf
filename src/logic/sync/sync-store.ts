@@ -14,7 +14,7 @@ import { ACCOUNT_KEY, readKept, watchAccount } from '../account/account-device';
 import type { LibraryJobState } from '../library-job-store';
 import { editorsClosed, isEditing, watchEditors } from '../open-editors';
 import { isRecord } from '../persist';
-import { AUTO_SYNC_READY, keepAutoSync, readAutoSync } from './auto-pref';
+import { keepAutoSync, readAutoSync } from './auto-pref';
 import type { ExchangeOptions, Outcome } from './exchange';
 import type { PreparedJoin } from './joining';
 import {
@@ -425,7 +425,7 @@ export function createSyncStore(
               // The text above the button says so.
               if (keepAutoSync({ link, account: accountId })) return;
               keepAutoSync(null);
-              if (AUTO_SYNC_READY) set({ autoRefused: link });
+              set({ autoRefused: link });
             });
             // Shown before it asks the server: it can be stopped, and switched off.
             await refresh().catch(() => undefined);

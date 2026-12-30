@@ -21,7 +21,6 @@ import { Link as RouterLink } from 'react-router';
 import { ta } from '../../core/i18n/account';
 import { t } from '../../core/i18n/en';
 import { ts, type SyncKey } from '../../core/i18n/sync';
-import { AUTO_SYNC_READY } from '../../logic/sync/auto-pref';
 import type { Question } from '../../logic/sync/exchange';
 import type { SyncOutcome } from '../../logic/sync/sync-store';
 import type { SyncMode } from '../../logic/sync/sync-state';
@@ -141,48 +140,40 @@ export function SyncSection({
               ? ts('bookshelf_sync_never')
               : ts('bookshelf_sync_last', [dateText(sync.lastAt)])}
           </Typography>
-          {AUTO_SYNC_READY ? (
-            <>
-              <FormControlLabel
-                control={
-                  <Switch
-                    checked={sync.isAuto}
-                    onChange={(_, on) => sync.setAuto(on)}
-                    slotProps={{ input: { 'aria-describedby': autoText } }}
-                  />
-                }
-                label={ts('bookshelf_sync_auto')}
-                sx={{ mt: 1, minHeight: 44 }}
+          <FormControlLabel
+            control={
+              <Switch
+                checked={sync.isAuto}
+                onChange={(_, on) => sync.setAuto(on)}
+                slotProps={{ input: { 'aria-describedby': autoText } }}
               />
-              <Typography id={autoText} variant="body2" color="text.secondary">
-                {ts('bookshelf_sync_auto_how')}
-              </Typography>
-              {sync.autoRefused && !running && (
-                // Read out with the result.
-                <Alert role="note" severity="warning" sx={{ mt: 1 }}>
-                  {ts('bookshelf_sync_auto_refused')}
-                </Alert>
-              )}
-              {sync.autoMissing && (
-                <Alert role="note" severity="warning" sx={{ mt: 1 }}>
-                  {ts('bookshelf_sync_auto_missing')}
-                  <Box>
-                    <Button
-                      color="inherit"
-                      variant="outlined"
-                      {...waits}
-                      onClick={press(() => window.location.reload())}
-                    >
-                      {ts('bookshelf_sync_reload')}
-                    </Button>
-                  </Box>
-                </Alert>
-              )}
-            </>
-          ) : (
-            <Typography variant="body2" sx={{ mt: 1 }}>
-              {ts('bookshelf_sync_by_hand')}
-            </Typography>
+            }
+            label={ts('bookshelf_sync_auto')}
+            sx={{ mt: 1, minHeight: 44 }}
+          />
+          <Typography id={autoText} variant="body2" color="text.secondary">
+            {ts('bookshelf_sync_auto_how')}
+          </Typography>
+          {sync.autoRefused && !running && (
+            // Read out with the result.
+            <Alert role="note" severity="warning" sx={{ mt: 1 }}>
+              {ts('bookshelf_sync_auto_refused')}
+            </Alert>
+          )}
+          {sync.autoMissing && (
+            <Alert role="note" severity="warning" sx={{ mt: 1 }}>
+              {ts('bookshelf_sync_auto_missing')}
+              <Box>
+                <Button
+                  color="inherit"
+                  variant="outlined"
+                  {...waits}
+                  onClick={press(() => window.location.reload())}
+                >
+                  {ts('bookshelf_sync_reload')}
+                </Button>
+              </Box>
+            </Alert>
           )}
           {!outcome && !running && hint && (
             <Typography sx={{ mt: 1, fontWeight: 'bold' }}>{ts(hint)}</Typography>

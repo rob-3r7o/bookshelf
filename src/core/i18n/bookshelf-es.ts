@@ -901,13 +901,13 @@ export const bookshelfEs: BookshelfTexts = {
     'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (hasta 400 días). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
   bookshelf_privacy_sync_title: 'Si sincronizas tu biblioteca',
   bookshelf_privacy_sync_what:
-    'Cada vez que empiezas a sincronizar o pulsas «Sincronizar ahora», si algo ha cambiado se envía una copia completa de tu biblioteca: todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, géneros, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
+    'Se envía una copia completa de tu biblioteca si algo ha cambiado: cuando empiezas a sincronizar, cuando pulsas «Sincronizar ahora» y, mientras «Sincronizar automáticamente» esté activado en este dispositivo, también por sí sola después de los cambios y cuando abres la aplicación o vuelves a ella. Entonces la aplicación también pregunta al servidor por los cambios de tus otros dispositivos, sin enviar nada. La copia contiene todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, géneros, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
   bookshelf_privacy_sync_kept:
     'El servidor guarda hasta tres de las copias más recientes y la última de cada uno de los últimos siete días, 18 MB en total: cuando no hay sitio, las más antiguas se eliminan primero. Las copias superadas se eliminan cuando se guarda una nueva. También guarda un nombre aleatorio para cada dispositivo que sincroniza, cuándo se vio por última vez y cuántas veces se sincronizó ese día.',
   bookshelf_privacy_sync_read:
     'Las copias no están cifradas con una clave que solo tengas tú: técnicamente, Cloudflare y quien gestiona Bookshelf podrían leerlas. Solo sirven para sincronizar tus dispositivos.',
   bookshelf_privacy_sync_stop:
-    'Si dejas de sincronizar en un dispositivo o cierras sesión, las copias siguen en línea. Se eliminan con la cuenta.',
+    'Si desactivas «Sincronizar automáticamente», dejas de sincronizar en un dispositivo o cierras sesión, las copias siguen en línea. Se eliminan con la cuenta.',
   bookshelf_privacy_host_title: 'El alojamiento: Cloudflare',
   bookshelf_privacy_host:
     'El sitio, su servidor y su base de datos funcionan en Cloudflare. Como todo alojamiento, ve tu dirección de red y lo que se pide, puede llevar sus propios registros y técnicamente podría leer lo que contiene la base de datos.',
@@ -1048,11 +1048,9 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_what:
     'La sincronización mantiene tu biblioteca igual en tus dispositivos: libros, notas, valoraciones, citas y objetivos de lectura. Las portadas aún no se sincronizan, y los ajustes de la aplicación se quedan en cada dispositivo.',
   bookshelf_sync_consent:
-    'Al empezar, se envía una copia de tu biblioteca al servidor de Bookshelf en Cloudflare. Técnicamente, Cloudflare podría leerla.',
+    'Al empezar, se envía una copia de tu biblioteca al servidor de Bookshelf en Cloudflare. Técnicamente, Cloudflare podría leerla. A partir de entonces, este dispositivo sincroniza automáticamente, después de los cambios y cuando abres la aplicación; puedes desactivarlo aquí.',
   bookshelf_sync_privacy_link: 'Qué se envía y cuánto tiempo se guarda',
   bookshelf_sync_start: 'Empezar a sincronizar',
-  bookshelf_sync_by_hand:
-    'Todavía nada se sincroniza solo: pulsa «Sincronizar ahora» en cada dispositivo.',
   bookshelf_sync_auto: 'Sincronizar automáticamente',
   bookshelf_sync_auto_how:
     'Después de los cambios y cuando abres la aplicación o vuelves a ella. Si está desactivado, este dispositivo solo sincroniza cuando pulsas «Sincronizar ahora», y lo que está en línea se queda allí.',
