@@ -272,7 +272,7 @@ describe('byDateAdded / byDateModified (books_screen.dart:511, :549)', () => {
 });
 
 describe('byStartDate / byFinishDate (books_screen.dart:587, :645)', () => {
-  it('uses the latest start date among the readings; books without one come last', () => {
+  it('uses the latest start date among the readings, else the finish date; books with neither come last', () => {
     const books = [
       mk('noStart', { readings: [reading(null, day(2020, 1, 1))] }),
       // latest start = 2022-03-01 although the first reading started in 2019
@@ -281,33 +281,43 @@ describe('byStartDate / byFinishDate (books_screen.dart:587, :645)', () => {
       mk('empty'),
       mk('earliest', { readings: [reading(day(2018, 1, 1), day(2018, 2, 1))] }),
     ];
-    // asc: earliest(2018) < single(2021) < multi(2022); then no-start books in input order
+    // asc: earliest(2018) < noStart(finished 2020) < single(2021) < multi(2022); then no date at all
     expect(sorted(books, SortType.byStartDate, true)).toEqual([
       'earliest',
+      'noStart',
       'single',
       'multi',
-      'noStart',
       'empty',
     ]);
-    // desc: multi, single, earliest; the null partition is not reversed
     expect(sorted(books, SortType.byStartDate, false)).toEqual([
       'multi',
       'single',
-      'earliest',
       'noStart',
+      'earliest',
       'empty',
     ]);
   });
 
-  it('uses the latest finish date among the readings; books without one come last', () => {
+  it('uses the latest finish date among the readings, else the start date; books with neither come last', () => {
     const books = [
-      mk('inProgress', { readings: [reading(day(2024, 1, 1))] }),
+      mk('empty'),
+      mk('inProgress', { readings: [reading(day(2023, 1, 1))] }),
       // readings out of date order: the latest finish is 2023-05-01
       mk('multi', { readings: [reading(null, day(2021, 1, 1)), reading(null, day(2023, 5, 1))] }),
       mk('single', { readings: [reading(day(2022, 1, 1), day(2022, 9, 1))] }),
     ];
-    expect(sorted(books, SortType.byFinishDate, true)).toEqual(['single', 'multi', 'inProgress']);
-    expect(sorted(books, SortType.byFinishDate, false)).toEqual(['multi', 'single', 'inProgress']);
+    expect(sorted(books, SortType.byFinishDate, true)).toEqual([
+      'single',
+      'inProgress',
+      'multi',
+      'empty',
+    ]);
+    expect(sorted(books, SortType.byFinishDate, false)).toEqual([
+      'multi',
+      'inProgress',
+      'single',
+      'empty',
+    ]);
   });
 
   it('equal latest dates fall through to year (both present), then title', () => {
