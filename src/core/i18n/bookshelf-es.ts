@@ -1069,6 +1069,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_not_now: 'Ahora no',
   bookshelf_sync_continue: 'Continuar',
   bookshelf_sync_join_question: 'Tanto esta biblioteca como la que está en línea tienen libros',
+  bookshelf_sync_join_question_no_books: 'La biblioteca en línea no tiene libros',
   bookshelf_sync_join_how:
     'Compáralas primero: verás qué coincide y qué se añade. Nada cambia hasta que estés de acuerdo.',
   bookshelf_sync_compare: 'Comparar las dos bibliotecas',

@@ -35,6 +35,14 @@ const DONE = (received: boolean, sent: boolean) => ({
   revision: expect.any(Number) as number,
 });
 
+const joinWith = async (one: Device, asked: Extract<Outcome, { kind: 'joining' }>) => {
+  const prepared = await prepareJoin(one.lib, asked);
+  return confirmJoin(one.lib, prepared, {
+    answers: prepared.merge.matches.suggested,
+    goals: 'mine',
+  });
+};
+
 test('two devices get the same library, and an idle one asks once and sends nothing', async () => {
   const [a, b] = [await device(), await device()];
   await a.add(1, { notes: 'mine' });
@@ -429,14 +437,6 @@ describe('joining when both have books', () => {
     if (asked.kind !== 'joining') throw new Error(asked.kind);
     return { a, b, asked };
   };
-  const joinWith = async (one: Device, asked: Extract<Outcome, { kind: 'joining' }>) => {
-    const prepared = await prepareJoin(one.lib, asked);
-    return confirmJoin(one.lib, prepared, {
-      answers: prepared.merge.matches.suggested,
-      goals: 'mine',
-    });
-  };
-
   test('nothing happens before the reader agrees', async () => {
     const { a, b } = await both();
     expect(await b.books()).toHaveLength(2);
@@ -1103,6 +1103,102 @@ describe('what this device keeps is damaged', () => {
     const { question } = asked;
     expect(await a.sync({ choice: { question, take: 'add' } })).toMatchObject({ kind: 'joining' });
     expect(site.requests).not.toContain('PUT copy');
+  });
+
+  /** The library online becomes this one, from another device. */
+  const replaceBy = async (one: Device, books: readonly number[]) => {
+    const other = await memoryLibrary();
+    await restoreBackup(one.lib, (await createBackup(other)).bytes, { skipSafetyCopy: true });
+    for (const n of books) await one.add(n);
+    const asked = await one.sync();
+    if (asked.kind !== 'after-restore') throw new Error(asked.kind);
+    await one.sync({ choice: { question: asked.question, take: 'mine' } });
+    site.requests = [];
+  };
+  /** The reader compares, and nothing goes online before that is confirmed. */
+  const comparesFirst = async (one: Device, asked: Outcome, isEmpty: boolean) => {
+    if (asked.kind !== 'joining') throw new Error(asked.kind);
+    expect(asked.noBooks).toBe(isEmpty);
+    expect(await one.sync()).toEqual(asked);
+    expect(site.requests).not.toContain('PUT copy');
+    await joinWith(one, asked);
+    expect(site.requests).not.toContain('PUT copy');
+    expect(await one.sync()).toEqual(DONE(false, true));
+  };
+
+  test.each([
+    ['its copy', true, breakBase],
+    ['its row', true, breakRow],
+    ['its row', false, breakRow],
+  ])(
+    'the library online is replaced, and %s breaks before this device hears of it: compared first (empty: %j)',
+    async (_what, isEmpty, damage) => {
+      const [a, b] = [await device(), await device()];
+      await a.add(1);
+      await a.sync();
+      await b.sync();
+      await replaceBy(b, isEmpty ? [] : [5]);
+      await a.add(2);
+      await damage(a);
+      let asked = await a.sync();
+      if (damage === breakBase) {
+        // It knows the generation still.
+        if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+        asked = await a.sync({ choice: { question: asked.question, take: 'add' } });
+      }
+      await comparesFirst(a, asked, isEmpty);
+      await b.sync();
+      expect(await b.say()).toBe(await a.say());
+    },
+  );
+
+  test.each([[true], [false]])(
+    'replaced on another device, and the row breaks after the question: "add" compares first (empty: %j)',
+    async (isEmpty) => {
+      const [a, b] = [await device(), await device()];
+      await a.add(1);
+      await a.sync();
+      await b.sync();
+      await replaceBy(b, isEmpty ? [] : [5]);
+      await a.add(2);
+      expect((await a.sync()).kind).toBe('ask-generation');
+      await breakRow(a);
+      const asked = await a.sync();
+      if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+      const { question } = asked;
+      await comparesFirst(a, await a.sync({ choice: { question, take: 'add' } }), isEmpty);
+    },
+  );
+
+  test('the copy of before is broken, the new one does not arrive, and then all is replaced: compared first', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.sync();
+    await b.sync();
+    await b.set(1, 'notes', 'from b');
+    await b.sync();
+    await breakBase(a);
+    site.wire = (path) => (path.includes('copy?') ? 'lost' : 'ok');
+    expect(await a.sync()).toEqual({ kind: 'unavailable' });
+    site.wire = () => 'ok';
+    await replaceBy(b, []);
+    await comparesFirst(a, await a.sync(), true);
+  });
+
+  test('everything was deleted online, and this device starts: compared first', async () => {
+    const [a, b] = [await device(), await device('joining')];
+    await a.add(1);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    await b.add(1);
+    await b.add(2);
+    site.requests = [];
+    await comparesFirst(b, await b.sync(), true);
+    expect((await b.books()).map((x) => [x.title, x.deleted])).toEqual([
+      ['B1', true],
+      ['B2', false],
+    ]);
   });
 
   test('the copy of before is missing: no library without books, so nothing counts as deleted', async () => {

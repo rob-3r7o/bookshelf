@@ -2,7 +2,8 @@
 // library, and no word that somebody typed is gone unless somebody who saw it took it away.
 import { afterEach, expect, test, vi } from 'vitest';
 import { openEditor } from '../../../src/logic/open-editors';
-import { readSyncState } from '../../../src/logic/sync/sync-state';
+import { confirmJoin, prepareJoin } from '../../../src/logic/sync/joining';
+import { readSyncState, writeSyncStateStatement } from '../../../src/logic/sync/sync-state';
 import { genresToString } from '../../../src/model/book-genre';
 import type { Book } from '../../../src/model/book';
 import { uuid } from '../../core/merge/books';
@@ -29,7 +30,19 @@ const words = (book: Book) =>
     (text): text is string => typeof text === 'string',
   );
 
-async function play(seed: number) {
+/** What it keeps of the copy online is broken: that copy alone, or the whole row. Gives which. */
+async function damage({ lib }: Device, what: number) {
+  const state = (await readSyncState(lib.db))!;
+  if (what === 0 || !state.base) {
+    await lib.db.batch([{ sql: "UPDATE web_sync SET seal = 'x'", bind: [] }]);
+    return 'row';
+  }
+  const base = state.base.slice().fill(255, 12, -8);
+  await lib.db.batch([writeSyncStateStatement({ ...state, base })]);
+  return 'copy';
+}
+
+async function play(seed: number, damages = false) {
   const random = randomOf(seed);
   const site = await testSite();
   const devices: Device[] = [];
@@ -42,8 +55,31 @@ async function play(seed: number) {
   }
   const typed = new Set<string>();
   const forgetWords = (texts: readonly string[]) => texts.forEach((text) => typed.delete(text));
+  /** Those that cannot know any more what both come from: they send nothing before they were asked. */
+  const lost = new Set<Device>();
+  let isOnline = false;
+  const checked = async (one: Device, ...what: Parameters<Device['sync']>) => {
+    const hasBooks = (await one.books()).length > 0;
+    const before = site.requests.length;
+    const outcome = await one.sync(...what);
+    if (lost.has(one) && isOnline && hasBooks)
+      expect(site.requests.slice(before), `seed ${seed}\n${log.join('\n')}`).not.toContain(
+        'PUT copy',
+      );
+    if ((await readSyncState(one.lib.db))!.state === 'ok') lost.delete(one);
+    if (outcome.kind === 'done') isOnline ||= outcome.sent || outcome.received;
+    return outcome;
+  };
   const sync = async (one: Device) => {
-    const outcome = await one.sync();
+    let outcome = await checked(one);
+    if (damages && outcome.kind === 'joining') {
+      const prepared = await prepareJoin(one.lib, outcome);
+      const answers = prepared.merge.matches.suggested;
+      await confirmJoin(one.lib, prepared, { answers, goals: 'mine' });
+      lost.delete(one);
+      log.push('  and compares');
+      outcome = await checked(one);
+    }
     if (!['done', 'unavailable'].includes(outcome.kind)) throw new Error(outcome.kind);
   };
   /** By itself (auto-sync.ts): cut off, or beside a dialog that opens, at any request or not at all. */
@@ -63,9 +99,10 @@ async function play(seed: number) {
     let asks = random(4) ? 99 : random(4);
     const mayAsk = () => asks-- > 0;
     const before = await one.say();
-    const outcome = await one.sync({ itself: { link, mayAsk, mayJoin }, signal: ended.signal });
+    const outcome = await checked(one, { itself: { link, mayAsk, mayJoin }, signal: ended.signal });
     site.before = () => undefined;
-    if (!['done', 'unavailable', 'too-many'].includes(outcome.kind)) throw new Error(outcome.kind);
+    const ends = ['done', 'unavailable', 'too-many', ...(damages ? ['joining'] : [])];
+    if (!ends.includes(outcome.kind)) throw new Error(outcome.kind);
     // Under an open dialog nothing has changed.
     if (close && left === -1 && outcome.kind === 'unavailable')
       expect(await one.say()).toBe(before);
@@ -76,6 +113,12 @@ async function play(seed: number) {
     const d = random(3);
     const one = devices[d]!;
     const n = 1 + random(2);
+    if (damages && random(6) === 0) {
+      const what = await damage(one, random(2));
+      if (what === 'row') lost.add(one);
+      site.now += 86_400_000; // Ten new names a day are all that the server gives.
+      log.push(`${d} is damaged: ${what}`);
+    }
     const mine = (await one.books()).find((book) => book.uuid === uuid(n));
     const what = random(13);
     if (what > 9) {
@@ -131,3 +174,11 @@ async function play(seed: number) {
 test('nothing is lost, and all end with the same', { timeout: 60_000 }, async () => {
   for (let seed = FIRST; seed < FIRST + SEEDS; seed++) await play(seed);
 });
+
+test(
+  'the same with what a device keeps of the copy online broken now and then',
+  { timeout: 60_000 },
+  async () => {
+    for (let seed = FIRST; seed < FIRST + SEEDS; seed++) await play(seed, true);
+  },
+);

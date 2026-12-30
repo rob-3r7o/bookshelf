@@ -48,6 +48,7 @@ export const syncTexts = {
   bookshelf_sync_not_now: 'Not now',
   bookshelf_sync_continue: 'Continue',
   bookshelf_sync_join_question: 'Both this library and the one online have books',
+  bookshelf_sync_join_question_no_books: 'The library online has no books',
   bookshelf_sync_join_how:
     'Compare them first: you see what belongs together and what is added. Nothing changes before you agree.',
   bookshelf_sync_compare: 'Compare the two libraries',

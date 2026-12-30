@@ -36,7 +36,9 @@ function keyOf(outcome: Exclude<SyncOutcome, { kind: 'ask-goals' | 'ask-leaving'
     case 'ask-generation':
       return outcome.unsent ? 'bookshelf_sync_replaced_title' : 'bookshelf_sync_replaced_only';
     case 'joining':
-      return 'bookshelf_sync_join_question';
+      return outcome.noBooks
+        ? 'bookshelf_sync_join_question_no_books'
+        : 'bookshelf_sync_join_question';
     case 'newer':
       return 'bookshelf_sync_newer';
     case 'too-big':
