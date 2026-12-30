@@ -278,18 +278,32 @@ describe('web migration 11: covers online', () => {
       const { sql, bind } = writeSyncStateStatement(state);
       db.exec(sql, bind);
     };
-    const library = () => one('SELECT library FROM web_covers_state');
-    sync({ state: 'ok', number: 1, generation: 1 });
+    const library = () => one("SELECT value FROM web_meta WHERE key = 'covers_library'");
     db.exec(
-      "INSERT OR REPLACE INTO web_covers_state VALUES (1, 'link', 'ann', 1, 1, 0, 0, 0, 0, NULL, NULL, 0)",
+      "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, removed, chosen, unsent, note, note_token, note_rev) VALUES (1, 'g0/a', 3, 1, 'g0/b', 'g0/b', 'use-mine', 'g0/b', 4)",
     );
+    const row = () => db.select('SELECT * FROM web_cover_sync')[0];
+    // The reader has said nothing of covers yet: there is no row of theirs.
+    sync({ state: 'ok', number: 1, generation: 1 });
+    db.exec("UPDATE web_cover_sync SET agreed_token = 'g0/a', agreed_rev = 3, note = 'use-mine'");
     sync({ state: 'ok', number: 2, generation: 1, rev: 1, seq: 1, device: 'd' });
-    expect(library()).toBe(0);
+    expect(library()).toBe('0');
+    expect(row()).toMatchObject({ agreed_rev: 3, note: 'use-mine' });
     db.exec(restoredStatement.sql);
-    expect(library()).toBe(1);
+    expect(Number(library())).toBe(1);
+    // What was agreed and answered was about the library of before; what the reader did here stays.
+    expect(row()).toMatchObject({ agreed_token: null, agreed_rev: null, note: null });
+    expect(row()).toMatchObject({ removed: 1, chosen: 'g0/b', unsent: 'g0/b' });
+    db.exec(
+      "INSERT OR REPLACE INTO web_covers_state VALUES (1, 'link', 'ann', 1, 1, 0, 0, 5, 5, NULL, NULL, 0)",
+    );
     sync({ state: 'ok', number: 3, generation: 1 });
-    expect(library()).toBe(2);
+    expect(Number(library())).toBe(2);
     sync({ state: 'ok', number: 3, generation: 2 });
-    expect(library()).toBe(3);
+    expect(Number(library())).toBe(3);
+    // Each time there is something to compare.
+    expect(db.select('SELECT changes, settled FROM web_covers_state')).toEqual([
+      { changes: 7, settled: 5 },
+    ]);
   });
 });

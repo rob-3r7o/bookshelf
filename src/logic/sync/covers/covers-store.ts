@@ -607,14 +607,6 @@ export function createCoversStore({
       },
 
       async pictures(pairs) {
-        const isOld = async (old: readonly CoverPair[]) => {
-          await forgetPairs(lib, old);
-          await refresh();
-          isAsked = hasOldQuestion = true;
-          rests = false;
-          evaluate();
-          return 'outdated' as const;
-        };
         /** Null: it is not what these were about any more. */
         const looking = <T>(work: (device: string) => Promise<T>) =>
           withLibraryLock(
@@ -643,7 +635,14 @@ export function createCoversStore({
         if (answer.kind !== 'ok') return null;
         const online = new Map(answer.covers.map((cover) => [cover.uuid, cover]));
         const old = pairs.filter(({ uuid, rev }) => (online.get(uuid)?.rev ?? rev) !== rev);
-        if (old.length > 0) return isOld(old);
+        if (old.length > 0) {
+          await forgetPairs(lib, old, Math.max(...old.map(({ uuid }) => online.get(uuid)!.rev)));
+          await refresh();
+          isAsked = hasOldQuestion = true;
+          rests = false;
+          evaluate();
+          return 'outdated';
+        }
         const both = new Map<number, { mine: Uint8Array | null; online: Uint8Array | null }>();
         for (const { id, uuid, token } of pairs) {
           const { generation, file } = fileOf(token);

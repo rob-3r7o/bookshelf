@@ -745,7 +745,9 @@ describe('the histories of the review', () => {
     await b.find(1, 'one');
     await b.syncAll();
     const overtake = () =>
-      a.lib.db.batch([{ sql: 'UPDATE web_covers_state SET library = library + 1' }]);
+      a.lib.db.batch([
+        { sql: "UPDATE web_meta SET value = value + 1 WHERE key = 'covers_library'" },
+      ]);
     let times = 0;
     site.before = async (path) => {
       if (path.endsWith('fetch') && times++ === 0) await overtake();
@@ -846,6 +848,53 @@ describe('the histories of the review', () => {
     expect(await pictures(pairs)).toBe('outdated');
     expect(a.status).toMatchObject({ isOn: false, isDeleted: true, pairs: [] });
   });
+
+  test.each(['this', 'another'])(
+    'E: while a round runs whose list is older, in %s tab: the old question does not come back',
+    async (tab) => {
+      const [a, b] = await pair();
+      await b.find(1, 'other');
+      await b.syncAll();
+      await a.cover(1, picture('mine'));
+      await a.press();
+      const old = a.status.pairs;
+      const second = createCoversStore({
+        ...{ lib: a.lib, sync: a.sync2, jobs: a.jobs },
+        page: { ...a.page, watch: () => () => undefined, later: () => () => undefined },
+      });
+      ends.push(second.stop);
+      const { pictures } = (tab === 'this' ? a.covers : second.store).getState();
+      // Something for the round to do after it has read its list.
+      await b.find(2, 'two');
+      await b.syncAll();
+      let said: unknown;
+      const revs = new Set<number>();
+      site.before = async (path) => {
+        if (!path.endsWith('fetch') || said !== undefined) return;
+        said = null;
+        await b.choose(1, 'newer');
+        await b.syncAll();
+        said = await pictures(old);
+        const { batch } = a.lib.db;
+        a.lib.db.batch = async (statements) => {
+          const done = await batch(statements);
+          // Under the lock that this is written in.
+          const sql = "SELECT note_rev FROM web_cover_sync WHERE note = 'question'";
+          for (const row of await a.lib.db.select(sql)) revs.add(Number(row.note_rev));
+          return done;
+        };
+      };
+      await a.press();
+      await a.pass(MINUTE);
+      expect(said).toBe('outdated');
+      expect(await a.word(2)).toBe('two');
+      await a.covers.getState().refresh();
+      const { pairs } = a.status;
+      expect(pairs).toHaveLength(1);
+      expect(pairs[0]!.rev).toBeGreaterThan(old[0]!.rev);
+      expect([...revs]).toEqual([pairs[0]!.rev]);
+    },
+  );
 
   test('G: all books are read a few times in a round, however many bundles it has', async () => {
     const [a, b] = await pair(170);

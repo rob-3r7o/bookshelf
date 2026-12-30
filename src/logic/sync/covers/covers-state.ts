@@ -22,8 +22,11 @@ export interface CoversState {
   readonly settled: number;
   /** `deleted`: the covers online were deleted, here or elsewhere, and that switched it off. */
   readonly offWhy: 'deleted' | null;
-  /** Counted by the database: how often another library has taken the place of this one. */
-  readonly library: number;
+  /**
+   * A cover with this rev was seen online: a list that is older says nothing more, and a round that has
+   * read only such a one settles nothing, in whatever tab.
+   */
+  readonly leastRev: number;
   /** The press of "Delete the covers online" whose answer never came. */
   readonly clearing: { readonly id: string; readonly epoch: number } | null;
 }
@@ -37,8 +40,8 @@ export interface Identity {
   readonly account: string;
   readonly link: string;
   /**
-   * `CoversState.library`: grows with a restore, a join or a new generation, not with an ordinary save;
-   * what that does to a single book is compared for the books concerned.
+   * Counted by the database: how often another library has taken the place of this one, by a restore, a
+   * join or a new generation. What an ordinary save does to a book is compared for the books concerned.
    */
   readonly library: number;
   /** Of the library online: grows when another one takes its place. */
@@ -61,14 +64,19 @@ export interface Now {
 
 /** Null: this library is not synced. The caller holds the library lock. */
 export async function readNow(db: Pick<AsyncDb, 'select'>): Promise<Now | null> {
-  const row = (await db.select('SELECT link, account, state, device, generation FROM web_sync'))[0];
+  const row = (
+    await db.select(
+      'SELECT link, account, state, device, generation, ' +
+        "(SELECT value FROM web_meta WHERE key = 'covers_library') AS library FROM web_sync",
+    )
+  )[0];
   if (!row) return null;
   const state = await readCoversState(db);
   return {
     identity: {
       account: String(row.account),
       link: String(row.link),
-      library: state?.library ?? 0,
+      library: Number(row.library),
       generation: Number(row.generation),
       pictures: await generationOf(db),
       epoch: state?.epoch ?? null,
@@ -104,7 +112,7 @@ export async function readCoversState(db: Pick<AsyncDb, 'select'>): Promise<Cove
     changes: Number(row.changes),
     settled: Number(row.settled),
     offWhy: row.off_why === 'deleted' ? 'deleted' : null,
-    library: Number(row.library),
+    leastRev: Number(row.least_rev),
     clearing: id && epoch ? { id, epoch: Number(epoch) } : null,
   };
 }
@@ -113,7 +121,7 @@ export async function readCoversState(db: Pick<AsyncDb, 'select'>): Promise<Cove
 export const writeCoversStateStatement = (state: CoversState): SqlStatement => ({
   sql:
     'INSERT OR REPLACE INTO web_covers_state (id, link, account, epoch, is_on, rev, covers_rev, ' +
-    'changes, settled, off_why, library, clear_op) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    'changes, settled, off_why, least_rev, clear_op) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
   bind: [
     state.link,
     state.account,
@@ -124,7 +132,7 @@ export const writeCoversStateStatement = (state: CoversState): SqlStatement => (
     state.changes,
     state.settled,
     state.offWhy,
-    state.library,
+    state.leastRev,
     state.clearing && `${state.clearing.id} ${state.clearing.epoch}`,
   ],
 });
@@ -138,6 +146,11 @@ export const settledStatement = (coversRev: number, settled: number): SqlStateme
 export const changedStatement: SqlStatement = {
   sql: 'UPDATE web_covers_state SET changes = changes + 1',
 };
+/** Something newer was seen online than what was compared: every list has to be as new from now on. */
+export const leastRevStatement = (rev: number): SqlStatement => ({
+  sql: 'UPDATE web_covers_state SET least_rev = max(least_rev, ?), changes = changes + 1',
+  bind: [rev],
+});
 /** The covers online are others than those that these were agreed with. */
 const forgetAgreedStatement: SqlStatement = {
   sql:

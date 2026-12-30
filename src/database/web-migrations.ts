@@ -191,14 +191,17 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         // Why it is left as it is, or what the reader answered: for this token and this rev online.
         'note TEXT, note_token TEXT, note_rev INTEGER)',
     );
-    // `changes` counts what may give covers something to do; up to `settled` all of it is done. `library`
-    // counts how often another library has taken the place of this one, here or online.
+    // `changes` counts what may give covers something to do; up to `settled` all of it is done. A round
+    // has to have read a list online that is not older than `least_rev`.
     db.exec(
       'CREATE TABLE IF NOT EXISTS web_covers_state (id INTEGER PRIMARY KEY CHECK (id = 1), ' +
         'link TEXT NOT NULL, account TEXT NOT NULL, epoch INTEGER NOT NULL, is_on INTEGER NOT NULL, ' +
         'rev INTEGER NOT NULL, covers_rev INTEGER NOT NULL, changes INTEGER NOT NULL, ' +
-        'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT, library INTEGER NOT NULL DEFAULT 0)',
+        'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT, least_rev INTEGER NOT NULL DEFAULT 0)',
     );
+    // How often another library has taken the place of this one, here or online: also before the reader
+    // has said anything of covers, because what he is asked first is about a library too.
+    db.exec("INSERT OR IGNORE INTO web_meta (key, value) VALUES ('covers_library', '0')");
     const changed = 'UPDATE web_covers_state SET changes = changes + 1;';
     // All that comes from the account. What the reader said of the cover here stays.
     const forget =
@@ -227,10 +230,12 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         `DELETE FROM web_covers_state; ${forget};`,
       ],
       // A restore, a join, a new generation, and the answer to each: an ordinary save changes neither.
+      // What was agreed and answered was about the library of before.
       [
         'web_covers_library',
         'AFTER UPDATE ON web_sync WHEN OLD.state <> NEW.state OR OLD.generation <> NEW.generation',
-        'UPDATE web_covers_state SET library = library + 1;',
+        "UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'covers_library'; " +
+          `${forget}; ${changed}`,
       ],
       ['web_covers_unlink', 'AFTER DELETE ON web_sync', `DELETE FROM web_covers_state; ${forget};`],
       ['web_cover_sync_insert', 'AFTER INSERT ON web_covers', pictureIsHere + changed],

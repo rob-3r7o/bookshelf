@@ -6,6 +6,7 @@ import { clearCovers, type CoversRefusal } from './covers-api';
 import {
   changedStatement,
   forgetNoteStatement,
+  leastRevStatement,
   isStill,
   newEpochStatements,
   noteStatement,
@@ -30,11 +31,11 @@ export interface CoverPair {
 }
 
 /** Nothing was gone through yet. */
-const ANEW = { coversRev: -1, settled: -1 };
+const ANEW = { coversRev: -1, settled: -1, leastRev: 0 };
 /** A state that begins with this. */
 const newState = ({ link, account }: Identity, epoch: number): CoversState => ({
   ...{ link, account, epoch, isOn: false, rev: 0, changes: 0, ...ANEW },
-  ...{ offWhy: null, library: 0, clearing: null },
+  ...{ offWhy: null, clearing: null },
 });
 
 /** `online`: the epoch that the server has just named. False: the reader is to be asked anew. */
@@ -72,10 +73,18 @@ export const learnEpoch = (
     if (statements.length > 0) await db.batch(statements);
   });
 
-/** Online there is another picture than in these questions: they are taken back, for a round to compare. */
-export const forgetPairs = ({ db }: Library, pairs: readonly CoverPair[]): Promise<void> =>
+/**
+ * Online there is another picture than in these questions, `rev` is the newest: they are taken back, for
+ * a round to compare. One that is running may have read its list before that: it begins anew.
+ */
+export const forgetPairs = (
+  { db }: Library,
+  pairs: readonly CoverPair[],
+  rev: number,
+): Promise<void> =>
   withLibraryLock(async () => {
     const identity = (await readNow(db))?.identity;
+    if (!pairs.some(({ shown }) => isStill(shown, identity))) return;
     const books = new Map(
       (
         await readCoversHere(
@@ -90,8 +99,7 @@ export const forgetPairs = ({ db }: Library, pairs: readonly CoverPair[]): Promi
         books.get(id)?.uuid === uuid &&
         books.get(id)?.note?.rev === rev,
     );
-    if (still.length > 0)
-      await db.batch([...still.map(({ id }) => forgetNoteStatement(id)), changedStatement]);
+    await db.batch([...still.map(({ id }) => forgetNoteStatement(id)), leastRevStatement(rev)]);
   });
 
 export type PairAnswer = 'use-online' | 'use-mine' | 'left';

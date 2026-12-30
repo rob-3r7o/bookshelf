@@ -136,7 +136,8 @@ class Round {
   private identity: Identity | undefined;
   private online = new Map<string, Online>();
   private room: CoversRoom = { bytes: 0, count: 0 };
-  private listRev = 0;
+  /** Of the list that was read; before that nothing is too old. */
+  private listRev = Infinity;
   /** All books, as they were when `changes` was read. */
   private here = new Map<number, CoverHere>();
   private changes = 0;
@@ -236,6 +237,8 @@ class Round {
           now.state?.isOn;
         if (!isOn || !isStill(then, now.identity) || this.options.signal.aborted)
           throw new Outdated(isOn ? 'moved' : 'off');
+        // Something newer was seen since, perhaps in another tab: this list would bring the old question back.
+        if (now.state.leastRev > this.listRev) throw new Outdated('moved');
         return work(now.state);
       },
       { mode },

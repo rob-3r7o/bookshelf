@@ -4,6 +4,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   BackupError,
+  withFreeLock,
   withLibraryLock,
   type Library,
 } from '../../core/helpers/backup/backup-general';
@@ -154,15 +155,10 @@ function keepSame(kept: (Same & { link: string }) | null) {
 }
 
 /**
- * Taken once for all of a task, at its beginning: a page that is being closed must not ask for it
- * any more (withLibraryLock says why). Without Web Locks (Node tests) the store itself is enough.
+ * Taken once for all of a task, at its beginning. Nobody waits for it, and a page that has gone away
+ * neither asks for it nor begins with it (withLibraryLock says why).
  */
-function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
-  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  return locks
-    ? locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'))
-    : work();
-}
+const holdingSyncLock = <T>(work: () => Promise<T>) => withFreeLock(SYNC_LOCK_NAME, work);
 
 /** Waits until no form or dialog is open, and begins again when one is opened before it has written. */
 async function notWhileEditing<T>(
