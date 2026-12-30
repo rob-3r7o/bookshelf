@@ -112,15 +112,21 @@ function parsed(text: string | null): Omit<PendingSave, 'bytes'> {
   }
 }
 
+const COLUMNS = [
+  ...['link', 'rev', 'state', 'account', 'device', 'seq', 'number', 'generation'],
+  ...['base', 'pending', 'pending_bytes', 'seal'],
+];
 /** The caller holds the library lock and has compared `rev` in it. */
 export function writeSyncStateStatement(state: SyncState): SqlStatement {
   const { pending } = state;
   const { bytes = null, ...save } = pending ?? {};
   const text = pending && JSON.stringify(save);
   return {
+    // Not REPLACE: whether that also counts as a deletion, for the triggers of the covers (web migration
+    // 11), is a setting of the database.
     sql:
-      'INSERT OR REPLACE INTO web_sync (id, link, rev, state, account, device, seq, number, generation, ' +
-      'base, pending, pending_bytes, seal) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      `INSERT INTO web_sync (id, ${COLUMNS.join(', ')}) VALUES (1${', ?'.repeat(COLUMNS.length)}) ` +
+      `ON CONFLICT(id) DO UPDATE SET ${COLUMNS.map((c) => `${c} = excluded.${c}`).join(', ')}`,
     bind: [
       state.link,
       state.rev + 1,

@@ -16,7 +16,6 @@ const none: CoverHere = {
   token: null,
   own: null,
   agreed: null,
-  sent: null,
   removed: false,
   chosen: false,
   note: null,
@@ -95,18 +94,6 @@ describe('the answers count for exactly the pair that was shown', () => {
     if (decision.do === 'send') expect(decision.replaces).toBe(3);
     expect(decide(noted(kind, 3), online('C', 4))).toEqual({ do: 'leave', why: 'question' });
   });
-});
-
-test('an answer that got lost: what was sent has arrived, and the reader has gone on from it', () => {
-  const sent = { token: 'g0/before', digest: 'B', from: 2, to: 3 };
-  const here = { ...agreed(1, 'g0/first'), sent };
-  expect(decide({ ...here, chosen: true }, online('B', 3))).toEqual({ do: 'send', replaces: 3 });
-  expect(decide(here, online('B', 3))).toEqual({ do: 'leave', why: 'question' });
-  // It did not arrive, or something else came after it.
-  expect(decide({ ...here, chosen: true }, online('C', 4)).do).toBe('leave');
-  // The same picture, but with a rev that this sending cannot have given it.
-  for (const rev of [2, 4])
-    expect(decide({ ...here, chosen: true }, online('B', rev)).do).toBe('leave');
 });
 
 test('room: a smaller one needs none, and what it frees is not reckoned here', () => {

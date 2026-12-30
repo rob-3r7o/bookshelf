@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { writeBundle } from '../../../../server/cover-bundle';
 import { MAX_COVER_BYTES, MAX_COVERS_SENT_PER_DAY } from '../../../../server/sync-protocol';
+import { withLibraryLock } from '../../../../src/core/helpers/backup/backup-general';
 import { createBackup } from '../../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../../src/core/helpers/backup/backup-import';
 import { LAST_IMPORT_KEY } from '../../../../src/database/last-import';
@@ -308,20 +309,25 @@ describe('answers that get lost', () => {
     expect(await b.word(1)).toBe('second');
     await areIdle(a, b);
   });
-  test('the reader chose yet another one meanwhile: that one follows, without a question', async () => {
-    const [a, b] = await agreedPair();
-    await a.choose(1, 'second');
-    await a.syncBooks();
-    site.wire = (path, method) =>
-      method === 'PUT' && path.endsWith('covers') ? 'unanswered' : 'ok';
-    await a.round();
-    site.wire = () => 'ok';
-    await a.choose(1, 'third');
-    expect(await a.syncAll()).toEqual(DONE);
-    expect(await a.pairs()).toEqual([]);
-    await b.syncAll();
-    expect(await b.word(1)).toBe('third');
-    await areIdle(a, b);
+  test('the reader chose yet another one meanwhile: he is asked, whether it arrived or not', async () => {
+    for (const wire of ['unanswered', 'lost'] as const) {
+      const [a, b] = await agreedPair();
+      await a.choose(1, 'second');
+      await a.syncBooks();
+      site.wire = (path, method) => (method === 'PUT' && path.endsWith('covers') ? wire : 'ok');
+      expect(await a.round()).toEqual({ kind: 'unavailable' });
+      site.wire = () => 'ok';
+      await a.choose(1, 'third');
+      expect(await a.syncAll()).toEqual(DONE);
+      // Not arrived: online is what both had agreed, and the reader's choice came after it.
+      expect(await a.pairs()).toHaveLength(wire === 'lost' ? 0 : 1);
+      await a.answer('use-mine');
+      await a.syncAll();
+      await b.syncAll();
+      expect(await b.word(1)).toBe('third');
+      await areIdle(a, b);
+      site = await testSite();
+    }
   });
   test('chosen while it was being sent: what was sent is agreed, not what lies here now', async () => {
     const [a, b] = await agreedPair();
@@ -515,9 +521,13 @@ test('nor under one that is opened just before it would write', async () => {
   await b.syncBooks();
   let close: (() => void) | undefined;
   const round = b.round({
-    holding: (work) => {
-      close ??= openEditor();
-      return work();
+    check: () => {
+      // It waits for the library then, and no form was open when it began to.
+      void withLibraryLock(async () => {
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        close = openEditor();
+      });
+      return Promise.resolve({ blurHash: 'hash' });
     },
   });
   await vi.waitFor(() => expect(close).toBeDefined());

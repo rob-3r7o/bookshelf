@@ -6,6 +6,12 @@ import {
 } from '../../src/database/database-provider';
 import { WEB_SCHEMA_VERSION, getWebSchemaVersion } from '../../src/database/web-migrations';
 import type { SqlDb } from '../../src/database/sql-db';
+import { restoredStatement } from '../../src/database/sync-row';
+import {
+  newSyncState,
+  writeSyncStateStatement,
+  type SyncState,
+} from '../../src/logic/sync/sync-state';
 import { memoryDb } from '../helpers/sqlite';
 import { HISTORIC_SCHEMAS } from './historic-schemas';
 
@@ -165,7 +171,9 @@ describe('web migration 11: covers online', () => {
     db.exec("INSERT INTO booksTable (id, title) VALUES (1, 'kept')");
     db.exec("UPDATE web_meta SET value = '10' WHERE key = 'web_schema_version'");
     open(db);
-    db.exec("INSERT INTO web_covers_state VALUES (1, 'link', 'ann', 1, 1, 0, 0, 0, 0, NULL, NULL)");
+    db.exec(
+      "INSERT INTO web_covers_state VALUES (1, 'link', 'ann', 1, 1, 0, 0, 0, 0, NULL, NULL, 0)",
+    );
     const one = (sql: string) => Object.values(db.select(sql)[0] ?? {})[0];
     const meta = (key: string) =>
       Number(one(`SELECT value FROM web_meta WHERE key = '${key}_revision'`));
@@ -205,10 +213,10 @@ describe('web migration 11: covers online', () => {
     const { db } = await upgraded();
     const row = () => db.select('SELECT * FROM web_cover_sync')[0];
     db.exec(
-      "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, sent_token, removed, note) VALUES (1, 'g0/a', 3, 'g0/b', 1, 'left')",
+      "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, removed, note) VALUES (1, 'g0/a', 3, 1, 'left')",
     );
     db.exec("UPDATE booksTable SET uuid = 'other' WHERE id = 1");
-    expect(row()).toMatchObject({ agreed_token: null, agreed_rev: null, sent_token: null });
+    expect(row()).toMatchObject({ agreed_token: null, agreed_rev: null });
     expect(row()).toMatchObject({ removed: 1, note: null });
     // Any picture that comes says that it is not without one any more.
     db.exec("INSERT INTO web_covers (book_id, file) VALUES (1, 'a.jpg')");
@@ -217,41 +225,71 @@ describe('web migration 11: covers online', () => {
     expect(row()).toBeUndefined();
   });
 
-  it('another start of syncing, or another account, forgets all that was agreed, and only that', async () => {
+  // A setting of the database: whether what is replaced counts as deleted, too.
+  it.each([0, 1])(
+    'another start of syncing, or another account, forgets all that was agreed, and only that (recursive triggers: %i)',
+    async (recursive) => {
+      const { db, one } = await upgraded();
+      db.exec(`PRAGMA recursive_triggers = ${recursive}`);
+      expect(one('PRAGMA recursive_triggers')).toBe(recursive);
+      const sync = (link: string, account: string, change: Partial<SyncState> = {}) => {
+        const { sql, bind } = writeSyncStateStatement({
+          ...newSyncState(account),
+          link,
+          ...change,
+        });
+        db.exec(sql, bind);
+      };
+      const agree = () => {
+        db.exec('DELETE FROM web_cover_sync');
+        db.exec(
+          "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, removed, unsent, note) VALUES (1, 'g0/a', 3, 1, 'g0/b', 'left')",
+        );
+        db.exec(
+          "INSERT OR REPLACE INTO web_covers_state VALUES (1, 'l', 'a', 1, 1, 0, 0, 0, 0, NULL, NULL, 0)",
+        );
+      };
+      const isKept = () => {
+        expect(db.select('SELECT removed, unsent FROM web_cover_sync')).toEqual([
+          { removed: 1, unsent: 'g0/b' },
+        ]);
+        const agreed = one('SELECT count(agreed_token) + count(note) FROM web_cover_sync');
+        return [agreed, one('SELECT count(*) FROM web_covers_state')];
+      };
+      sync('l', 'a');
+      agree();
+      sync('l', 'a', { rev: 1 });
+      expect(isKept()).toEqual([2, 1]);
+      sync('m', 'a');
+      expect(isKept()).toEqual([0, 0]);
+      agree();
+      sync('m', 'b');
+      expect(isKept()).toEqual([0, 0]);
+      agree();
+      db.exec('DELETE FROM web_sync');
+      expect(isKept()).toEqual([0, 0]);
+    },
+  );
+
+  it('counts how often another library has taken the place of this one, not the saves', async () => {
     const { db, one } = await upgraded();
-    const sync = (link: string, account: string, rev = 0) =>
-      db.exec(
-        `INSERT OR REPLACE INTO web_sync (id, link, account, rev, state, seq, number, generation, seal) VALUES (1, '${link}', '${account}', ${rev}, 'ok', 0, 0, 0, 'x')`,
-      );
-    const agree = () => {
-      db.exec('DELETE FROM web_cover_sync');
-      db.exec(
-        "INSERT INTO web_cover_sync (book_id, agreed_token, agreed_rev, sent_token, sent_from, sent_to, removed, unsent, note) VALUES (1, 'g0/a', 3, 'g0/b', 3, 4, 1, 'g0/b', 'left')",
-      );
-      db.exec(
-        "INSERT OR REPLACE INTO web_covers_state VALUES (1, 'l', 'a', 1, 1, 0, 0, 0, 0, NULL, NULL)",
-      );
+    const sync = (change: Partial<SyncState>) => {
+      const state = { ...newSyncState('ann'), link: 'link', ...change };
+      const { sql, bind } = writeSyncStateStatement(state);
+      db.exec(sql, bind);
     };
-    const isKept = () => {
-      expect(db.select('SELECT removed, unsent FROM web_cover_sync')).toEqual([
-        { removed: 1, unsent: 'g0/b' },
-      ]);
-      const agreed = one(
-        'SELECT count(agreed_token) + count(sent_from) + count(note) FROM web_cover_sync',
-      );
-      return [agreed, one('SELECT count(*) FROM web_covers_state')];
-    };
-    sync('l', 'a');
-    agree();
-    sync('l', 'a', 1);
-    expect(isKept()).toEqual([3, 1]);
-    sync('m', 'a');
-    expect(isKept()).toEqual([0, 0]);
-    agree();
-    sync('m', 'b');
-    expect(isKept()).toEqual([0, 0]);
-    agree();
-    db.exec('DELETE FROM web_sync');
-    expect(isKept()).toEqual([0, 0]);
+    const library = () => one('SELECT library FROM web_covers_state');
+    sync({ state: 'ok', number: 1, generation: 1 });
+    db.exec(
+      "INSERT OR REPLACE INTO web_covers_state VALUES (1, 'link', 'ann', 1, 1, 0, 0, 0, 0, NULL, NULL, 0)",
+    );
+    sync({ state: 'ok', number: 2, generation: 1, rev: 1, seq: 1, device: 'd' });
+    expect(library()).toBe(0);
+    db.exec(restoredStatement.sql);
+    expect(library()).toBe(1);
+    sync({ state: 'ok', number: 3, generation: 1 });
+    expect(library()).toBe(2);
+    sync({ state: 'ok', number: 3, generation: 2 });
+    expect(library()).toBe(3);
   });
 });

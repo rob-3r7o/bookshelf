@@ -4,7 +4,7 @@
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   withLibraryLock,
-  withPageLock,
+  withFreeLock,
   type Library,
 } from '../../../core/helpers/backup/backup-general';
 import { ACCOUNT_KEY, readKept, watchAccount } from '../../account/account-device';
@@ -12,8 +12,8 @@ import type { LibraryJobState } from '../../library-job-store';
 import { isEditing, watchEditors } from '../../open-editors';
 import { readAutoSync, watchAutoSync } from '../auto-pref';
 import { browserPage, type AutoSyncPage } from '../auto-sync';
-import { readHead, type HeadCovers } from '../sync-api';
-import { whileNothingSyncs, type SyncStoreState } from '../sync-store';
+import { readHead } from '../sync-api';
+import { type SaidOfCovers, type SyncStoreState } from '../sync-store';
 import { checkPicture } from './check-picture';
 import { fetchCovers, type CoversRefusal } from './covers-api';
 import { CoversLimits, midnightAfter, type CoversFound } from './covers-limits';
@@ -30,6 +30,7 @@ import {
   answerPairs,
   learnEpoch,
   deleteCoversOnline,
+  forgetPairs,
   switchCoversOff,
   switchCoversOn,
   type CoverPair,
@@ -50,6 +51,11 @@ export interface CoversStatus {
   isOn: boolean;
   /** The covers online were deleted, and that switched it off. */
   isDeleted: boolean;
+  /**
+   * They were to be deleted, and no answer has come: nobody knows whether they are. It is switched off;
+   * `deleteOnline` asks again, and deletes nothing that was sent since.
+   */
+  isClearing: boolean;
   /**
    * Nothing more until then (ms, midnight UTC). `server`: enough for the account today. `device`: what
    * moves by itself in a day has moved. `space`: too little room on this device. "Get all" goes past
@@ -99,18 +105,26 @@ export interface CoversStoreState {
   readonly switchOff: () => Promise<void>;
   /** Past what moves by itself in a day, not past what the server allows. Resolves when it has ended. */
   readonly getAll: () => Promise<CoversEnd | null>;
+  /**
+   * Ends that, wherever it is, and what `getAll` gave resolves with null. By itself nothing goes on
+   * either before there is a new reason, such as the next exchange of the books.
+   */
+  readonly stopGetAll: () => void;
   /** For exactly these pairs. How many it counted for: the others have changed and are asked anew. */
   readonly answer: (pairs: readonly CoverPair[], answer: PairAnswer) => Promise<number>;
   readonly deleteOnline: (shown: Identity) => Promise<CoversEnd>;
   /** All pictures of here together (bytes): so much is sent at most. */
   readonly sizeHere: () => Promise<number>;
   /**
-   * Both pictures of at most `MAX_BUNDLE_COVERS` pairs, to be looked at. Null: could not be read; one of
-   * them null: it does not go into one answer with the others, or is not the one that was compared.
+   * Both pictures of at most `MAX_BUNDLE_COVERS` pairs, to be looked at. `outdated`: it is not what these
+   * were about any more; a round has begun, and `status` has what is to be asked then. Null: could not be
+   * read; one of them null: it does not go into one answer with the others.
    */
   readonly pictures: (
     pairs: readonly CoverPair[],
-  ) => Promise<ReadonlyMap<number, { mine: Uint8Array | null; online: Uint8Array | null }> | null>;
+  ) => Promise<
+    ReadonlyMap<number, { mine: Uint8Array | null; online: Uint8Array | null }> | 'outdated' | null
+  >;
 }
 
 const MINUTE = 60_000;
@@ -119,21 +133,10 @@ const AFTER_CHANGE = MINUTE;
 /** While the reader waits, devices that get in each other's way try again sooner. */
 const AGAIN_FOR_READER = [5_000, 30_000, 2 * MINUTE] as const;
 const MOVES = 3;
+/** Another tab is at it: so long until this one looks again. */
+const ELSEWHERE = MINUTE;
+const ELSEWHERE_FOR_READER = 5_000;
 export const COVERS_LOCK_NAME = 'bookshelf:covers';
-
-/** One round at a time over all tabs; without Web Locks (Node tests) the store itself is enough. */
-function holdingCoversLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
-  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  return locks
-    ? locks.request(COVERS_LOCK_NAME, { ifAvailable: true }, (lock) =>
-        lock ? work() : 'elsewhere',
-      )
-    : work();
-}
-
-/** Not for the work itself: nobody is kept waiting by who only waits. */
-const coversLockIsFree = () =>
-  withPageLock(COVERS_LOCK_NAME, 'shared', () => Promise.resolve()) ?? Promise.resolve();
 
 export interface CoversStoreOptions {
   lib: Library;
@@ -170,8 +173,10 @@ export function createCoversStore({
   let fails = 0;
   /** Rounds in a row that something here has overtaken. */
   let moves = 0;
-  /** Another tab is at it. */
-  let isElsewhere = false;
+  /** Another tab is at it: not before this time. */
+  let elsewhereTill = 0;
+  /** A question that the reader looked at was an old one: a round, also when the day's lists are used up. */
+  let hasOldQuestion = false;
   let heard: { link: string; epoch: number } | null = null;
   const limits = new CoversLimits(now);
   let retryAt = 0;
@@ -201,7 +206,8 @@ export function createCoversStore({
           return {
             shown,
             isOn: state?.isOn ?? false,
-            isDeleted: state !== null && !state.isOn && state.offWhy === 'deleted',
+            isDeleted: !!state && !state.isOn && state.offWhy === 'deleted' && !state.clearing,
+            isClearing: !!state?.clearing,
             hadEnough: whose && { whose, until: midnightAfter(now()) },
             covers: here.filter(({ token }) => token !== null).length,
             online: here.filter(({ token, agreed }) => token !== null && agreed?.token === token)
@@ -231,10 +237,20 @@ export function createCoversStore({
       }
     }
     /** What the server has said of the covers of this start of syncing. */
-    async function hear(of: Pick<Identity, 'link' | 'account'>, covers: HeadCovers) {
-      heard = { link: of.link, epoch: covers.epoch };
-      set({ possible: covers.possible });
-      await learnEpoch(lib, of, covers.epoch);
+    async function hear({ link, account, epoch, possible }: SaidOfCovers) {
+      heard = { link, epoch };
+      set({ possible });
+      await learnEpoch(lib, { link, account }, epoch);
+    }
+    /** An exchange has ended well (`same` is also read from the storage): now the covers. */
+    async function goOn(covers: SaidOfCovers) {
+      isAsked = true;
+      rests = false;
+      await hear(covers).catch((error: unknown) =>
+        console.warn('Covers online: what the server said was not kept', error),
+      );
+      await refresh();
+      evaluate();
     }
     /** Asks it; null: it does not say. */
     async function ask(shown: Identity, signal: AbortSignal) {
@@ -244,7 +260,8 @@ export function createCoversStore({
       if (synced.device === null) return { kind: 'outdated' } as const;
       const head = await readHead({ accountId: shown.account, device: synced.device, signal });
       if (head.kind !== 'ok') return head;
-      if (head.covers) await hear(shown, head.covers);
+      const { link, account } = shown;
+      if (head.covers) await hear({ ...head.covers, link, account });
       else set({ possible: false });
       return { kind: 'ok', covers: head.covers } as const;
     }
@@ -303,13 +320,14 @@ export function createCoversStore({
     async function round(isAll: boolean, account: string) {
       const work = (signal: AbortSignal): Promise<RoundEnd> => {
         // With the lock: no two tabs take the same.
-        if (!isAll && !limits.takeList())
+        const isByItself = !isAll && !hasOldQuestion;
+        hasOldQuestion = false;
+        if (isByItself && !limits.takeList())
           return Promise.resolve({ kind: 'enough', whose: 'device' });
         return coversRound(lib, {
           accountId: account,
           signal,
           check,
-          holding: whileNothingSyncs,
           roomHere,
           ...(!isAll && {
             allowance: {
@@ -325,8 +343,13 @@ export function createCoversStore({
         });
       };
       const end = await run('round', async (signal) => {
-        const end = await holdingCoversLock(() => work(signal));
-        return end === 'elsewhere' ? { kind: 'elsewhere' } : end;
+        const end = await withFreeLock(COVERS_LOCK_NAME, () => work(signal));
+        if (end === 'elsewhere') return { kind: 'elsewhere' };
+        // Before the status is read, which says so.
+        if (end.kind === 'enough' && end.whose === 'server') limits.stopForToday(account);
+        else if (end.kind === 'enough') limits.restForToday('device');
+        else if (end.kind === 'no-space') limits.restForToday('space');
+        return end;
       });
       if (end.kind !== 'moved') moves = 0;
       switch (end.kind) {
@@ -334,24 +357,14 @@ export function createCoversStore({
           return;
         case 'elsewhere':
           // That tab can be closed before it has done all.
-          isElsewhere = true;
-          void coversLockIsFree().then(() => {
-            isElsewhere = false;
-            evaluate();
-          });
+          elsewhereTill = now() + (isAll ? ELSEWHERE_FOR_READER : ELSEWHERE);
           return;
         case 'done':
           fails = 0;
           limits.endWaiting(account);
           break;
         case 'enough':
-          if (end.whose === 'server') limits.stopForToday(account);
-          else limits.restForToday('device');
-          void refresh();
-          break;
         case 'no-space':
-          limits.restForToday('space');
-          void refresh();
           break;
         case 'moved':
         case 'again':
@@ -407,15 +420,19 @@ export function createCoversStore({
         const auto = readAutoSync();
         const isAuto = auto?.link === state.link && !auto.off && !auto.attention;
         if (rests || !page.isVisible() || !(isAsked || isAuto)) return;
-        if (!isUnsettled(state, covers ?? undefined)) {
-          isAsked = false;
+        if (!isUnsettled(state, covers?.link === state.link ? covers : undefined)) {
+          isAsked = hasOldQuestion = false;
           return;
         }
       }
       if (!page.isOnline()) return waitFor('offline');
-      if (isElsewhere) return waitFor('elsewhere');
       const at = now();
-      const hasEnough = limits.isStopped(account) || limits.rested || limits.bytesLeft === 0;
+      if (elsewhereTill > at) {
+        cancelTimer = page.later(elsewhereTill - at, evaluate);
+        return waitFor('elsewhere');
+      }
+      const hasEnough =
+        limits.isStopped(account) || (!hasOldQuestion && (limits.rested || limits.bytesLeft === 0));
       const due = wantsAll
         ? fails > 0
           ? retryAt
@@ -445,11 +462,8 @@ export function createCoversStore({
       sync.subscribe((next, before) => {
         if (next.covers !== before.covers) {
           set({ possible: next.covers?.possible });
-          // An exchange has ended well (`same` is also read from the storage): now the covers.
-          if (next.covers && next.synced) {
-            isAsked = true;
-            rests = false;
-            void hear(next.synced, next.covers).then(refresh).then(evaluate);
+          if (next.covers) {
+            void goOn(next.covers);
             return;
           }
         }
@@ -458,16 +472,17 @@ export function createCoversStore({
           next.synced?.mode !== before.synced?.mode
         ) {
           current?.controller.abort();
-          set({ found: null });
+          const isAnother = next.synced?.link !== before.synced?.link;
+          set({ found: null, ...(isAnother && { possible: undefined }) });
           void refresh();
         }
         evaluate();
       }),
       lib.events.subscribe(() => {
         // Also what a round itself writes: `isUnsettled` knows better.
+        // Whoever shows the status asks for it; it is all books, and a round writes many times.
         changedAt = now();
         rests = false;
-        void refresh();
         evaluate();
       }),
       jobs.subscribe(({ job }) => {
@@ -485,7 +500,13 @@ export function createCoversStore({
         evaluate();
       }),
     ];
-    begin = evaluate;
+    begin = () => {
+      // It is loaded when an exchange has just ended well, or when the reader looks at the switch: then
+      // one can have ended long before.
+      const { covers } = sync.getState();
+      if (covers) void goOn(covers);
+      else void refresh().then(evaluate);
+    };
     stopAll = () => {
       stopped = true;
       cancelTimer?.();
@@ -537,6 +558,15 @@ export function createCoversStore({
         return end;
       },
 
+      stopGetAll() {
+        if (!get().wantsAll) return;
+        isAsked = false;
+        rests = true;
+        finishAll(null);
+        if (current?.isRound) current.controller.abort();
+        evaluate();
+      },
+
       async answer(pairs, answer) {
         const counted = pairs.every(({ shown }) => isSignedIn(shown))
           ? await answerPairs(lib, pairs, answer)
@@ -577,6 +607,14 @@ export function createCoversStore({
       },
 
       async pictures(pairs) {
+        const isOld = async (old: readonly CoverPair[]) => {
+          await forgetPairs(lib, old);
+          await refresh();
+          isAsked = hasOldQuestion = true;
+          rests = false;
+          evaluate();
+          return 'outdated' as const;
+        };
         /** Null: it is not what these were about any more. */
         const looking = <T>(work: (device: string) => Promise<T>) =>
           withLibraryLock(
@@ -591,35 +629,39 @@ export function createCoversStore({
           );
         const device = await looking((name) => Promise.resolve(name));
         const { account: accountId, epoch } = pairs[0]?.shown ?? { account: '', epoch: null };
-        if (device === null || epoch === null) return null;
+        if (device === null || epoch === null) {
+          await refresh();
+          return 'outdated';
+        }
         const uuids = pairs.map(({ uuid }) => uuid);
         const answer = await fetchCovers({ accountId, device }, epoch, uuids);
+        if (answer.kind === 'old-epoch') {
+          await learnEpoch(lib, pairs[0]!.shown, answer.epoch);
+          await refresh();
+          return 'outdated';
+        }
         if (answer.kind !== 'ok') return null;
         const online = new Map(answer.covers.map((cover) => [cover.uuid, cover]));
+        const old = pairs.filter(({ uuid, rev }) => (online.get(uuid)?.rev ?? rev) !== rev);
+        if (old.length > 0) return isOld(old);
         const both = new Map<number, { mine: Uint8Array | null; online: Uint8Array | null }>();
-        for (const { id, uuid, token, rev } of pairs) {
+        for (const { id, uuid, token } of pairs) {
           const { generation, file } = fileOf(token);
           const mine = await looking(async () => ({
             bytes: await lib.covers.readFile(generation, file),
           }));
-          if (!mine) return null;
-          // Another one than was compared would be answered for this one.
-          const cover = online.get(uuid);
-          both.set(id, { mine: mine.bytes, online: cover?.rev === rev ? cover.bytes : null });
+          if (!mine) {
+            await refresh();
+            return 'outdated';
+          }
+          both.set(id, { mine: mine.bytes, online: online.get(uuid)?.bytes ?? null });
         }
         return both;
       },
     };
   });
 
-  void store
-    .getState()
-    .refresh()
-    .then(() => {
-      // It is loaded when an exchange has just ended well, or when the reader looks at the switch.
-      isAsked = !!sync.getState().covers;
-      begin();
-    });
+  begin();
   return { store, stop: () => stopAll() };
 }
 

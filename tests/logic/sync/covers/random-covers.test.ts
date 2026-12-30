@@ -5,16 +5,19 @@
 // are answered long after they were shown.
 import { afterEach, expect, test, vi } from 'vitest';
 import { digestOf } from '../../../../server/cover-bundle';
+import { BackupError } from '../../../../src/core/helpers/backup/backup-general';
+import { mergeBackup, prepareMerge } from '../../../../src/core/helpers/backup/backup-merge';
 import { createBackup } from '../../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../../src/core/helpers/backup/backup-import';
 import { switchCoversOff, type CoverPair } from '../../../../src/logic/sync/covers/covers-switch';
 import { listCovers } from '../../../../src/logic/sync/covers/covers-api';
 import { confirmJoin, prepareJoin } from '../../../../src/logic/sync/joining';
 import { readSyncState } from '../../../../src/logic/sync/sync-state';
+import { BooksChangedError } from '../../../../src/resources/still-as-shown';
 import { cleanupCoverGenerations } from '../../../../src/resources/storage-cleanup';
 import { uuid } from '../../../core/merge/books';
 import { testSite } from '../site';
-import { newCoverDevice, picture, type CoverDevice } from './covers-device';
+import { newCoverDevice, picture, wordOf, type CoverDevice } from './covers-device';
 
 afterEach(() => vi.unstubAllGlobals());
 
@@ -25,7 +28,10 @@ const BOOKS = 3;
 test('random histories', { timeout: 120_000 }, async () => {
   const did = new Map<string, number>();
   for (let seed = FIRST; seed < FIRST + SEEDS; seed++) await play(seed, did);
+  if (process.env.SYNC_SEEDS) console.log(Object.fromEntries(did));
   // Otherwise this would prove little.
+  for (const what of ['restored between', 'merged between'])
+    expect(did.get(what) ?? 0, what).toBeGreaterThan(SEEDS / 20);
   for (const what of ['replaced', 'fetched', 'asked', 'crashed', 'moved', 'in between', 'too late'])
     expect(did.get(what) ?? 0, what).toBeGreaterThan(SEEDS / 10);
 });
@@ -56,6 +62,7 @@ async function play(seed: number, did: Map<string, number>) {
   /** What each device has ever had for a book. */
   const had = new Map<CoverDevice, Map<number, Set<string>>>();
   const words = new Map<string, string>();
+  const bookOf = new Map<string, number>();
   const hadOf = (one: CoverDevice, n: number) => {
     const mine = had.get(one) ?? new Map<number, Set<string>>();
     had.set(one, mine);
@@ -63,7 +70,20 @@ async function play(seed: number, did: Map<string, number>) {
     mine.set(n, all);
     return all;
   };
-  const made = async (word: string) => void words.set(await digestOf(picture(word)), word);
+  const made = async (word: string, n: number) => {
+    words.set(await digestOf(picture(word)), word);
+    bookOf.set(word, n);
+  };
+  // Also what comes and goes while nobody looks.
+  for (const one of devices) {
+    const { covers } = one.lib;
+    const writeFile = covers.writeFile.bind(covers);
+    covers.writeFile = (generation, name, bytes) => {
+      const word = wordOf(bytes)!;
+      hadOf(one, bookOf.get(word)!).add(word);
+      return writeFile(generation, name, bytes);
+    };
+  }
   const isAfter = (from: string, to: string) => {
     const seen = new Set([from]);
     for (const at of seen)
@@ -92,6 +112,7 @@ async function play(seed: number, did: Map<string, number>) {
   };
 
   async function books(one: CoverDevice) {
+    let asked = 0;
     for (let outcome = await one.syncBooks(); outcome.kind !== 'done';) {
       if (outcome.kind === 'unavailable') return false;
       if (outcome.kind === 'joining') {
@@ -104,7 +125,10 @@ async function play(seed: number, did: Map<string, number>) {
       }
       if (outcome.kind !== 'after-restore' && outcome.kind !== 'ask-generation')
         throw new Error(`${outcome.kind}\n${story()}`);
-      const other = outcome.kind === 'ask-generation' ? 'add' : 'mine';
+      if (++asked > 10) throw new Error(`asked for ever: ${outcome.kind}\n${story()}`);
+      // Where nothing is online yet, a restored library can only be added.
+      const isAdded = outcome.kind === 'ask-generation' || outcome.question.number === 0;
+      const other = isAdded ? 'add' : 'mine';
       const take = outcome.question.number > 0 && random(2) ? 'online' : other;
       outcome = await one.sync({ choice: { question: outcome.question, take } });
     }
@@ -114,12 +138,16 @@ async function play(seed: number, did: Map<string, number>) {
   async function round(one: CoverDevice, fails = false, isBetween = false) {
     const before = await seen(one);
     let requests = isBetween ? 1 + random(3) : 0;
+    let beside: Promise<void> | undefined;
+    isOwnDoing = false;
     if (isBetween)
       site.before = async (path) => {
         if (!path.includes('covers') || --requests !== 0) return;
         site.before = () => undefined;
-        await inOtherTab(one);
         count('in between');
+        // The request waits for it, or both go on, step by step as the library lock lets them.
+        if (random(2)) await inOtherTab(one);
+        else beside = inOtherTab(one);
       };
     const { batch } = one.lib.db;
     let left = fails ? random(6) : -1;
@@ -134,6 +162,7 @@ async function play(seed: number, did: Map<string, number>) {
       if (!fails || error.message !== 'worker died') throw error;
       return null;
     });
+    await beside;
     one.lib.db.batch = batch;
     site.before = () => undefined;
     log.push(`  ${end?.kind ?? 'nothing'}`);
@@ -141,6 +170,8 @@ async function play(seed: number, did: Map<string, number>) {
     for (const [n, word] of before) {
       const now = after.get(n);
       if (now === word || now === undefined) continue;
+      // What the others get of that is still checked.
+      if (isOwnDoing) continue;
       if (word === null) count('fetched');
       else {
         count('replaced');
@@ -187,26 +218,58 @@ async function play(seed: number, did: Map<string, number>) {
   }
   async function choose(one: CoverDevice, n: number, word: string) {
     log.push(`  chooses ${word} for ${n}`);
-    await made(word);
-    for (const before of hadOf(one, n)) mayReplace.add(`${before}>${word}`);
-    await one.choose(n, word);
+    await made(word, n);
+    // Refused when the book has changed since the form was opened: then nothing was chosen.
+    await one.choose(n, word).catch((error: Error) => {
+      if (!(error instanceof BooksChangedError)) throw error;
+      log.push('  too late');
+    });
+    for (const before of hadOf(one, n)) if (before !== word) mayReplace.add(`${before}>${word}`);
   }
+  const backups = new Map<CoverDevice, Uint8Array>();
   let tabs = 0;
+  /** During the round this device itself has put other pictures here: a restore, a merge, or one it found. */
+  let isOwnDoing = false;
   async function inOtherTab(one: CoverDevice) {
     log.push('  in another tab');
     const now = await seen(one);
     const n = 1 + random(BOOKS);
-    const what = random(5);
+    const what = random(8);
+    // One from before, or of just now.
+    const backup = async () => backups.get(one) ?? (await createBackup(one.lib)).bytes;
     if (what === 0 && now.has(n)) await choose(one, n, `t${tabs++}`);
     else if (what === 1) await books(one);
     else if (what === 2) {
       log.push('  the switch off and on');
       await switchCoversOff(one.lib);
       await one.switchOn();
+    } else if (what === 3) {
+      log.push('  restores');
+      isOwnDoing = true;
+      count('restored between');
+      await restoreBackup(one.lib, await backup());
+      await books(one);
+    } else if (what === 4) {
+      log.push('  merges');
+      isOwnDoing = true;
+      count('merged between');
+      const prepared = await prepareMerge(one.lib, { name: 'a.backup', bytes: await backup() });
+      const choices = { answers: prepared.matches.suggested, goals: 'mine' } as const;
+      await mergeBackup(one.lib, prepared, choices, { skipSafetyCopy: true }).catch(
+        (error: unknown) => {
+          if (!(error instanceof BackupError) || error.code !== 'library-changed') throw error;
+        },
+      );
+      await books(one);
+    } else if (what === 5 && now.has(n)) {
+      const word = `u${tabs++}`;
+      log.push(`  finds ${word} for ${n}`);
+      isOwnDoing = true;
+      await made(word, n);
+      await one.find(n, word);
     } else await answer(one);
   }
 
-  const backups = new Map<CoverDevice, Uint8Array>();
   for (let step = 0; step < 45; step++) {
     site.now += 6 * 3_600_000;
     const d = random(devices.length);
@@ -226,8 +289,9 @@ async function play(seed: number, did: Map<string, number>) {
       }
       await round(one, wire === 1, wire > 1 && random(3) === 0);
       site.wire = () => 'ok';
-      if (random(2)) await show(one);
-      if (random(2)) await answer(one);
+      // Often it stays open while other things happen.
+      if (!screens.has(one) && random(2)) await show(one);
+      if (random(4) === 0) await answer(one);
     } else if (what < 12) {
       if (!now.has(n)) continue;
       note('');
@@ -236,7 +300,7 @@ async function play(seed: number, did: Map<string, number>) {
       if (!now.has(n)) continue;
       const word = `f${step}`;
       note(`finds ${word} for ${n}`);
-      await made(word);
+      await made(word, n);
       await one.find(n, word);
     } else if (what === 14) {
       if (!now.get(n)) continue;

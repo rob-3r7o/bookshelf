@@ -1,7 +1,8 @@
 // One round of the covers (plans/sync/covers-stored.md): read what is online, then bundle by bundle send
 // and fetch until nothing is left that can be done. Each picture is agreed by itself, so that a round
-// that was cut off goes on where it was. The library is locked only to look and to write, and the lock of
-// the syncing (`holding`) only while books are written to: books go first. No Dart counterpart.
+// that was cut off goes on where it was. The library is locked only to look and to write: the books may
+// be synced, merged or restored in between, and each step looks whether it is still wanted. No Dart
+// counterpart.
 import { digestOf, writeBundle, type Cover } from '../../../../server/cover-bundle';
 import {
   MAX_BUNDLE_COVERS,
@@ -22,7 +23,6 @@ import { fetchCovers, listCovers, putCovers, type CoversRefusal } from './covers
 import type { CoversFound } from './covers-limits';
 import {
   agreedStatement,
-  arrivedStatement,
   fileOf,
   generationOf,
   isStill,
@@ -32,20 +32,12 @@ import {
   readCoversHere,
   readCoversState,
   readNow,
-  sentStatement,
   settledStatement,
   tokenOf,
   type CoversState,
   type Identity,
 } from './covers-state';
-import {
-  decide,
-  hasArrived,
-  isRoomFor,
-  roomFor,
-  type CoverHere,
-  type Online,
-} from './covers-table';
+import { decide, isRoomFor, roomFor, type CoverHere, type Online } from './covers-table';
 
 /** Whether this browser can show a picture; null: it cannot, or it is too large to be tried. */
 export type CheckPicture = (bytes: Uint8Array<ArrayBuffer>) => Promise<{ blurHash: string } | null>;
@@ -63,8 +55,6 @@ export interface RoundOptions {
   accountId: string;
   signal: AbortSignal;
   check: CheckPicture;
-  /** Runs what writes to books while no exchange does. */
-  holding: <T>(work: () => Promise<T>) => Promise<T>;
   allowance?: Allowance;
   /** What the browser would still store here (bytes); null: it does not say. */
   roomHere?: () => Promise<number | null>;
@@ -117,7 +107,6 @@ export async function coversRound(lib: Library, options: RoundOptions): Promise<
     if ((await notRestored(error)).code === 'storage-full') return { kind: 'no-space' };
     throw error;
   } finally {
-    // Not with the lock of the syncing: in a large library that takes a while.
     if (round.hasGarbage) await withLibraryLock(() => collectCoverGarbageQuietly(lib));
   }
 }
@@ -167,9 +156,8 @@ class Round {
     const { epoch, device } = await this.begin();
     const { accountId, signal, allowance } = this.options;
     const caller: Caller = { accountId, device, signal };
-    const list = await listCovers(caller, epoch);
+    const list = await listCovers(caller, epoch, allowance?.charge);
     if (list.kind !== 'ok') return this.refused(list);
-    allowance?.charge(list.bytes);
     this.online = new Map(list.covers);
     this.room = list.room;
     this.listRev = list.coversRev;
@@ -295,20 +283,15 @@ class Round {
 
   /** What is to be written down of a book, without anything moving. */
   private recordsOf(here: CoverHere): SqlStatement[] {
-    const { id, uuid, token, sent, note } = here;
+    const { id, uuid, token, note } = here;
     if (this.later.has(uuid)) return [];
     const online = this.online.get(uuid);
     const decision = decide(here, online);
-    const records: SqlStatement[] = [];
-    if (sent && online && hasArrived(here, online))
-      records.push(arrivedStatement(here, online.rev));
-    // Another list has come since, and it is not in there: what looks like it from now on is not it.
-    else if (sent && this.listRev > sent.from) records.push(sentStatement(id, null));
-    if (decision.do === 'agree') records.push(agreedStatement(id, token!, decision.rev));
+    if (decision.do === 'agree') return [agreedStatement(id, token!, decision.rev)];
     const rev = online?.rev ?? 0;
-    if (decision.do === 'leave' && (note?.kind !== decision.why || note.rev !== rev))
-      records.push(noteStatement(id, decision.why, token, rev));
-    return records;
+    return decision.do === 'leave' && (note?.kind !== decision.why || note.rev !== rev)
+      ? [noteStatement(id, decision.why, token, rev)]
+      : [];
   }
 
   private sendOf(here: CoverHere): Send | null {
@@ -421,29 +404,21 @@ class Round {
     if (!this.mayMove([...ready.values()].map(({ size }) => size)))
       return { kind: 'enough', whose: 'device' } as const;
     const covers: Cover[] = [];
-    const from = this.listRev;
-    // Right before it leaves: each is still wanted; and should the answer get lost, the list says by its
-    // digest and rev whether it arrived. The first one taken gets the next rev, and so on.
-    await this.commit([...ready.keys()], (here) => {
-      const { token, digest, cover } = ready.get(here.id)!;
-      const still = this.sendOf(here);
-      if (still?.token !== token || still.replaces !== cover.rev || here.uuid !== cover.uuid)
-        return [];
-      covers.push(cover);
-      return [sentStatement(here.id, { token, digest, from, to: from + covers.length })];
+    // Right before it leaves: each is still wanted, for just that book.
+    await this.locked('shared', async ({ changes }) => {
+      for (const here of await readCoversHere(this.lib.db, [...ready.keys()])) {
+        const { token, cover } = ready.get(here.id)!;
+        const still = this.sendOf(here);
+        if (still?.token === token && still.replaces === cover.rev && here.uuid === cover.uuid)
+          covers.push(cover);
+      }
+      if (covers.length < ready.size) await this.follow([...ready.keys()], changes);
     });
     if (covers.length === 0) return null;
-    const answer = await putCovers(caller, epoch, from, writeBundle(covers));
-    const isOurs = ({ id, sent }: CoverHere) =>
-      sent !== null && sent.token === ready.get(id)!.token && sent.from === from;
-    if (answer.kind !== 'ok') {
-      // Refused is refused; only without an answer nobody knows.
-      if (answer.kind !== 'unavailable')
-        await this.commit([...ready.keys()], (here) =>
-          isOurs(here) ? [sentStatement(here.id, null)] : [],
-        );
-      return this.refused(answer);
-    }
+    const answer = await putCovers(caller, epoch, this.listRev, writeBundle(covers));
+    // Without an answer nobody knows: the next list tells. Where the same picture is here and there, they
+    // are agreed; where the one here is another by then, it is asked.
+    if (answer.kind !== 'ok') return this.refused(answer);
     this.listRev = answer.coversRev;
     this.room = answer.room;
     const outcomes = new Map(answer.covers.map((one) => [one.uuid, one]));
@@ -453,12 +428,12 @@ class Round {
       if (result === 'full') this.full.set(uuid, keyOf(answer.room));
     }
     await this.commit([...ready.keys()], (here) => {
-      if (!isOurs(here)) return [];
-      const outcome = outcomes.get(here.uuid);
+      const { token, cover } = ready.get(here.id)!;
+      const outcome = here.uuid === cover.uuid ? outcomes.get(cover.uuid) : undefined;
+      // What was sent, not what lies here by now.
       return outcome?.result === 'taken' && outcome.online
-        ? // What was sent, not what lies here by now.
-          [arrivedStatement(here, outcome.online.rev)]
-        : [sentStatement(here.id, null)];
+        ? [agreedStatement(here.id, token, outcome.online.rev)]
+        : [];
     });
     return answer.covers.some(({ result }) => result === 'limit')
       ? ({ kind: 'enough', whose: 'server' } as const)
@@ -480,11 +455,13 @@ class Round {
     if (!this.mayMove(sizes)) return { kind: 'enough', whose: 'device' };
     const ids = fetches.map(({ here }) => here.id);
     const uuids = fetches.map(({ here }) => here.uuid);
-    const answer = await fetchCovers(caller, epoch, uuids);
+    // Another device can have sent larger ones since the list: what is beyond that counts as it comes.
+    let beyond = -sumOf(sizes) - sizes.length * ENTRY_BYTES;
+    const answer = await fetchCovers(caller, epoch, uuids, (bytes) => {
+      beyond += bytes;
+      if (beyond > 0) allowance?.charge(Math.min(bytes, beyond));
+    });
     if (answer.kind !== 'ok') return this.refused(answer);
-    // Another device can have sent larger ones since the list.
-    const more = answer.bytes - sumOf(sizes) - sizes.length * ENTRY_BYTES;
-    if (more > 0) allowance?.charge(more);
     const came: Came[] = [];
     for (const cover of answer.covers) {
       const { uuid, rev, digest, size } = cover;
@@ -492,8 +469,10 @@ class Round {
       this.online.set(uuid, { rev, digest, size });
       came.push({ cover, blurHash: (await this.options.check(cover.bytes))?.blurHash ?? null });
     }
-    const written = await this.install(ids, came);
-    for (const uuid of uuids) if (!written.has(uuid)) this.later.add(uuid);
+    // Not there any more, or no room in this answer.
+    const there = new Set(came.map(({ cover }) => cover.uuid));
+    for (const uuid of uuids) if (!there.has(uuid)) this.later.add(uuid);
+    await this.install(ids, came);
     return null;
   }
 
@@ -501,14 +480,12 @@ class Round {
   private async install(ids: readonly number[], came: readonly Came[]) {
     for (;;) {
       await editorsClosed(this.options.signal);
-      const written = await this.options.holding(() =>
-        this.locked('exclusive', (state) =>
-          isEditing() ? Promise.resolve(null) : this.installNow(ids, came, state),
-        ),
+      const written = await this.locked('exclusive', (state) =>
+        isEditing() ? Promise.resolve(null) : this.installNow(ids, came, state),
       );
       if (!written) continue;
-      if (written.ids.length > 0) this.lib.events.emit({ kind: 'books', ids: written.ids });
-      return written.uuids;
+      if (written.length > 0) this.lib.events.emit({ kind: 'books', ids: written });
+      return;
     }
   }
 
@@ -522,13 +499,11 @@ class Round {
     const generation = await generationOf(db);
     const statements: SqlStatement[] = [];
     const ids: number[] = [];
-    const uuids = new Set<string>();
     for (const { cover, blurHash } of came) {
       const here = byUuid.get(cover.uuid);
-      const { uuid, rev, digest, size, bytes } = cover;
+      const { rev, digest, size, bytes } = cover;
       // The whole table once more, for what is here now: the reader may have chosen another one.
       if (!here || decide(here, { rev, digest, size }).do !== 'fetch') continue;
-      uuids.add(uuid);
       if (blurHash === null) {
         statements.push(noteStatement(here.id, 'unusable', here.token, rev));
         continue;
@@ -536,6 +511,10 @@ class Round {
       const file = newCoverFileName();
       this.hasGarbage = true; // The one it takes the place of, or this one, should it go wrong.
       await covers.writeFile(generation, file, bytes);
+      // The digest was of what came, not of the file: WebKit has written more than it was given. Nothing
+      // names it yet, so it goes with the garbage.
+      if ((await covers.readFile(generation, file))?.byteLength !== size)
+        throw new Error('A cover was not written as it came');
       const token = tokenOf(generation, file);
       ids.push(here.id);
       statements.push(
@@ -548,7 +527,7 @@ class Round {
     if (ids.length > 0) statements.push(keepFromUndo(ids));
     if (statements.length > 0) await db.batch(statements);
     await this.follow(asked, changes);
-    return { ids, uuids };
+    return ids;
   }
 
   private async refused(refusal: CoversRefusal): Promise<RoundEnd> {

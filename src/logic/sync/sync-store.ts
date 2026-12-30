@@ -5,7 +5,6 @@ import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   BackupError,
   withLibraryLock,
-  withPageLock,
   type Library,
 } from '../../core/helpers/backup/backup-general';
 import type { MergeReport } from '../../core/helpers/backup/backup-merge';
@@ -80,7 +79,7 @@ export interface SyncStoreState {
    * What the server said of the covers when both sides last said the same, new with each exchange. Null:
    * nothing, it is from before them. Undefined: not asked yet.
    */
-  covers: HeadCovers | null | undefined;
+  covers: SaidOfCovers | null | undefined;
   /** The start of syncing (`link`) whose "Sync automatically" the browser refused to keep. */
   autoRefused: string | null;
   /** What came of the last exchange, until something else is started. */
@@ -126,6 +125,9 @@ export interface SyncStoreState {
   readonly dismissOutcome: () => void;
 }
 
+/** With the start of syncing that it was said about: this can be another one by now, by another tab. */
+export type SaidOfCovers = HeadCovers & { readonly link: string; readonly account: string };
+
 export const SYNC_LOCK_NAME = 'bookshelf:sync';
 export const SYNCED_KEY = 'bookshelf:synced:v1';
 
@@ -155,27 +157,12 @@ function keepSame(kept: (Same & { link: string }) | null) {
  * Taken once for all of a task, at its beginning: a page that is being closed must not ask for it
  * any more (withLibraryLock says why). Without Web Locks (Node tests) the store itself is enough.
  */
-async function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
+function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (!locks) return work();
-  const end = await locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) =>
-    lock ? work() : 'elsewhere',
-  );
-  if (end !== 'elsewhere') return end;
-  // Covers are being written (`whileNothingSyncs`): they do not sync the books, and are soon done.
-  const isShared = await locks.request(
-    SYNC_LOCK_NAME,
-    { mode: 'shared', ifAvailable: true },
-    (lock) => lock !== null,
-  );
-  return isShared ? locks.request(SYNC_LOCK_NAME, work) : 'elsewhere';
+  return locks
+    ? locks.request(SYNC_LOCK_NAME, { ifAvailable: true }, (lock) => (lock ? work() : 'elsewhere'))
+    : work();
 }
-/**
- * For the covers, only while they are written: an exchange would begin again each time. Shared, though
- * there is only one of them (covers-store.ts): so an exchange can tell them from another exchange.
- */
-export const whileNothingSyncs = <T>(work: () => Promise<T>): Promise<T> =>
-  withPageLock(SYNC_LOCK_NAME, 'shared', work) ?? work();
 
 /** Waits until no form or dialog is open, and begins again when one is opened before it has written. */
 async function notWhileEditing<T>(
@@ -353,11 +340,11 @@ export function createSyncStore(
       itself?: ExchangeOptions['itself'],
     ): Promise<Change> {
       const { exchange } = await loadExchange();
-      let covers: SyncStoreState['covers'];
+      let said = null as HeadCovers | null;
       const outcome = await exchange(lib, accountId, {
         ...(itself ? { itself } : answers),
         signal,
-        onCovers: (said) => (covers = said),
+        onCovers: (covers) => (said = covers),
       });
       if (outcome.kind !== 'done') return { outcome };
       answers = {};
@@ -365,6 +352,7 @@ export function createSyncStore(
       const at = lib.now?.() ?? Date.now();
       const same = { revision: outcome.revision, at };
       if (link !== undefined && !signal.aborted) keepSame({ link, ...same });
+      const covers = said && link !== undefined ? { ...said, link, account: accountId } : null;
       return { outcome, lastAt: at, same, covers };
     }
 

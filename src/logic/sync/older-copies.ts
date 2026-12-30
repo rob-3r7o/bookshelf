@@ -6,7 +6,7 @@ import { foldName } from '../../core/helpers/backup/already-present';
 import { runInSlices } from '../../core/helpers/in-slices';
 import { insertBookStatement } from '../../database/database-controler';
 import type { Book } from '../../model/book';
-import { contentRevision } from '../../resources/content-revision';
+import { copyRevision } from '../../resources/content-revision';
 import { canonicalIsbn } from '../../resources/open-library-ids';
 import { readKept } from '../account/account-device';
 import { readLibrary, type ReadLibrary } from './exchange';
@@ -134,7 +134,7 @@ export class OlderCopies {
         // Another copy or save is kept by now, which has to be read too.
         if (now.rev !== state.rev) return null;
         // None of the books has come here meanwhile, and nothing else that would need the room.
-        if ((await contentRevision(this.lib.db)) !== here.revision) return null;
+        if ((await copyRevision(this.lib.db)) !== here.revision) return null;
         let ids: (number | undefined)[];
         try {
           ids = (await this.lib.db.batch(added.map(insertBookStatement))).lastInsertRowids;

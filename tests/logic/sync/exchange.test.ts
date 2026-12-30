@@ -109,7 +109,7 @@ test('a library that never stands still: told, and nothing is lost', async () =>
   const select = a.lib.db.select.bind(a.lib.db);
   a.lib.db.select = async (sql, bind) => {
     const rows = await select(sql, bind);
-    if (sql.includes('content_revision')) await a.set(1, 'notes', `n${++n}`);
+    if (sql.includes('copy_revision')) await a.set(1, 'notes', `n${++n}`);
     return rows;
   };
   expect(await a.sync()).toEqual({ kind: 'busy' });
@@ -617,7 +617,7 @@ describe('joining when both have books', () => {
     const select = a.lib.db.select.bind(a.lib.db);
     a.lib.db.select = async (sql, bind) => {
       const rows = await select(sql, bind);
-      if (sql.includes('content_revision')) {
+      if (sql.includes('copy_revision')) {
         a.lib.db.select = select;
         await a.add(1);
       }

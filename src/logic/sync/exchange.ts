@@ -8,7 +8,7 @@ import { runInSlices } from '../../core/helpers/in-slices';
 import { insertBookStatement, updateBookStatement } from '../../database/database-controler';
 import type { SqlStatement } from '../../database/sql-db';
 import { Book } from '../../model/book';
-import { contentRevision, copyRevision } from '../../resources/content-revision';
+import { copyRevision } from '../../resources/content-revision';
 import { collectCoverGarbageQuietly } from '../../resources/covers';
 import { editorsClosed, isEditing } from '../open-editors';
 import {
@@ -258,7 +258,7 @@ async function step(session: Session): Promise<Outcome | null> {
     throw new Changed();
   }
   if (head.schema > COPY_SCHEMA) return { kind: 'newer' };
-  const revision = await contentRevision(lib.db);
+  const revision = await copyRevision(lib.db);
   const { number, generation } = head;
   const question = { link: state.link, rev: state.rev, revision, generation, number };
   const choice = isSame(options.choice?.question, question) ? options.choice!.take : null;
@@ -389,7 +389,7 @@ async function step(session: Session): Promise<Outcome | null> {
     }
   const received = isReceived(mine, merged);
   /** Of the library as it is brought together with the one online. */
-  let same: number | null = mine.copy;
+  let same: number | null = revision;
   if (received || pending || state.pending || mode !== 'ok' || head.number !== state.number) {
     const written = await write(
       session,
@@ -510,7 +510,7 @@ async function replaceOnline(
     { revision, merged: null },
   );
   session.prepared = pending.op;
-  session.preparedFrom = mine.copy;
+  session.preparedFrom = revision;
   return null;
 }
 
@@ -575,10 +575,8 @@ async function settle(
 export interface ReadLibrary extends OwnLibrary {
   readonly books: readonly Book[];
   readonly newCovers: ReadonlySet<number>;
-  /** `contentRevision`: whether it is still as it was read. */
+  /** `copyRevision`: whether it is still as it was read. An exchange writes no cover of a book. */
   readonly revision: number;
-  /** `copyRevision`: whether what is in the copy online is. */
-  readonly copy: number;
 }
 
 export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
@@ -589,8 +587,7 @@ export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
       ),
       goals: parseChallenges(await lib.challenges.load()),
       newCovers: new Set((await readNewCovers(lib)).keys()),
-      revision: await contentRevision(lib.db),
-      copy: await copyRevision(lib.db),
+      revision: await copyRevision(lib.db),
     }),
     { mode: 'shared' },
   );
@@ -672,7 +669,7 @@ async function writeOnce(
     const now = await readSyncState(lib.db);
     // Every write of the row, also a restore's, makes `rev` larger.
     if (now?.link !== before.link || now.rev !== before.rev) throw new Changed();
-    if (library && (await contentRevision(lib.db)) !== library.revision) throw new Changed();
+    if (library && (await copyRevision(lib.db)) !== library.revision) throw new Changed();
     const statements: SqlStatement[] = [];
     let copyName: string | null = null;
     if (merged) {
