@@ -11,7 +11,7 @@ What is kept of a library:
 
 - **Copies**: the newest three and the last one of each of the last seven days, together at most 12 MB; the oldest go first, the newest always stays.
 - **Covers**, for who switched that on: the picture exactly as it is on the device, own photos with whatever the camera wrote into them; beside it only the book's random number, the size and a checksum. Not encrypted against us or Cloudflare. At most 2,000 covers and 60 MB for an account, 1 MB for a picture. Only the first 40 accounts ever made can have covers online (`MAX_COVER_ACCOUNTS`): more would not fit into the free plan.
-- A cover stays, also when its book is deleted, until the reader deletes the covers online or the account. Then no request can reach it any more from that moment on, and the rows themselves go within seconds; if something fails, it is tried again. Cloudflare's recovery copies can hold all of this for up to 30 days more.
+- A cover stays, also when its book is deleted, until the reader deletes the covers online or the account. Then all of them are gone at once, for every device, and nothing that is still on its way brings one back. Cloudflare's recovery copies can hold all of this for up to 30 days more.
 
 All limits, and what they add up to beside the free plan, are in `sync-protocol.ts` and `tests/server/limits.test.ts`.
 

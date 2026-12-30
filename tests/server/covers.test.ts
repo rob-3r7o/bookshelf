@@ -389,8 +389,6 @@ describe('whose covers', () => {
 });
 
 describe('deleting the covers online', () => {
-  const online = (a: Device) => of(a.accountId).db.prepare('SELECT uuid FROM covers').all().length;
-
   test('they are gone at once for every device, and one that sends late brings none back', async () => {
     const [a, b] = [await device('ann'), await device('ann', 'phone')];
     await a.send(await cover(1, 'one'), await cover(2, 'two'));
@@ -410,16 +408,12 @@ describe('deleting the covers online', () => {
     expect(await b.fetch(1)).toBe(409);
     expect(await (await b.ask('GET', 'head')).json()).toMatchObject({ epoch: 2, coversRev: 3 });
 
-    // Who agrees to the new epoch finds nothing, though the rows are still there.
+    // Who agrees to the new epoch finds nothing.
     b.epoch = 2;
-    expect(online(a)).toBe(2);
     expect(await b.fetch(1, 2)).toEqual([]);
     expect(await b.list()).toMatchObject({ covers: [], room: { bytes: 0, count: 0 } });
     expect(await b.results(await cover(1, 'other', 1))).toEqual(['moved']);
     expect(await b.results(await cover(1, 'again'))).toEqual(['taken']);
-    library.deleteSome();
-    expect(library.hasLeftover()).toBe(false);
-    expect(online(a)).toBe(1);
     expect(await b.fetch(1, 2)).toEqual(['again']);
     expect((await b.list()).covers.map(({ rev }) => rev)).toEqual([4]);
   });
@@ -449,39 +443,100 @@ describe('deleting the covers online', () => {
     expect(await b.fetch(2)).toEqual(['two']);
   });
 
-  test('many rows go bit by bit, and until then they count as room that is used', async () => {
+  test('whatever is asked next finds a table or a refusal, also when the object starts anew', async () => {
     const a = await device('ann');
-    await a.send(await cover(1, 'one'));
     const { db, library } = of(a.accountId);
-    for (let n = 2; n <= 1200; n++)
-      db.prepare('INSERT INTO covers VALUES (?, 1, ?, 1, ?)').run(uuid(n), 'd', new Uint8Array(1));
-    db.prepare('UPDATE covers_state SET bytes = ?').run(MAX_COVERS_BYTES);
-    await a.clear('operation-1');
-    a.epoch = 2;
-    await a.list();
-    expect(await a.results(await cover(3000, 'new'))).toEqual(['full']);
-    for (const left of [700, 200, 0]) {
-      expect(library.hasLeftover()).toBe(true);
-      library.deleteSome();
-      expect(online(a)).toBe(left);
+    const anew = () => new NodeLibrary(nodeSql(db).sql, () => now);
+    const bundle = writeBundle([await cover(1, 'one')]).buffer;
+    const everything = async (its: NodeLibrary, epoch: number) => [
+      its.covers(epoch).result,
+      its.fetchCovers(epoch, [uuid(1)]).result,
+      (await its.putCovers({ epoch, listRev: 2 * (epoch - 1) }, bundle)).result,
+    ];
+    expect(await everything(library, 1)).toEqual(['ok', 'ok', 'ok']);
+    library.clearCovers(1, 'operation-1');
+    expect(await everything(library, 2)).toEqual(['ok', 'ok', 'ok']);
+    library.clearCovers(2, 'operation-2');
+    const next = anew();
+    expect(next.covers(3)).toMatchObject({ result: 'ok', coversRev: 4, covers: [] });
+    expect(await everything(next, 3)).toEqual(['ok', 'ok', 'ok']);
+    next.close();
+    for (const its of [next, anew()]) {
+      expect(await everything(its, 3)).toEqual(['closed', 'closed', 'closed']);
+      expect(its.clearCovers(3, 'operation-3')).toEqual({ result: 'closed' });
+      expect(its.head('some-device')).toBe('closed');
+      its.close();
     }
-    expect(library.hasLeftover()).toBe(false);
-    expect(await a.results(await cover(3000, 'new'))).toEqual(['taken']);
+    expect(db.prepare('SELECT * FROM covers').all()).toEqual([]);
+    expect(db.prepare('SELECT * FROM facts').all()).toEqual([{ name: 'closed', value: 1 }]);
   });
 
-  test('it works when the rest of the day is used up, but not without end', async () => {
+  // As one transaction, which Cloudflare's runtime makes of it too: scripts/try-server.mjs.
+  test.each(['clear', 'close'])(
+    'an error on the way through (%s): all is as it was',
+    async (what) => {
+      const a = await device('ann');
+      await a.send(await cover(1, 'one'), await cover(2, 'two'));
+      const { db } = of(a.accountId);
+      const { sql } = nodeSql(db);
+      let left = Infinity;
+      const breaking = new NodeLibrary((query, ...values) => {
+        if (left-- <= 0) throw new Error('out of order');
+        return sql(query, ...values);
+      });
+      const before = await a.list();
+      let failures = 0;
+      for (; ; failures++) {
+        db.exec('BEGIN');
+        left = failures;
+        try {
+          if (what === 'clear') breaking.clearCovers(1, 'operation-1');
+          else breaking.close();
+          break;
+        } catch {
+          db.exec('ROLLBACK');
+          expect(await a.list()).toEqual({ ...before, status: 200 });
+          expect(await a.fetch(1, 2)).toEqual(['one', 'two']);
+        }
+      }
+      db.exec('COMMIT');
+      // One for each statement, those after the table is gone among them.
+      expect(failures).toBeGreaterThanOrEqual(5);
+      expect(db.prepare('SELECT * FROM covers').all()).toEqual([]);
+    },
+  );
+
+  test('it works when the rest of the day is used up, but not without end; tries count', async () => {
     const a = await device('ann');
     await a.send(await cover(1, 'one'));
     const { db } = of(a.accountId);
     const used = [MAX_COVER_LISTS_PER_DAY, MAX_COVER_REQUESTS_PER_DAY, MAX_COVERS_SENT_PER_DAY];
     db.prepare('UPDATE covers_state SET lists = ?, requests = ?, sent = ?').run(...used);
-    for (let i = 0; i < MAX_COVER_CLEARS_PER_DAY; i++) {
-      expect((await a.clear(`operation-${i}`)).status).toBe(200);
-      a.epoch++;
-    }
+    expect((await a.clear('operation-0')).status).toBe(200);
+    for (let i = 1; i < MAX_COVER_CLEARS_PER_DAY; i++)
+      expect((await a.clear(`operation-${i}`)).status).toBe(409);
+    a.epoch = 2;
     expect(await a.clear('operation-x')).toMatchObject({ status: 429, what: 'clears' });
+    // Nor does deleting give any of the day back.
+    expect((await a.list()).status).toBe(429);
+    expect(await a.fetch(1)).toBe(429);
     now += DAY;
     expect((await a.clear('operation-x')).status).toBe(200);
+  });
+
+  test('deleting is no way to send more covers in a day', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    const { db } = of(a.accountId);
+    db.prepare('UPDATE covers_state SET sent = ?').run(MAX_COVERS_SENT_PER_DAY - 1);
+    await a.clear('operation-1');
+    a.epoch = 2;
+    await a.list();
+    expect(await a.results(await cover(1, 'one'), await cover(2, 'two'))).toEqual([
+      'taken',
+      'limit',
+    ]);
+    expect(await a.send(await cover(2, 'two'))).toMatchObject({ status: 429, what: 'covers' });
   });
 });
 

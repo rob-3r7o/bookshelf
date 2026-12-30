@@ -1,5 +1,5 @@
 // Tries the server part in Cloudflare's own runtime, with the Google of scripts/fake-google.mjs:
-// node scripts/try-server.mjs. It starts and stops everything it needs, on ports 8790, 8798, 8759,
+// node scripts/try-server.mjs. It starts and stops everything it needs, on ports 8790 and 8797 to 8799,
 // and keeps its databases in build/try-server. Needs a build of the app in dist/.
 /* global fetch, crypto */
 import { spawn } from 'node:child_process';
@@ -10,17 +10,25 @@ import console from 'node:console';
 import { digestOf, readBundle, writeBundle } from '../server/cover-bundle.ts';
 
 const SITE = 'http://localhost:8798';
+/** The rules of the library by themselves (scripts/try-library.mjs). */
+const TRY = 'http://localhost:8797';
 const STATE = 'build/try-server';
 rmSync(STATE, { recursive: true, force: true });
 const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
 let log = '';
 const started = [
   ['node', 'scripts/fake-google.mjs', '8790'],
-  ['npx', 'wrangler', 'dev', '-c', 'sync-worker/wrangler.jsonc', '--port', '8759'].concat([
+  ['npx', 'wrangler', 'dev', '-c', 'sync-worker/wrangler.jsonc', '--port', '8799'].concat([
     '--inspector-port',
     '9331',
     '--persist-to',
     STATE,
+  ]),
+  ['npx', 'wrangler', 'dev', '-c', 'scripts/try-library.jsonc', '--port', '8797'].concat([
+    '--inspector-port',
+    '9333',
+    '--persist-to',
+    `${STATE}/try-library`,
   ]),
   ['npx', 'wrangler', 'pages', 'dev', '--port', '8798', '--inspector-port', '9332'].concat(
     ['--persist-to', `${STATE}/worker`],
@@ -90,8 +98,21 @@ async function signIn() {
 }
 
 try {
-  await Promise.all([up('http://localhost:8790/keys'), up('http://localhost:8759'), up(SITE)]);
+  await Promise.all([
+    up('http://localhost:8790/keys'),
+    up('http://localhost:8799'),
+    up(TRY),
+    up(SITE),
+  ]);
   await wait(1500);
+  const errors = await (await fetch(`${TRY}/errors`)).json();
+  for (const [what, { same, after }] of Object.entries(errors))
+    check(`${what}: an error at any of ${same} statements undoes all`, !after && same > 4, after);
+  const costs = await (await fetch(`${TRY}/costs`)).json();
+  console.log(`     2,000 covers of 25 KB: ${JSON.stringify(costs)}`);
+  check('they take no more than is counted for them', costs.full < costs.room.bytes);
+  check('deleting them all writes next to nothing', costs.clear.written < 10, costs.clear);
+
   const accountId = await signIn();
   check('signed in', typeof accountId === 'string', accountId);
   const health = await (await ask('GET', '/api/health')).json();
@@ -200,7 +221,7 @@ try {
   const empty = await ask('GET', '/api/sync/head', { ...me, 'X-Bookshelf-Account': next });
   check('without a copy', (await empty.json()).number === 0);
   // The deleted library itself, asked directly in the Worker's runtime, is looked at in the tests.
-  check('its library was emptied, covers too', !log.includes('could not be emptied'));
+  check('its library was emptied', !log.includes('could not be emptied'));
   if (/\[ERROR\]|ERROR/.test(log)) check('no errors in the log', false, log.match(/.*ERROR.*/g));
 } catch (error) {
   failed++;

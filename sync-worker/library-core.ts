@@ -32,8 +32,10 @@ import type { Health } from '../server/protocol.ts';
 import { REVISION } from '../server/revision.ts';
 import type { Sql } from './sql.ts';
 
-/** Each deleted row counts as a written one, and all of them at once would be long to wait for. */
-const DELETED_AT_ONCE = 500;
+/** One written row for each cover. The picture is last, so that a list does not read it. */
+const COVERS_TABLE = `CREATE TABLE IF NOT EXISTS covers (
+  uuid TEXT PRIMARY KEY, rev INTEGER NOT NULL, digest TEXT NOT NULL, size INTEGER NOT NULL,
+  bytes BLOB NOT NULL) WITHOUT ROWID`;
 const DAY_MS = 86_400_000;
 const HOUR_MS = 3_600_000;
 const headOf = (row: Record<string, unknown> | undefined): Head => ({
@@ -60,16 +62,11 @@ const coversHead = ({ epoch, rev }: CoversState): CoversHead => ({ epoch, covers
 /** What is known of the covers without looking at them, and what was asked about them today. */
 interface CoversState {
   epoch: number;
-  /**
-   * `rev` as this epoch began. A row or a list that is not newer is from before the reader deleted
-   * the covers: as good as gone, though it may still have to be deleted.
-   */
+  /** `rev` as this epoch began: a list from before it has a smaller one. */
   epochRev: number;
   rev: number;
   bytes: number;
   count: number;
-  /** What the rows from before may still take up; 0: there are none. */
-  leftover: number;
   day: number;
   lists: number;
   requests: number;
@@ -103,15 +100,12 @@ export class LibraryCore {
       id TEXT PRIMARY KEY, seen INTEGER NOT NULL, seq INTEGER NOT NULL DEFAULT 0, op TEXT,
       number INTEGER, generation INTEGER, schema INTEGER)`);
     sql('CREATE TABLE IF NOT EXISTS facts (name TEXT PRIMARY KEY, value INTEGER NOT NULL)');
-    // One written row for each cover. The picture is last, so that a list does not read it.
-    sql(`CREATE TABLE IF NOT EXISTS covers (
-      uuid TEXT PRIMARY KEY, rev INTEGER NOT NULL, digest TEXT NOT NULL, size INTEGER NOT NULL,
-      bytes BLOB NOT NULL) WITHOUT ROWID`);
+    sql(COVERS_TABLE);
     // One row, or none before the first request. As single facts they would be five written rows each time.
     sql(`CREATE TABLE IF NOT EXISTS covers_state (
       one INTEGER PRIMARY KEY CHECK (one = 1), epoch INTEGER NOT NULL, epoch_rev INTEGER NOT NULL,
       rev INTEGER NOT NULL, bytes INTEGER NOT NULL, count INTEGER NOT NULL,
-      leftover INTEGER NOT NULL, day INTEGER NOT NULL, lists INTEGER NOT NULL, requests INTEGER NOT NULL, sent INTEGER NOT NULL,
+      day INTEGER NOT NULL, lists INTEGER NOT NULL, requests INTEGER NOT NULL, sent INTEGER NOT NULL,
       clears INTEGER NOT NULL, cleared_by TEXT NOT NULL)`);
   }
 
@@ -225,7 +219,7 @@ export class LibraryCore {
       let size = 0;
       // First how much it is, then the pictures: never more in memory than one bundle.
       for (const uuid of uuids) {
-        const row = this.coverRow(state, uuid);
+        const row = this.coverRow(uuid);
         if (!row) continue;
         size += row.size;
         if (size > MAX_BUNDLE_PICTURE_BYTES) break;
@@ -255,7 +249,7 @@ export class LibraryCore {
 
   /** Changes `state`, which the caller keeps. */
   private takeCover(state: CoversState, { uuid, rev, digest, bytes }: Cover): CoverOutcome {
-    const row = this.coverRow(state, uuid);
+    const row = this.coverRow(uuid);
     const online = row && { rev: row.rev, digest: row.digest, size: row.size };
     if (state.sent >= MAX_COVERS_SENT_PER_DAY) return { uuid, result: 'limit', online };
     state.sent++;
@@ -263,8 +257,7 @@ export class LibraryCore {
     const size = bytes.byteLength;
     const count = state.count + (online ? 0 : 1);
     const used = state.bytes + size + (online ? -online.size : COVER_ROW_BYTES);
-    if (count > MAX_COVERS || used + state.leftover > MAX_COVERS_BYTES)
-      return { uuid, result: 'full', online };
+    if (count > MAX_COVERS || used > MAX_COVERS_BYTES) return { uuid, result: 'full', online };
     Object.assign(state, { rev: state.rev + 1, bytes: used, count });
     this.sql(
       'INSERT OR REPLACE INTO covers (uuid, rev, digest, size, bytes) VALUES (?, ?, ?, ?, ?)',
@@ -279,70 +272,50 @@ export class LibraryCore {
   }
 
   /**
-   * All of them are out of reach at once; `deleteSome` then deletes them. What was asked in the epoch
-   * before is refused from now on, so nothing that is late brings one back.
+   * What was asked in the epoch before is refused from now on, so nothing that is late brings a cover
+   * back. The counters of the day stay: deleting is no way to send more.
    */
   clearCovers(epoch: number, id: string): { result: 'ok'; epoch: number } | CoversRefused {
     if (this.closed()) return { result: 'closed' };
     const state = this.coversState();
-    // The answer was lost: the same one again.
+    // The answer was lost: the same one again, and what was sent since stays.
     if (state.clearedBy === id && epoch === state.epoch - 1)
       return { result: 'ok', epoch: state.epoch };
-    if (epoch !== state.epoch) return { result: 'old-epoch', ...coversHead(state) };
     if (state.clears >= MAX_COVER_CLEARS_PER_DAY) return { result: 'limit', what: 'clears' };
+    state.clears++;
+    if (epoch !== state.epoch) {
+      this.keepCoversState(state);
+      return { result: 'old-epoch', ...coversHead(state) };
+    }
+    this.dropCovers();
     const rev = state.rev + 1;
-    this.keepCoversState({
-      ...state,
-      epoch: state.epoch + 1,
-      epochRev: rev,
-      rev,
-      bytes: 0,
-      count: 0,
-      leftover: state.leftover + state.bytes,
-      clears: state.clears + 1,
-      clearedBy: id,
-    });
-    return { result: 'ok', epoch: state.epoch + 1 };
+    const nothing = { epoch: state.epoch + 1, epochRev: rev, rev, bytes: 0, count: 0 };
+    this.keepCoversState({ ...state, ...nothing, clearedBy: id });
+    return { result: 'ok', epoch: nothing.epoch };
   }
 
-  /** Whether covers that are out of reach are still here. */
-  hasLeftover(): boolean {
-    return this.closed()
-      ? this.sql('SELECT 1 FROM covers LIMIT 1').length > 0
-      : this.coversState().leftover > 0;
-  }
-
-  /** Some of the covers that are out of reach; to be asked again until there are none. */
-  deleteSome(): void {
-    const closed = this.closed();
-    const state = this.coversState();
-    const deleted = this.sql(
-      `DELETE FROM covers WHERE uuid IN (SELECT uuid FROM covers WHERE rev <= ? LIMIT ?)
-       RETURNING uuid`,
-      closed ? Number.MAX_SAFE_INTEGER : state.epochRev,
-      DELETED_AT_ONCE,
-    ).length;
-    if (deleted < DELETED_AT_ONCE && !closed) this.keepCoversState({ ...state, leftover: 0 });
-  }
-
-  /**
-   * The mark stays, so that a save that is still on its way cannot bring anything back. The covers
-   * are out of reach by it; the caller goes on with `deleteSome`.
-   */
+  /** The mark stays, so that a save that is still on its way cannot bring anything back. */
   close(): void {
     this.sql('DELETE FROM copies');
     this.sql('DELETE FROM devices');
+    this.dropCovers();
     this.sql('DELETE FROM covers_state');
     this.sql('DELETE FROM facts');
     this.sql("INSERT INTO facts (name, value) VALUES ('closed', 1)");
   }
 
-  private coverRow({ epochRev }: CoversState, uuid: string): CoverRow | null {
-    const row = this.sql(
-      'SELECT uuid, rev, digest, size FROM covers WHERE uuid = ? AND rev > ?',
-      uuid,
-      epochRev,
-    )[0];
+  /**
+   * Every deleted row would count as a written one, 2,000 for a full account; without the table they
+   * count nothing. (Measured in Cloudflare's runtime on this computer only: scripts/try-server.mjs.
+   * Should it be otherwise online, it is no more than deleting them.)
+   */
+  private dropCovers(): void {
+    this.sql('DROP TABLE covers');
+    this.sql(COVERS_TABLE);
+  }
+
+  private coverRow(uuid: string): CoverRow | null {
+    const row = this.sql('SELECT uuid, rev, digest, size FROM covers WHERE uuid = ?', uuid)[0];
     return row ? coverOf(row) : null;
   }
 
@@ -375,7 +348,6 @@ export class LibraryCore {
       rev: of('rev'),
       bytes: of('bytes'),
       count: of('count'),
-      leftover: of('leftover'),
       day: today,
       lists: ofToday('lists'),
       requests: ofToday('requests'),
@@ -387,14 +359,13 @@ export class LibraryCore {
 
   private keepCoversState(state: CoversState): void {
     this.sql(
-      `INSERT OR REPLACE INTO covers_state (one, epoch, epoch_rev, rev, bytes, count, leftover, day,
-       lists, requests, sent, clears, cleared_by) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT OR REPLACE INTO covers_state (one, epoch, epoch_rev, rev, bytes, count, day,
+       lists, requests, sent, clears, cleared_by) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       state.epoch,
       state.epochRev,
       state.rev,
       state.bytes,
       state.count,
-      state.leftover,
       state.day,
       state.lists,
       state.requests,

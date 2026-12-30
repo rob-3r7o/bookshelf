@@ -161,27 +161,12 @@ export class Library extends DurableObject implements LibraryApi {
     return this.whole(() => this.core.takeCovers(put, covers));
   }
 
-  async clearCovers(epoch: number, id: string) {
-    const answer = this.ctx.storage.transactionSync(() => this.core.clearCovers(epoch, id));
-    // Nothing waits before this, so both are kept or neither: no picture stays that nobody deletes.
-    if (this.core.hasLeftover()) await this.ctx.storage.setAlarm(Date.now());
-    return answer;
+  clearCovers(epoch: number, id: string) {
+    return this.whole(() => this.core.clearCovers(epoch, id));
   }
 
-  /** Goes on deleting covers that are out of reach already. */
-  override async alarm() {
-    // First the next one, in case this one fails altogether: Cloudflare gives up after six tries.
-    await this.ctx.storage.setAlarm(Date.now() + 3_600_000);
-    await this.whole(() => this.core.deleteSome());
-    if (this.core.hasLeftover()) await this.ctx.storage.setAlarm(Date.now());
-    else await this.ctx.storage.deleteAlarm();
-  }
-
-  /** Answers when everything is gone: only then the Directory's job is done. If not, it asks again. */
-  async close() {
-    await this.whole(() => this.core.close());
-    while (this.core.hasLeftover()) await this.whole(() => this.core.deleteSome());
-    await this.ctx.storage.deleteAlarm();
+  close() {
+    return this.whole(() => this.core.close());
   }
 
   /** All of it or, when something fails (no room), nothing. */

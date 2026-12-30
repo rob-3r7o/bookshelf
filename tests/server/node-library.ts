@@ -7,9 +7,4 @@ export class NodeLibrary extends LibraryCore {
   async putCovers(put: CoversPut, bundle: ArrayBuffer) {
     return this.takeCovers(put, await readCheckedBundle(new Uint8Array(bundle)));
   }
-
-  override close() {
-    super.close();
-    while (this.hasLeftover()) this.deleteSome();
-  }
 }

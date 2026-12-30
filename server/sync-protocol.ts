@@ -165,5 +165,5 @@ export const MAX_BUNDLE_HEAD_BYTES = 8192;
 export const MAX_COVER_LISTS_PER_DAY = 20;
 export const MAX_COVER_REQUESTS_PER_DAY = 150;
 export const MAX_COVERS_SENT_PER_DAY = 800;
-/** On its own: who has used up the rest must still be able to delete. */
+/** On its own: who has used up the rest must still be able to delete. That gives none of it back. */
 export const MAX_COVER_CLEARS_PER_DAY = 5;
