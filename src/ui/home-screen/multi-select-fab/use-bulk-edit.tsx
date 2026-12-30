@@ -7,11 +7,13 @@
 import { useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { BookFormat } from '../../../core/constants/enums/book-format';
+import { openEditor } from '../../../logic/open-editors';
 import { normalizeSeries } from '../../../model/book';
 import { useAppStores } from '../../app-shell/app-stores';
 import { useShortcut } from '../../app-shell/shortcuts-context';
 import { useSnackbar } from '../../app-shell/snackbar-context';
 import { useRepository } from '../../app-shell/use-repository';
+import { useOpenEditor } from '../../common/use-open-editor';
 import { BulkDeleteDialog, BulkFormatDialog, BulkTextDialog } from './bulk-edit-dialogs';
 
 export type BulkAction = 'format' | 'publisher' | 'author' | 'series' | 'delete';
@@ -41,6 +43,7 @@ export function useBulkEdit({
   const { notify } = useSnackbar();
   const [dialog, setDialog] = useState<OpenDialog | null>(null);
   const [busy, setBusy] = useState(false);
+  useOpenEditor(!!dialog?.open);
 
   const openAction = useCallback((action: BulkAction) => {
     setDialog((d) => ({ action, open: true, serial: (d?.serial ?? 0) + 1 }));
@@ -57,6 +60,8 @@ export function useBulkEdit({
       return;
     }
     setBusy(true);
+    // Also when the page is left before it is written.
+    const written = openEditor();
     try {
       await write(ids);
       // Only what was written: anything selected since stays selected.
@@ -67,6 +72,7 @@ export function useBulkEdit({
       console.error('Bulk edit failed', error);
       notify(t('bulk_update_unsuccessful_message'));
     } finally {
+      written();
       setBusy(false);
     }
   };

@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BookFormat } from '../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
+import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -130,6 +131,40 @@ describe('bulk edit', () => {
     expect((await stored(repo, 'Beta'))?.publisher).toBe('New House');
     expect((await stored(repo, 'Gamma'))?.publisher).toBeNull();
     expect([...stores.selected.getState().ids]).toEqual([]);
+  });
+
+  it.each(['Change books author', 'Change books format', 'Delete books'])(
+    'nothing is synced under it: %s',
+    async (name) => {
+      await setup();
+      select('Alpha');
+      expect(isEditing()).toBe(false);
+      fireEvent.click(screen.getByRole('button', { name }));
+      const dialog = await screen.findByRole('dialog');
+      expect(isEditing()).toBe(true);
+      fireEvent.keyDown(dialog, { key: 'Escape' });
+      await waitFor(() => expect(isEditing()).toBe(false));
+    },
+  );
+
+  it('nothing is synced before it is written, also when the page is left', async () => {
+    const { lib, repo } = await setup();
+    select('Alpha');
+    fireEvent.click(screen.getByRole('button', { name: 'Delete books' }));
+    const dialog = await screen.findByRole('dialog');
+    const batch = lib.db.batch.bind(lib.db);
+    let goOn: () => void = () => undefined;
+    lib.db.batch = async (statements) => {
+      await new Promise<void>((resolve) => (goOn = resolve));
+      return batch(statements);
+    };
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Yes' }));
+    cleanup();
+    await act(() => new Promise((resolve) => setTimeout(resolve, 20)));
+    expect(isEditing()).toBe(true);
+    goOn();
+    await waitFor(() => expect(isEditing()).toBe(false));
+    expect(await stored(repo, 'Alpha')).toBeUndefined(); // in the trash
   });
 
   it('changes the author', async () => {
