@@ -863,9 +863,9 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_account_delete: 'Eliminar la cuenta',
   bookshelf_account_delete_title: '¿Eliminar la cuenta?',
   bookshelf_account_delete_body:
-    'Se eliminan la cuenta, todos sus inicios de sesión y las copias en línea de tu biblioteca, y este dispositivo deja de sincronizar. Los libros de este dispositivo se quedan.',
+    'Se eliminan la cuenta, todos sus inicios de sesión y las copias en línea de tu biblioteca y de las portadas, y este dispositivo deja de sincronizar. Los libros de este dispositivo se quedan.',
   bookshelf_account_deleted:
-    'Tu cuenta se ha eliminado, con las copias en línea de tu biblioteca. Tus libros siguen en este dispositivo.',
+    'Tu cuenta se ha eliminado, con las copias en línea de tu biblioteca y de las portadas. Tus libros siguen en este dispositivo.',
   bookshelf_account_delete_signed_out:
     'Has cerrado sesión y no se ha podido confirmar si la cuenta se eliminó. Si vuelves a iniciar sesión podrás eliminarla; si ya estaba eliminada, al iniciar sesión se crea una nueva y vacía.',
   bookshelf_account_delete_other:
@@ -901,11 +901,13 @@ export const bookshelfEs: BookshelfTexts = {
     'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (400 días, que vuelven a empezar mientras usas la aplicación). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
   bookshelf_privacy_sync_title: 'Si sincronizas tu biblioteca',
   bookshelf_privacy_sync_what:
-    'Se envía una copia completa de tu biblioteca si algo ha cambiado: cuando empiezas a sincronizar, cuando pulsas «Sincronizar ahora» y, mientras «Sincronizar automáticamente» esté activado en este dispositivo, también por sí sola después de los cambios y cuando abres la aplicación o vuelves a ella. Entonces la aplicación también pregunta al servidor por los cambios de tus otros dispositivos, sin enviar nada. La copia contiene todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, géneros, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
+    'Se envía una copia completa de tu biblioteca si algo ha cambiado: cuando empiezas a sincronizar, cuando pulsas «Sincronizar ahora» y, mientras «Sincronizar automáticamente» esté activado en este dispositivo, también por sí sola después de los cambios y cuando abres la aplicación o vuelves a ella. Entonces la aplicación también pregunta al servidor por los cambios de tus otros dispositivos, sin enviar nada. La copia contiene todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, géneros, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Los ajustes de la aplicación no se envían, y las portadas solo como se explica abajo.',
   bookshelf_privacy_sync_kept:
     'El servidor guarda hasta tres de las copias más recientes y la última de cada uno de los últimos siete días, 12 MB en total: cuando no hay sitio, las más antiguas se eliminan primero. Las copias superadas se eliminan cuando se guarda una nueva. También guarda un nombre aleatorio para cada dispositivo que sincroniza, cuándo se vio por última vez y cuántas veces se sincronizó ese día.',
   bookshelf_privacy_sync_read:
     'Las copias no están cifradas con una clave que solo tengas tú: técnicamente, Cloudflare y quien gestiona Bookshelf podrían leerlas. Solo sirven para sincronizar tus dispositivos.',
+  bookshelf_privacy_sync_covers:
+    'Las portadas solo se envían si activas también su sincronización, en Sincronización. Entonces se envían las imágenes de las portadas de tus libros, también tus propias fotos, con lo que la cámara haya podido escribir en ellas (como la fecha, la cámara o el lugar). Cada una se guarda con el número aleatorio de su libro, en Cloudflare junto a tu biblioteca; no está cifrada con una clave que solo tengas tú. Se quedan hasta que pulses «Eliminar las portadas en línea» o elimines la cuenta (copias de recuperación: hasta 30 días), también si desactivas las portadas o la sincronización. Una cuenta puede tener hasta 60 MB y 2000 portadas, 1 MB por imagen; solo las 40 primeras cuentas pueden sincronizar portadas. El servidor también cuenta cuántas veces se pidieron ese día.',
   bookshelf_privacy_sync_stop:
     'Si desactivas «Sincronizar automáticamente», dejas de sincronizar en un dispositivo o cierras sesión, las copias siguen en línea. Se eliminan con la cuenta.',
   bookshelf_privacy_host_title: 'El alojamiento: Cloudflare',
@@ -930,7 +932,7 @@ export const bookshelfEs: BookshelfTexts = {
     'Google: cuando inicias sesión, en la propia página de Google y según sus normas',
   bookshelf_privacy_delete_title: 'Borrado',
   bookshelf_privacy_delete_account:
-    '«Eliminar la cuenta», en Ajustes y después Cuenta, quita del servidor tu número de cuenta, el número de Google, todos tus inicios de sesión y las copias de tu biblioteca (copias de recuperación: hasta 30 días). La cuenta termina de inmediato; si en ese momento el servidor no puede quitar las copias, vuelve a intentarlo hasta que desaparezcan. Pide haber iniciado sesión en los últimos 10 minutos.',
+    '«Eliminar la cuenta», en Ajustes y después Cuenta, quita del servidor tu número de cuenta, el número de Google, todos tus inicios de sesión y las copias de tu biblioteca y de sus portadas (copias de recuperación: hasta 30 días). La cuenta termina de inmediato; si en ese momento el servidor no puede quitar las copias, vuelve a intentarlo hasta que desaparezcan. Pide haber iniciado sesión en los últimos 10 minutos.',
   bookshelf_privacy_delete_google:
     'También puedes quitar Bookshelf de las aplicaciones conectadas de tu cuenta de Google.',
   bookshelf_privacy_delete_device:
@@ -1046,7 +1048,7 @@ export const bookshelfEs: BookshelfTexts = {
   // Syncing (sync.ts).
   bookshelf_sync_title: 'Sincronización',
   bookshelf_sync_what:
-    'La sincronización mantiene tu biblioteca igual en tus dispositivos: libros, notas, valoraciones, citas y objetivos de lectura. Las portadas aún no se sincronizan, y los ajustes de la aplicación se quedan en cada dispositivo.',
+    'La sincronización mantiene tu biblioteca igual en tus dispositivos: libros, notas, valoraciones, citas y objetivos de lectura. Las portadas solo se sincronizan si lo activas también, y los ajustes de la aplicación se quedan en cada dispositivo.',
   bookshelf_sync_consent:
     'Al empezar, se envía una copia de tu biblioteca al servidor de Bookshelf en Cloudflare. Técnicamente, Cloudflare podría leerla. A partir de entonces, este dispositivo sincroniza automáticamente, después de los cambios y cuando abres la aplicación; puedes desactivarlo aquí.',
   bookshelf_sync_privacy_link: 'Qué se envía y cuánto tiempo se guarda',
@@ -1057,7 +1059,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_auto_refused:
     'El navegador no ha podido guardar el ajuste «Sincronizar automáticamente», así que este dispositivo no sincroniza por sí solo. Pulsa «Sincronizar ahora» después de los cambios o prueba otra vez con el interruptor.',
   bookshelf_sync_no_covers:
-    'Libros sin portada en este dispositivo: {}. Las portadas no se sincronizan, pero la aplicación puede buscarlas en internet.',
+    'Libros sin portada en este dispositivo: {}. También puedes sincronizar las portadas, o la aplicación puede buscarlas en internet.',
   bookshelf_sync_auto_missing:
     'No se ha podido cargar la sincronización automática, así que por ahora nada se sincroniza solo. Vuelve a cargar la página cuando tengas conexión o pulsa «Sincronizar ahora».',
   bookshelf_sync_hint_attention:
@@ -1218,4 +1220,94 @@ export const bookshelfEs: BookshelfTexts = {
     'Mientras tanto ha cambiado la cuenta o la sincronización de este dispositivo, así que no se ha hecho nada. Cierra esto y vuelve a abrirlo.',
   bookshelf_older_failed:
     'Algo ha fallado. Inténtalo de nuevo; si vuelve a pasar, recarga la página.',
+  bookshelf_older_no_covers:
+    'Estas copias no contienen portadas. También se pueden sincronizar: mira «Portadas» en la página de detrás.',
+  bookshelf_coversync_title: 'Portadas',
+  bookshelf_coversync_off:
+    'Las portadas no se sincronizan. Actívalo para tenerlas también en tus otros dispositivos.',
+  bookshelf_coversync_off_here:
+    'La sincronización de portadas está desactivada en este dispositivo. Las portadas en línea siguen allí.',
+  bookshelf_coversync_deleted:
+    'Las portadas en línea se eliminaron. La sincronización de portadas está desactivada.',
+  bookshelf_coversync_unconfirmed:
+    'La sincronización de portadas está desactivada, pero no se pudo confirmar que las portadas en línea se hayan eliminado.',
+  bookshelf_coversync_not_possible:
+    'Solo las 40 primeras cuentas pueden sincronizar portadas, y la tuya no es una de ellas.',
+  bookshelf_coversync_switch_on: 'Sincronizar también las portadas…',
+  bookshelf_coversync_ask_title: '¿Sincronizar también las portadas?',
+  bookshelf_coversync_ask_deleted:
+    'Las portadas en línea se eliminaron en uno de tus dispositivos.',
+  bookshelf_coversync_ask_body:
+    'Se envían todas las portadas de este dispositivo, también tus propias fotos, con lo que la cámara escribió en ellas. Se quedan en Cloudflare junto a tus libros hasta que las elimines aquí o elimines la cuenta.',
+  bookshelf_coversync_ask_size: 'Por enviar: unos {} MB.',
+  bookshelf_coversync_ask_day:
+    'Por sí solo, este dispositivo mueve como máximo 10 MB de portadas al día.',
+  bookshelf_coversync_ask_yes: 'Sincronizar portadas',
+  bookshelf_coversync_counts: 'Portadas aquí: {}. Iguales en línea: {}.',
+  bookshelf_coversync_room: 'Espacio usado en línea: {} de {} MB',
+  bookshelf_coversync_switching: 'Activando…',
+  bookshelf_coversync_on: 'La sincronización de portadas está activada.',
+  bookshelf_coversync_running: 'Sincronizando portadas…',
+  bookshelf_coversync_deleting: 'Eliminando las portadas en línea…',
+  bookshelf_coversync_left: 'Aún por transferir: {} (unos {} MB)',
+  bookshelf_coversync_get_all: 'Transferir todas las portadas ahora (unos {} MB)',
+  bookshelf_coversync_stop_all: 'Detener la transferencia de portadas',
+  bookshelf_coversync_all_done: 'Todas las portadas están sincronizadas.',
+  bookshelf_coversync_stop: 'Dejar de sincronizar las portadas',
+  bookshelf_coversync_delete: 'Eliminar las portadas en línea…',
+  bookshelf_coversync_delete_title: '¿Eliminar las portadas en línea?',
+  bookshelf_coversync_delete_body:
+    'Las portadas en línea se eliminan. Cada dispositivo conserva las suyas, y la sincronización de portadas se desactiva en todos.',
+  bookshelf_coversync_delete_yes: 'Eliminar',
+  bookshelf_coversync_delete_done: 'Las portadas en línea se han eliminado.',
+  bookshelf_coversync_today_server: 'Por hoy es suficiente. Las portadas siguen después del {}.',
+  bookshelf_coversync_today_device:
+    'Por sí solo, este dispositivo mueve como máximo 10 MB de portadas al día. El resto llega después del {}; «Transferir todas las portadas ahora» no espera.',
+  bookshelf_coversync_space:
+    'No hay suficiente espacio en este dispositivo. Libera espacio y pulsa «Transferir todas las portadas ahora».',
+  bookshelf_coversync_full:
+    'No queda espacio en línea. Eliminar las portadas en línea y volver a enviarlas libera también el espacio de los libros que ya no existen.',
+  bookshelf_coversync_offline: 'Estás sin conexión. Las portadas siguen cuando vuelvas a tenerla.',
+  bookshelf_coversync_elsewhere: 'Otra pestaña o ventana está sincronizando las portadas.',
+  bookshelf_coversync_unavailable:
+    'Ahora no se puede conectar con el servidor. Las portadas siguen más tarde.',
+  bookshelf_coversync_busy:
+    'Tus otros dispositivos también están sincronizando portadas. Inténtalo de nuevo en un momento.',
+  bookshelf_coversync_failed:
+    'Algo ha fallado con las portadas. Inténtalo de nuevo; si vuelve a pasar, recarga la página.',
+  bookshelf_coversync_differ: 'Libros cuya portada aquí es distinta de la que hay en línea: {}',
+  bookshelf_coversync_kept: 'Libros con portadas distintas que se dejan como están: {}',
+  bookshelf_coversync_compare: 'Comparar',
+  bookshelf_coversync_compare_title: 'Comparar las portadas',
+  bookshelf_coversync_compare_how:
+    'Elige qué portada tendrá cada libro. Nada cambia antes de que respondas.',
+  bookshelf_coversync_all_online: 'Usar las de en línea',
+  bookshelf_coversync_all_mine: 'Usar las de este dispositivo',
+  bookshelf_coversync_all_left: 'Dejarlas como están',
+  bookshelf_coversync_here: 'Aquí',
+  bookshelf_coversync_online: 'En línea',
+  bookshelf_coversync_alt_here: 'Portada aquí: {}',
+  bookshelf_coversync_alt_online: 'Portada en línea: {}',
+  bookshelf_coversync_pick_mine: 'Usar la de aquí',
+  bookshelf_coversync_pick_online: 'Usar la de en línea',
+  bookshelf_coversync_pick_left: 'Dejarla como está',
+  bookshelf_coversync_apply: 'Guardar mis elecciones: {}',
+  bookshelf_coversync_no_picture: 'No se puede mostrar esta imagen.',
+  bookshelf_coversync_loading: 'Cargando las imágenes…',
+  bookshelf_coversync_not_loaded: 'No se han podido cargar las imágenes.',
+  bookshelf_coversync_changed:
+    'Algo ha cambiado entretanto y no se ha respondido nada. Vuelve a mirar.',
+  bookshelf_coversync_counted:
+    'Algo ha cambiado entretanto: han contado {} de {} respuestas. Vuelve a mirar las demás.',
+  bookshelf_coversync_answered: 'Tu elección se ha guardado.',
+  bookshelf_coversync_exceptions: 'Libros cuya portada no se sincroniza: {}',
+  bookshelf_coversync_show: 'Mostrar los libros',
+  bookshelf_coversync_hide: 'Ocultar los libros',
+  bookshelf_coversync_why_too_big: 'La imagen supera 1 MB.',
+  bookshelf_coversync_why_unsupported: 'Este navegador no puede leer la imagen.',
+  bookshelf_coversync_why_removed: 'Quitaste la portada aquí.',
+  bookshelf_coversync_why_unusable: 'La portada en línea no se puede mostrar aquí.',
+  bookshelf_coversync_why_full: 'No queda espacio en línea.',
+  bookshelf_coversync_missing:
+    'Libros sin portada en este dispositivo: {}. La aplicación puede buscarlas en internet.',
 };

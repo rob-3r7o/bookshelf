@@ -64,6 +64,7 @@ export function PrivacyText() {
         <Text id="bookshelf_privacy_sync_what" />
         <Text id="bookshelf_privacy_sync_kept" />
         <Text id="bookshelf_privacy_sync_read" />
+        <Text id="bookshelf_privacy_sync_covers" />
         <Text id="bookshelf_privacy_sync_stop" />
       </Part>
 

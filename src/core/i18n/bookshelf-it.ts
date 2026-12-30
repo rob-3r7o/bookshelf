@@ -857,9 +857,9 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_account_delete: "Elimina l'account",
   bookshelf_account_delete_title: "Eliminare l'account?",
   bookshelf_account_delete_body:
-    "L'account, tutti i suoi accessi e le copie online dei tuoi libri vengono eliminati, e questo dispositivo smette di sincronizzare. I libri su questo dispositivo restano.",
+    "L'account, tutti i suoi accessi e le copie online dei tuoi libri e delle copertine vengono eliminati, e questo dispositivo smette di sincronizzare. I libri su questo dispositivo restano.",
   bookshelf_account_deleted:
-    'Il tuo account è stato eliminato, insieme alle copie online dei tuoi libri. I tuoi libri sono ancora su questo dispositivo.',
+    'Il tuo account è stato eliminato, insieme alle copie online dei tuoi libri e delle copertine. I tuoi libri sono ancora su questo dispositivo.',
   bookshelf_account_delete_signed_out:
     "Sei uscito dall'account e non è stato possibile confermare se è stato eliminato. Se accedi di nuovo puoi eliminarlo; se era già stato eliminato, accedendo se ne crea uno nuovo e vuoto.",
   bookshelf_account_delete_other:
@@ -895,11 +895,13 @@ export const bookshelfIt: BookshelfTexts = {
     "Per l'accesso si usano solo i cookie necessari: uno per l'accesso in corso (pochi minuti), uno che passa il tuo indirizzo email all'app (5 minuti) e uno che ti mantiene collegato (400 giorni, che ripartono finché usi l'app). L'app conserva il tuo indirizzo email su questo dispositivo finché non esci, per mostrartelo.",
   bookshelf_privacy_sync_title: 'Se sincronizzi i tuoi libri',
   bookshelf_privacy_sync_what:
-    "Una copia completa dei tuoi libri viene inviata se qualcosa è cambiato: quando inizi a sincronizzare, quando premi «Sincronizza ora» e, finché «Sincronizza automaticamente» è attivo su questo dispositivo, anche da sola dopo le modifiche e quando apri l'app o ci torni. In quel caso l'app chiede anche al server le modifiche degli altri tuoi dispositivi, senza inviare niente. La copia contiene tutti i tuoi libri, anche quelli nel cestino, con voti, note, recensioni, citazioni, generi, etichette, date e avanzamento di lettura e le altre versioni conservate con un libro; i tuoi obiettivi di lettura; e i numeri casuali dei libri eliminati, con la data. Le copertine e le impostazioni dell'app non vengono inviate.",
+    "Una copia completa dei tuoi libri viene inviata se qualcosa è cambiato: quando inizi a sincronizzare, quando premi «Sincronizza ora» e, finché «Sincronizza automaticamente» è attivo su questo dispositivo, anche da sola dopo le modifiche e quando apri l'app o ci torni. In quel caso l'app chiede anche al server le modifiche degli altri tuoi dispositivi, senza inviare niente. La copia contiene tutti i tuoi libri, anche quelli nel cestino, con voti, note, recensioni, citazioni, generi, etichette, date e avanzamento di lettura e le altre versioni conservate con un libro; i tuoi obiettivi di lettura; e i numeri casuali dei libri eliminati, con la data. Le impostazioni dell'app non vengono inviate, e le copertine solo come detto qui sotto.",
   bookshelf_privacy_sync_kept:
     "Il server conserva fino a tre delle copie più recenti e l'ultima di ciascuno degli ultimi sette giorni, in tutto 12 MB: quando lo spazio è pieno, le più vecchie vengono eliminate per prime. Le copie superate vengono eliminate quando ne viene salvata una nuova. Conserva anche un nome casuale per ogni dispositivo che sincronizza, quando è stato visto l'ultima volta e quante sincronizzazioni ci sono state quel giorno.",
   bookshelf_privacy_sync_read:
     'Le copie non sono cifrate con una chiave che hai solo tu: tecnicamente Cloudflare e chi gestisce Bookshelf potrebbero leggerle. Servono solo a sincronizzare i tuoi dispositivi.',
+  bookshelf_privacy_sync_covers:
+    "Le copertine vengono inviate solo se attivi anche la loro sincronizzazione, in Sincronizzazione. Vengono allora inviate le immagini delle copertine dei tuoi libri, anche le tue foto, con quello che la fotocamera può avervi scritto dentro (per esempio la data, la fotocamera o il luogo). Ognuna è conservata con il numero casuale del suo libro, presso Cloudflare insieme ai tuoi libri; non è cifrata con una chiave che hai solo tu. Restano finché non premi «Elimina le copertine online» o elimini l'account (copie di ripristino: fino a 30 giorni), anche se disattivi le copertine o la sincronizzazione. Un account può avere fino a 60 MB e 2.000 copertine, 1 MB per immagine; solo i primi 40 account possono sincronizzare le copertine. Il server conta anche quante volte sono state richieste quel giorno.",
   bookshelf_privacy_sync_stop:
     "Se disattivi «Sincronizza automaticamente», smetti di sincronizzare su un dispositivo o esci dall'account, le copie restano online. Vengono eliminate insieme all'account.",
   bookshelf_privacy_host_title: 'Il fornitore di hosting: Cloudflare',
@@ -924,7 +926,7 @@ export const bookshelfIt: BookshelfTexts = {
     'Google: quando accedi, sulla pagina di Google e secondo le sue regole',
   bookshelf_privacy_delete_title: 'Cancellazione',
   bookshelf_privacy_delete_account:
-    "«Elimina l'account», in Impostazioni e poi Account, rimuove dal server il tuo numero di account, il numero di Google, tutti i tuoi accessi e le copie dei tuoi libri (copie di ripristino: fino a 30 giorni). L'account finisce subito; se in quel momento il server non riesce a rimuovere le copie, riprova finché non ci sono più. Richiede un accesso effettuato negli ultimi 10 minuti.",
+    "«Elimina l'account», in Impostazioni e poi Account, rimuove dal server il tuo numero di account, il numero di Google, tutti i tuoi accessi e le copie dei tuoi libri e delle loro copertine (copie di ripristino: fino a 30 giorni). L'account finisce subito; se in quel momento il server non riesce a rimuovere le copie, riprova finché non ci sono più. Richiede un accesso effettuato negli ultimi 10 minuti.",
   bookshelf_privacy_delete_google:
     'Puoi anche rimuovere Bookshelf dalle app collegate del tuo Account Google.',
   bookshelf_privacy_delete_device:
@@ -1039,7 +1041,7 @@ export const bookshelfIt: BookshelfTexts = {
   // Syncing (sync.ts).
   bookshelf_sync_title: 'Sincronizzazione',
   bookshelf_sync_what:
-    "La sincronizzazione mantiene uguali i tuoi libri su tutti i tuoi dispositivi, con note, voti, citazioni e obiettivi di lettura. Le copertine non vengono ancora sincronizzate, e le impostazioni dell'app restano su ogni dispositivo.",
+    "La sincronizzazione mantiene uguali i tuoi libri su tutti i tuoi dispositivi, con note, voti, citazioni e obiettivi di lettura. Le copertine vengono sincronizzate solo se lo attivi anche per loro, e le impostazioni dell'app restano su ogni dispositivo.",
   bookshelf_sync_consent:
     "Quando inizi, una copia dei tuoi libri viene inviata al server di Bookshelf presso Cloudflare. Tecnicamente Cloudflare potrebbe leggerla. Da quel momento questo dispositivo sincronizza da solo, dopo le modifiche e quando apri l'app; puoi disattivarlo qui.",
   bookshelf_sync_privacy_link: 'Che cosa viene inviato, e per quanto tempo resta',
@@ -1050,7 +1052,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_auto_refused:
     "Il browser non ha potuto salvare l'impostazione «Sincronizza automaticamente», perciò questo dispositivo non sincronizza da solo. Premi «Sincronizza ora» dopo le modifiche, oppure riprova con l'interruttore.",
   bookshelf_sync_no_covers:
-    "Libri senza copertina su questo dispositivo: {}. Le copertine non vengono sincronizzate, ma l'app può cercarle online.",
+    "Libri senza copertina su questo dispositivo: {}. Puoi sincronizzare anche le copertine, oppure l'app può cercarle online.",
   bookshelf_sync_auto_missing:
     'Non è stato possibile caricare la sincronizzazione automatica, perciò al momento niente si sincronizza da solo. Ricarica la pagina quando sei online, oppure premi «Sincronizza ora».',
   bookshelf_sync_hint_attention:
@@ -1210,4 +1212,94 @@ export const bookshelfIt: BookshelfTexts = {
     "Nel frattempo l'account o la sincronizzazione su questo dispositivo sono cambiati, quindi non è stato fatto nulla. Chiudi e apri di nuovo.",
   bookshelf_older_failed:
     'Qualcosa è andato storto. Riprova; se succede ancora, ricarica la pagina.',
+  bookshelf_older_no_covers:
+    'Queste copie non contengono copertine. Si possono sincronizzare anche quelle: vedi «Copertine» nella pagina qui dietro.',
+  bookshelf_coversync_title: 'Copertine',
+  bookshelf_coversync_off:
+    'Le copertine non vengono sincronizzate. Attivalo per averle anche sugli altri tuoi dispositivi.',
+  bookshelf_coversync_off_here:
+    'La sincronizzazione delle copertine è disattivata su questo dispositivo. Le copertine online restano.',
+  bookshelf_coversync_deleted:
+    'Le copertine online sono state eliminate. La sincronizzazione delle copertine è disattivata.',
+  bookshelf_coversync_unconfirmed:
+    'La sincronizzazione delle copertine è disattivata, ma non è stato possibile confermare che le copertine online siano state eliminate.',
+  bookshelf_coversync_not_possible:
+    'Solo i primi 40 account possono sincronizzare le copertine, e il tuo non è tra quelli.',
+  bookshelf_coversync_switch_on: 'Sincronizza anche le copertine…',
+  bookshelf_coversync_ask_title: 'Sincronizzare anche le copertine?',
+  bookshelf_coversync_ask_deleted:
+    'Le copertine online sono state eliminate da uno dei tuoi dispositivi.',
+  bookshelf_coversync_ask_body:
+    "Vengono inviate tutte le copertine di questo dispositivo, anche le tue foto, con ciò che la fotocamera vi ha scritto dentro. Restano presso Cloudflare insieme ai tuoi libri finché non le elimini qui o elimini l'account.",
+  bookshelf_coversync_ask_size: 'Da inviare: circa {} MB.',
+  bookshelf_coversync_ask_day:
+    'Da solo, questo dispositivo sposta al massimo 10 MB di copertine al giorno.',
+  bookshelf_coversync_ask_yes: 'Sincronizza le copertine',
+  bookshelf_coversync_counts: 'Copertine qui: {}. Uguali online: {}.',
+  bookshelf_coversync_room: 'Spazio usato online: {} di {} MB',
+  bookshelf_coversync_switching: 'Attivazione…',
+  bookshelf_coversync_on: 'La sincronizzazione delle copertine è attivata.',
+  bookshelf_coversync_running: 'Sincronizzazione delle copertine…',
+  bookshelf_coversync_deleting: 'Eliminazione delle copertine online…',
+  bookshelf_coversync_left: 'Ancora da trasferire: {} (circa {} MB)',
+  bookshelf_coversync_get_all: 'Scarica e invia tutte le copertine ora (circa {} MB)',
+  bookshelf_coversync_stop_all: 'Interrompi il trasferimento delle copertine',
+  bookshelf_coversync_all_done: 'Tutte le copertine sono sincronizzate.',
+  bookshelf_coversync_stop: 'Smetti di sincronizzare le copertine',
+  bookshelf_coversync_delete: 'Elimina le copertine online…',
+  bookshelf_coversync_delete_title: 'Eliminare le copertine online?',
+  bookshelf_coversync_delete_body:
+    'Le copertine online vengono eliminate. Ogni dispositivo conserva le sue, e la sincronizzazione delle copertine viene disattivata su tutti.',
+  bookshelf_coversync_delete_yes: 'Elimina',
+  bookshelf_coversync_delete_done: 'Le copertine online sono state eliminate.',
+  bookshelf_coversync_today_server: 'Per oggi basta. Le copertine riprendono dopo il {}.',
+  bookshelf_coversync_today_device:
+    'Da solo, questo dispositivo sposta al massimo 10 MB di copertine al giorno. Il resto segue dopo il {}; «Scarica e invia tutte le copertine ora» non aspetta.',
+  bookshelf_coversync_space:
+    "Non c'è abbastanza spazio su questo dispositivo. Libera spazio, poi premi «Scarica e invia tutte le copertine ora».",
+  bookshelf_coversync_full:
+    "Online non c'è più spazio. Eliminare le copertine online e inviarle di nuovo libera anche lo spazio dei libri che non ci sono più.",
+  bookshelf_coversync_offline: 'Sei offline. Le copertine riprendono quando torni online.',
+  bookshelf_coversync_elsewhere: "Un'altra scheda o finestra sta sincronizzando le copertine.",
+  bookshelf_coversync_unavailable:
+    'Al momento il server non è raggiungibile. Le copertine riprendono più tardi.',
+  bookshelf_coversync_busy:
+    'Anche gli altri tuoi dispositivi stanno sincronizzando le copertine. Riprova tra poco.',
+  bookshelf_coversync_failed:
+    'Qualcosa è andato storto con le copertine. Riprova; se succede ancora, ricarica la pagina.',
+  bookshelf_coversync_differ: 'Libri con una copertina diversa qui rispetto a online: {}',
+  bookshelf_coversync_kept: 'Libri con copertine diverse, lasciate come sono: {}',
+  bookshelf_coversync_compare: 'Confronta',
+  bookshelf_coversync_compare_title: 'Confronta le copertine',
+  bookshelf_coversync_compare_how:
+    'Scegli quale copertina deve avere ogni libro. Niente cambia prima della tua risposta.',
+  bookshelf_coversync_all_online: 'Usa quelle online',
+  bookshelf_coversync_all_mine: 'Usa quelle di questo dispositivo',
+  bookshelf_coversync_all_left: 'Lasciale come sono',
+  bookshelf_coversync_here: 'Qui',
+  bookshelf_coversync_online: 'Online',
+  bookshelf_coversync_alt_here: 'Copertina qui: {}',
+  bookshelf_coversync_alt_online: 'Copertina online: {}',
+  bookshelf_coversync_pick_mine: 'Usa quella di qui',
+  bookshelf_coversync_pick_online: 'Usa quella online',
+  bookshelf_coversync_pick_left: "Lasciala com'è",
+  bookshelf_coversync_apply: 'Salva le mie scelte: {}',
+  bookshelf_coversync_no_picture: 'Impossibile mostrare questa immagine.',
+  bookshelf_coversync_loading: 'Caricamento delle immagini…',
+  bookshelf_coversync_not_loaded: 'Impossibile caricare le immagini.',
+  bookshelf_coversync_changed:
+    'Nel frattempo qualcosa è cambiato, e nessuna risposta è stata data. Guarda di nuovo.',
+  bookshelf_coversync_counted:
+    'Nel frattempo qualcosa è cambiato: contate {} risposte su {}. Guarda di nuovo le altre.',
+  bookshelf_coversync_answered: 'La tua scelta è salvata.',
+  bookshelf_coversync_exceptions: 'Libri la cui copertina non è sincronizzata: {}',
+  bookshelf_coversync_show: 'Mostra i libri',
+  bookshelf_coversync_hide: 'Nascondi i libri',
+  bookshelf_coversync_why_too_big: "L'immagine supera 1 MB.",
+  bookshelf_coversync_why_unsupported: "Questo browser non riesce a leggere l'immagine.",
+  bookshelf_coversync_why_removed: 'Qui hai rimosso la copertina.',
+  bookshelf_coversync_why_unusable: 'La copertina online non può essere mostrata qui.',
+  bookshelf_coversync_why_full: "Online non c'è più spazio.",
+  bookshelf_coversync_missing:
+    "Libri senza copertina su questo dispositivo: {}. L'app può cercarle online.",
 };

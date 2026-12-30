@@ -6,7 +6,7 @@ import { textOr } from './en';
 export const syncTexts = {
   bookshelf_sync_title: 'Syncing',
   bookshelf_sync_what:
-    'Syncing keeps your library the same on your devices: books, notes, ratings, quotes and reading goals. Covers are not synced yet, and the app’s settings stay on each device.',
+    'Syncing keeps your library the same on your devices: books, notes, ratings, quotes and reading goals. Covers are synced only if you switch that on as well, and the app’s settings stay on each device.',
   bookshelf_sync_consent:
     'When you start, a copy of your library is sent to Bookshelf’s server at Cloudflare. Cloudflare could technically read it. From then on this device syncs automatically, after changes and when you open the app; you can switch that off here.',
   bookshelf_sync_privacy_link: 'What is sent, and how long it is kept',
@@ -17,7 +17,7 @@ export const syncTexts = {
   bookshelf_sync_auto_refused:
     'This browser could not keep the setting “Sync automatically”, so this device does not sync by itself. Press “Sync now” after changes, or try the switch again.',
   bookshelf_sync_no_covers:
-    'Books without a cover on this device: {}. Covers are not synced, but the app can look for them online.',
+    'Books without a cover on this device: {}. Covers can be synced too, or the app can look for them online.',
   bookshelf_sync_auto_missing:
     'Automatic syncing could not be loaded, so nothing is synced by itself at the moment. Reload the page when you are online, or press “Sync now”.',
   bookshelf_sync_hint_attention:
@@ -172,6 +172,91 @@ export const syncTexts = {
   bookshelf_older_outdated:
     'The account or the syncing on this device has changed meanwhile, so nothing was done. Close this and open it again.',
   bookshelf_older_failed: 'Something went wrong. Try again; if it happens again, reload the page.',
+  bookshelf_older_no_covers:
+    'These copies hold no covers. Covers can be synced too: see “Covers” on the page behind.',
+  bookshelf_coversync_title: 'Covers',
+  bookshelf_coversync_off:
+    'Covers are not synced. Switch that on to have them on your other devices too.',
+  bookshelf_coversync_off_here:
+    'Syncing covers is off on this device. The covers online stay there.',
+  bookshelf_coversync_deleted: 'The covers online were deleted. Syncing covers is off.',
+  bookshelf_coversync_unconfirmed:
+    'Syncing covers is off, but whether the covers online were deleted could not be confirmed.',
+  bookshelf_coversync_not_possible:
+    'Only the first 40 accounts can sync covers, and yours is not one of them.',
+  bookshelf_coversync_switch_on: 'Sync covers too…',
+  bookshelf_coversync_ask_title: 'Sync covers too?',
+  bookshelf_coversync_ask_deleted: 'The covers online were deleted on one of your devices.',
+  bookshelf_coversync_ask_body:
+    'All covers on this device are sent, your own photos too, with what the camera wrote into them. They are kept at Cloudflare beside your books until you delete them here or delete the account.',
+  bookshelf_coversync_ask_size: 'To be sent: about {} MB.',
+  bookshelf_coversync_ask_day: 'By itself, this device moves at most 10 MB of covers a day.',
+  bookshelf_coversync_ask_yes: 'Sync covers',
+  bookshelf_coversync_counts: 'Covers here: {}. The same online: {}.',
+  bookshelf_coversync_room: 'Room used online: {} of {} MB',
+  bookshelf_coversync_switching: 'Switching on…',
+  bookshelf_coversync_on: 'Syncing covers is switched on.',
+  bookshelf_coversync_running: 'Syncing covers…',
+  bookshelf_coversync_deleting: 'Deleting the covers online…',
+  bookshelf_coversync_left: 'Still to move: {} (about {} MB)',
+  bookshelf_coversync_get_all: 'Get all covers now (about {} MB)',
+  bookshelf_coversync_stop_all: 'Stop getting all covers',
+  bookshelf_coversync_all_done: 'All covers are synced.',
+  bookshelf_coversync_stop: 'Stop syncing covers',
+  bookshelf_coversync_delete: 'Delete the covers online…',
+  bookshelf_coversync_delete_title: 'Delete the covers online?',
+  bookshelf_coversync_delete_body:
+    'The covers online are deleted. Every device keeps its own, and syncing covers is switched off on all of them.',
+  bookshelf_coversync_delete_yes: 'Delete',
+  bookshelf_coversync_delete_done: 'The covers online were deleted.',
+  bookshelf_coversync_today_server: 'Enough for today. Covers go on after {}.',
+  bookshelf_coversync_today_device:
+    'By itself, at most 10 MB of covers move in a day. The rest follows after {}; “Get all covers now” does not wait.',
+  bookshelf_coversync_space:
+    'There is not enough room on this device. Free some room, then press “Get all covers now”.',
+  bookshelf_coversync_full:
+    'There is no room left online. Deleting the covers online and sending them again also frees the room of books that are gone.',
+  bookshelf_coversync_offline: 'You are offline. Covers go on when you are back.',
+  bookshelf_coversync_elsewhere: 'Another tab or window is syncing the covers.',
+  bookshelf_coversync_unavailable: 'The server cannot be reached right now. Covers go on later.',
+  bookshelf_coversync_busy: 'Your other devices are syncing covers too. Try again in a moment.',
+  bookshelf_coversync_failed:
+    'Something went wrong with the covers. Try again; if it happens again, reload the page.',
+  bookshelf_coversync_differ: 'Books with another cover here than online: {}',
+  bookshelf_coversync_kept: 'Books whose covers differ and are left as they are: {}',
+  bookshelf_coversync_compare: 'Compare',
+  bookshelf_coversync_compare_title: 'Compare the covers',
+  bookshelf_coversync_compare_how:
+    'Choose which cover each book shall have. Nothing changes before you answer.',
+  bookshelf_coversync_all_online: 'Use those online',
+  bookshelf_coversync_all_mine: 'Use those of this device',
+  bookshelf_coversync_all_left: 'Leave them as they are',
+  bookshelf_coversync_here: 'Here',
+  bookshelf_coversync_online: 'Online',
+  bookshelf_coversync_alt_here: 'Cover here: {}',
+  bookshelf_coversync_alt_online: 'Cover online: {}',
+  bookshelf_coversync_pick_mine: 'Use the one here',
+  bookshelf_coversync_pick_online: 'Use the one online',
+  bookshelf_coversync_pick_left: 'Leave it as it is',
+  bookshelf_coversync_apply: 'Save my choices: {}',
+  bookshelf_coversync_no_picture: 'This picture cannot be shown.',
+  bookshelf_coversync_loading: 'Loading the pictures…',
+  bookshelf_coversync_not_loaded: 'The pictures could not be loaded.',
+  bookshelf_coversync_changed:
+    'Something has changed meanwhile, and nothing was answered. Please look again.',
+  bookshelf_coversync_counted:
+    'Something has changed meanwhile: {} of {} answers counted. Please look at the others again.',
+  bookshelf_coversync_answered: 'Your choice is saved.',
+  bookshelf_coversync_exceptions: 'Books whose cover is not synced: {}',
+  bookshelf_coversync_show: 'Show the books',
+  bookshelf_coversync_hide: 'Hide the books',
+  bookshelf_coversync_why_too_big: 'The picture is larger than 1 MB.',
+  bookshelf_coversync_why_unsupported: 'This browser cannot read the picture.',
+  bookshelf_coversync_why_removed: 'You removed the cover here.',
+  bookshelf_coversync_why_unusable: 'The cover online cannot be shown here.',
+  bookshelf_coversync_why_full: 'There is no room left online.',
+  bookshelf_coversync_missing:
+    'Books without a cover on this device: {}. The app can look for them online.',
 } as const;
 
 export type SyncTexts = typeof syncTexts;

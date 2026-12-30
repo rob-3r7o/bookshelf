@@ -45,9 +45,9 @@ export const account = {
   bookshelf_account_delete: 'Delete account',
   bookshelf_account_delete_title: 'Delete the account?',
   bookshelf_account_delete_body:
-    'The account, all its sign-ins and the copies of your library online are deleted, and this device stops syncing. The books on this device stay.',
+    'The account, all its sign-ins and the copies of your library and covers online are deleted, and this device stops syncing. The books on this device stay.',
   bookshelf_account_deleted:
-    'Your account has been deleted, with the copies of your library online. Your books are still on this device.',
+    'Your account has been deleted, with the copies of your library and covers online. Your books are still on this device.',
   bookshelf_account_delete_signed_out:
     'You are signed out, and whether the account was deleted could not be confirmed. If you sign in again you can delete it; if it was already deleted, signing in makes a new, empty one.',
   bookshelf_account_delete_other:
@@ -84,11 +84,13 @@ export const account = {
     'Signing in uses only cookies that it needs: one for the sign-in under way (a few minutes), one that hands your email address to the app (5 minutes) and one that keeps you signed in (400 days, which start anew while you use the app). The app keeps your email address on this device until you sign out, to show it to you.',
   bookshelf_privacy_sync_title: 'If you sync your library',
   bookshelf_privacy_sync_what:
-    'A complete copy of your library is sent if anything has changed: when you start syncing, when you press “Sync now”, and, while “Sync automatically” is on for this device, also by itself after changes and when you open the app or come back to it. Then the app also asks the server for changes from your other devices without sending anything. The copy holds all your books, also those in the trash, with ratings, notes, reviews, quotes, genres, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
+    'A complete copy of your library is sent if anything has changed: when you start syncing, when you press “Sync now”, and, while “Sync automatically” is on for this device, also by itself after changes and when you open the app or come back to it. Then the app also asks the server for changes from your other devices without sending anything. The copy holds all your books, also those in the trash, with ratings, notes, reviews, quotes, genres, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. The app’s settings are not sent, and covers only as said below.',
   bookshelf_privacy_sync_kept:
     'The server keeps up to three of the newest copies and the last one of each of the last seven days, 12 MB in all: when that is full, the oldest go first. Older ones are deleted when a new one is saved. It also keeps a random name for each device that syncs, when it was last seen, and how often was synced that day.',
   bookshelf_privacy_sync_read:
     'The copies are not encrypted with a key that only you have: Cloudflare and whoever runs Bookshelf could technically read them. They serve only to sync your devices.',
+  bookshelf_privacy_sync_covers:
+    'Covers are sent only if you switch on syncing for them under Syncing. Then the pictures of your books’ covers are sent, your own photos too, with anything the camera may have written into them (such as the date, the camera or the place). Each is kept with the random number of its book, at Cloudflare beside your library; it is not encrypted with a key that only you have. They stay until you press “Delete the covers online” or delete the account (recovery copies: up to 30 days), also when you switch covers or syncing off. An account can have up to 60 MB and 2,000 covers, 1 MB a picture; only the first 40 accounts can sync covers. The server also counts how often they were asked for that day.',
   bookshelf_privacy_sync_stop:
     'If you switch off “Sync automatically”, stop syncing on a device or sign out, the copies stay online. They are deleted with the account.',
   bookshelf_privacy_host_title: 'The host: Cloudflare',
@@ -113,7 +115,7 @@ export const account = {
     'Google: when you sign in, on Google’s own page and under its rules',
   bookshelf_privacy_delete_title: 'Deleting',
   bookshelf_privacy_delete_account:
-    '“Delete account”, under Settings and then Account, removes your account number, Google’s number, all your sign-ins and the copies of your library from the server (recovery copies: up to 30 days). Your account ends at once; if the server cannot remove the copies at that moment, it tries again until they are gone. It asks for a sign-in of the last 10 minutes.',
+    '“Delete account”, under Settings and then Account, removes your account number, Google’s number, all your sign-ins and the copies of your library and of its covers from the server (recovery copies: up to 30 days). Your account ends at once; if the server cannot remove the copies at that moment, it tries again until they are gone. It asks for a sign-in of the last 10 minutes.',
   bookshelf_privacy_delete_google:
     'You can also remove Bookshelf from the connected apps in your Google Account.',
   bookshelf_privacy_delete_device:

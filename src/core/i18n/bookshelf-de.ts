@@ -888,9 +888,9 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_account_delete: 'Konto löschen',
   bookshelf_account_delete_title: 'Konto löschen?',
   bookshelf_account_delete_body:
-    'Das Konto, alle seine Anmeldungen und die Kopien deiner Bibliothek online werden gelöscht, und dieses Gerät synchronisiert nicht mehr. Die Bücher auf diesem Gerät bleiben.',
+    'Das Konto, alle seine Anmeldungen und die Kopien deiner Bibliothek und der Titelbilder online werden gelöscht, und dieses Gerät synchronisiert nicht mehr. Die Bücher auf diesem Gerät bleiben.',
   bookshelf_account_deleted:
-    'Dein Konto wurde gelöscht, mit den Kopien deiner Bibliothek online. Deine Bücher sind noch auf diesem Gerät.',
+    'Dein Konto wurde gelöscht, mit den Kopien deiner Bibliothek und der Titelbilder online. Deine Bücher sind noch auf diesem Gerät.',
   bookshelf_account_delete_signed_out:
     'Du bist abgemeldet, und ob das Konto gelöscht wurde, ließ sich nicht bestätigen. Wenn du dich erneut anmeldest, kannst du es löschen; war es schon gelöscht, entsteht beim Anmelden ein neues, leeres Konto.',
   bookshelf_account_delete_other:
@@ -926,11 +926,13 @@ export const bookshelfDe: BookshelfTexts = {
     'Die Anmeldung nutzt nur Cookies, die sie braucht: eines für die laufende Anmeldung (wenige Minuten), eines, das deine E-Mail-Adresse an die App übergibt (5 Minuten), und eines, das dich angemeldet hält (400 Tage, die neu beginnen, solange du die App benutzt). Die App speichert deine E-Mail-Adresse auf diesem Gerät, bis du dich abmeldest, um sie dir zu zeigen.',
   bookshelf_privacy_sync_title: 'Wenn du deine Bibliothek synchronisierst',
   bookshelf_privacy_sync_what:
-    'Eine vollständige Kopie deiner Bibliothek wird geschickt, falls sich etwas geändert hat: wenn du zu synchronisieren beginnst, wenn du „Jetzt synchronisieren“ drückst und, solange „Automatisch synchronisieren“ auf diesem Gerät eingeschaltet ist, auch von selbst nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Dann fragt die App den Server auch nach Änderungen von deinen anderen Geräten, ohne etwas zu schicken. Die Kopie enthält alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Genres, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Cover und die Einstellungen der App werden nicht geschickt.',
+    'Eine vollständige Kopie deiner Bibliothek wird geschickt, falls sich etwas geändert hat: wenn du zu synchronisieren beginnst, wenn du „Jetzt synchronisieren“ drückst und, solange „Automatisch synchronisieren“ auf diesem Gerät eingeschaltet ist, auch von selbst nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Dann fragt die App den Server auch nach Änderungen von deinen anderen Geräten, ohne etwas zu schicken. Die Kopie enthält alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Genres, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Die Einstellungen der App werden nicht geschickt, Titelbilder nur wie unten beschrieben.',
   bookshelf_privacy_sync_kept:
     'Der Server behält bis zu drei der neuesten Kopien und die letzte von jedem der letzten sieben Tage, zusammen 12 MB: Ist der Platz voll, gehen die ältesten zuerst. Ältere werden gelöscht, wenn eine neue gespeichert wird. Er behält auch einen zufälligen Namen für jedes Gerät, das synchronisiert, wann es zuletzt da war und wie oft an dem Tag synchronisiert wurde.',
   bookshelf_privacy_sync_read:
     'Die Kopien sind nicht mit einem Schlüssel verschlüsselt, den nur du hast: Cloudflare und wer Bookshelf betreibt könnten sie technisch gesehen lesen. Sie dienen nur dazu, deine Geräte zu synchronisieren.',
+  bookshelf_privacy_sync_covers:
+    'Titelbilder werden nur geschickt, wenn du unter Synchronisieren auch sie einschaltest. Dann werden die Bilder der Titelbilder deiner Bücher geschickt, auch deine eigenen Fotos, mit allem, was die Kamera hineingeschrieben haben kann (etwa Datum, Kamera oder Ort). Jedes wird mit der zufälligen Nummer seines Buches bei Cloudflare neben deiner Bibliothek aufbewahrt; es ist nicht mit einem Schlüssel verschlüsselt, den nur du hast. Sie bleiben, bis du „Titelbilder online löschen“ drückst oder das Konto löschst (Wiederherstellungskopien: bis zu 30 Tage), auch wenn du die Titelbilder oder das Synchronisieren ausschaltest. Ein Konto kann bis zu 60 MB und 2.000 Titelbilder haben, 1 MB je Bild; nur die ersten 40 Konten können Titelbilder synchronisieren. Der Server zählt auch, wie oft an dem Tag nach ihnen gefragt wurde.',
   bookshelf_privacy_sync_stop:
     'Wenn du „Automatisch synchronisieren“ ausschaltest, auf einem Gerät nicht mehr synchronisierst oder dich abmeldest, bleiben die Kopien online. Sie werden mit dem Konto gelöscht.',
   bookshelf_privacy_host_title: 'Der Anbieter: Cloudflare',
@@ -955,7 +957,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Google: wenn du dich anmeldest, auf der Seite von Google und nach dessen Regeln',
   bookshelf_privacy_delete_title: 'Löschen',
   bookshelf_privacy_delete_account:
-    '„Konto löschen“, unter Einstellungen und dann Konto, entfernt deine Kontonummer, Googles Nummer, alle deine Anmeldungen und die Kopien deiner Bibliothek vom Server (Wiederherstellungskopien: bis zu 30 Tage). Das Konto endet sofort; kann der Server die Kopien in dem Moment nicht löschen, versucht er es wieder, bis sie weg sind. Dafür braucht es eine Anmeldung aus den letzten 10 Minuten.',
+    '„Konto löschen“, unter Einstellungen und dann Konto, entfernt deine Kontonummer, Googles Nummer, alle deine Anmeldungen und die Kopien deiner Bibliothek und ihrer Titelbilder vom Server (Wiederherstellungskopien: bis zu 30 Tage). Das Konto endet sofort; kann der Server die Kopien in dem Moment nicht löschen, versucht er es wieder, bis sie weg sind. Dafür braucht es eine Anmeldung aus den letzten 10 Minuten.',
   bookshelf_privacy_delete_google:
     'Du kannst Bookshelf auch in deinem Google-Konto aus den verbundenen Apps entfernen.',
   bookshelf_privacy_delete_device:
@@ -1075,7 +1077,7 @@ export const bookshelfDe: BookshelfTexts = {
   // Syncing (sync.ts).
   bookshelf_sync_title: 'Synchronisieren',
   bookshelf_sync_what:
-    'Synchronisieren hält deine Bibliothek auf deinen Geräten gleich: Bücher, Notizen, Bewertungen, Zitate und Leseziele. Cover werden noch nicht synchronisiert, und die Einstellungen der App bleiben auf jedem Gerät.',
+    'Synchronisieren hält deine Bibliothek auf deinen Geräten gleich: Bücher, Notizen, Bewertungen, Zitate und Leseziele. Titelbilder werden nur synchronisiert, wenn du das zusätzlich einschaltest, und die Einstellungen der App bleiben auf jedem Gerät.',
   bookshelf_sync_consent:
     'Wenn du beginnst, wird eine Kopie deiner Bibliothek an den Server von Bookshelf bei Cloudflare geschickt. Cloudflare könnte sie technisch gesehen lesen. Von da an synchronisiert dieses Gerät automatisch, nach Änderungen und wenn du die App öffnest; das kannst du hier ausschalten.',
   bookshelf_sync_privacy_link: 'Was geschickt wird und wie lange es bleibt',
@@ -1086,7 +1088,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_sync_auto_refused:
     'Der Browser konnte die Einstellung „Automatisch synchronisieren“ nicht speichern, deshalb synchronisiert dieses Gerät nicht von selbst. Drücke nach Änderungen „Jetzt synchronisieren“ oder versuche es noch einmal mit dem Schalter.',
   bookshelf_sync_no_covers:
-    'Bücher ohne Titelbild auf diesem Gerät: {}. Titelbilder werden nicht synchronisiert, aber die App kann sie online suchen.',
+    'Bücher ohne Titelbild auf diesem Gerät: {}. Titelbilder können auch synchronisiert werden, oder die App sucht sie online.',
   bookshelf_sync_auto_missing:
     'Das automatische Synchronisieren konnte nicht geladen werden, deshalb geschieht zurzeit nichts von selbst. Lade die Seite neu, sobald du online bist, oder drücke „Jetzt synchronisieren“.',
   bookshelf_sync_hint_attention:
@@ -1248,4 +1250,96 @@ export const bookshelfDe: BookshelfTexts = {
     'Das Konto oder die Synchronisierung auf diesem Gerät hat sich inzwischen geändert, darum wurde nichts getan. Schließe das hier und öffne es noch einmal.',
   bookshelf_older_failed:
     'Etwas ist schiefgegangen. Versuche es noch einmal; wenn es wieder geschieht, lade die Seite neu.',
+  bookshelf_older_no_covers:
+    'Diese Kopien enthalten keine Titelbilder. Titelbilder können auch synchronisiert werden: siehe „Titelbilder“ auf der Seite dahinter.',
+  bookshelf_coversync_title: 'Titelbilder',
+  bookshelf_coversync_off:
+    'Titelbilder werden nicht synchronisiert. Schalte das ein, um sie auch auf deinen anderen Geräten zu haben.',
+  bookshelf_coversync_off_here:
+    'Das Synchronisieren der Titelbilder ist auf diesem Gerät ausgeschaltet. Die Titelbilder online bleiben dort.',
+  bookshelf_coversync_deleted:
+    'Die Titelbilder online wurden gelöscht. Das Synchronisieren der Titelbilder ist ausgeschaltet.',
+  bookshelf_coversync_unconfirmed:
+    'Das Synchronisieren der Titelbilder ist ausgeschaltet, aber es konnte nicht bestätigt werden, ob die Titelbilder online gelöscht wurden.',
+  bookshelf_coversync_not_possible:
+    'Nur die ersten 40 Konten können Titelbilder synchronisieren, und deines gehört nicht dazu.',
+  bookshelf_coversync_switch_on: 'Auch Titelbilder synchronisieren…',
+  bookshelf_coversync_ask_title: 'Auch Titelbilder synchronisieren?',
+  bookshelf_coversync_ask_deleted:
+    'Die Titelbilder online wurden auf einem deiner Geräte gelöscht.',
+  bookshelf_coversync_ask_body:
+    'Alle Titelbilder dieses Geräts werden geschickt, auch deine eigenen Fotos, mit dem, was die Kamera hineingeschrieben hat. Sie liegen bei Cloudflare neben deinen Büchern, bis du sie hier löschst oder das Konto löschst.',
+  bookshelf_coversync_ask_size: 'Zu schicken: etwa {} MB.',
+  bookshelf_coversync_ask_day: 'Von selbst bewegt dieses Gerät höchstens 10 MB Titelbilder am Tag.',
+  bookshelf_coversync_ask_yes: 'Titelbilder synchronisieren',
+  bookshelf_coversync_counts: 'Titelbilder hier: {}. Gleich online: {}.',
+  bookshelf_coversync_room: 'Online belegt: {} von {} MB',
+  bookshelf_coversync_switching: 'Wird eingeschaltet…',
+  bookshelf_coversync_on: 'Das Synchronisieren der Titelbilder ist eingeschaltet.',
+  bookshelf_coversync_running: 'Titelbilder werden synchronisiert…',
+  bookshelf_coversync_deleting: 'Die Titelbilder online werden gelöscht…',
+  bookshelf_coversync_left: 'Noch zu übertragen: {} (etwa {} MB)',
+  bookshelf_coversync_get_all: 'Jetzt alle Titelbilder holen (etwa {} MB)',
+  bookshelf_coversync_stop_all: 'Holen der Titelbilder anhalten',
+  bookshelf_coversync_all_done: 'Alle Titelbilder sind synchronisiert.',
+  bookshelf_coversync_stop: 'Titelbilder nicht mehr synchronisieren',
+  bookshelf_coversync_delete: 'Titelbilder online löschen…',
+  bookshelf_coversync_delete_title: 'Titelbilder online löschen?',
+  bookshelf_coversync_delete_body:
+    'Die Titelbilder online werden gelöscht. Jedes Gerät behält seine eigenen, und das Synchronisieren der Titelbilder wird auf allen ausgeschaltet.',
+  bookshelf_coversync_delete_yes: 'Löschen',
+  bookshelf_coversync_delete_done: 'Die Titelbilder online wurden gelöscht.',
+  bookshelf_coversync_today_server:
+    'Für heute ist es genug. Die Titelbilder kommen nach dem {} weiter.',
+  bookshelf_coversync_today_device:
+    'Von selbst bewegen sich höchstens 10 MB Titelbilder am Tag. Der Rest folgt nach dem {}; „Jetzt alle Titelbilder holen“ wartet nicht.',
+  bookshelf_coversync_space:
+    'Auf diesem Gerät ist nicht genug Platz. Schaffe Platz und drücke dann „Jetzt alle Titelbilder holen“.',
+  bookshelf_coversync_full:
+    'Online ist kein Platz mehr. Wenn du die Titelbilder online löschst und neu schickst, wird auch der Platz von Büchern frei, die es nicht mehr gibt.',
+  bookshelf_coversync_offline:
+    'Du bist offline. Die Titelbilder kommen weiter, sobald du wieder online bist.',
+  bookshelf_coversync_elsewhere:
+    'Ein anderer Tab oder ein anderes Fenster synchronisiert gerade die Titelbilder.',
+  bookshelf_coversync_unavailable:
+    'Der Server ist gerade nicht erreichbar. Die Titelbilder kommen später weiter.',
+  bookshelf_coversync_busy:
+    'Auch deine anderen Geräte synchronisieren gerade Titelbilder. Versuche es gleich noch einmal.',
+  bookshelf_coversync_failed:
+    'Bei den Titelbildern ist etwas schiefgegangen. Versuche es noch einmal; wenn es wieder geschieht, lade die Seite neu.',
+  bookshelf_coversync_differ: 'Bücher, deren Titelbild hier anders ist als online: {}',
+  bookshelf_coversync_kept: 'Bücher mit verschiedenen Titelbildern, die so bleiben: {}',
+  bookshelf_coversync_compare: 'Vergleichen',
+  bookshelf_coversync_compare_title: 'Titelbilder vergleichen',
+  bookshelf_coversync_compare_how:
+    'Wähle, welches Titelbild jedes Buch haben soll. Vor deiner Antwort ändert sich nichts.',
+  bookshelf_coversync_all_online: 'Die online nehmen',
+  bookshelf_coversync_all_mine: 'Die dieses Geräts nehmen',
+  bookshelf_coversync_all_left: 'So lassen',
+  bookshelf_coversync_here: 'Hier',
+  bookshelf_coversync_online: 'Online',
+  bookshelf_coversync_alt_here: 'Titelbild hier: {}',
+  bookshelf_coversync_alt_online: 'Titelbild online: {}',
+  bookshelf_coversync_pick_mine: 'Das hiesige nehmen',
+  bookshelf_coversync_pick_online: 'Das online nehmen',
+  bookshelf_coversync_pick_left: 'So lassen',
+  bookshelf_coversync_apply: 'Meine Wahl speichern: {}',
+  bookshelf_coversync_no_picture: 'Dieses Bild kann nicht gezeigt werden.',
+  bookshelf_coversync_loading: 'Bilder werden geladen…',
+  bookshelf_coversync_not_loaded: 'Die Bilder konnten nicht geladen werden.',
+  bookshelf_coversync_changed:
+    'Inzwischen hat sich etwas geändert, und nichts wurde beantwortet. Bitte sieh noch einmal nach.',
+  bookshelf_coversync_counted:
+    'Inzwischen hat sich etwas geändert: {} von {} Antworten zählen. Bitte sieh dir die anderen noch einmal an.',
+  bookshelf_coversync_answered: 'Deine Wahl ist gespeichert.',
+  bookshelf_coversync_exceptions: 'Bücher, deren Titelbild nicht synchronisiert wird: {}',
+  bookshelf_coversync_show: 'Bücher anzeigen',
+  bookshelf_coversync_hide: 'Bücher ausblenden',
+  bookshelf_coversync_why_too_big: 'Das Bild ist größer als 1 MB.',
+  bookshelf_coversync_why_unsupported: 'Dieser Browser kann das Bild nicht lesen.',
+  bookshelf_coversync_why_removed: 'Du hast das Titelbild hier entfernt.',
+  bookshelf_coversync_why_unusable: 'Das Titelbild online kann hier nicht gezeigt werden.',
+  bookshelf_coversync_why_full: 'Online ist kein Platz mehr.',
+  bookshelf_coversync_missing:
+    'Bücher ohne Titelbild auf diesem Gerät: {}. Die App kann sie online suchen.',
 };
