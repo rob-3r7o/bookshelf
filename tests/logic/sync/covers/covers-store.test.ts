@@ -25,6 +25,7 @@ import {
 import { switchCoversOff } from '../../../../src/logic/sync/covers/covers-switch';
 import { createSyncStore, type SyncStoreState } from '../../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../../helpers/library';
+import { webLocks } from '../../../helpers/web-locks';
 import { testSite, type TestSite } from '../site';
 import { CoverDevice, newCoverDevice, picture, wordOf } from './covers-device';
 
@@ -39,6 +40,8 @@ beforeEach(async () => {
   site = await testSite();
   kept = new Map();
   refuses = false;
+  // Of this test alone, and the same in every Node.
+  vi.stubGlobal('navigator', { locks: webLocks() });
   vi.stubGlobal('localStorage', {
     getItem: (key: string) => kept.get(key) ?? null,
     setItem: (key: string, value: string) => {
