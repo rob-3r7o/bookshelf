@@ -46,6 +46,7 @@ export const paths = {
   settingsListsOrder: '/settings/lists-order',
   settingsDefaultTags: '/settings/default-tags',
   settingsMissingCovers: '/settings/missing-covers',
+  settingsMissingGenres: '/settings/missing-genres',
   settingsBackup: '/settings/backup',
   settingsAppearance: '/settings/appearance',
   settingsAccent: '/settings/accent',

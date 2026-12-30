@@ -8,6 +8,7 @@ import { account } from '../../src/core/i18n/account';
 import { discover } from '../../src/core/i18n/discover';
 import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { findGenres } from '../../src/core/i18n/find-genres';
 import { genreTexts } from '../../src/core/i18n/genres';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
@@ -56,6 +57,7 @@ describe('language files', () => {
       ...shareCover,
       ...saveFileTexts,
       ...genreTexts,
+      ...findGenres,
       ...mergeTexts,
       ...syncTexts,
       ...ratingTexts,
@@ -174,6 +176,7 @@ describe("Bookshelf's own texts", () => {
         ...shareCover,
         ...saveFileTexts,
         ...genreTexts,
+        ...findGenres,
         ...mergeTexts,
         ...syncTexts,
         ...ratingTexts,

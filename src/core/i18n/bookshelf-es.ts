@@ -486,11 +486,10 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_covers_waiting: 'En espera por el límite de Open Library. Se reanudará en {}.',
   bookshelf_covers_waiting_online:
     'Estás sin conexión. La descarga continuará cuando vuelvas a conectarte.',
-  bookshelf_covers_rate_limited:
-    'Descarga detenida por el límite de Open Library. Inténtalo más tarde.',
+  bookshelf_covers_rate_limited: 'Detenido por el límite de Open Library. Inténtalo más tarde.',
   bookshelf_covers_finished: 'Descarga de portadas terminada.',
   bookshelf_covers_cancelled: 'Se ha cancelado la descarga.',
-  bookshelf_covers_restored: 'Descarga detenida porque se ha restaurado tu biblioteca.',
+  bookshelf_covers_restored: 'Detenido porque se ha restaurado tu biblioteca.',
   bookshelf_covers_failed: 'No se han podido descargar las portadas. Inténtalo de nuevo.',
   bookshelf_covers_offline: 'Estás sin conexión. Conéctate a internet para descargar portadas.',
   bookshelf_covers_progress: 'Libros revisados: {} de {}',
@@ -918,7 +917,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_privacy_outside_how:
     'Algunas cosas llegan a tu dispositivo directamente desde otros servicios. Cada uno ve tu dirección de red y lo que se le pide.',
   bookshelf_privacy_outside_ol:
-    'Open Library e Internet Archive: búsquedas de libros (las palabras o el ISBN que escribes o escaneas), ediciones, descripciones y portadas',
+    'Open Library e Internet Archive: búsquedas de libros (las palabras o el ISBN que escribes o escaneas), ediciones, descripciones, portadas y géneros; al descargar las portadas que faltan y al buscar los géneros que faltan, solo cuando tú lo inicias, también los ISBN y los ID de Open Library de tus libros a los que les faltan',
   bookshelf_privacy_outside_apple:
     'Apple: búsquedas de portadas en línea (ISBN, título y autor, o tus palabras), y las portadas y descripciones que se muestran en Descubrir',
   bookshelf_privacy_outside_shops:
@@ -1021,6 +1020,27 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_genres_damaged: 'Libros con un género ilegible: {}',
   bookshelf_genres_search: 'Buscar géneros',
   bookshelf_genres_most_read: 'Géneros más leídos',
+  bookshelf_genres_find: 'Buscar géneros que faltan',
+  bookshelf_find_genres_explanation:
+    'Bookshelf pregunta a Open Library por tus libros sin género, uno tras otro, con su ID de Open Library o su ISBN. Mientras tanto puedes usar la aplicación. No se guarda nada hasta que hayas visto las sugerencias.',
+  bookshelf_find_genres_running: 'Buscando géneros…',
+  bookshelf_find_genres_waiting_online:
+    'Estás sin conexión. La búsqueda continuará cuando vuelvas a conectarte.',
+  bookshelf_find_genres_finished: 'La búsqueda ha terminado.',
+  bookshelf_find_genres_stopped: 'Se ha detenido la búsqueda.',
+  bookshelf_find_genres_failed: 'La búsqueda no ha funcionado. Inténtalo de nuevo.',
+  bookshelf_find_genres_offline: 'Estás sin conexión. Conéctate a internet para buscar géneros.',
+  bookshelf_find_genres_found: 'Libros con una sugerencia: {}',
+  bookshelf_find_genres_not_found: 'Sin género encontrado: {}',
+  bookshelf_find_genres_nothing:
+    'Ningún libro sin género tiene un ISBN o un ID de Open Library con los que buscarlo.',
+  bookshelf_find_genres_stop: 'Detener',
+  bookshelf_find_genres_suggestions: 'Géneros sugeridos',
+  bookshelf_find_genres_choose: 'Solo los libros marcados reciben sus géneros.',
+  bookshelf_find_genres_save: 'Guardar para los libros seleccionados: {}',
+  bookshelf_find_genres_saved: 'Libros que ahora tienen géneros: {}',
+  bookshelf_find_genres_changed: 'Omitidos porque han cambiado entretanto: {}',
+  bookshelf_find_genres_save_failed: 'No se han podido guardar los géneros. Inténtalo de nuevo.',
   bookshelf_version_favourite: 'Favorito',
   bookshelf_version_cover: 'Portada',
   // Syncing (sync.ts).

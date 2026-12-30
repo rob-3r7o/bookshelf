@@ -145,6 +145,9 @@ licences are in Settings.
   the app waits and continues by itself while it is open. A switch, off by default, also asks Amazon,
   Penguin Random House and Casa del Libro for what Open Library does not have; they then learn those
   books' ISBNs.
+- **Missing genres.** For your books without a genre, asked of Open Library when you start it: by the
+  book's Open Library ID, else by ISBN, one request a second at most. You see the suggestions first,
+  and only the books you leave ticked get them.
 - **Languages.** English and 35 more, with Openreads' translations; the app follows the browser
   until you choose one. What a language lacks is shown in English. Bookshelf's own texts are
   translated into Italian, German, French and Spanish; the last three have not been read by a native

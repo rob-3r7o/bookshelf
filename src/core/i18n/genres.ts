@@ -1,5 +1,5 @@
 // The names of the genres and the English texts about them, loaded with what shows them: the form,
-// the book page, the filters, Discover. The app's first script has no room for them. The other
+// the book page, the filters, Settings, Discover. The app's first script has no room for them. The other
 // languages have theirs with Bookshelf's own (bookshelf-<language>.ts).
 import type { Genre } from '../../model/discover/genres';
 import { textOr } from './en';
@@ -48,6 +48,7 @@ export const genreTexts = {
   bookshelf_genres_damaged: 'Books with a genre that could not be read: {}',
   bookshelf_genres_search: 'Search genres',
   bookshelf_genres_most_read: 'Most read genres',
+  bookshelf_genres_find: 'Find missing genres',
 } as const;
 
 export type GenreTexts = typeof genreTexts;

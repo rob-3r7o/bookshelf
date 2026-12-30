@@ -11,6 +11,7 @@
 import type { AccountTexts } from './account';
 import type { CoverSearchTexts } from './cover-search';
 import type { DiscoverTexts } from './discover';
+import type { FindGenresTexts } from './find-genres';
 import type { ProgressTexts } from './progress';
 import type { RatingTexts } from './rating';
 import type { MergeTexts } from './merge';
@@ -767,7 +768,8 @@ export const en = {
   bookshelf_import_no_shelf: 'None of these',
   bookshelf_import_added: 'Books added: {}',
   bookshelf_import_left_out: 'Books skipped because they are already in the library: {}',
-  // Missing covers. Counts; the last two take a duration ("5 minutes", "4:59").
+  // Missing covers, some of them also for the missing genres. Counts; the last two take a duration
+  // ("5 minutes", "4:59").
   bookshelf_covers_running: 'Downloading covers…',
   bookshelf_covers_waiting: 'Waiting because of the Open Library limit. Continuing in {}.',
   bookshelf_covers_waiting_online:
@@ -898,7 +900,7 @@ export type BookshelfTexts = {
   readonly [K in keyof AccountTexts]: string;
 } & { readonly [K in keyof MergeTexts]: string } & {
   readonly [K in keyof SyncTexts]: string;
-} & Texts;
+} & { readonly [K in keyof FindGenresTexts]: string } & Texts;
 
 type Paths<T> = {
   [K in keyof T & string]: T[K] extends string ? K : `${K}.${keyof T[K] & string}`;
