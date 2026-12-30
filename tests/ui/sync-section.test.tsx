@@ -53,6 +53,7 @@ const JOINING: Outcome = {
   link: 'l',
   rev: 1,
   online: { number: 1, generation: 0, bytes: new Uint8Array() },
+  noBooks: false,
 };
 
 let lib: TestLibrary;
