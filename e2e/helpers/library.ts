@@ -31,6 +31,8 @@ export interface BookSpec {
   deleted?: boolean;
   /** Gives the book a cover (the sample JPEG with that number, default 1) and a blurhash. */
   cover?: 1 | 2 | 3 | 4;
+  /** A cover of the test's own making, instead of a sample one. */
+  picture?: Buffer;
   /** Overrides the cover's blurhash; `null` = a cover without a hash (v3 restore, Phase 2 edit). */
   blurHash?: string | null;
   /** Day the reading of a book in progress began, `YYYY-MM-DD`. */
@@ -65,8 +67,9 @@ function bookJson(b: BookSpec) {
     tags: b.tags && b.tags.length > 0 ? b.tags.join('|||||') : null,
     my_review: null,
     notes: null,
-    blur_hash: b.blurHash !== undefined ? b.blurHash : b.cover ? SAMPLE_BLUR_HASH : null,
-    has_cover: b.cover ? 1 : 0,
+    blur_hash:
+      b.blurHash !== undefined ? b.blurHash : b.cover || b.picture ? SAMPLE_BLUR_HASH : null,
+    has_cover: b.cover || b.picture ? 1 : 0,
     book_type: b.format ?? 'paperback',
     readings: start ? `${start}|${finish}|` : '',
     date_added: '2026-01-01T00:00:00',
@@ -81,7 +84,10 @@ export function backupOf(books: BookSpec[]): Buffer {
     'challenges.backup': strToU8(JSON.stringify({ year: 2026, books: 3, pages: null })),
     'info.txt': strToU8('App version: test\nBackup version: 5'),
   };
-  for (const b of books) if (b.cover) files[`${b.id}.jpg`] = sampleCover(b.cover);
+  for (const b of books) {
+    const picture = b.picture ?? (b.cover ? sampleCover(b.cover) : undefined);
+    if (picture) files[`${b.id}.jpg`] = picture;
+  }
   return Buffer.from(zipSync(files));
 }
 
