@@ -6,11 +6,19 @@ import type { BookFormat } from '../../core/constants/enums/book-format';
 import type { BookStatus } from '../../core/constants/enums/book-status';
 import { dartIntTryParse } from '../../core/helpers/csv/dart-number';
 import { seriesNumberOrNull, type Book } from '../../model/book';
+import {
+  genreKey,
+  listedGenre,
+  MAX_GENRES,
+  sortedGenres,
+  type BookGenre,
+} from '../../model/book-genre';
 import { DartDateTime } from '../../model/dart-date-time';
 import { Reading } from '../../model/reading';
 import type { ReadingTime } from '../../model/reading-time';
 import type { CoverAction, Repository } from '../../resources/repository';
 import type { Clock } from '../actions/book-actions';
+import { defaultGenres } from '../open-library/default-genres';
 import type { CoverTarget, DownloadedCover } from '../open-library/download-cover';
 import type { OpenLibraryDownloader } from '../open-library/downloader';
 import type { DescriptionResult } from '../open-library/fetch-description';
@@ -28,7 +36,17 @@ export interface PendingDownloads {
   work?: string | null;
   /** In place of the work's description; never rejects. */
   describe?: (signal: AbortSignal) => Promise<DescriptionResult>;
+  /**
+   * The genres to start with, there at once. Those of the work take their place when it is asked for
+   * and its subjects name some.
+   */
+  genres?: readonly BookGenre[];
+  /** Who names them; by default Open Library. */
+  genresFrom?: GenreSource;
 }
+
+/** Whose suggestion the genres of a new book are, until the reader changes something. */
+export type GenreSource = 'openlibrary' | 'discover';
 
 /** The cover the form downloads, if it has one to download. */
 function pendingCover(pending: PendingDownloads | undefined): CoverTarget | null {
@@ -85,9 +103,13 @@ export interface EditBookState {
   draft: Book;
   /**
    * The text in fields whose text is not the draft's value: "-" is a year being typed, "007" pages
-   * shown as typed, and a tag is not added yet.
+   * shown as typed, and a tag or a genre is not added yet.
    */
   texts: FormTexts;
+  /** The draft's genres are not the reader's choice but a suggestion of this one's. */
+  genresFrom: GenreSource | null;
+  /** The reader has changed the genres in this form. */
+  genresChosen: boolean;
   /** Revision the draft was loaded at (edit mode); null for new books. */
   baseRev: number | null;
   coverAction: CoverAction;
@@ -150,6 +172,9 @@ export interface EditBookState {
   setFavourite(v: boolean): void;
   addTag(tag: string): void;
   removeTag(tag: string): void;
+  /** Not one that is there already, nor one too many: the field says so (logic/genre-lookup.ts). */
+  addGenre(genre: BookGenre): void;
+  removeGenre(genre: BookGenre): void;
   addReading(): void;
   removeReading(index: number): void;
   setReadingStartDate(index: number, date: DartDateTime | null): void;
@@ -187,6 +212,7 @@ export function validateDraft(book: Book): ValidationError | null {
 const numberText = (n: number | null) => (n === null ? '' : String(n));
 const textsOf = (book: Book): FormTexts => ({
   tag: '',
+  genre: '',
   pages: numberText(book.pages),
   year: numberText(book.publicationYear),
   seriesNumber: numberText(book.seriesNumber),
@@ -194,7 +220,15 @@ const textsOf = (book: Book): FormTexts => ({
 
 type Initial = Pick<
   EditBookState,
-  'mode' | 'draft' | 'texts' | 'baseRev' | 'coverAction' | 'coverBytes' | 'dirty'
+  | 'mode'
+  | 'draft'
+  | 'texts'
+  | 'genresFrom'
+  | 'genresChosen'
+  | 'baseRev'
+  | 'coverAction'
+  | 'coverBytes'
+  | 'dirty'
 >;
 
 function initialState(source: DraftSource): Initial {
@@ -204,17 +238,23 @@ function initialState(source: DraftSource): Initial {
     coverAction,
     coverBytes: coverAction.kind === 'set' ? coverAction.bytes : null,
     dirty: false,
+    genresFrom: null,
+    genresChosen: false,
   });
   switch (source.kind) {
-    case 'new':
+    case 'new': {
+      const { genres = [], genresFrom = 'openlibrary' } = source.pending ?? {};
+      const isSuggested = genres.length > 0;
       return {
         ...start(
-          source.book,
+          isSuggested ? source.book.copyWith({ genres: sortedGenres(genres) }) : source.book,
           source.cover ? { kind: 'set', bytes: source.cover } : { kind: 'keep' },
         ),
+        genresFrom: isSuggested ? genresFrom : null,
         mode: 'new',
         baseRev: null,
       };
+    }
     case 'edit':
       return {
         ...start(source.snapshot.book, { kind: 'keep' }),
@@ -222,12 +262,13 @@ function initialState(source: DraftSource): Initial {
         baseRev: source.snapshot.rev,
       };
     case 'unfinished': {
-      const { book, coverAction, mode, baseRev, texts } = source.form;
+      const { book, coverAction, mode, baseRev, texts, genresChosen } = source.form;
       return {
         ...start(book, coverAction),
         mode: mode === 'edit' ? 'edit' : 'new',
         baseRev,
         texts,
+        genresChosen: genresChosen ?? false,
         dirty: true,
       };
     }
@@ -257,6 +298,9 @@ export function createEditBookDraft(
     let descriptionWanted = !!(pending?.work || pending?.describe);
     // The description arrives later; it fills the field only if the user hasn't touched it.
     let descriptionTouched = false;
+    // So do the genres; a word begun in their field counts as well.
+    let genresTouched = false;
+    let isSaved = false;
     const prepare = deps.prepareDownloaded ?? prepareDownloadedCover;
     /** Ends the running cover job. Waiters are released unless a new job takes over. */
     const supersedeCover = (releaseWaiters = true) => {
@@ -278,6 +322,21 @@ export function createEditBookDraft(
     const edit = (change: (b: Book) => Book) => {
       if (get().saving) return;
       set({ draft: change(get().draft), dirty: true });
+    };
+    const editGenres = (genres: readonly BookGenre[]) => {
+      if (get().saving) return;
+      genresTouched = true;
+      set({ genresFrom: null, genresChosen: true });
+      edit((b) => b.copyWith({ genres: sortedGenres(genres) }));
+    };
+    /** Not a user edit, like the description: the prefill stays clean. */
+    const suggestGenres = async (subjects: readonly string[], isCurrent: () => boolean) => {
+      const genres = await defaultGenres(subjects, initial.draft.pages);
+      if (genres.length === 0 || genresTouched || isSaved || get().saving || !isCurrent()) return;
+      set({
+        draft: get().draft.copyWith({ genres: sortedGenres(genres.map(listedGenre)) }),
+        genresFrom: 'openlibrary',
+      });
     };
     const readings = (f: (rs: Reading[]) => Reading[]) =>
       edit((b) => b.copyWith({ readings: f([...b.readings]) }));
@@ -310,7 +369,13 @@ export function createEditBookDraft(
     return {
       ...initial,
       saving: false,
-      setTexts: (changes) => set({ texts: { ...get().texts, ...changes } }),
+      setTexts: (changes) => {
+        if (changes.genre) {
+          genresTouched = true;
+          set({ genresFrom: null });
+        }
+        set({ texts: { ...get().texts, ...changes } });
+      },
       setTitle: (v) => edit((b) => b.copyWith({ title: v })),
       setSubtitle: (v) => edit((b) => b.copyWith({ subtitle: emptyToNull(v) })),
       setAuthor: (v) => edit((b) => b.copyWith({ author: v })),
@@ -354,6 +419,16 @@ export function createEditBookDraft(
         tags.splice(i, 1);
         edit((b) => b.copyWith({ tags: tags.length > 0 ? tags.join(TAG_SEPARATOR) : null }));
       },
+      addGenre: (genre) => {
+        const { genres } = get().draft;
+        const key = genreKey(genre);
+        if (genres.length >= MAX_GENRES || genres.some((each) => genreKey(each) === key)) return;
+        editGenres([...genres, genre]);
+      },
+      removeGenre: (genre) => {
+        const { genres } = get().draft;
+        if (genres.includes(genre)) editGenres(genres.filter((each) => each !== genre));
+      },
       addReading: () => readings((rs) => [...rs, new Reading()]),
       removeReading: (i) => readings((rs) => rs.filter((_, j) => j !== i)),
       setReadingStartDate: (i, startDate) => atIndex(i, (r) => r.copyWith({ startDate })),
@@ -380,17 +455,20 @@ export function createEditBookDraft(
             });
         }
         const work = pending?.work;
-        const describe =
-          pending?.describe ??
-          (downloader && work
-            ? (signal: AbortSignal) => downloader.fetchDescription(work, signal)
-            : undefined);
-        if (describe && descriptionWanted) {
+        const ownText = pending?.describe;
+        const ask = ownText
+          ? async (signal: AbortSignal) => ({ description: await ownText(signal), subjects: [] })
+          : downloader && work
+            ? (signal: AbortSignal) => downloader.fetchWorkDetails(work, signal)
+            : undefined;
+        if (ask && descriptionWanted) {
           const controller = new AbortController();
           descriptionAbort = controller;
-          void describe(controller.signal).then((r) => {
-            if (mine !== session || stopped) return;
+          const isCurrent = () => mine === session && !stopped;
+          void ask(controller.signal).then(({ description: r, subjects }) => {
+            if (!isCurrent()) return;
             descriptionWanted = false;
+            void suggestGenres(subjects, isCurrent);
             if (descriptionTouched || r.kind !== 'found') return;
             // Not a user edit: the prefill stays clean (decision 8).
             set({ draft: get().draft.copyWith({ description: r.description }) });
@@ -488,6 +566,7 @@ export function createEditBookDraft(
           const draft = withCleanSeries(get().draft);
           if (mode === 'new') {
             const id = await repo.addBook(draft, coverAction, opts.formToken);
+            isSaved = true;
             set({ dirty: false });
             return { kind: 'saved', id };
           }
@@ -502,12 +581,14 @@ export function createEditBookDraft(
         }),
       overwrite: (repo, clock, opts = {}) =>
         finishSave(opts, async () => {
-          const { coverAction } = get();
+          const { coverAction, genresChosen } = get();
           const book = withCleanSeries(get().draft).copyWith({
             dateModified: DartDateTime.now(clock),
           });
           // The revision comes from the same locked write, so it always matches this content.
-          const res = await repo.overwriteBook(book, coverAction, opts.formToken);
+          const res = await repo.overwriteBook(book, coverAction, opts.formToken, {
+            genresChosen,
+          });
           if (res.kind === 'missing') return { kind: 'missing' };
           set({ draft: res.book, baseRev: res.rev, coverAction: { kind: 'keep' }, dirty: false });
           return { kind: 'saved', id: book.id! };

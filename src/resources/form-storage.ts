@@ -19,7 +19,9 @@ export interface FormRecord {
   baseRev: number | null;
   book: BookJSON;
   /** What stands in the fields that the draft does not hold as it was typed. */
-  texts: { tag: string; pages: string; year: string; seriesNumber: string };
+  texts: { tag: string; genre: string; pages: string; year: string; seriesNumber: string };
+  /** The genres of an edited book were changed (`overwriteBook` asks). None before January 2027. */
+  genresChosen?: boolean;
   /** `key` names the bytes of a new cover, which are a record of their own. */
   cover: { kind: 'keep' | 'remove' | 'set'; key: string | null };
 }

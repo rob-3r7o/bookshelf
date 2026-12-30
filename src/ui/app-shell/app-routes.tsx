@@ -7,11 +7,9 @@ import { HomeRoute } from '../welcome-screen/home-route';
 import { AppShell } from './app-shell';
 import { BookScreen } from '../book-screen/book-screen';
 import { SearchPage } from '../search-page/search-page';
-import { SimilarBooksScreen } from '../similiar-books-screen/similiar-books-screen';
-import { TrashScreen } from '../trash-screen/trash-screen';
 import { LoadingText } from './loading-text';
 import { ScreenError } from './screen-error';
-import { openLibrarySearchPath } from './routes';
+import { openLibrarySearchPath, type SimilarKind } from './routes';
 import { loadScreen } from './screen-load-error';
 import { NotFoundScreen } from './route-placeholders';
 
@@ -41,6 +39,20 @@ const discoverPage = (path: string, page: keyof Awaited<ReturnType<typeof loadDi
   path: `discover${path}`,
   hydrateFallbackElement: <LoadingText text="bookshelf_loading" />,
   lazy: async () => ({ Component: (await loadScreen(loadDiscover))[page] }),
+});
+
+/** The trash is opened rarely. */
+const loadTrash = () => import('../trash-screen/trash-screen');
+
+/** The books of a tag, an author …; it knows the names of the genres, which the first script does not. */
+const loadSimilarBooks = () => import('../similiar-books-screen/similiar-books-screen');
+const similarBooks = (kind: SimilarKind): RouteObject => ({
+  path: `similar/${kind}/:value`,
+  hydrateFallbackElement: <LoadingText text="bookshelf_loading_books" />,
+  lazy: async () => {
+    const { SimilarBooksScreen } = await loadScreen(loadSimilarBooks);
+    return { element: <SimilarBooksScreen kind={kind} /> };
+  },
 });
 
 const loadAccountPages = () => import('../settings-screen/account-pages');
@@ -101,11 +113,16 @@ export const appRoutes: RouteObject[] = [
           discoverPage('/book/:key', 'DiscoverBookScreen'),
           discoverPage('/hidden', 'HiddenBooksScreen'),
           discoverPage('/about', 'AboutDiscoverScreen'),
-          { path: 'trash', element: <TrashScreen /> },
-          { path: 'similar/tag/:value', element: <SimilarBooksScreen kind="tag" /> },
-          { path: 'similar/author/:value', element: <SimilarBooksScreen kind="author" /> },
-          { path: 'similar/publisher/:value', element: <SimilarBooksScreen kind="publisher" /> },
-          { path: 'similar/series/:value', element: <SimilarBooksScreen kind="series" /> },
+          {
+            path: 'trash',
+            hydrateFallbackElement: <LoadingText text="bookshelf_loading_books" />,
+            lazy: async () => ({ Component: (await loadScreen(loadTrash)).TrashScreen }),
+          },
+          similarBooks('tag'),
+          similarBooks('author'),
+          similarBooks('publisher'),
+          similarBooks('series'),
+          similarBooks('genre'),
           {
             path: 'series',
             hydrateFallbackElement: <LoadingText text="bookshelf_loading_books" />,
@@ -199,13 +216,22 @@ export const appRoutes: RouteObject[] = [
 ];
 
 /**
- * Fetches the statistics, Settings and the screens for adding a book as soon as the app is on screen: opening
- * them is then immediate, and works when the connection goes away. A failure is not final, the route tries
- * again. Discover is not among them: it needs its data when opened (and the service worker keeps its code),
- * so those who never open it do not pay for reading the code at every start.
+ * Fetches the statistics, Settings, similar books, the trash and the screens for adding a book as soon
+ * as the app is on screen: opening them is then immediate, and works when the connection goes away. A
+ * failure is not final, the route tries again. Discover is not among them: it needs its data when opened
+ * (and the service worker keeps its code), so those who never open it do not pay for reading the code at
+ * every start.
  */
 export function preloadScreens() {
-  for (const load of [loadBookForm, loadStatistics, loadSettings, loadOlSearch, loadOlEditions])
+  for (const load of [
+    loadBookForm,
+    loadStatistics,
+    loadSettings,
+    loadSimilarBooks,
+    loadTrash,
+    loadOlSearch,
+    loadOlEditions,
+  ])
     load().catch(() => undefined);
 }
 

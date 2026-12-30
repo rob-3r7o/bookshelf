@@ -44,6 +44,9 @@ const isGenre = (value: unknown): value is BookGenre =>
   (/^g:[a-z]{1,30}$/.test(value) ||
     (value.startsWith('c:') && typedGenre(value.slice(2)) === value));
 
+/** A genre in an address, where anything can stand. */
+export const storedGenre = (value: string): BookGenre | null => (isGenre(value) ? value : null);
+
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
 /**

@@ -10,7 +10,8 @@
 // Bookshelf additions (Dart does not parse them; plans/phase-3.md decision 4): `title` and
 // `first_publish_date`, used as the fallback context of the editions screen when it is opened
 // without the search card's parameters. Both are optional strings (a wrong type throws).
-import { asObject, optStr, type JsonObject } from './ol-json';
+// `subjects`, for the genres a new book starts with (plans/genres.md): damaged ones are left out.
+import { asObject, optStr, stringsIn, type JsonObject } from './ol-json';
 
 /** Dart `openLibraryWorkResultFromJson`. Throws SyntaxError on invalid JSON. */
 export function openLibraryWorkResultFromJson(text: string): OLWorkResult {
@@ -28,12 +29,15 @@ export class OLWorkResult {
   readonly title: string | null;
   /** Bookshelf addition: `first_publish_date`, free text such as "January 1938". */
   readonly firstPublishDate: string | null;
+  /** Bookshelf addition: `subjects`; empty when there are none. */
+  readonly subjects: readonly string[];
 
   constructor(init: Partial<OLWorkResult> = {}) {
     this.description = init.description ?? null;
     this.authorKeys = init.authorKeys ?? null;
     this.title = init.title ?? null;
     this.firstPublishDate = init.firstPublishDate ?? null;
+    this.subjects = init.subjects ?? [];
   }
 
   static fromJSON(value: unknown): OLWorkResult {
@@ -44,6 +48,7 @@ export class OLWorkResult {
       authorKeys: parseAuthorKeys(json.authors),
       title: optStr(json, 'title', ctx),
       firstPublishDate: optStr(json, 'first_publish_date', ctx),
+      subjects: stringsIn(json.subjects),
     });
   }
 }

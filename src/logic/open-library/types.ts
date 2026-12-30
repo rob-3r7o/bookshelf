@@ -2,6 +2,7 @@
 import type { BookFormat } from '../../core/constants/enums/book-format';
 import type { BookStatus } from '../../core/constants/enums/book-status';
 import type { Book } from '../../model/book';
+import type { Genre } from '../../model/discover/genres';
 import {
   OpenLibraryService,
   type ServiceFailure,
@@ -24,6 +25,8 @@ export interface OlPrefill {
   coverId: number | null;
   /** Work id `OL…W` (description download); null when unknown. */
   work: string | null;
+  /** What is known of its genres before the work is asked for. */
+  genres?: readonly Genre[];
 }
 
 /** Common inputs of the network functions. Everything is abortable through `signal`. */

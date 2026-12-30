@@ -3,6 +3,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { BookStatus } from '../../src/core/constants/enums/book-status';
 import { DisplayType } from '../../src/core/constants/enums/display-type';
 import type { BookInit } from '../../src/model/book';
 import { Repository } from '../../src/resources/repository';
@@ -14,6 +15,7 @@ import {
 import { ShortcutsProvider } from '../../src/ui/app-shell/shortcuts-provider';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { appRoutes } from '../../src/ui/app-shell/app-routes';
+import { paths } from '../../src/ui/app-shell/routes';
 import { SEARCH_DEBOUNCE_MS } from '../../src/ui/search-page/search-page';
 import { searchBooks } from '../../src/ui/search-page/search-books';
 import { memoryLibrary } from '../helpers/library';
@@ -533,5 +535,40 @@ describe('similar books', () => {
     await setup([{ title: 'Odd', tags: value }], `/similar/tag/${encodeURIComponent(value)}`);
     await waitFor(() => expect(cardTitles()).toEqual(['Odd']));
     expect(screen.getByTestId('route-param').textContent).toBe(value);
+  });
+});
+
+describe('the books of a genre', () => {
+  const books: Partial<BookInit>[] = [
+    {
+      title: 'Late',
+      publicationYear: 2020,
+      genres: ['c:Space opera'],
+      status: BookStatus.forLater,
+    },
+    { title: 'Undated', genres: ['c:space-opera', 'g:scifi'] },
+    {
+      title: 'Early',
+      publicationYear: 1950,
+      genres: ['c:SPACE OPERA'],
+      status: BookStatus.unfinished,
+    },
+    { title: 'In the trash', genres: ['c:Space opera'], deleted: true },
+    { title: 'Other', genres: ['g:fantasy'] },
+  ];
+
+  it('are those of any status and spelling, the oldest first, under its name', async () => {
+    const { unmount } = await setup(books, paths.similar('genre', 'c:Space opera'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Undated', 'Early', 'Late']));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Genre: Space opera');
+    unmount();
+    await setup(books, paths.similar('genre', 'g:scifi'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Undated']));
+    expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Genre: Science fiction');
+  });
+
+  it('are none for an address that names no genre', async () => {
+    await setup(books, '/similar/genre/fantasy');
+    expect(await screen.findByTestId('similar-empty')).toBeTruthy();
   });
 });
