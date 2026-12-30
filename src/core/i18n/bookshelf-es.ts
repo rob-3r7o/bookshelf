@@ -1011,6 +1011,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_genres_bulk_add: 'Añadir géneros',
   bookshelf_genres_bulk_remove: 'Quitar géneros',
   bookshelf_genres_damaged: 'Libros con un género ilegible: {}',
+  bookshelf_genres_search: 'Buscar géneros',
   bookshelf_genres_most_read: 'Géneros más leídos',
   bookshelf_version_favourite: 'Favorito',
   bookshelf_version_cover: 'Portada',

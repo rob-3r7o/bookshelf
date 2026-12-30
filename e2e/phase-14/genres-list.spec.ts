@@ -138,6 +138,16 @@ for (const display of ['List', 'Grid'] as const)
     await expect.poll(place).toBe(last);
     await expect(link).toBeInViewport();
 
+    // The book is deleted on its page: the list is where it was, on what is there now.
+    await page.keyboard.press('Enter');
+    await expect(page).toHaveURL(/\/book\/\d+$/);
+    await page.getByTestId('book-menu-button').click();
+    await page.getByRole('menuitem', { name: 'Delete book', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Yes' }).click();
+    await expect(page).toHaveURL(/\/$|list=/);
+    await expect.poll(place).toMatch(/^\["c:zines",\d+\]$/);
+    expect(await place()).not.toBe(last);
+
     await page.keyboard.press('Home');
     await expect(headings(page).first()).toBeFocused();
     await page.keyboard.press('Enter');

@@ -1027,6 +1027,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_genres_bulk_add: 'Ajouter des genres',
   bookshelf_genres_bulk_remove: 'Retirer des genres',
   bookshelf_genres_damaged: 'Livres dont un genre est illisible\u00a0: {}',
+  bookshelf_genres_search: 'Rechercher un genre',
   bookshelf_genres_most_read: 'Genres les plus lus',
   bookshelf_version_favourite: 'Favori',
   bookshelf_version_cover: 'Couverture',

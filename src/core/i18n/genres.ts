@@ -41,6 +41,7 @@ export const genreTexts = {
   bookshelf_genres_bulk_add: 'Add genres',
   bookshelf_genres_bulk_remove: 'Remove genres',
   bookshelf_genres_damaged: 'Books with a genre that could not be read: {}',
+  bookshelf_genres_search: 'Search genres',
   bookshelf_genres_most_read: 'Most read genres',
 } as const;
 

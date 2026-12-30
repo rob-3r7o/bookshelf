@@ -274,6 +274,42 @@ describe('sort/filter sheet', () => {
       expect(stores.sort[BookStatus.read].getState().state.genres).toEqual([]);
     });
 
+    it('say so when chosen books are in a closed section', async () => {
+      const { stores } = await withGenres();
+      act(() => stores.sort[BookStatus.read].getState().changeGroupByGenre(true));
+      act(() => stores.selected.getState().selectAll([1, 2, 3]));
+      expect(screen.getByTestId('selection-count').textContent).toBe('3 selected');
+      // Beta is only there; Alpha is under Epic too.
+      fireEvent.click(screen.getByRole('button', { name: /^Fantasy/ }));
+      expect(screen.getByTestId('selection-count').parentElement!.textContent).toContain('1');
+      fireEvent.click(screen.getByTestId('bulk-delete'));
+      expect(await screen.findByTestId('bulk-hidden-note')).toBeTruthy();
+      cleanup();
+      // It is remembered while the app is open: open again for the next test.
+      await withGenres().then(({ stores: again }) =>
+        act(() => again.sort[BookStatus.read].getState().changeGroupByGenre(true)),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Fantasy/ }));
+    });
+
+    it('can be looked for when there are many', async () => {
+      const { stores } = await withGenres();
+      const many = Array.from({ length: 20 }, (_, i) => `c:Kind ${i}` as BookGenre);
+      act(() =>
+        stores.library.setState((s) => ({
+          books: [...s.books, makeBook(9, { genres: many })],
+        })),
+      );
+      const dialog = await openSheet();
+      const chips = within(dialog).getByTestId('genre-chips');
+      fireEvent.click(within(chips).getByRole('button', { name: 'Epic' }));
+      fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Search genres' }), {
+        target: { value: 'fánt' },
+      });
+      // What is chosen stays.
+      expect(chipNames(chips)).toEqual(['Epic', 'Fantasy']);
+    });
+
     it('group the list: a book under each of its genres, those without one last', async () => {
       const { stores } = await withGenres();
       const dialog = await openSheet();

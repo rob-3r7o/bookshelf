@@ -16,7 +16,6 @@ import {
   TextField,
   Tooltip,
 } from '@mui/material';
-import { lazy, Suspense, type ComponentType } from 'react';
 import { BookFormat } from '../../../core/constants/enums/book-format';
 import { BookStatus } from '../../../core/constants/enums/book-status';
 import { SortType } from '../../../core/constants/enums/sort-type';
@@ -33,6 +32,7 @@ import type { ListKind } from '../../../logic/sort/sort-state';
 import { useAppStores, useLibrary, useSort } from '../../app-shell/app-stores';
 import { ResponsiveSheet } from '../../app-shell/responsive-sheet';
 import { ChipStrip } from './chip-strip';
+import { GenreControls } from './genre-controls';
 
 const SORT_LABELS: Record<SortType, StringKey> = {
   [SortType.byTitle]: 'title',
@@ -58,13 +58,6 @@ const ALL_FORMATS = 'all';
 
 /** Shows the tags and years as they are. */
 const named = ({ chips }: ChipStripData) => chips.map((chip) => ({ ...chip, label: chip.value }));
-
-const GenreControls = lazy<ComponentType<{ listKind: ListKind }>>(() =>
-  import('./genre-controls').catch((error: unknown) => {
-    console.error('The genres could not be loaded', error);
-    return { default: () => null };
-  }),
-);
 
 export function SortFilterSheet({
   open,
@@ -190,11 +183,7 @@ export function SortFilterSheet({
           />
         ) : null}
 
-        {showGenres ? (
-          <Suspense fallback={null}>
-            <GenreControls listKind={listKind} />
-          </Suspense>
-        ) : null}
+        {showGenres ? <GenreControls listKind={listKind} /> : null}
 
         {showTags ? (
           <>

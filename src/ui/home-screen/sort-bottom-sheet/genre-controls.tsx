@@ -1,7 +1,8 @@
-// "Group by genre" and the genres to filter by, in the sort and filter sheet. Loaded with it when
-// some book has a genre, as the first script has no room for their names. No Dart counterpart.
-import { Box, FormControlLabel, FormHelperText, Switch } from '@mui/material';
-import { useId, useMemo } from 'react';
+// "Group by genre" and the genres to filter by, in the sort and filter sheet, once some book has a
+// genre. No Dart counterpart.
+import { Box, FormControlLabel, FormHelperText, Switch, TextField } from '@mui/material';
+import { useId, useMemo, useState } from 'react';
+import { normalizeForSearch } from '../../../core/helpers/helpers';
 import { tg } from '../../../core/i18n/genres';
 import { genresOfBooks } from '../../../logic/genres';
 import { NO_GENRE, type ListKind } from '../../../logic/sort/sort-state';
@@ -11,13 +12,17 @@ import { genreName, sortedByName } from '../../common/genre-name';
 import { useLanguage } from '../../language-context';
 import { ChipStrip } from './chip-strip';
 
-export default function GenreControls({ listKind }: { listKind: ListKind }) {
+/** From so many genres on, their names can be searched. */
+const MANY = 15;
+
+export function GenreControls({ listKind }: { listKind: ListKind }) {
   const { sort } = useAppStores();
   const { genres: chosen, groupByGenre } = useSort(listKind, (s) => s.state);
   const books = useLibrary((s) => s.books);
   const language = useLanguage((s) => s.active);
   const actions = sort[listKind].getState();
   const hint = useId();
+  const [query, setQuery] = useState('');
 
   const inLibrary = useMemo(() => genresOfBooks(books), [books]);
   const chips = useMemo(() => {
@@ -36,6 +41,12 @@ export default function GenreControls({ listKind }: { listKind: ListKind }) {
       { value: NO_GENRE, label: tg('bookshelf_genres_none'), selected: keys.has(NO_GENRE) },
     ];
   }, [inLibrary, chosen, language]);
+
+  // What is chosen stays, so that it can be taken back.
+  const wanted = normalizeForSearch(chips.length > MANY ? query : '');
+  const shown = chips.filter(
+    ({ label, selected }) => selected || normalizeForSearch(label).includes(wanted),
+  );
 
   return (
     <>
@@ -56,7 +67,20 @@ export default function GenreControls({ listKind }: { listKind: ListKind }) {
       </Box>
       <ChipStrip
         label={tg('bookshelf_discover_genres')}
-        chips={chips}
+        chips={shown}
+        search={
+          chips.length > MANY ? (
+            <TextField
+              size="small"
+              fullWidth
+              type="search"
+              label={tg('bookshelf_genres_search')}
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              sx={{ mb: 1 }}
+            />
+          ) : null
+        }
         testId="genre-chips"
         onToggle={(value, selected) => {
           const key = value && genreKey(value as BookGenre);

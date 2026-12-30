@@ -76,7 +76,7 @@ const ROW_GAP = 8;
 const FALLBACK_WIDTH = 1024;
 // Sticky app bar (64) and tab strip (48) must not cover a card scrolled into view by focus.
 const SCROLL_MARGIN_TOP = 120;
-const lastFocused = new Map<string, string>();
+const lastFocused = new Map<string, { place: string; index: number }>();
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -143,6 +143,14 @@ export function BookCollection({
   );
   const { places, starts, indexOf } = rows;
   const rowCount = starts.length - 1;
+  // Coming back with the browser's Back button: land on the card that was focused, or on what is in
+  // its place when it has gone, for example because the book was deleted on its page.
+  const [focused, setFocused] = useState<string | null>(() => {
+    const last = focusKey === undefined ? undefined : lastFocused.get(focusKey);
+    if (navigationType !== NavigationType.Pop || last === undefined) return null;
+    if (indexOf.has(last.place)) return last.place;
+    return places[Math.min(last.index, places.length - 1)]?.key ?? null;
+  });
   const isHeading = (row: number) => places[starts[row]!]?.book === null;
 
   // The list's distance from the top of the page, for the page-scroll virtualizer.
@@ -155,19 +163,17 @@ export function BookCollection({
   }, [width, books.length, type, above]);
 
   const rowHeight = isGrid ? gridRowHeight(width, columns, display) : 0;
-  // The row of the focused card, kept up to date after each render (see `focusedId` below). The
-  // virtualizer always renders that row, so scrolling it out of view does not unmount the focused
-  // card and drop keyboard focus to the document.
-  const focusedRow = useRef<number | null>(null);
+  // The virtualizer always renders the row of the focused card, so scrolling it out of view does not
+  // unmount the card and drop keyboard focus to the document.
+  const focusedRow = places[indexOf.get(focused ?? '') ?? -1]?.row;
   const virtualizer = useWindowVirtualizer({
     count: rowCount,
     scrollMargin,
     overscan: 4,
     rangeExtractor: (range) => {
       const drawn = defaultRangeExtractor(range);
-      const keep = focusedRow.current;
-      if (keep === null || keep >= rowCount || drawn.includes(keep)) return drawn;
-      return [...drawn, keep].sort((a, b) => a - b);
+      if (focusedRow === undefined || drawn.includes(focusedRow)) return drawn;
+      return [...drawn, focusedRow].sort((a, b) => a - b);
     },
     estimateSize: (row) =>
       isHeading(row)
@@ -206,29 +212,29 @@ export function BookCollection({
   );
 
   // ---- focus, tracked by place ----------------------------------------------------------
-  // Coming back with the browser's Back button: land on the card that was focused.
-  const [focused, setFocused] = useState<string | null>(() => {
-    const place = focusKey === undefined ? undefined : lastFocused.get(focusKey);
-    return navigationType === NavigationType.Pop && place !== undefined && indexOf.has(place)
-      ? place
-      : null;
-  });
   const pendingFocus = useRef<string | null>(focused);
-  useEffect(() => {
+  // The card that had the focus is not in the page any more: its section was closed, whose heading
+  // gets it; its book has left the list, and the next one gets it; or, with another number of
+  // columns, it is in another row, which is drawn anew.
+  const hadFocus = useRef(false);
+  const before = useRef<{ index: number; section: string | undefined } | null>(null);
+  useLayoutEffect(() => {
     const index = focused === null ? undefined : indexOf.get(focused);
-    focusedRow.current = index === undefined ? null : places[index]!.row;
-  }, [focused, indexOf, places]);
-  // What had the focus has left the list, for example a deleted book: the next one gets it.
-  const focusedIndex = useRef<number | null>(null);
-  useEffect(() => {
-    const index = focused === null ? undefined : indexOf.get(focused);
-    if (index === undefined && focusedIndex.current !== null) {
-      const next = places[Math.min(focusedIndex.current, places.length - 1)];
-      if (document.activeElement === document.body)
-        elementOf(next?.key)?.focus({ preventScroll: true });
+    // What has gone may have lost the focus to a dialog, which has gone too.
+    const lost = hadFocus.current || index === undefined;
+    if (lost && document.activeElement === document.body && before.current) {
+      const { index: old, section } = before.current;
+      const next =
+        index !== undefined
+          ? places[index]
+          : section !== undefined && closed.has(section)
+            ? places[indexOf.get(JSON.stringify([section])) ?? old]
+            : places[Math.min(old, places.length - 1)];
+      hadFocus.current = false;
+      elementOf(next?.key)?.focus({ preventScroll: true });
     }
-    focusedIndex.current = index ?? null;
-  }, [focused, indexOf, places, elementOf]);
+    before.current = index === undefined ? null : { index, section: places[index]!.section?.key };
+  }, [focused, indexOf, places, closed, elementOf]);
   const tabStop =
     focused !== null && isDrawn(focused)
       ? focused
@@ -262,7 +268,6 @@ export function BookCollection({
       if (!element) {
         // Draw its row now (see `rangeExtractor`), so that the next key press, for example Enter
         // right after End, already acts on this card.
-        focusedRow.current = row;
         flushSync(() => setFocused(key));
         elementOf(key)?.focus({ preventScroll: true });
         // And again when the list has moved: a mouse wheel still turning can carry it further.
@@ -279,6 +284,10 @@ export function BookCollection({
 
   // ---- selection ---------------------------------------------------------------------------
   const anchor = useRef<string | null>(null);
+  // The next selection is another one.
+  useEffect(() => {
+    if (!selecting) anchor.current = null;
+  }, [selecting]);
   const toggle = useCallback(
     (id: number, place: string, range: boolean) => {
       const store = selectedStore.getState();
@@ -363,10 +372,12 @@ export function BookCollection({
 
   const onFocusCard = useCallback(
     (place: string) => {
+      hadFocus.current = true;
       setFocused(place);
-      if (focusKey !== undefined) lastFocused.set(focusKey, place);
+      if (focusKey !== undefined)
+        lastFocused.set(focusKey, { place, index: indexOf.get(place) ?? 0 });
     },
-    [focusKey],
+    [focusKey, indexOf],
   );
   const onToggle = useCallback(
     (book: Book, place: string, range: boolean) => toggle(book.id!, place, range),
@@ -376,7 +387,13 @@ export function BookCollection({
   const handlers = { onLinkClick, onLinkKeyDown, onToggle, onFocusCard };
 
   return (
-    <Box ref={containerRef} data-testid="book-collection" data-selecting={selectionActive}>
+    <Box
+      ref={containerRef}
+      data-testid="book-collection"
+      data-selecting={selectionActive}
+      // Not said when what has the focus is taken out of the page.
+      onBlur={() => (hadFocus.current = false)}
+    >
       {totalCount !== undefined ? (
         <NumberOfBooks filtered={books.length} total={totalCount} />
       ) : null}

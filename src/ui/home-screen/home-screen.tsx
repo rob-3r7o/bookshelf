@@ -74,7 +74,7 @@ export function HomeScreen() {
     [listBooks, sortState, active],
   );
 
-  const { sections, closed, onToggleSection } = useGenreSections(active, books, sortState);
+  const { sections, closed, visible, onToggleSection } = useGenreSections(active, books, sortState);
 
   // A `?list=` on load wins over the stored tab: bring the stored tab in line with it.
   useEffect(() => {
@@ -123,11 +123,12 @@ export function HomeScreen() {
   const selecting = useSelectedBooks(isSelecting);
   const anySelected = selectedIds.size > 0;
   const hidden = useMemo(() => {
-    const visible = new Set(books.map((b) => b.id!));
+    // Those in closed sections are not on the screen either.
+    const shown = new Set(visible.map((b) => b.id!));
     let n = 0;
-    for (const id of selectedIds) if (!visible.has(id)) n++;
+    for (const id of selectedIds) if (!shown.has(id)) n++;
     return n;
-  }, [books, selectedIds]);
+  }, [visible, selectedIds]);
   const clearSelection = () => selectedStore.getState().clear();
   const { openAction, dialogs } = useBulkEdit({
     selecting: anySelected,
@@ -217,7 +218,7 @@ export function HomeScreen() {
         aria-labelledby={`list-tab-${listSlug(active)}`}
         sx={{ pt: 1.5, pb: 12 }}
       >
-        {banner.listReady && sections !== null ? (
+        {banner.listReady ? (
           <BookCollection
             key={active}
             books={books}

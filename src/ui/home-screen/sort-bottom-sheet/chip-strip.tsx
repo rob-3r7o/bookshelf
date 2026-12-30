@@ -1,7 +1,7 @@
 // Part of the port of lib/ui/home_screen/widgets/sort_bottom_sheet.dart: a row of chips to choose
 // from (lib/ui/books_screen/widgets/tag_filter_chip.dart and year_filter_chip.dart).
 import { Box, Chip, Typography } from '@mui/material';
-import { useId } from 'react';
+import { useId, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 
 export interface StripChip {
@@ -15,6 +15,7 @@ export function ChipStrip({
   chips,
   onToggle,
   all,
+  search,
   testId,
 }: {
   label: string;
@@ -22,6 +23,8 @@ export function ChipStrip({
   onToggle: (value: string, selected: boolean) => void;
   /** The chip that chooses all of them, or none. */
   all?: { selected: boolean; onToggle: () => void };
+  /** A field to look for chips. */
+  search?: ReactNode;
   testId: string;
 }) {
   const id = useId();
@@ -30,6 +33,7 @@ export function ChipStrip({
       <Typography id={id} component="h3" sx={{ fontSize: '0.875rem', fontWeight: 'bold', mb: 1 }}>
         {label}
       </Typography>
+      {search}
       <Box role="group" aria-labelledby={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
         {all ? (
           <Chip

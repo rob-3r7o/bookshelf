@@ -216,7 +216,12 @@ function BookCardImpl(props: BookCardProps) {
       size="small"
       checked={selected}
       tabIndex={-1}
-      slotProps={{ input: { 'aria-label': t('bookshelf_select_book', [book.title]) } }}
+      slotProps={{
+        input: {
+          'aria-label': t('bookshelf_select_book', [book.title]),
+          'aria-description': props.section,
+        },
+      }}
       onClick={(e) => {
         e.stopPropagation();
         props.onToggle(book, place, e.shiftKey);

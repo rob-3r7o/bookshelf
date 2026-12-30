@@ -1,5 +1,6 @@
 // P2-6: cards per display / sort / rating type, selection, keyboard and virtualization.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DisplayType } from '../../src/core/constants/enums/display-type';
@@ -61,6 +62,25 @@ function renderCollection(
     </ShortcutsProvider>,
   );
   return { stores, router };
+}
+
+/** With other props later on. */
+function renderChanging(first: BookCollectionProps) {
+  let change: (next: BookCollectionProps) => void = () => undefined;
+  function Changing() {
+    const [props, setProps] = useState(first);
+    change = setProps;
+    return <BookCollection {...props} />;
+  }
+  const router = createMemoryRouter([{ path: '*', element: <Changing /> }]);
+  render(
+    <ShortcutsProvider isMac={false}>
+      <AppStoresContext.Provider value={stubStores()}>
+        <RouterProvider router={router} />
+      </AppStoresContext.Provider>
+    </ShortcutsProvider>,
+  );
+  return { rerender: (next: BookCollectionProps) => act(() => change(next)) };
 }
 
 const cards = () => screen.getAllByTestId('book-card');
@@ -623,5 +643,58 @@ describe('sections', () => {
     expect(document.activeElement).toBe(heading('Fantasy'));
     // The button's own keys are left to the browser.
     expect(fireEvent.keyDown(document.activeElement!, { key: ' ' })).toBe(true);
+  });
+
+  it('a section that is closed around the focus gives it to its heading', () => {
+    const { rerender } = renderChanging(all);
+    act(() => screen.getAllByRole('link', { name: 'Title 2' })[0]!.focus());
+    rerender({ ...all, closed: new Set(['g:fantasy']) });
+    expect(document.activeElement).toBe(heading('Fantasy'));
+  });
+
+  it('a card that is gone gives the focus to the next one', () => {
+    const { rerender } = renderChanging(all);
+    act(() => screen.getAllByRole('link', { name: 'Title 2' })[0]!.focus());
+    rerender({
+      ...all,
+      books: [one, three],
+      sections: [
+        { ...sections[0]!, books: [one] },
+        { ...sections[1]!, books: [three] },
+      ],
+    });
+    expect(document.activeElement).toBe(heading('Horror'));
+  });
+
+  it('the checkboxes of a book say in which section they are', () => {
+    const { stores } = renderCollection(all);
+    act(() => stores.selected.getState().start());
+    expect(
+      screen
+        .getAllByRole('checkbox', { name: 'Select Title 2' })
+        .map((box) => box.getAttribute('aria-description')),
+    ).toEqual(['Fantasy', 'Horror']);
+  });
+});
+
+describe('focus and ranges when the collection changes', () => {
+  it('stays on the card when the number of columns changes', () => {
+    const books = makeBooks(12);
+    const stores = stubStores();
+    stores.display.getState().setDisplayType(DisplayType.grid);
+    setViewportWidth(390);
+    act(() => stores.display.getState().setGridSize(4));
+    renderCollection({ books }, undefined, stores);
+    act(() => link('Title 7').focus());
+    act(() => stores.display.getState().setGridSize(3));
+    expect(document.activeElement).toBe(link('Title 7'));
+  });
+
+  it('a range does not begin where an earlier selection did', () => {
+    const { stores } = renderCollection({ books: makeBooks(6), selectable: true });
+    fireEvent.click(link('Title 2'), { ctrlKey: true });
+    act(() => stores.selected.getState().clear());
+    fireEvent.click(link('Title 6'), { shiftKey: true });
+    expect(selectedIds(stores)).toEqual([6]);
   });
 });
