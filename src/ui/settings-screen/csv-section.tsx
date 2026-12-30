@@ -8,6 +8,7 @@ import UploadFileIcon from '@mui/icons-material/UploadFile';
 import { Box, Stack } from '@mui/material';
 import { useEffect, useRef, useState, type ChangeEvent, type MouseEvent } from 'react';
 import { useNavigate } from 'react-router';
+import { useGoToSection } from '../app-shell/use-section-link';
 import {
   CsvImportError,
   MAX_CSV_BYTES,
@@ -58,6 +59,7 @@ export function CsvSection({
   const file = useLibraryJobs((s) => s.file);
   const revision = useBackupReminder((s) => s.revision);
   const navigate = useNavigate();
+  const goToSection = useGoToSection();
 
   const [pending, setPending] = useState<PendingImport | null>(null);
   const [open, setOpen] = useState(false);
@@ -295,7 +297,7 @@ export function CsvSection({
               }}
               onNoCovers={() => {
                 jobs.getState().dismissReport();
-                void navigate(paths.home);
+                goToSection(paths.home);
               }}
               // There from the start, so that nothing moves under the finger when the library is read.
               onUndo={reported ? askUndo : null}

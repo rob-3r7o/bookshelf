@@ -9,7 +9,8 @@ import RestoreIcon from '@mui/icons-material/Restore';
 import SaveIcon from '@mui/icons-material/Save';
 import { Box, Button, ListItem, ListItemText, Stack, Switch, Typography } from '@mui/material';
 import { useEffect, useId, useRef, useState, type ChangeEvent } from 'react';
-import { useLocation, useNavigate } from 'react-router';
+import { useLocation } from 'react-router';
+import { useGoToSection } from '../app-shell/use-section-link';
 import { t, type StringKey } from '../../core/i18n/en';
 import { tf } from '../../core/i18n/save-file';
 import { formatDateTime } from '../../core/i18n/dates';
@@ -109,7 +110,7 @@ export function SettingsBackupScreen() {
   const revision = useBackupReminder((s) => s.revision);
   const reminderOn = useBackupReminder((s) => s.enabled);
   const storage = useStorageStatus();
-  const navigate = useNavigate();
+  const goToSection = useGoToSection();
   const { notify } = useSnackbar();
 
   const [copy, setCopy] = useState<SafetyCopyFile | null>(null);
@@ -155,9 +156,9 @@ export function SettingsBackupScreen() {
         if (previous.job?.kind !== 'restore' || state.job) return;
         if (state.report?.status !== 'done') return;
         notify(t('restore_successfull'));
-        void navigate(paths.home);
+        goToSection(paths.home);
       }),
-    [jobs, navigate, notify],
+    [jobs, goToSection, notify],
   );
 
   // Read again after every job: a restore makes a new copy.

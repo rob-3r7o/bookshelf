@@ -274,7 +274,8 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                 label={t('bookshelf_stats_select_year')}
                 onChange={(event) => {
                   setEditing(null);
-                  void navigate(statisticsPath(event.target.value, compare));
+                  // Here and below, the same page: Back does not step through every choice.
+                  void navigate(statisticsPath(event.target.value, compare), { replace: true });
                 }}
               >
                 {years.map((option) => (
@@ -299,7 +300,6 @@ export function StatisticsScreen({ clock }: { clock?: () => Date }) {
                   label={t('bookshelf_compare_with')}
                   onChange={(event) => {
                     const other = event.target.value;
-                    // The same page: Back does not step through every choice.
                     void navigate(statisticsPath(selected, other === '' ? null : other), {
                       replace: true,
                     });
