@@ -51,13 +51,40 @@ describe('the chart of the world', () => {
       country('gb', [[4, 'The Sea', 'Ann Bell', 77]]),
       country('fr', [[5, 'The Sea', 'Another Writer']]),
     ]);
-    // "The Sea" of the United States came before anything said that it is the same work.
     expect(world.books.map(({ title, store }) => [title, store])).toContainEqual([
       'Das Meer',
       'de',
     ]);
-    expect(world.books.filter(({ work }) => work === 77)).toHaveLength(1);
+    expect(world.books.map(({ work }) => work).sort()).toEqual([77, undefined, undefined]);
     expect(world.books.some(({ author }) => author === 'Another Writer')).toBe(true);
+  });
+
+  it('knows the work of a book from any of its editions, whatever comes first', () => {
+    const world = buildWorld(TODAY, [
+      country('us', [[1, 'The Sea', 'Ann Bell']]),
+      country('it', [
+        [8, 'Un altro', 'Eva Fini'],
+        [2, 'Il mare', 'Ann Bell', 77],
+      ]),
+      country('gb', [
+        [9, 'Another', 'Cy Dunn'],
+        [3, 'The Sea', 'Ann Bell', 77],
+      ]),
+    ]);
+    expect(world.books).toHaveLength(3);
+    expect(world.books[0]).toMatchObject({ title: 'The Sea', work: 77, store: 'us' });
+  });
+
+  it('gives what comes after two editions of a book the points of its own place', () => {
+    const sea: Spec[] = [
+      [1, 'Il mare', 'Ann Bell', 77],
+      [2, 'The Sea', 'Ann Bell', 77],
+    ];
+    const third: Spec = [3, 'Third', 'Bo Carr'];
+    const second: Spec = [4, 'Second', 'Cy Dunn'];
+    expect(
+      titles([country('it', [...sea, third]), country('de', [[5, 'Wald', 'Eva Fini'], second])]),
+    ).toEqual(['Il mare', 'Wald', 'Second', 'Third']);
   });
 
   it('counts a book once in a country that lists it twice', () => {

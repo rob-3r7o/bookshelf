@@ -34,7 +34,6 @@ const ranking = <T>(score: ReadonlyMap<T, number>, most: number): T[] =>
     .map(([book]) => book);
 
 export function buildWorld(today: string, files: readonly CountryFile[]): Charts {
-  const all: WorldBook[] = [];
   const byWork = new Map<number, WorldBook>();
   const byId = new Map<string, WorldBook>();
   const byTitle = new Map<string, WorldBook[]>();
@@ -53,7 +52,6 @@ export function buildWorld(today: string, files: readonly CountryFile[]): Charts
           ));
     if (found === undefined) {
       found = { best: book, store, genre: 0, ids: new Set() };
-      all.push(found);
     } else if ((book.rank ?? Infinity) < (found.best.rank ?? Infinity)) {
       found.best = { ...book, work: book.work ?? found.best.work };
       found.store = store;
@@ -65,17 +63,24 @@ export function buildWorld(today: string, files: readonly CountryFile[]): Charts
     found.genre |= book.genre;
     return found;
   };
+  // First those whose work is known: they tell which of the others belong together.
+  for (const { charts } of files)
+    for (const book of charts.books) if (book.work !== undefined) add(book, charts.country);
   /** The book at every place of each country's file. */
   const placed = files.map(({ charts }) => charts.books.map((book) => add(book, charts.country)));
 
   const listOf = (name: 'all' | (typeof GENRES)[number], most: number): WorldBook[] => {
     const score = new Map<WorldBook, number>();
-    files.forEach(({ charts }, at) =>
-      // Two translations in one country count once, with the better place.
-      [...new Set(charts.charts[name]?.map((each) => placed[at]![each]!))].forEach((book, place) =>
-        score.set(book, (score.get(book) ?? 0) + points(place, most)),
-      ),
-    );
+    files.forEach(({ charts }, at) => {
+      const seen = new Set<WorldBook>();
+      charts.charts[name]?.forEach((each, place) => {
+        // Two translations in one country count once, with the better place.
+        const book = placed[at]![each]!;
+        if (seen.has(book)) return;
+        seen.add(book);
+        score.set(book, (score.get(book) ?? 0) + points(place, most));
+      });
+    });
     return ranking(score, most);
   };
 

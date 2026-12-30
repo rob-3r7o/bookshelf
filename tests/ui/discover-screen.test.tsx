@@ -195,6 +195,12 @@ describe('the filters', () => {
     fireEvent.change(pages, { target: { value: '' } });
     fireEvent.blur(pages);
     expect(address()).toBe('/discover?years=recent');
+    // What was being typed does not take back what was chosen meanwhile.
+    fireEvent.change(year, { target: { value: '1984' } });
+    fireEvent.click(button('Before 1950', sheet));
+    await waitFor(() => expect(year.value).toBe(''));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 900)));
+    expect(address()).toBe('/discover?years=old');
   });
 
   it('do not add steps to the history, and Back brings them back', async () => {

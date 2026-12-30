@@ -78,29 +78,40 @@ const TYPED_MS = 700;
 /** An exact number beside the ranges. It counts a moment after the last digit, or with Enter. */
 function Exact({
   label,
-  value,
+  chosen,
   onChange,
 }: {
   label: string;
-  /** Null when a range is chosen, or nothing. */
-  value: number | null;
+  /** This number, a range beside it, or nothing. */
+  chosen: number | string | null;
   onChange: (value: number | null) => void;
 }) {
-  const [text, setText] = useState(value === null ? '' : String(value));
-  const [seen, setSeen] = useState(value);
-  // Chosen or taken away elsewhere: a range, "Clear filters", the browser's way back.
-  if (seen !== value) {
-    setSeen(value);
-    if (exactNumber(text) !== value) setText(value === null ? '' : String(value));
+  const shown = typeof chosen === 'number' ? String(chosen) : '';
+  const [text, setText] = useState(shown);
+  const [typedAt, setTypedAt] = useState(0);
+  /** What this field has said last: it comes back as `chosen`, while more may have been typed. */
+  const [said, setSaid] = useState(chosen);
+  const [seen, setSeen] = useState(chosen);
+  if (seen !== chosen) {
+    setSeen(chosen);
+    // Chosen or taken away elsewhere: a range, "Clear filters", the browser's way back. That counts,
+    // and not what was being typed.
+    if (said !== chosen) {
+      setSaid(chosen);
+      setText(shown);
+      setTypedAt(0);
+    }
   }
   const apply = useRef(() => {});
   useEffect(() => {
     apply.current = () => {
       const typed = exactNumber(text);
-      if (typed !== value) onChange(typed);
+      // An empty field beside a range says nothing.
+      if (typed === (typeof chosen === 'number' ? chosen : null)) return;
+      setSaid(typed);
+      onChange(typed);
     };
   });
-  const [typedAt, setTypedAt] = useState(0);
   useEffect(() => {
     if (typedAt === 0) return undefined;
     const timer = setTimeout(() => apply.current(), TYPED_MS);
@@ -180,7 +191,7 @@ export function FilterSheet({
           exact={
             <Exact
               label={td('bookshelf_discover_length_exact')}
-              value={typeof filters.length === 'number' ? filters.length : null}
+              chosen={filters.length}
               onChange={(length) => onChange({ ...filters, length })}
             />
           }
@@ -201,7 +212,7 @@ export function FilterSheet({
           exact={
             <Exact
               label={td('bookshelf_discover_years_exact')}
-              value={typeof filters.years === 'number' ? filters.years : null}
+              chosen={filters.years}
               onChange={(years) => onChange({ ...filters, years })}
             />
           }
