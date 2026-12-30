@@ -20,6 +20,7 @@ import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
 import { ACCOUNT_KEY, keepAccount } from '../../src/logic/account/account-device';
 import { AUTO_SYNC_KEY, keepAutoSync, readAutoSync } from '../../src/logic/sync/auto-pref';
 import { browserPage } from '../../src/logic/sync/auto-sync';
+import { isEditing } from '../../src/logic/open-editors';
 import type { ExchangeOptions, Outcome, Question } from '../../src/logic/sync/exchange';
 import type { PreparedJoin } from '../../src/logic/sync/joining';
 import {
@@ -670,6 +671,109 @@ describe('bringing two libraries together', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Bring together without a copy' }));
     await shown('The two libraries are one now');
     expect(played.confirmJoin.mock.calls[1]![3]).toMatchObject({ skipSafetyCopy: true });
+  });
+});
+
+describe('books from earlier copies', () => {
+  const NAME = 'Books from earlier copies';
+  const offered = () => screen.queryByRole('button', { name: NAME });
+  /** Shown, and Safari's way: a click does not focus. */
+  async function openIt() {
+    await press(NAME);
+    return screen.findByRole('dialog', { name: NAME });
+  }
+
+  it('are offered after a first exchange, below what it says, and not for another account', async () => {
+    await synced();
+    await show();
+    expect(offered()).toBeNull();
+    await press('Sync now');
+    const result = await screen.findByTestId('sync-result');
+    const after = result.compareDocumentPosition(offered()!);
+    expect(after & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    cleanup();
+    await synced('ok', 'a2');
+    await show();
+    expect(offered()).toBeNull();
+  });
+
+  it.each<[string, Outcome]>([
+    ['a restore', { kind: 'after-restore', question: QUESTION }],
+    ['joining', JOINING],
+    ['replaced elsewhere', { kind: 'ask-generation', question: QUESTION, unsent: true }],
+    ['many that would leave', { kind: 'ask-leaving', books: [] }],
+    ['the copy online is damaged', { kind: 'damaged', question: QUESTION }],
+  ])('are not offered while something is to be settled: %s', async (_, outcome) => {
+    await synced();
+    await show();
+    await press('Sync now');
+    await screen.findByTestId('sync-result');
+    expect(offered()).not.toBeNull();
+    played.exchange.mockResolvedValue(outcome);
+    await press('Sync now');
+    await waitFor(() => expect(offered()).toBeNull());
+  });
+
+  it.each<Outcome['kind']>(['newer', 'signed-out', 'too-big', 'damaged', 'ask-goals'])(
+    'stay when something else keeps the library from syncing: %s',
+    async (kind) => {
+      await synced();
+      await show();
+      await press('Sync now');
+      await screen.findByTestId('sync-result');
+      const { link } = (await readSyncState(lib.db))!;
+      act(() => void keepAutoSync({ link, account: 'a1', attention: kind }));
+      const outcome = { kind, question: null, questions: [] } as unknown as Outcome;
+      played.exchange.mockResolvedValue(outcome);
+      await press('Sync now');
+      await waitFor(() => expect(stores.jobs.getState().job).toBeNull());
+      await waitFor(() => expect(button('Sync now').getAttribute('aria-disabled')).toBeNull());
+      expect(screen.getByTestId('syncing').textContent).not.toContain('Done.');
+      expect(offered()).not.toBeNull();
+      // Also when the page is opened anew, and only the note about it is left.
+      cleanup();
+      await show();
+      expect(readAutoSync()).toMatchObject({ attention: kind });
+      await waitFor(() => expect(offered()).not.toBeNull());
+    },
+  );
+
+  it.each<SyncMode>(['joining', 'after-restore', 'ask-generation', 'replacing'])(
+    'are not offered in the state %s',
+    async (mode) => {
+      await synced();
+      await show();
+      await press('Sync now');
+      await screen.findByTestId('sync-result');
+      await synced(mode);
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(offered()).toBeNull());
+    },
+  );
+
+  it('nothing syncs by itself meanwhile, and closing gives the focus back', async () => {
+    await synced();
+    await show();
+    await press('Sync now');
+    await screen.findByTestId('sync-result');
+    const dialog = await openIt();
+    expect(isEditing()).toBe(true);
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Close' }));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(isEditing()).toBe(false);
+    expect(document.activeElement).toBe(offered());
+  });
+
+  it('go away when syncing is stopped elsewhere, and the focus stays on the page', async () => {
+    await synced();
+    await show();
+    await press('Sync now');
+    await screen.findByTestId('sync-result');
+    await openIt();
+    await lib.db.batch([{ sql: 'DELETE FROM web_sync' }]);
+    act(() => void window.dispatchEvent(new Event('focus')));
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(document.activeElement).toBe(title());
   });
 });
 

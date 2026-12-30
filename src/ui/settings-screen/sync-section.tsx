@@ -26,6 +26,7 @@ import type { SyncOutcome } from '../../logic/sync/sync-store';
 import type { SyncMode } from '../../logic/sync/sync-state';
 import { useLibrary } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
+import { useSnackbar } from '../app-shell/snackbar-context';
 import { RUNNING } from './job-running';
 import { MergeDone } from './merge-result';
 import { JoinDialog } from './sync-joining';
@@ -66,6 +67,15 @@ export function SyncSection({
   const section = useRef<HTMLElement>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const compareButton = useRef<HTMLButtonElement>(null);
+  const olderButton = useRef<HTMLButtonElement>(null);
+  const { notify } = useSnackbar();
+  /** The books from earlier copies, for the start of syncing (`link`) they were opened for. */
+  const [older, setOlder] = useState<{
+    Dialog: typeof import('./older-copies-dialog').OlderCopiesDialog;
+    link: string;
+    accountId: string;
+    open: boolean;
+  } | null>(null);
   const [replacing, setReplacing] = useState<Question | null>(null);
   const [replaceOpen, setReplaceOpen] = useState(false);
   const dialogTitle = useId();
@@ -103,7 +113,22 @@ export function SyncSection({
     if (!waiting) void action();
   };
   const waits = { 'aria-disabled': waiting || undefined, sx: buttonSx };
+  async function openOlder(link: string, account: string) {
+    try {
+      const { OlderCopiesDialog: Dialog } = await import('./older-copies-dialog');
+      setOlder({ Dialog, link, accountId: account, open: true });
+    } catch (error) {
+      console.warn('Earlier copies: not loaded', error);
+      notify(t('bookshelf_screen_load_failed'));
+    }
+  }
   const asks = outcome !== null && QUESTIONS.includes(outcome.kind) ? outcome : null;
+  /** Which books count is still to be decided: here, or in the one of `synced.mode`. */
+  const asksForBooks =
+    (asks && asks.kind !== 'ask-goals') || (outcome?.kind === 'damaged' && outcome.question);
+  /** Both sides were brought together. Whatever else keeps them from syncing, the dialog says itself. */
+  const hasCopies =
+    synced?.mode === 'ok' && !others && accountId !== null && sync.lastAt !== null && !asksForBooks;
 
   return (
     <Box
@@ -257,6 +282,17 @@ export function SyncSection({
 
       {synced && (
         <Box sx={rowSx}>
+          {hasCopies && (
+            <Button
+              ref={olderButton}
+              variant="outlined"
+              aria-haspopup="dialog"
+              {...waits}
+              onClick={press(() => openOlder(synced.link, accountId))}
+            >
+              {ts('bookshelf_older_title')}
+            </Button>
+          )}
           <Button
             variant="outlined"
             // Also in the middle of an exchange, but not while the libraries are being joined.
@@ -280,6 +316,21 @@ export function SyncSection({
         onConfirm={() => void sync.join()}
         onClosed={() => (compareButton.current ?? heading.current)?.focus()}
       />
+      {older && (
+        <older.Dialog
+          open={
+            older.open && hasCopies && older.link === synced?.link && older.accountId === accountId
+          }
+          link={older.link}
+          accountId={older.accountId}
+          onClose={() => setOlder({ ...older, open: false })}
+          onClosed={() => {
+            setOlder(null);
+            (olderButton.current ?? heading.current)?.focus();
+          }}
+          onSignIn={onSignIn}
+        />
+      )}
       <Dialog
         open={replaceOpen}
         onClose={() => setReplaceOpen(false)}

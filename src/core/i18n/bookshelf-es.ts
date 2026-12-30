@@ -1188,4 +1188,34 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_other_how:
     'Para seguir con la otra cuenta, cierra sesión e inicia sesión con ella. O empieza con esta cuenta: los libros de aquí se le envían y se combinan con los que tiene.',
   bookshelf_sync_other_start: 'Dejarlo y empezar con esta cuenta',
+  bookshelf_older_title: 'Libros de copias anteriores',
+  bookshelf_older_how:
+    'Mientras sincronizas, las copias anteriores de tu biblioteca siguen en línea unos días. Elige una para ver cuáles de sus libros faltan aquí. Los libros solo se añaden: nada de lo que hay aquí se cambia ni se quita.',
+  bookshelf_older_looking: 'Buscando copias anteriores…',
+  bookshelf_older_none: 'Todavía no hay copias anteriores en línea.',
+  bookshelf_older_behind:
+    'Otro dispositivo ha guardado algo más reciente que todavía no está aquí. Llega con «Sincronizar ahora».',
+  bookshelf_older_only_newer:
+    'Todavía no se puede mostrar nada anterior: lo que hay en línea es más reciente que la biblioteca de aquí, o es igual. Pulsa «Sincronizar ahora» y vuelve a mirar.',
+  bookshelf_older_unknown_size:
+    'Lo que este dispositivo ha guardado de la última sincronización no se puede leer, así que no se sabe si estos libros caben todavía. No se ha añadido nada. Pulsa primero «Sincronizar ahora».',
+  bookshelf_older_reading: 'Leyendo la copia…',
+  bookshelf_older_copy: 'Copia del {}',
+  bookshelf_older_missing: 'Libros de la copia que no están aquí: {}',
+  bookshelf_older_trash:
+    'Los libros que aquí están en la papelera no aparecen en esta lista: la papelera tiene su propio «{}».',
+  bookshelf_older_double: 'Quizá esté repetido: ya hay un libro parecido aquí o en la papelera.',
+  bookshelf_older_add: 'Añadir a mi biblioteca: {}',
+  bookshelf_older_added: 'Libros añadidos: {}',
+  bookshelf_older_others: 'Otras copias',
+  bookshelf_older_pruned: 'Esa copia ya no está en línea. Esta es la lista actual.',
+  bookshelf_older_damaged: 'Esta copia no se puede leer. Elige otra.',
+  bookshelf_older_newer:
+    'Esta copia la guardó una versión más reciente de Bookshelf. Recarga la página para actualizar esta.',
+  bookshelf_older_too_big:
+    'Con estos libros, tu biblioteca sería demasiado grande para sincronizarse, así que no se ha añadido nada. Elige menos.',
+  bookshelf_older_outdated:
+    'Mientras tanto ha cambiado la cuenta o la sincronización de este dispositivo, así que no se ha hecho nada. Cierra esto y vuelve a abrirlo.',
+  bookshelf_older_failed:
+    'Algo ha fallado. Inténtalo de nuevo; si vuelve a pasar, recarga la página.',
 };

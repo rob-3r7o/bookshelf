@@ -13,7 +13,11 @@ import { contentRevision } from '../resources/content-revision';
 import { Repository } from '../resources/repository';
 import type { BackupReminderState } from './backup-reminder-store';
 
-export type JobKind = 'backup' | 'csv-export' | 'restore' | 'merge' | 'csv-import' | 'undo-import';
+/** `add-books`: from an earlier online copy (sync/older-copies.ts). */
+export type JobKind =
+  'backup' | 'csv-export' | 'restore' | 'merge' | 'csv-import' | 'undo-import' | 'add-books';
+/** Those that leave a report here. */
+type ReportedKind = Exclude<JobKind, 'add-books'>;
 
 /** What a restore reads; a `File` is only a handle, so keeping it costs nothing. */
 export type RestoreSource = { from: 'file'; file: File } | { from: 'safety-copy' };
@@ -43,7 +47,7 @@ export type JobResult =
 export type JobReport =
   | ({ status: 'done' } & JobResult)
   /** `error` is a `BackupError` with a code, or anything else: a generic text. */
-  | { status: 'failed'; kind: Exclude<JobKind, 'restore' | 'merge'>; error: unknown }
+  | { status: 'failed'; kind: Exclude<ReportedKind, 'restore' | 'merge'>; error: unknown }
   /** `source`: to offer the same restore again without a safety copy. */
   | { status: 'failed'; kind: 'restore'; error: unknown; source: RestoreSource }
   | { status: 'failed'; kind: 'merge'; error: unknown; request: MergeRequest };
@@ -82,6 +86,8 @@ export interface LibraryJobState {
   ): Promise<boolean>;
   /** `id`: the import the user was asked about (`UndoableImport`). */
   undoImport(id: number): Promise<boolean>;
+  /** Who asks says what came of it. Null when it did not start; rejects as `work` does. */
+  addBooks<T>(work: () => Promise<T>): Promise<T | null>;
   /** A download of `file` started, or sharing it succeeded. */
   fileSaved(file: ReadyFile): void;
   dismissReport(): void;
@@ -112,7 +118,7 @@ export function createLibraryJobStore(
 
   return createStore<LibraryJobState>((set, get) => {
     async function run(
-      kind: JobKind,
+      kind: ReportedKind,
       work: (signal: AbortSignal) => Promise<{ result: JobResult; file?: ReadyFile }>,
       failed: (error: unknown) => JobReport,
     ): Promise<boolean> {
@@ -140,7 +146,7 @@ export function createLibraryJobStore(
     }
 
     const runOther = (
-      kind: Exclude<JobKind, 'restore' | 'merge'>,
+      kind: Exclude<ReportedKind, 'restore' | 'merge'>,
       work: (signal: AbortSignal) => Promise<{ result: JobResult; file?: ReadyFile }>,
     ) => run(kind, work, (error) => ({ status: 'failed', kind, error }));
 
@@ -229,6 +235,19 @@ export function createLibraryJobStore(
           const { undoImport } = await import('../resources/undo-import');
           return { result: { kind: 'undo-import', ...(await undoImport(lib, id)) } };
         }),
+      async addBooks(work) {
+        if (current !== null) return null;
+        current = new AbortController();
+        set({ job: { kind: 'add-books' } });
+        unloadTarget?.addEventListener('beforeunload', warnBeforeClosing);
+        try {
+          return await work();
+        } finally {
+          unloadTarget?.removeEventListener('beforeunload', warnBeforeClosing);
+          current = null;
+          set({ job: null });
+        }
+      },
       fileSaved(file) {
         if (file.backup) reminder.getState().recordBackup(file.backup.revision, file.backup.at);
       },

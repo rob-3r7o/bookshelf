@@ -143,6 +143,35 @@ export const syncTexts = {
   bookshelf_sync_other_how:
     'To go on with the other account, sign out and sign in with it. Or start with this account: the books here are then sent to it and brought together with those it has.',
   bookshelf_sync_other_start: 'Stop, and start with this account',
+  bookshelf_older_title: 'Books from earlier copies',
+  bookshelf_older_how:
+    'While you sync, earlier copies of your library stay online for some days. Choose one to see which of its books are missing here. Books are only added: nothing that is here is changed or removed.',
+  bookshelf_older_looking: 'Looking for earlier copies…',
+  bookshelf_older_none: 'There are no earlier copies online yet.',
+  bookshelf_older_behind:
+    'Another device has saved something newer, which is not here yet. “Sync now” brings it.',
+  bookshelf_older_only_newer:
+    'Nothing earlier can be shown yet: what is online is newer than the library here, or says the same. Press “Sync now”, then look again.',
+  bookshelf_older_unknown_size:
+    'What this device has kept of the last sync cannot be read, so it is not known whether these books still fit. Nothing was added. Press “Sync now” first.',
+  bookshelf_older_reading: 'Reading the copy…',
+  bookshelf_older_copy: 'Copy of {}',
+  bookshelf_older_missing: 'Books in it that are not here: {}',
+  bookshelf_older_trash:
+    'Books that are in the trash here are not in this list: the trash has its own “{}”.',
+  bookshelf_older_double: 'Maybe a double: a book like it is already here or in the trash.',
+  bookshelf_older_add: 'Add to my library: {}',
+  bookshelf_older_added: 'Books added: {}',
+  bookshelf_older_others: 'Other copies',
+  bookshelf_older_pruned: 'That copy is not online any more. This is the list as it is now.',
+  bookshelf_older_damaged: 'This copy cannot be read. Choose another one.',
+  bookshelf_older_newer:
+    'This copy was saved by a newer version of Bookshelf. Reload the page to update this one.',
+  bookshelf_older_too_big:
+    'With these books your library would be too big to be synced, so nothing was added. Choose fewer.',
+  bookshelf_older_outdated:
+    'The account or the syncing on this device has changed meanwhile, so nothing was done. Close this and open it again.',
+  bookshelf_older_failed: 'Something went wrong. Try again; if it happens again, reload the page.',
 } as const;
 
 export type SyncTexts = typeof syncTexts;
