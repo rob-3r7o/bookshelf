@@ -34,6 +34,8 @@ interface KeptOf {
   fails?: number | undefined;
   /** As the last round left it. */
   found?: CoversFound | undefined;
+  /** Of the covers online that this was about. */
+  epoch?: number | undefined;
 }
 
 /** What the screens say beside the switch. */
@@ -125,8 +127,13 @@ export class CoversLimits {
 
   found = (account: string): CoversFound | null => this.readOf(account).found ?? null;
   /** Null: the covers online are not there any more. */
-  keepFound(account: string, found: CoversFound | null): void {
-    this.keepOf(account, { found: found ?? undefined });
+  keepFound(account: string, found: CoversFound | null, epoch?: number): void {
+    this.keepOf(account, { found: found ?? undefined, epoch });
+  }
+  /** Null: not known, as after somebody has deleted them, which begins another epoch. */
+  onlineTotal(account: string, epoch: number | null): number | null {
+    const of = this.readOf(account);
+    return of.found && of.epoch === epoch ? of.found.room.count : null;
   }
 }
 /** The next midnight (UTC). */

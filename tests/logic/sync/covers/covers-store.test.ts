@@ -915,6 +915,49 @@ describe('the histories of the review', () => {
     expect(reads).toBe(3);
   });
 
+  test('how many covers are online: by the last list, and what this device has done since', async () => {
+    const a = new Browser(await memoryLibrary(), site.accountId);
+    keepAccount({ accountId: site.accountId, email: null });
+    for (const n of [1, 2, 3]) await a.add(n);
+    await a.open();
+    await a.sync2.getState().start();
+    await settled();
+    // No list was read yet.
+    expect(a.status.onlineTotal).toBeNull();
+    const b = await newCoverDevice(site.accountId);
+    await b.switchOn();
+    for (const n of [1, 2]) await b.find(n, `of b ${n}`);
+    await b.syncAll();
+    for (const n of [1, 2]) await a.cover(n, picture(`of a ${n}`));
+    await a.covers.getState().switchOn(a.status.shown);
+    await settled();
+    // All of them differ.
+    expect(a.status).toMatchObject({ online: 0, onlineTotal: 2, pairs: [{}, {}] });
+    await a.found(3, 'three');
+    await a.pass(2 * MINUTE);
+    expect(a.status).toMatchObject({ online: 1, onlineTotal: 3 });
+    // The server keeps what is taken away here.
+    await a.takeAway(3);
+    await a.pass(2 * MINUTE);
+    expect(a.status).toMatchObject({ online: 0, onlineTotal: 3 });
+    await a.open();
+    expect(a.status.onlineTotal).toBe(3);
+    // Deleted by another device while this one was switched off, and some were sent since.
+    await a.covers.getState().switchOff();
+    expect(a.status.onlineTotal).toBe(3);
+    await b.deleteOnline();
+    await a.press();
+    expect(a.status).toMatchObject({ isDeleted: false, onlineTotal: null });
+    await b.switchOn();
+    await b.syncAll();
+    await a.covers.getState().switchOn(a.status.shown);
+    await settled();
+    // This one had the third, and it was taken away here.
+    expect(a.status.onlineTotal).toBe(2);
+    expect(await a.covers.getState().deleteOnline(a.status.shown)).toEqual({ kind: 'done' });
+    expect(a.status).toMatchObject({ isDeleted: true, onlineTotal: 0 });
+  });
+
   test('deleting them got no answer: nobody knows, also after a reload, until it is asked again', async () => {
     const [a] = await pair();
     await a.found(1, 'one');

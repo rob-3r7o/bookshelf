@@ -65,6 +65,11 @@ export interface CoversStatus {
   /** Books with a cover here, and of these how many are online just so. */
   covers: number;
   online: number;
+  /**
+   * All covers online, the same as here or not, by the last list that was read and what this device has
+   * sent since. Null: none was read yet, or not since somebody deleted them.
+   */
+  onlineTotal: number | null;
   /** The question: both sides have another picture, and the reader has not said which it shall be. */
   pairs: readonly CoverPair[];
   /** The reader has said that these stay as they are; that can be answered anew. */
@@ -197,6 +202,7 @@ export function createCoversStore({
           const shown = { ...identity, epoch };
           const whose = limits.isStopped(account) ? 'server' : limits.rested;
           const here = await readCoversHere(lib.db);
+          const isDeleted = !!state && !state.isOn && state.offWhy === 'deleted' && !state.clearing;
           const pairsOf = (kind: NoteKind) =>
             here.flatMap(({ id, uuid, title, token, note }) =>
               state?.isOn && token !== null && note?.kind === kind
@@ -206,12 +212,13 @@ export function createCoversStore({
           return {
             shown,
             isOn: state?.isOn ?? false,
-            isDeleted: !!state && !state.isOn && state.offWhy === 'deleted' && !state.clearing,
+            isDeleted,
             isClearing: !!state?.clearing,
             hadEnough: whose && { whose, until: midnightAfter(now()) },
             covers: here.filter(({ token }) => token !== null).length,
             online: here.filter(({ token, agreed }) => token !== null && agreed?.token === token)
               .length,
+            onlineTotal: isDeleted ? 0 : limits.onlineTotal(account, epoch),
             pairs: pairsOf('question'),
             left: pairsOf('left'),
             exceptions: here.flatMap(({ id, title, note }) => {
@@ -336,8 +343,8 @@ export function createCoversStore({
               charge: (bytes: number) => limits.chargeBytes(bytes),
             },
           }),
-          onFound(found) {
-            limits.keepFound(account, found);
+          onFound(found, epoch) {
+            limits.keepFound(account, found, epoch);
             set({ found });
           },
         });

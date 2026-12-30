@@ -59,7 +59,7 @@ export interface RoundOptions {
   /** What the browser would still store here (bytes); null: it does not say. */
   roomHere?: () => Promise<number | null>;
   /** Whenever something has moved: what is still to move, as far as it is known, and the room used. */
-  onFound?: (found: CoversFound) => void;
+  onFound?: (found: CoversFound, epoch: number) => void;
 }
 
 export type RoundEnd =
@@ -176,7 +176,7 @@ class Round {
       }
       const all = [...plan.sends, ...plan.fetches.map(({ online }) => online)];
       const left = { count: all.length, bytes: sumOf(all.map(({ size }) => size)) };
-      this.options.onFound?.({ left, room: this.room });
+      this.options.onFound?.({ left, room: this.room }, epoch);
       const sends = this.sendsOf(plan.sends);
       const fetches = this.bundleOf(plan.fetches, ({ online }) => online.size);
       if (sends.length > 0) {
