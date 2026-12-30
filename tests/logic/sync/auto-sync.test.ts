@@ -599,8 +599,9 @@ describe('an online copy of a newer app', () => {
   it('holds syncing back until this app is newer too, without the reader', async () => {
     const [a] = await pair();
     const wait = (schema?: number) =>
-      a.use(async () => {
+      a.use(() => {
         keepAutoSync({ ...readAutoSync()!, attention: 'newer', schema });
+        return Promise.resolve();
       });
     await wait(WEB_SCHEMA_VERSION);
     await a.open();

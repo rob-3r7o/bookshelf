@@ -47,6 +47,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
+      ...Object.keys(genreTexts),
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
