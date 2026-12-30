@@ -212,13 +212,15 @@ test('the same book is added once, from whichever copy, however often it is pres
   const older = await opened(a);
   const [second, first] = await copiesOf(older);
   const [fromSecond, fromFirst] = [await open(older, second!), await open(older, first!)];
-  const [one, two] = await Promise.all([
+  const ends = await Promise.all([
     older.add(fromSecond.map(({ book: b }) => b)),
     older.add(fromFirst.map(({ book: b }) => b)),
   ]);
-  expect([one, two]).toMatchObject([
-    { books: [{ title: 'B2' }], leftOut: 0 },
-    { books: [], leftOut: 1 },
+  // Whichever comes first.
+  const added = ends.map((end) => (end.kind === 'added' ? [end.books.length, end.leftOut] : end));
+  expect(added.sort()).toEqual([
+    [0, 1],
+    [1, 0],
   ]);
   expect(await allTitles(a)).toEqual(['B1', 'B2']);
   expect(await open(older, first!)).toEqual([]);
