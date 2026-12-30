@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
 import { keepAccount } from '../../../src/logic/account/account-device';
 import { canonicalBook, packCopy } from '../../../src/logic/sync/online-copy';
-import { OlderCopies, type OpenedCopy } from '../../../src/logic/sync/older-copies';
+import { OlderCopies } from '../../../src/logic/sync/older-copies';
 import type { CopyInfo } from '../../../src/logic/sync/sync-api';
 import {
   newSyncState,
@@ -61,7 +61,7 @@ async function copiesOf(older: OlderCopies): Promise<CopyInfo[]> {
 async function open(older: OlderCopies, copy: CopyInfo) {
   const answer = await older.open(copy);
   if (answer.kind !== 'ok') throw new Error(answer.kind);
-  return (answer as OpenedCopy).missing;
+  return answer.missing;
 }
 const titles = (books: readonly { title: string }[]) => books.map(({ title }) => title);
 const allTitles = async (one: Device) => titles(await one.books()).sort();
