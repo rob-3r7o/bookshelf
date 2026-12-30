@@ -55,7 +55,7 @@ export function movesToSection(path: string, index: number, first: string | null
 /** A browser that has lost the entries before this one (a session it restored) does not move at all. */
 const NO_POP_MS = 1000;
 /** Set until the moves are made: a second press meanwhile would go back twice, out of the app. */
-let stopMoving: (() => void) | null = null;
+let moving: { since: number; stop: () => void } | null = null;
 
 /** One after the other; the rest is dropped when a form with unsaved changes keeps the reader. */
 function make(router: DataRouter, moves: readonly Move[], path: string) {
@@ -66,21 +66,23 @@ function make(router: DataRouter, moves: readonly Move[], path: string) {
     void router.navigate(move.to, { replace: move.replace });
     return;
   }
-  let from = router.state.location;
+  const from = router.state.location;
+  const entry = indexNow() - ('back' in move ? move.back : 0);
   let wasBlocked = false;
   const popped = () => clearTimeout(timer);
   const stop = () => {
-    stopMoving = null;
+    moving = null;
     unsubscribe();
     clearTimeout(timer);
     window.removeEventListener('popstate', popped);
   };
   const unsubscribe = router.subscribe((state) => {
     if (state.location !== from) {
-      from = state.location;
       stop();
+      // Somebody went elsewhere meanwhile: that counts.
+      const isThere = 'back' in move ? indexNow() === entry : state.location.pathname === move.to;
       // After the other listeners have seen the page in between.
-      if (rest.length > 0) queueMicrotask(() => make(router, rest, path));
+      if (isThere && rest.length > 0) queueMicrotask(() => make(router, rest, path));
       return;
     }
     const isBlocked = [...state.blockers.values()].some((b) => b.state !== 'unblocked');
@@ -93,7 +95,7 @@ function make(router: DataRouter, moves: readonly Move[], path: string) {
     void router.navigate(path, { replace: true });
   }, NO_POP_MS);
   window.addEventListener('popstate', popped);
-  stopMoving = stop;
+  moving = { since: performance.now(), stop };
   if ('to' in move) {
     void router.navigate(move.to, { replace: move.replace });
     return;
@@ -107,8 +109,10 @@ export function useGoToSection(): (path: string) => void {
   const router = useContext(UNSAFE_DataRouterContext)?.router;
   return useCallback(
     (path: string) => {
-      if (!router) void navigate(path);
-      else if (!stopMoving) make(router, movesToSection(path, indexNow(), readBottom()), path);
+      if (!router) return void navigate(path);
+      if (moving && performance.now() - moving.since < NO_POP_MS) return;
+      moving?.stop(); // Its page is still loading: what is pressed now counts.
+      make(router, movesToSection(path, indexNow(), readBottom()), path);
     },
     [navigate, router],
   );

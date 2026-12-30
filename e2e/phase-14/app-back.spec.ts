@@ -169,3 +169,20 @@ test('from choosing books to a section, and Back: Books, with nothing chosen', a
   await expect(cards(page).first()).toBeVisible();
   await expect(page.getByTestId('selection-count')).toHaveCount(0);
 });
+
+test('what is pressed while Back does not come counts, and stays', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await restoreLibrary(page, LIBRARY);
+  await page.goto('/');
+  await go(page, 'Settings');
+  await page.getByRole('link', { name: /Appearance/ }).click();
+  await at(page, '/settings/appearance');
+  await page.evaluate(() => {
+    history.go = () => undefined;
+  });
+  await go(page, 'Statistics'); // One back, which does not come, and then Statistics.
+  await page.keyboard.press('/');
+  await at(page, '/search');
+  await page.waitForTimeout(1300);
+  await at(page, '/search');
+});
