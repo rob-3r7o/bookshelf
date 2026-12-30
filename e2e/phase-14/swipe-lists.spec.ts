@@ -158,6 +158,60 @@ test('up and down is scrolling; a list is found again where it was left', async 
     .toBeLessThan(5);
 });
 
+test('a long list of uneven books is found again far down, also after a tab was pressed', async ({
+  page,
+}) => {
+  await restoreLibrary(page, [
+    ...Array.from({ length: 120 }, (_, i) => ({
+      ...{ id: i + 1, title: `Read ${i + 1} ${'and so on '.repeat((i * 7) % 23)}`, status: 0 },
+      ...(i % 3 === 0 && { subtitle: 'A subtitle', publisher: 'A publisher' }),
+    })),
+    { id: 141, title: 'Now', status: 1 },
+  ]);
+  await page.goto('/');
+  await expect(page.getByTestId('book-card').first()).toBeVisible();
+  // Every row is measured on the way down, as when a reader scrolls.
+  for (let end = -1; ;) {
+    const at = await page.evaluate(() => {
+      window.scrollBy(0, 600);
+      return window.scrollY;
+    });
+    await page.waitForTimeout(40);
+    if (at === end) break;
+    end = at;
+  }
+  const inMiddle = () =>
+    page.evaluate(() => {
+      const link = document.elementFromPoint(195, 400)?.closest('[data-testid="book-card"]');
+      return link?.getAttribute('data-book-id') ?? null;
+    });
+  for (const how of ['swipe', 'tab'] as const) {
+    const [before, top] = [await inMiddle(), await page.evaluate(() => window.scrollY)];
+    expect(top).toBeGreaterThan(8000);
+    if (how === 'swipe') await onward(page);
+    // As a shortcut does it, for which the page stays where it is.
+    else await tab(page, 'In progress').evaluate((button) => (button as HTMLElement).click());
+    await isOn(page, 'In progress');
+    await still(page);
+    await backward(page);
+    await isOn(page, 'Finished');
+    await still(page);
+    await expect.poll(inMiddle).toBe(before);
+    await expect
+      .poll(() => page.evaluate((at) => Math.abs(window.scrollY - at), top))
+      .toBeLessThan(5);
+  }
+});
+
+test('changed by something else in the middle of a swipe, the next list is in its place', async ({
+  page,
+}) => {
+  await swipe(page, [320, 400], [260, 400], { lift: false });
+  await tab(page, 'For later').evaluate((button) => (button as HTMLElement).click());
+  await isOn(page, 'For later');
+  await still(page);
+});
+
 test('what is selected stays selected', async ({ page }) => {
   await startSelecting(page);
   await page.getByTestId('book-card').first().tap();

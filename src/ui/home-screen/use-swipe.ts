@@ -61,15 +61,20 @@ export function useSwipe<T>({
   useLayoutEffect(() => {
     now.current = { place, can, onSwipe };
   });
-  /** How far down each one was when it was swiped away. */
+  /** How far down each one was when it was shown last. */
   const left = useRef(new Map<T, number>());
   /** The side the next one comes from, until it is there. */
   const comesFrom = useRef<number | null>(null);
+  const swiping = useRef<Swipe | null>(null);
 
   useLayoutEffect(() => {
     const from = comesFrom.current;
     comesFrom.current = null;
-    if (from === null || !content.current) return;
+    // Also when it was changed by something else, while a finger was still moving the one before.
+    swiping.current = null;
+    if (!content.current) return;
+    content.current.style.transform = '';
+    if (from === null) return;
     window.scrollTo(0, left.current.get(place) ?? 0);
     slide(content.current, from, 0.3);
   }, [place, content]);
@@ -78,7 +83,6 @@ export function useSwipe<T>({
     const element = area.current;
     const moved = content.current;
     if (!element || !moved) return undefined;
-    let swipe: Swipe | null = null;
     let endedAt = -Infinity;
     // Zoomed in, a finger moves the page to all sides.
     const allow = () => (element.style.touchAction = isZoomed() ? '' : 'pan-y pinch-zoom');
@@ -87,30 +91,32 @@ export function useSwipe<T>({
     const stepOf = (dx: number): 1 | -1 =>
       dx < 0 !== (document.documentElement.dir === 'rtl') ? 1 : -1;
     const back = () => {
+      const swipe = swiping.current;
       if (swipe?.isSwipe) slide(moved, shift(swipe.dx), 1);
-      swipe = null;
+      swiping.current = null;
     };
     const shift = (dx: number) => (now.current.can(stepOf(dx)) ? dx : dx * RESISTANCE);
 
     const down = (event: PointerEvent) => {
       endedAt = -Infinity; // What comes now is a press of its own.
       if (event.pointerType !== 'touch') return;
-      if (swipe || !event.isPrimary) return back(); // Two fingers: no swipe.
+      if (swiping.current || !event.isPrimary) return back(); // Two fingers: no swipe.
       const { clientX: x, clientY: y } = event;
       if (isZoomed() || x < EDGE || x > window.innerWidth - EDGE) return;
       if (comesFrom.current !== null) moved.style.transform = ''; // Nothing came of the last one.
       comesFrom.current = null;
       const last = { x, at: event.timeStamp };
-      swipe = { pointer: event.pointerId, x, y, dx: 0, isSwipe: false, last, speed: 0 };
+      swiping.current = { pointer: event.pointerId, x, y, dx: 0, isSwipe: false, last, speed: 0 };
     };
     const move = (event: PointerEvent) => {
+      const swipe = swiping.current;
       if (swipe?.pointer !== event.pointerId) return;
       const dx = event.clientX - swipe.x;
       if (!swipe.isSwipe) {
         const dy = Math.abs(event.clientY - swipe.y);
         if (Math.max(Math.abs(dx), dy) < SLOP) return;
         if (Math.abs(dx) < 1.5 * dy) {
-          swipe = null;
+          swiping.current = null;
           return;
         }
         swipe.isSwipe = true;
@@ -124,10 +130,11 @@ export function useSwipe<T>({
       moved.style.transform = `translateX(${shift(dx)}px)`;
     };
     const up = (event: PointerEvent) => {
+      const swipe = swiping.current;
       if (swipe?.pointer !== event.pointerId) return;
       const { dx, speed, isSwipe, last } = swipe;
       if (!isSwipe) {
-        swipe = null;
+        swiping.current = null;
         return;
       }
       endedAt = event.timeStamp;
@@ -138,14 +145,13 @@ export function useSwipe<T>({
       const counts =
         quick > -QUICK && (Math.abs(dx) >= far || (quick >= QUICK && Math.abs(dx) >= QUICK_FAR));
       if (!counts || !now.current.can(step)) return back();
-      swipe = null;
-      left.current.set(now.current.place, window.scrollY);
+      swiping.current = null;
       // It stays where the finger left it until the other one is there.
       comesFrom.current = (-Math.sign(dx) * element.clientWidth) / 3;
       now.current.onSwipe(step);
     };
     const cancel = (event: PointerEvent) => {
-      if (swipe?.pointer === event.pointerId) back();
+      if (swiping.current?.pointer === event.pointerId) back();
     };
     // A finger lifted on a book after a swipe has not pressed it.
     const click = (event: MouseEvent) => {
@@ -154,18 +160,23 @@ export function useSwipe<T>({
       event.stopPropagation();
     };
 
+    const scrolled = () => left.current.set(now.current.place, window.scrollY);
+
     element.addEventListener('pointerdown', down);
-    element.addEventListener('pointermove', move);
-    element.addEventListener('pointerup', up);
-    element.addEventListener('pointercancel', cancel);
+    // At the window: what the finger went down on may have gone meanwhile.
+    window.addEventListener('pointermove', move);
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', cancel);
     element.addEventListener('click', click, true);
+    window.addEventListener('scroll', scrolled, { passive: true });
     window.visualViewport?.addEventListener('resize', allow);
     return () => {
       element.removeEventListener('pointerdown', down);
-      element.removeEventListener('pointermove', move);
-      element.removeEventListener('pointerup', up);
-      element.removeEventListener('pointercancel', cancel);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', cancel);
       element.removeEventListener('click', click, true);
+      window.removeEventListener('scroll', scrolled);
       window.visualViewport?.removeEventListener('resize', allow);
     };
   }, [area, content]);
