@@ -310,6 +310,30 @@ describe('sending and fetching', () => {
     }
   });
 
+  test('refused for the requests of the day, it is not taken after midnight either', async () => {
+    const a = await device('ann');
+    await a.send(await cover(1, 'one'));
+    const { db } = of(a.accountId);
+    db.prepare('UPDATE covers_state SET requests = ?').run(MAX_COVER_REQUESTS_PER_DAY);
+    const request = writeBundle([await cover(2, 'removed here meanwhile')]);
+    const listRev = { 'X-Bookshelf-Covers-Rev': String(a.listRev) };
+    const kept = () => db.prepare('SELECT * FROM covers_state').get()!;
+    const limit = { error: 'covers-limit', what: 'requests' };
+    expect(await (await a.sendBytes(request, listRev)).json()).toEqual(limit);
+    expect(kept().rev).toBe(2);
+    // Again, with an old epoch, with another list: refused without writing anything.
+    const writes = () => db.prepare('SELECT total_changes() AS n').get()!.n;
+    const before = writes();
+    expect(await (await a.sendBytes(request, listRev)).json()).toEqual(limit);
+    const newest = { 'X-Bookshelf-Covers-Rev': '2', 'X-Bookshelf-Covers-Epoch': '7' };
+    expect(await (await a.sendBytes(request, newest)).json()).toEqual(limit);
+    expect(writes()).toBe(before);
+    now += DAY;
+    const late = await a.sendBytes(request, listRev);
+    expect(await late.json()).toEqual({ error: 'old-list', epoch: 1, coversRev: 2 });
+    expect(await a.fetch(1, 2)).toEqual(['one']);
+  });
+
   test('room that a cover frees is there for the next bundle, whatever their order', async () => {
     const a = await device('ann');
     await a.send(await cover(2, 'x'.repeat(5000)));

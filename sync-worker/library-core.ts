@@ -229,19 +229,28 @@ export class LibraryCore {
     });
   }
 
-  /** Null: covers of this device may be looked at. Writes nothing. */
-  refusesCovers(device: string): CoversRefused | { result: 'unknown-device' } | null {
+  /** Null: what this bundle holds may be looked at. */
+  refusesCovers({
+    device,
+    epoch,
+    listRev,
+  }: CoversPut): CoversRefused | { result: 'unknown-device' } | null {
     if (this.closed()) return { result: 'closed' };
     if (!this.knows(device)) return { result: 'unknown-device' };
-    return this.coversState().requests >= MAX_COVER_REQUESTS_PER_DAY
-      ? { result: 'limit', what: 'requests' }
-      : null;
+    const state = this.coversState();
+    if (state.requests < MAX_COVER_REQUESTS_PER_DAY) return null;
+    // Refused is refused: the same bundle must not be taken after midnight, when something else may
+    // have been chosen. From now on its list is an old one, and refusing it again writes nothing.
+    if (epoch === state.epoch && listRev === state.rev)
+      this.keepCoversState({ ...state, rev: state.rev + 1 });
+    return { result: 'limit', what: 'requests' };
   }
 
   /** `covers`: read and compared with their digests (put-covers.ts); null: they were not right. */
-  takeCovers({ device, epoch, listRev }: CoversPut, covers: Cover[] | null): CoversTaken {
-    const refused = this.refusesCovers(device);
+  takeCovers(put: CoversPut, covers: Cover[] | null): CoversTaken {
+    const refused = this.refusesCovers(put);
     if (refused) return refused;
+    const { epoch, listRev } = put;
     return this.asked('requests', MAX_COVER_REQUESTS_PER_DAY, epoch, (state): CoversTaken => {
       if (covers === null) return { result: 'digest' };
       // The rule is at `CoversPut`: compared is only what was made from the very newest list, and

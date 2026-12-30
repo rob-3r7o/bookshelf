@@ -169,9 +169,9 @@ describe('saving', () => {
     const lost = a.prepare('one');
     await a.send(lost);
     b.head = { number: 1, generation: 0, schema: 8 };
-    for (let i = 0; i < 45; i++) await b.save(`b${i}`);
+    for (let i = 0; i < MAX_SAVES_PER_DAY - 1; i++) await b.save(`b${i}`);
     expect(await a.send(lost)).toMatchObject({ status: 200, number: 1 });
-    expect((await b.numbers())[0]).toBe(46);
+    expect((await b.numbers())[0]).toBe(MAX_SAVES_PER_DAY);
   });
 
   test('a save that arrives after a newer one of the same device is not taken', async () => {

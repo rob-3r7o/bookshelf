@@ -1,5 +1,6 @@
 // When the library is synced by itself (src/logic/sync/auto-sync.ts), with a clock of its own, the
 // real store and exchange, and the real server code behind them.
+import { MAX_SAVES_BEFORE_AUTO_STOPS } from '../../../server/sync-protocol';
 import { WEB_SCHEMA_VERSION } from '../../../src/database/web-migrations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
@@ -1134,7 +1135,23 @@ describe('when it does not get through', () => {
   });
 });
 
-it('ten devices all day long: 40 saves by themselves, and "Sync now" still works', async () => {
+it('one device that changes all day long does not come near the saves of a day', async () => {
+  const a = await started();
+  site.now = (Math.floor(site.now / DAY) + 1) * DAY;
+  const end = site.now + DAY;
+  site.requests = [];
+  for (let i = 0; site.now + 2 * MINUTE < end; i++) {
+    await a.type(`text ${i}`);
+    await a.show();
+    await pass(2 * MINUTE, [a]);
+  }
+  // server/sync-protocol.ts counts on it.
+  expect(saves()).toBeGreaterThan(10);
+  expect(saves()).toBeLessThanOrEqual(19);
+  expect(MAX_SAVES_BEFORE_AUTO_STOPS).toBeGreaterThan(19);
+}, 120_000);
+
+it('ten devices all day long: so many saves by themselves, and "Sync now" still works', async () => {
   const all = [await started()];
   for (let i = 1; i < 10; i++) all.push(await started(0));
   site.now = (Math.floor(site.now / DAY) + 1) * DAY;
@@ -1154,7 +1171,7 @@ it('ten devices all day long: 40 saves by themselves, and "Sync now" still works
     await one.show();
     await pass(7 * MINUTE, all);
   }
-  expect((await number()) - before).toBe(40);
+  expect((await number()) - before).toBe(MAX_SAVES_BEFORE_AUTO_STOPS);
   // server/sync-protocol.ts counts on it.
   expect(site.objects).toBe(2 * site.requests.length);
   expect(site.objects).toBeLessThanOrEqual(10 * ASKS_A_DAY * 2);

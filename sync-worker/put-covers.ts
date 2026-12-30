@@ -11,7 +11,7 @@ export async function putCovers(
   bundle: ArrayBuffer,
 ): Promise<CoversTaken> {
   // Who has used up the day does not get 3 MB more computed each time.
-  const refused = whole(() => core.refusesCovers(put.device));
+  const refused = whole(() => core.refusesCovers(put));
   if (refused) return refused;
   const covers = await readCheckedBundle(new Uint8Array(bundle));
   // Everything is looked at anew: meanwhile others have asked, deleted, or closed the account.

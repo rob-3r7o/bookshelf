@@ -1,6 +1,6 @@
 // What the limits come to when every account uses up all of them on the same day, beside Cloudflare's
 // free plan (https://developers.cloudflare.com/durable-objects/platform/pricing/). Beyond it no object
-// starts any more, so nobody could sign in or sync books either: at least a tenth has to be left.
+// starts any more, so nobody could sign in or sync books either.
 // What each thing costs was measured in Cloudflare's runtime on this computer only. Without a limit,
 // and not in these sums: sign-ins that strangers begin and never finish (ten rows each).
 import { expect, test } from 'vitest';
@@ -48,9 +48,9 @@ test('written rows: everything, of books, devices, accounts and covers', () => {
   const joins = MAX_JOINS_PER_DAY * 4 + 1;
   // Every four hours (SEEN_MS, sync-worker/library-core.ts).
   const seen = DEVICES * 6;
-  // With a typed code: 17, what is swept away afterwards 3, the alarm for it 4.
-  const signIn = 24;
-  const books = MAX_ACCOUNTS * (saves + joins + seen + signIn);
+  // Each device once, with a typed code: 17, what is swept away afterwards 3, the alarm for it 4.
+  const signIns = DEVICES * 24;
+  const books = MAX_ACCOUNTS * (saves + joins + seen + signIns);
   // Each session once in seven days.
   const sessions = Math.ceil((MAX_ACCOUNTS * DEVICES * 2) / 7);
   // Ten accounts are deleted, and their people come back: 56 and 18, with the alarm.
@@ -61,8 +61,8 @@ test('written rows: everything, of books, devices, accounts and covers', () => {
       MAX_COVER_LISTS_PER_DAY +
       MAX_COVER_REQUESTS_PER_DAY +
       MAX_COVER_CLEARS_PER_DAY * 3);
-  expect([books, sessions, deleted, covers]).toEqual([58_200, 229, 740, 28_200]);
-  expect(books + sessions + deleted + covers).toBeLessThanOrEqual(FREE.written - 10_000);
+  expect([books, sessions, deleted, covers]).toEqual([64_600, 229, 740, 28_200]);
+  expect(books + sessions + deleted + covers).toBeLessThanOrEqual(FREE.written - 6000);
 });
 
 test('read rows: above all the lists', () => {

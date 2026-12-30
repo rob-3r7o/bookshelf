@@ -42,9 +42,10 @@ export interface CopyInfo extends Head {
 /**
  * Sending covers, the rule: a bundle is compared only when `listRev` is exactly the `coversRev` of
  * now; else the answer is `old-list`, nothing has changed, and the device reads the list anew. Each
- * bundle that was compared raises `coversRev`, also when none of its covers was taken.
+ * bundle that was compared raises `coversRev`, also when none of its covers was taken; and so does one
+ * that would have been, had the requests of the day not been used up (`limit`).
  *
- * So the same request is never compared twice, however late it comes again: with a lost answer the
+ * So the same request never gets another answer than the first one, however late it comes again: with a lost answer the
  * device reads the list, and finds its digest there or not. And the `coversRev` of an answer `ok` is
  * one that the device has seen completely: the list it had, and what the answer says of its own
  * covers. It goes on with that number in the next bundle. The `coversRev` of `head`, `old-list` and
@@ -154,12 +155,16 @@ export const MAX_DEVICES = 30;
  * (ASKS_A_DAY, src/logic/sync/auto-sync.ts). For 200 accounts with four devices each that is never more
  * than 200 x 4 x 40 x 2 = 64,000 requests. The 36,000 that are left, 180 for each account, are for
  * "Sync now" (2 to 6) and the account page (1 or 2 each time it is seen), which nothing else limits.
- * A day on which each device is seen twelve times comes to about 31,000. Written rows: 200 x 50 saves x 4
- * are 40,000; all of the worst day is added up in tests/server/limits.test.ts.
+ * A day on which each device is seen twelve times comes to about 31,000. What
+ * all of the worst day writes is added up in tests/server/limits.test.ts.
+ *
+ * Saves: a device by itself comes to 19 a day at most, and needs over fourteen hours of steady changes for
+ * them. Each is two requests, the next attempt begins only while three are left of its 40, and after a
+ * save it waits 2.5 minutes for each request of the day so far.
  */
-export const MAX_SAVES_PER_DAY = 50;
+export const MAX_SAVES_PER_DAY = 40;
 /** When so many of them are used up, the rest is kept for who presses "Sync now". */
-export const MAX_SAVES_BEFORE_AUTO_STOPS = 40;
+export const MAX_SAVES_BEFORE_AUTO_STOPS = 32;
 export const MAX_JOINS_PER_DAY = 10;
 export const NEWEST_KEPT = 3;
 export const DAYS_KEPT = 7;
