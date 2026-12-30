@@ -25,6 +25,7 @@ const BOOKS = 3;
 test('random histories', { timeout: 120_000 }, async () => {
   const did = new Map<string, number>();
   for (let seed = FIRST; seed < FIRST + SEEDS; seed++) await play(seed, did);
+  if (process.env.SYNC_SEEDS) console.log(Object.fromEntries(did));
   // Otherwise this would prove little.
   for (const what of ['replaced', 'fetched', 'asked', 'crashed', 'moved', 'in between', 'too late'])
     expect(did.get(what) ?? 0, what).toBeGreaterThan(SEEDS / 10);
@@ -226,8 +227,9 @@ async function play(seed: number, did: Map<string, number>) {
       }
       await round(one, wire === 1, wire > 1 && random(3) === 0);
       site.wire = () => 'ok';
-      if (random(2)) await show(one);
-      if (random(2)) await answer(one);
+      // Often it stays open while other things happen.
+      if (!screens.has(one) && random(2)) await show(one);
+      if (random(4) === 0) await answer(one);
     } else if (what < 12) {
       if (!now.has(n)) continue;
       note('');
