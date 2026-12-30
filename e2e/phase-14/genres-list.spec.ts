@@ -26,7 +26,7 @@ async function openSheet(page: Page) {
     await page.getByRole('button', { name: 'More actions' }).click();
     await page.getByRole('menuitem', { name: 'Sort / filter' }).click();
   } else await page.getByRole('button', { name: 'Sort / filter' }).click();
-  return page.getByTestId('sort-filter-sheet');
+  return page.getByRole('dialog', { name: 'Sort / filter' });
 }
 async function group(page: Page) {
   const sheet = await openSheet(page);
