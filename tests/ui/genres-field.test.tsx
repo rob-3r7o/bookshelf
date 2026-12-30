@@ -92,7 +92,7 @@ describe('choosing', () => {
     ]);
 
     type('hist');
-    expect(options()).toEqual(['Historical novels', 'History', 'Add “hist”']);
+    expect(options()).toEqual(['Historical fiction', 'History', 'Add “hist”']);
     fireEvent.click(screen.getByRole('option', { name: 'History' }));
     expect(chips()).toEqual(['Dark academia', 'Fantasy', 'History']);
     expect(field().value).toBe('');

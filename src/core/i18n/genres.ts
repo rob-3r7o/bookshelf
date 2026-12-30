@@ -11,7 +11,7 @@ export const genreTexts = {
   bookshelf_discover_genre_crime: 'Crime and thrillers',
   bookshelf_discover_genre_romance: 'Romance',
   bookshelf_discover_genre_horror: 'Horror',
-  bookshelf_discover_genre_historical: 'Historical novels',
+  bookshelf_discover_genre_historical: 'Historical fiction',
   bookshelf_discover_genre_fiction: 'General fiction',
   bookshelf_discover_genre_classics: 'Classics',
   bookshelf_discover_genre_youngadult: 'Young adult',
