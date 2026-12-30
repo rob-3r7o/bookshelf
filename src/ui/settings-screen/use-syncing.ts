@@ -2,7 +2,7 @@
 // which goes on when the page is left, and what else the texts name.
 import { useEffect, useState } from 'react';
 import { useStore, type StoreApi } from 'zustand';
-import { keepAutoSync } from '../../logic/sync/auto-pref';
+import { keepAutoSync, readAutoSync } from '../../logic/sync/auto-pref';
 import { syncStoreOf, type SyncStoreState } from '../../logic/sync/sync-store';
 import { formatDateTime } from '../../core/i18n/dates';
 import { t } from '../../core/i18n/en';
@@ -10,6 +10,7 @@ import { ts } from '../../core/i18n/sync';
 import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy } from '../../resources/safety-copy';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
+import { useSnackbar } from '../app-shell/snackbar-context';
 import { useAutoSyncLink, useSyncAttention } from '../app-shell/use-auto-sync';
 
 export const dateText = (ms: number) => formatDateTime(DartDateTime.fromEpochMs(ms));
@@ -29,6 +30,7 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   const { running, synced } = state;
   const isAuto = useAutoSyncLink() === (synced?.link ?? '');
   const attention = useSyncAttention() && isAuto;
+  const { notify } = useSnackbar();
 
   useEffect(() => store.getState().follow(accountId), [store, accountId]);
   useEffect(() => {
@@ -65,7 +67,15 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
     attention,
     /** At once: what runs by itself ends with it (logic/sync/auto-sync.ts). */
     setAuto(on: boolean) {
-      if (synced) keepAutoSync(on ? { link: synced.link, account: synced.account } : null);
+      if (!synced) return;
+      const { link, account } = synced;
+      const before = readAutoSync();
+      // What waits for the reader, and the limits of the day, are not forgotten with it.
+      const auto = before?.link === link ? before : { link, account };
+      if (keepAutoSync({ ...auto, off: on ? undefined : true })) return;
+      // Off it is as long as the app is open; on it would do nothing.
+      if (on) keepAutoSync(before);
+      notify(t('bookshelf_action_failed'));
     },
     // Only one copy is kept: the library from before a restore would be lost.
     copyNote:

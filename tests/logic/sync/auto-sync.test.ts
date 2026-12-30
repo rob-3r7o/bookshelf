@@ -14,7 +14,7 @@ import {
   readAutoSync,
   type AutoSync,
 } from '../../../src/logic/sync/auto-pref';
-import { startAutoSync, type PageEvent } from '../../../src/logic/sync/auto-sync';
+import { LOOKS_A_DAY, startAutoSync, type PageEvent } from '../../../src/logic/sync/auto-sync';
 import { readSyncState } from '../../../src/logic/sync/sync-state';
 import { createSyncStore, type SyncStoreState } from '../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../helpers/library';
@@ -40,6 +40,8 @@ afterEach(() => {
 class Browser {
   readonly kept = new Map<string, string>();
   refuses = false;
+  /** Not one letter more than there are. */
+  full = false;
   visible = true;
   online = true;
   attention = 0;
@@ -60,7 +62,8 @@ class Browser {
     vi.stubGlobal('localStorage', {
       getItem: (key: string) => this.kept.get(key) ?? null,
       setItem: (key: string, value: string) => {
-        if (this.refuses) throw new Error('full');
+        const longer = value.length > (this.kept.get(key)?.length ?? 0);
+        if (this.refuses || (this.full && longer)) throw new Error('full');
         this.kept.set(key, value);
       },
       removeItem: (key: string) => this.kept.delete(key),
@@ -153,6 +156,10 @@ class Browser {
     });
   }
   /** "Sync now" on the account page, which says who is signed in. */
+  /** The switch on the account page. */
+  turn(on: boolean) {
+    return this.use(() => keepAutoSync({ ...readAutoSync()!, off: on ? undefined : true }));
+  }
   press() {
     return this.use(() => {
       this.store.getState().follow(site.accountId);
@@ -270,6 +277,7 @@ describe('what the reader has agreed to', () => {
   it('switching off, or signing out, ends what is under way', async () => {
     for (const end of [
       () => void keepAutoSync(null),
+      () => void keepAutoSync({ ...readAutoSync()!, off: true }),
       (one: Browser) => one.store.getState().follow(null),
     ]) {
       const [a, b] = await pair();
@@ -288,6 +296,145 @@ describe('what the reader has agreed to', () => {
       b.close();
       site = await testSite();
     }
+  });
+
+  it('nothing is written after somebody signed out, though the account page is closed', async () => {
+    for (const who of [null, { accountId: 'somebody-else', email: null }])
+      for (const byHand of [false, true]) {
+        const [a, b] = await pair();
+        await b.type('from b');
+        await b.press();
+        const before = await a.device.say();
+        site.before = (path) => {
+          // The sign-out that was under way gets its answer: nobody tells the store of it.
+          if (path.includes('copy?')) keepAccount(who);
+        };
+        site.now += 10 * MINUTE;
+        await (byHand ? a.press() : a.show());
+        expect(site.requests.at(-1)).toMatch('GET copy');
+        expect(await a.device.say()).toBe(before);
+        expect(a.store.getState().running).toBeNull();
+        a.close();
+        b.close();
+        site = await testSite();
+      }
+  });
+
+  it('switched off and on again, neither what waits nor a limit is forgotten', async () => {
+    const [a] = await pair();
+    const kept = {
+      ...(await a.auto())!,
+      attention: 'ask-leaving',
+      next: site.now + 9 * MINUTE,
+      fails: 2,
+      joined: Math.floor(site.now / DAY),
+      looks: { day: Math.floor(site.now / DAY), count: 3, wait: 1, next: 1 },
+    };
+    await a.use(() => keepAutoSync(kept));
+    await a.type('typed');
+    await a.turn(false);
+    await pass(5 * MINUTE, [a]);
+    await a.turn(true);
+    expect(await a.auto()).toEqual(kept);
+    await pass(DAY, [a]);
+    expect(site.requests).toEqual([]);
+    // Off, but the reader syncs by hand and that goes well: it does not wait any more.
+    await a.turn(false);
+    await a.press();
+    expect(await a.auto()).toMatchObject({ off: true, joined: kept.joined, looks: kept.looks });
+    expect(await a.auto()).not.toHaveProperty('attention');
+    site.requests = [];
+    await a.type('typed again');
+    await pass(DAY, [a]);
+    expect(site.requests).toEqual([]);
+  });
+
+  it('what was changed while it was off, or just before the app was closed, is sent', async () => {
+    const [a] = await pair();
+    await a.press();
+    site.requests = [];
+    await a.turn(false);
+    a.close();
+    await a.type('while it was off');
+    await a.turn(true);
+    await a.open();
+    await pass(MINUTE, [a]);
+    expect(saves()).toBe(1);
+    await a.type('just before');
+    a.close();
+    site.now += 11 * MINUTE;
+    // It has looked as often as it may today, but this is no look.
+    await a.use(() =>
+      keepAutoSync({
+        ...readAutoSync()!,
+        looks: { day: Math.floor(site.now / DAY), count: LOOKS_A_DAY, wait: 1, next: 1 },
+      }),
+    );
+    await a.open();
+    expect(saves()).toBe(2);
+  });
+
+  it('what is left of another start of syncing goes when the app is opened, with its dot', async () => {
+    const [a] = await pair();
+    await a.use(() =>
+      keepAutoSync({ link: 'older', account: site.accountId, attention: 'ask-goals' }),
+    );
+    await a.open();
+    expect(await a.auto()).toBeNull();
+  });
+
+  it('in a full storage: what a run finds has room, so it holds after a reload', async () => {
+    const [a] = await pair();
+    await a.open();
+    a.full = true;
+    vi.stubGlobal('fetch', () =>
+      Promise.resolve(Response.json({ error: 'signed-out' }, { status: 401 })),
+    );
+    site.now += 10 * MINUTE;
+    await a.show();
+    expect(a.attention).toBe(1);
+    await a.open();
+    expect(await a.auto()).toMatchObject({ attention: 'signed-out', looks: { count: 1 } });
+  });
+
+  it('storage that refuses from one moment to the next: it holds, and is said', async () => {
+    const [a, b] = await pair();
+    for (const [answer, auto] of [
+      [() => Response.json({ error: 'signed-out' }, { status: 401 }), { attention: 'signed-out' }],
+      [() => new Response('', { status: 503 }), { fails: 1 }],
+    ] as const) {
+      const one = auto === undefined ? b : 'fails' in auto ? b : a;
+      let asked = 0;
+      vi.stubGlobal('fetch', () => {
+        asked++;
+        one.refuses = true;
+        return Promise.resolve(answer());
+      });
+      site.now += 10 * MINUTE;
+      await one.show();
+      expect(asked).toBe(1);
+      expect(await one.auto()).toMatchObject(auto);
+      expect(one.attention).toBe('attention' in auto ? 1 : 0);
+      await one.type('typed');
+      await pass(DAY, [one]);
+      await one.show();
+      expect(asked).toBe(1);
+      one.close();
+      one.refuses = false;
+      await one.use(() => keepAutoSync(null));
+    }
+  });
+
+  it('switched off in a browser that refuses to keep it: off as long as it is open', async () => {
+    const [a] = await pair();
+    a.refuses = true;
+    expect(await a.turn(false)).toBe(false);
+    a.refuses = false;
+    await a.type('typed');
+    await pass(DAY, [a]);
+    expect(site.requests).toEqual([]);
+    await a.turn(true);
+    expect(saves()).toBe(1);
   });
 
   it('nothing runs that the browser cannot write down', async () => {
@@ -338,8 +485,8 @@ describe('when', () => {
     site.requests = [];
     await a.hide();
     await a.show();
-    await a.page('online');
     await a.open();
+    await a.page('online');
     await pass(5 * MINUTE - 1, [a]);
     expect(site.requests).toEqual([]);
     await pass(1, [a]);
@@ -347,6 +494,104 @@ describe('when', () => {
     // Nothing more without a reason: nobody asks round the clock.
     await pass(3 * DAY, [a]);
     expect(site.requests).toEqual(['GET head']);
+  });
+
+  it('without a change here it looks after longer and longer waits, and not often a day', async () => {
+    const [a, b] = await pair();
+    site.now = (Math.floor(site.now / DAY) + 1) * DAY;
+    const start = site.now;
+    const looked: number[] = [];
+    site.before = () => void looked.push((site.now - start) / MINUTE);
+    /** The reader looks at the app every minute. */
+    const until = async (minute: number) => {
+      while (site.now < start + minute * MINUTE) {
+        await a.show();
+        await pass(MINUTE, [a]);
+      }
+    };
+    await until(200);
+    expect(looked).toEqual([0, 5, 15, 35, 75, 155]);
+    // When another device is in use, it looks again soon.
+    site.before = () => undefined;
+    await b.type('from b');
+    await b.press();
+    site.before = (path) =>
+      void (path.includes('head') && looked.push((site.now - start) / MINUTE));
+    await until(DAY / MINUTE - 1);
+    expect(looked.slice(6)).toEqual([275, 280, 290, 310]);
+    expect(looked).toHaveLength(LOOKS_A_DAY);
+    // A change goes online all the same, and brings what is there.
+    await a.type('typed');
+    await pass(MINUTE, [a]);
+    expect(saves()).toBe(2);
+    await until((2 * DAY) / MINUTE - 1);
+    expect(looked).toHaveLength(2 * LOOKS_A_DAY + 1);
+  });
+
+  it('a change made while the clock was wrong is sent a minute after it is right again', async () => {
+    const [a] = await pair();
+    const right = site.now + 6 * MINUTE;
+    site.now += 90 * DAY;
+    await a.type('typed');
+    site.now = right;
+    // Anything makes it look at its timer again.
+    await a.use(openEditor());
+    expect(a.next).toBe(right + MINUTE);
+    await pass(MINUTE, [a]);
+    expect(saves()).toBe(1);
+  });
+
+  it('a restore or an import that begins ends what is under way, wherever it is', async () => {
+    const begins = (a: Browser) => a.jobs.setState({ job: { kind: 'csv-import' } });
+    for (const where of ['download', 'safety copy', 'upload'] as const) {
+      const [a, b] = await pair();
+      await (where === 'upload' ? a : b).type('typed');
+      if (where !== 'upload') await b.press();
+      if (where === 'safety copy') {
+        // Replaced on the other device: this one saves a copy before it takes it.
+        const other = await newDevice('nobody');
+        await other.add(9);
+        await b.use(async () => {
+          await restoreBackup(b.device.lib, (await createBackup(other.lib)).bytes, {
+            skipSafetyCopy: true,
+          });
+        });
+        await b.press();
+        const { outcome } = b.store.getState();
+        if (outcome?.kind !== 'after-restore') throw new Error(outcome?.kind);
+        await b.use(() =>
+          b.store.getState().syncNow({ choice: { question: outcome.question, take: 'mine' } }),
+        );
+      }
+      const before = await a.device.say();
+      let begun = false;
+      const begin = () => {
+        if (!begun) begins(a);
+        begun = true;
+      };
+      const { safetyCopies } = a.device.lib;
+      if (where === 'safety copy') safetyCopies.beforeWrite = begin;
+      site.before = (path, method) => {
+        if (where === 'download' && path.includes('copy?')) begin();
+        if (where === 'upload' && method === 'PUT') begin();
+      };
+      site.now += 10 * MINUTE;
+      await a.show();
+      expect(begun).toBe(true);
+      expect(await a.device.say()).toBe(before);
+      expect(safetyCopies.files.size).toBe(0);
+      await pass(DAY, [a]);
+      expect(await a.device.say()).toBe(before);
+      expect((await a.auto())?.fails ?? 0).toBe(0);
+      // Afterwards it goes on.
+      await a.use(() => a.jobs.setState({ job: null }));
+      await pass(10 * MINUTE, [a]);
+      await b.press();
+      expect(await a.device.say()).toBe(await b.device.say());
+      a.close();
+      b.close();
+      site = await testSite();
+    }
   });
 
   it('not while hidden or offline, or beside a restore', async () => {
@@ -560,6 +805,7 @@ it('ten devices all day long: 40 saves by themselves, and "Sync now" still works
   for (let i = 1; i < 10; i++) all.push(await started(0));
   site.now = (Math.floor(site.now / DAY) + 1) * DAY;
   site.requests = [];
+  site.objects = 0;
   const start = site.now;
   const number = async () =>
     Math.max(
@@ -575,6 +821,9 @@ it('ten devices all day long: 40 saves by themselves, and "Sync now" still works
     await pass(7 * MINUTE, all);
   }
   expect((await number()) - before).toBe(40);
+  // server/sync-protocol.ts counts on it: saves, looks, and a refused save of each device.
+  expect(site.objects).toBe(2 * site.requests.length);
+  expect(site.objects).toBeLessThanOrEqual(40 * 6 + 10 * LOOKS_A_DAY * 4 + 10 * 6);
   for (const one of all.slice(0, 5)) {
     await one.type(`by hand ${all.indexOf(one)}`);
     await one.press();
@@ -658,6 +907,25 @@ describe('what the reader has to decide', () => {
     await a.type('goes on', 50);
     await pass(DAY, [a]);
     expect(saves()).toBe(1);
+  });
+
+  it('a restored library waits for the reader also when nothing is online yet', async () => {
+    const a = await started(0);
+    expect((await readSyncState(a.device.lib.db))?.number).toBe(0);
+    const other = await newDevice('nobody');
+    await other.add(50);
+    const { bytes } = await createBackup(other.lib);
+    await a.use(() => restoreBackup(a.device.lib, bytes, { skipSafetyCopy: true }));
+    await a.open();
+    await pass(DAY, [a]);
+    expect(saves()).toBe(0);
+    expect(a.attention).toBe(1);
+    expect(await a.auto()).toMatchObject({ attention: 'after-restore' });
+    // Nothing to choose from: the account page says what to press.
+    expect(a.store.getState().outcome).toBeNull();
+    await a.press();
+    expect(saves()).toBe(1);
+    expect(a.store.getState().outcome).toMatchObject({ kind: 'done', sent: true });
   });
 
   it('the server does not know who it is any more', async () => {

@@ -26,6 +26,7 @@ import {
   createAppStores,
   type AppStores,
 } from '../../src/ui/app-shell/app-stores';
+import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { SettingsAccountScreen } from '../../src/ui/settings-screen/settings-account-screen';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, makeBackup } from '../helpers/synthetic-backup';
@@ -85,11 +86,13 @@ const synced = (state: SyncMode = 'ok', account = 'a1') =>
 async function show() {
   render(
     <MemoryRouter>
-      <AppLibraryContext.Provider value={lib}>
-        <AppStoresContext.Provider value={stores}>
-          <SettingsAccountScreen go={() => undefined} />
-        </AppStoresContext.Provider>
-      </AppLibraryContext.Provider>
+      <SnackbarProvider>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            <SettingsAccountScreen go={() => undefined} />
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
+      </SnackbarProvider>
     </MemoryRouter>,
   );
   return screen.findByTestId('syncing');
@@ -175,13 +178,33 @@ describe('syncing', () => {
     await waitFor(() => expect(auto.checked).toBe(true));
     const { link } = (await readSyncState(lib.db))!;
     expect(readAutoSync()).toEqual({ link, account: 'a1' });
+    act(() => void keepAutoSync({ link, account: 'a1', next: 5, attention: 'ask-goals' }));
     fireEvent.click(auto);
     expect(auto.checked).toBe(false);
-    expect(readAutoSync()).toBeNull();
+    expect(readAutoSync()).toMatchObject({ off: true });
+    expect(screen.getByTestId('syncing').textContent).not.toContain('you are needed');
     fireEvent.click(auto);
-    expect(readAutoSync()).toEqual({ link, account: 'a1' });
+    expect(auto.checked).toBe(true);
+    // What waits, and the limits, are not forgotten with it.
+    expect(readAutoSync()).toEqual({ link, account: 'a1', next: 5, attention: 'ask-goals' });
     await press('Stop syncing on this device');
     await waitFor(() => expect(readAutoSync()).toBeNull());
+  });
+
+  it('says so when the browser does not keep the switch', async () => {
+    await synced();
+    await show();
+    const auto = screen.getByRole<HTMLInputElement>('switch');
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    fireEvent.click(auto);
+    expect(await screen.findByText('Could not save the change. Please try again.')).toBeTruthy();
+    expect(auto.checked).toBe(false);
+    expect(readAutoSync()).toBeNull();
+    refused.mockRestore();
+    fireEvent.click(auto);
+    expect(auto.checked).toBe(true);
   });
 
   it('is off for who started before, or for another start of syncing', async () => {
@@ -251,11 +274,13 @@ describe('another account', () => {
     session = null;
     render(
       <MemoryRouter>
-        <AppLibraryContext.Provider value={lib}>
-          <AppStoresContext.Provider value={stores}>
-            <SettingsAccountScreen go={() => undefined} />
-          </AppStoresContext.Provider>
-        </AppLibraryContext.Provider>
+        <SnackbarProvider>
+          <AppLibraryContext.Provider value={lib}>
+            <AppStoresContext.Provider value={stores}>
+              <SettingsAccountScreen go={() => undefined} />
+            </AppStoresContext.Provider>
+          </AppLibraryContext.Provider>
+        </SnackbarProvider>
       </MemoryRouter>,
     );
     await screen.findByText(/Syncing rests until you sign in to it again/);
