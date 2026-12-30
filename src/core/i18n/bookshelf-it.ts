@@ -1028,6 +1028,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_auto: 'Sincronizza automaticamente',
   bookshelf_sync_auto_how:
     "Dopo le modifiche e quando apri l'app o ci torni. Se è disattivato, questo dispositivo sincronizza solo quando premi «Sincronizza ora», e quello che è online resta lì.",
+  bookshelf_sync_auto_refused:
+    "Il browser non ha potuto salvare l'impostazione «Sincronizza automaticamente», perciò questo dispositivo non sincronizza da solo. Premi «Sincronizza ora» dopo le modifiche, oppure riprova con l'interruttore.",
   bookshelf_sync_hint_attention:
     "Al momento niente si sincronizza da solo, perché serve il tuo intervento. Premi «Sincronizza ora» per vedere che cosa c'è da decidere.",
   bookshelf_sync_open: 'Apri',

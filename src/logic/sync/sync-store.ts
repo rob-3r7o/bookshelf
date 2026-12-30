@@ -14,7 +14,7 @@ import { ACCOUNT_KEY, readKept, watchAccount } from '../account/account-device';
 import type { LibraryJobState } from '../library-job-store';
 import { editorsClosed, isEditing, watchEditors } from '../open-editors';
 import { isRecord } from '../persist';
-import { keepAutoSync, readAutoSync } from './auto-pref';
+import { AUTO_SYNC_READY, keepAutoSync, readAutoSync } from './auto-pref';
 import type { ExchangeOptions, Outcome } from './exchange';
 import type { PreparedJoin } from './joining';
 import {
@@ -73,6 +73,8 @@ export interface SyncStoreState {
   lastAt: number | null;
   /** The revision of the library here that is online too, as the last exchange found (`at`). */
   same: { readonly revision: number | null; readonly at: number } | null;
+  /** The start of syncing (`link`) whose "Sync automatically" the browser refused to keep. */
+  autoRefused: string | null;
   /** What came of the last exchange, until something else is started. */
   outcome: SyncOutcome | null;
   /** The reader has answered, but what was asked about had changed: it is asked anew. */
@@ -371,6 +373,7 @@ export function createSyncStore(
       running: null,
       lastAt: null,
       same: null,
+      autoRefused: null,
       outcome: null,
       askedAgain: false,
       preview: null,
@@ -416,7 +419,9 @@ export function createSyncStore(
               await lib.db.batch([writeSyncStateStatement(started)]);
               // The text above the button says so.
               const auto = { link: started.link, account: accountId };
-              if (!keepAutoSync(auto)) keepAutoSync(null);
+              if (keepAutoSync(auto)) return;
+              keepAutoSync(null);
+              if (AUTO_SYNC_READY) set({ autoRefused: started.link });
             });
             return look(signal, accountId);
           },

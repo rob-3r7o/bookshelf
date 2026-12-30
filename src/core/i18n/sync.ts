@@ -15,6 +15,8 @@ export const syncTexts = {
   bookshelf_sync_auto: 'Sync automatically',
   bookshelf_sync_auto_how:
     'After changes and when you open the app or come back to it. Switched off, this device syncs only when you press “Sync now”, and what is online stays there.',
+  bookshelf_sync_auto_refused:
+    'This browser could not keep the setting “Sync automatically”, so this device does not sync by itself. Press “Sync now” after changes, or try the switch again.',
   bookshelf_sync_hint_attention:
     'Nothing is synced automatically at the moment, because you are needed. Press “Sync now” to see what has to be decided.',
   bookshelf_sync_open: 'Open',

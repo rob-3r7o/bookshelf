@@ -65,6 +65,9 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
     /** Syncs by itself, as long as nothing (`attention`) needs the reader. */
     isAuto,
     attention,
+    /** The reader was told at the start that it would, and nothing was agreed to since. */
+    autoRefused:
+      !!synced && state.autoRefused === synced.link && readAutoSync()?.link !== synced.link,
     /** At once: what runs by itself ends with it (logic/sync/auto-sync.ts). */
     setAuto(on: boolean) {
       if (!synced) return;

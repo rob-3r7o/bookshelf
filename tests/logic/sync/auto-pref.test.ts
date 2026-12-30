@@ -1,5 +1,6 @@
 // As long as syncing by itself is not released, nothing can switch it on (logic/sync/auto-pref.ts).
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { memoryLibrary } from '../../helpers/library';
 
 const kept = new Map<string, string>();
 const auto = { link: 'l', account: 'a1' };
@@ -30,6 +31,26 @@ describe('syncing by itself before it is released', () => {
     expect(held.readAutoSync()).toBeNull();
     expect(held.keepAutoSync(null)).toBe(true);
     expect(kept.size).toBe(0);
+  });
+
+  it.each([
+    ['', false],
+    ['1', true],
+  ])('starting says that it was refused only where it was promised (%j)', async (ready, isSaid) => {
+    await load(ready);
+    const { createSyncStore } = await import('../../../src/logic/sync/sync-store');
+    localStorage.setItem = () => {
+      throw new Error('full');
+    };
+    vi.stubGlobal('fetch', () => Promise.reject(new Error('offline')));
+    const store = createSyncStore(await memoryLibrary(), {
+      getState: () => ({ job: null }),
+    } as never);
+    store.getState().follow('a1');
+    expect(await store.getState().start()).toBe(true);
+    const { synced, autoRefused } = store.getState();
+    expect(synced?.link).toBeTruthy();
+    expect(autoRefused).toBe(isSaid ? synced!.link : null);
   });
 
   it('can in a build made to try it', async () => {

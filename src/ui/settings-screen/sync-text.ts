@@ -68,9 +68,18 @@ export function syncSaid({
   outcome,
   askedAgain,
   preview,
-}: Pick<SyncStoreState, 'running' | 'outcome' | 'askedAgain' | 'preview'>): string {
+  autoRefused,
+}: Pick<SyncStoreState, 'running' | 'outcome' | 'askedAgain' | 'preview'> & {
+  autoRefused: boolean;
+}): string {
   if (running) return runningText(running);
   // The preview is a dialog, which is read by itself.
   if (!outcome || preview) return '';
-  return [askedAgain && ts('bookshelf_sync_again'), outcomeText(outcome)].filter(Boolean).join(' ');
+  return [
+    askedAgain && ts('bookshelf_sync_again'),
+    outcomeText(outcome),
+    autoRefused && outcome.kind === 'done' && ts('bookshelf_sync_auto_refused'),
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

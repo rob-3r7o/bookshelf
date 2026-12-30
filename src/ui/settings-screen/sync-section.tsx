@@ -157,6 +157,12 @@ export function SyncSection({
               <Typography id={autoText} variant="body2" color="text.secondary">
                 {ts('bookshelf_sync_auto_how')}
               </Typography>
+              {sync.autoRefused && !running && (
+                // Read out with the result.
+                <Alert role="note" severity="warning" sx={{ mt: 1 }}>
+                  {ts('bookshelf_sync_auto_refused')}
+                </Alert>
+              )}
             </>
           ) : (
             <Typography variant="body2" sx={{ mt: 1 }}>

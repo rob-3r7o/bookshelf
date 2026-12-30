@@ -234,6 +234,29 @@ describe('syncing', () => {
     expect(screen.queryByText('Could not save the change. Please try again.')).toBeNull();
   });
 
+  it.each([
+    ['Start syncing', false],
+    ['Stop, and start with this account', true],
+  ])('%s: the setting cannot be kept, and it is said', async (name, isOther) => {
+    if (isOther) await synced('ok', 'b2');
+    const section = await show();
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await press(name);
+    await shown('Done. Your changes are online now.');
+    await shown(/^This browser could not keep the setting “Sync automatically”/);
+    expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(false);
+    await waitFor(() => expect(said()).toMatch(/^Done\..*Press “Sync now” after changes/));
+    refused.mockRestore();
+    // It works now. Off again is what the reader wants.
+    for (const on of [true, false]) {
+      fireEvent.click(screen.getByRole('switch'));
+      expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(on);
+      expect(section.textContent).not.toContain('could not keep');
+    }
+  });
+
   it('the dot is for the account that has to decide, not for another one', () => {
     keepAutoSync({ link: 'l', account: 'a1', attention: 'ask-goals' });
     keepAccount({ accountId: 'a1', email: null });
