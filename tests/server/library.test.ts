@@ -5,6 +5,7 @@ import {
   MAX_COPY_BYTES,
   MAX_DEVICES,
   MAX_JOINS_PER_DAY,
+  MAX_SAVES_BEFORE_AUTO_STOPS,
   MAX_SAVES_PER_DAY,
 } from '../../server/sync-protocol';
 import { DirectoryCore } from '../../sync-worker/directory-core';
@@ -215,6 +216,25 @@ describe('saving', () => {
     expect(await a.save('x')).toMatchObject({ status: 429 });
     now += DAY;
     expect(await a.save('x')).toMatchObject({ status: 200, number: MAX_SAVES_PER_DAY + 1 });
+  });
+
+  test('what is sent automatically leaves some of the day for "Sync now"', async () => {
+    const a = await device('ann', 'laptop');
+    const byItself = async (save = a.prepare('x')) => {
+      const headers = { ...save.headers, 'X-Bookshelf-Auto': '1' };
+      const { status } = await a.ask('PUT', 'copy', headers, save.body);
+      if (status === 200) a.head = { ...a.head, number: a.seq };
+      return { status, save };
+    };
+    let last = await byItself();
+    for (let i = 1; i < MAX_SAVES_BEFORE_AUTO_STOPS; i++) last = await byItself();
+    expect((await byItself()).status).toBe(429);
+    // What was taken is taken, also when its answer was lost.
+    a.seq = MAX_SAVES_BEFORE_AUTO_STOPS;
+    expect((await byItself(last.save)).status).toBe(200);
+    expect(await a.save('x')).toMatchObject({ status: 200 });
+    now += DAY;
+    expect((await byItself()).status).toBe(200);
   });
 });
 

@@ -22,6 +22,8 @@ export interface Save {
   number: number;
   generation: number;
   schema: number;
+  /** Nobody pressed anything: the app syncs by itself. */
+  auto?: boolean;
 }
 
 export type Saved =
@@ -64,6 +66,8 @@ export const MAX_DEVICES = 30;
  * one of 200 accounts went to the limit, 60,000 requests and 60,000 rows.
  */
 export const MAX_SAVES_PER_DAY = 50;
+/** When so many of them are used up, the rest is kept for who presses "Sync now". */
+export const MAX_SAVES_BEFORE_AUTO_STOPS = 40;
 export const MAX_JOINS_PER_DAY = 10;
 export const NEWEST_KEPT = 3;
 export const DAYS_KEPT = 7;

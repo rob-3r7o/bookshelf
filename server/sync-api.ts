@@ -112,7 +112,9 @@ function saveOf(request: Request, device: string): Save | null {
   const kind = header(request, 'Kind');
   if (seq == null || number == null || generation == null || schema == null) return null;
   if (!NAME.test(op) || (kind !== 'save' && kind !== 'replace')) return null;
-  return { device, seq, op, kind, number, generation, schema };
+  // An app that says nothing about it is an older one: by hand.
+  const auto = header(request, 'Auto') === '1';
+  return { device, seq, op, kind, number, generation, schema, auto };
 }
 
 /** Read no further than allowed, whatever its length is said to be. */
