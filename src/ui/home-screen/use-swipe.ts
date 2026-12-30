@@ -74,6 +74,7 @@ export function useSwipe<T>({
     swiping.current = null;
     if (!content.current) return;
     content.current.style.transform = '';
+    content.current.getAnimations?.().forEach((animation) => animation.cancel());
     if (from === null) return;
     window.scrollTo(0, left.current.get(place) ?? 0);
     slide(content.current, from, 0.3);

@@ -87,7 +87,7 @@ const FALLBACK_WIDTH = 1024;
 // Sticky app bar (64) and tab strip (48) must not cover a card scrolled into view by focus.
 const SCROLL_MARGIN_TOP = 120;
 const lastFocused = new Map<string, FocusedPlace>();
-/** The rows' heights when a list was shown last: with them it is found again where it was left. */
+/** The rows' heights when a list of the home page was shown last: with them it is found where it was left. */
 const lastSizes = new Map<string, { at: string; rows: VirtualItem[] }>();
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
@@ -177,9 +177,11 @@ export function BookCollection({
   // The virtualizer always renders the row of the focused card, so scrolling it out of view does not
   // unmount the card and drop keyboard focus to the document.
   const focusedRow = places[indexOf.get(focused ?? '') ?? -1]?.row;
-  const sizesAt = `${window.innerWidth} ${type}`;
+  const sizesAt = `${window.innerWidth} ${type} ${JSON.stringify(display)}`;
+  // Not of searches, of which there is no end; and a grid's rows are not measured.
+  const sizesOf = selectable && !isGrid ? focusKey : undefined;
   const [knownSizes] = useState(() => {
-    const last = isGrid ? undefined : lastSizes.get(focusKey ?? '');
+    const last = sizesOf === undefined ? undefined : lastSizes.get(sizesOf);
     return last?.at === sizesAt ? last.rows : [];
   });
   const virtualizer = useWindowVirtualizer({
@@ -207,10 +209,10 @@ export function BookCollection({
   });
   useEffect(
     () => () => {
-      if (focusKey !== undefined)
-        lastSizes.set(focusKey, { at: sizesAt, rows: virtualizer.takeSnapshot() });
+      if (sizesOf !== undefined)
+        lastSizes.set(sizesOf, { at: sizesAt, rows: virtualizer.takeSnapshot() });
     },
-    [virtualizer, focusKey, sizesAt],
+    [virtualizer, sizesOf, sizesAt],
   );
   // Row sizes follow the width and the display settings.
   useEffect(() => {
