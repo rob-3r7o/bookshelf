@@ -239,9 +239,11 @@ export function createLibraryJobStore(
         if (current !== null) return null;
         current = new AbortController();
         set({ job: { kind: 'add-books' } });
+        unloadTarget?.addEventListener('beforeunload', warnBeforeClosing);
         try {
           return await work();
         } finally {
+          unloadTarget?.removeEventListener('beforeunload', warnBeforeClosing);
           current = null;
           set({ job: null });
         }

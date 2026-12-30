@@ -14,7 +14,10 @@ import { canonicalText, CopyError, packCopy, readCopy, schemaFor } from './onlin
 import { fetchCopy, listCopies, type Caller, type CopyInfo, type Refusal } from './sync-api';
 import { readSyncState, type SyncState } from './sync-state';
 
-/** `outdated`: syncing was stopped or started anew, or somebody else has signed in, since the screen was opened. */
+/**
+ * `outdated`: since the screen was opened, syncing was stopped or started anew, somebody else has signed
+ * in, or the reader has to decide something about the library first.
+ */
 interface Outdated {
   kind: 'outdated';
 }
@@ -48,6 +51,10 @@ export type OlderProblem =
   | 'damaged'
   | 'newer'
   | 'too-big'
+  /** What is kept here of the copy online cannot be read, and with it how much has to be sent. */
+  | 'unknown-size'
+  /** Something in the library here cannot be sent, whatever is added. */
+  | 'unsendable'
   | 'busy';
 
 /** As often as an exchange begins again. */
@@ -102,7 +109,7 @@ export class OlderCopies {
     return { kind: 'ok', missing };
   }
 
-  /** `books` as they are in a copy. All of them that are not here by now, or none. */
+  /** `books` as they are in a copy. All of them that are not here by now, or none; back with their ids. */
   async add(
     books: readonly Book[],
   ): Promise<{ kind: 'added'; books: Book[]; leftOut: number } | { kind: OlderProblem }> {
@@ -116,18 +123,22 @@ export class OlderCopies {
       const leftOut = books.length - added.length;
       if (added.length === 0) return { kind: 'added', books: [], leftOut };
       // Outside the lock: it takes a while.
-      if (!(await fits(here, added, state))) return { kind: 'too-big' };
+      const problem = await sizeProblem(here, added, state);
+      if (problem) return { kind: problem };
       const end = await withLibraryLock(async () => {
         if (!(await this.readState())) return OUTDATED;
         // None of the books has come here meanwhile, and nothing else that would need the room.
         if ((await contentRevision(this.lib.db)) !== here.revision) return null;
+        let ids: (number | undefined)[];
         try {
-          await this.lib.db.batch(added.map(insertBookStatement));
+          ids = (await this.lib.db.batch(added.map(insertBookStatement))).lastInsertRowids;
         } catch (error) {
           // The database's worker can die after the commit, before its answer: read what is there.
-          if (!(await this.isWritten(added[0]!))) throw error;
+          ids = await this.idsOf(added);
+          if (ids[0] === undefined) throw error;
         }
-        return { kind: 'added' as const, books: added, leftOut };
+        const books = added.map((book, i) => book.copyWith({ id: ids[i]! }));
+        return { kind: 'added' as const, books, leftOut };
       });
       if (end === null) continue;
       if (end.kind === 'added') this.lib.events.emit({ kind: 'books' });
@@ -136,12 +147,16 @@ export class OlderCopies {
     return { kind: 'busy' };
   }
 
-  /** Null: not what the screen was opened for any more. */
+  /**
+   * Null: not what the screen was opened for any more. Only while syncing is settled: joining, which
+   * also follows a restore, can give a book its old uuid again, by which another device may delete it.
+   */
   private async readState(): Promise<SyncState | null> {
     const state = await readSyncState(this.lib.db);
     const isStill =
       state?.link === this.link &&
       state.account === this.account &&
+      state.state === 'ok' &&
       readKept()?.accountId === this.account;
     return isStill ? state : null;
   }
@@ -201,9 +216,13 @@ export class OlderCopies {
     );
   }
 
-  private async isWritten({ uuid }: Book): Promise<boolean> {
-    const rows = await this.lib.db.select('SELECT 1 FROM booksTable WHERE uuid = ?', [uuid]);
-    return rows.length > 0;
+  private async idsOf(books: readonly Book[]): Promise<(number | undefined)[]> {
+    const rows = await this.lib.db.select(
+      'SELECT id, uuid FROM booksTable WHERE uuid IN (SELECT value FROM json_each(?))',
+      [JSON.stringify(books.map(({ uuid }) => uuid))],
+    );
+    const ids = new Map(rows.map(({ id, uuid }) => [uuid, Number(id)]));
+    return books.map(({ uuid }) => ids.get(uuid));
   }
 }
 
@@ -217,22 +236,29 @@ const callerOf = ({ account, device }: SyncState, signal?: AbortSignal): Caller 
 const titleAndAuthor = ({ title, author }: Book) =>
   JSON.stringify([foldName(title), foldName(author)]);
 
-/** Whether the library could still be sent, as far as is known here, with `added` in it. */
-async function fits(here: ReadLibrary, added: readonly Book[], { base }: SyncState) {
+/** Why the library with `added` in it could not be sent, or nobody can say; null: it could. */
+async function sizeProblem(
+  here: ReadLibrary,
+  added: readonly Book[],
+  { base }: SyncState,
+): Promise<'too-big' | 'unknown-size' | 'unsendable' | null> {
   const books = [...here.books, ...added];
   const gone = new Map<string, number>();
+  const online = base && (await readCopy(base).catch(nullIfUnreadable));
+  // What was deleted here since becomes a marker too.
+  for (const { uuid } of online?.books ?? []) gone.set(uuid!, Date.now());
+  for (const [uuid, at] of online?.gone ?? []) gone.set(uuid, at);
+  for (const { uuid } of books) gone.delete(uuid!.toLowerCase());
+  const content = { books, goals: here.goals, gone };
   try {
-    const online = base && (await readCopy(base));
-    // What was deleted here since becomes a marker too.
-    for (const { uuid } of online?.books ?? []) gone.set(uuid!, Date.now());
-    for (const [uuid, at] of online?.gone ?? []) gone.set(uuid, at);
-    for (const { uuid } of books) gone.delete(uuid!.toLowerCase());
-    const content = { books, goals: here.goals, gone };
     await packCopy(content, await canonicalText(content, schemaFor(content, 0)));
   } catch (error) {
     if (!(error instanceof CopyError)) throw error;
-    // Anything else was so before, and syncing says it.
-    return error.kind !== 'too-big';
+    return error.kind === 'too-big' ? 'too-big' : 'unsendable';
   }
-  return true;
+  return base && !online ? 'unknown-size' : null;
+}
+function nullIfUnreadable(error: unknown): null {
+  if (error instanceof CopyError) return null;
+  throw error;
 }

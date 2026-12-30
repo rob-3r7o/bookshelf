@@ -1216,6 +1216,10 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_older_none: "Il n'y a pas encore de copies précédentes en ligne.",
   bookshelf_older_behind:
     "Un autre appareil a enregistré quelque chose de plus récent, qui n'est pas encore ici. «\u00a0Synchroniser maintenant\u00a0» l'apporte.",
+  bookshelf_older_only_newer:
+    "Rien de plus ancien ne peut encore être affiché\u00a0: ce qui est en ligne est plus récent que la bibliothèque d'ici, ou identique. Appuyez sur «\u00a0Synchroniser maintenant\u00a0», puis regardez à nouveau.",
+  bookshelf_older_unknown_size:
+    "Ce que cet appareil a gardé de la dernière synchronisation est illisible\u00a0: on ne sait donc pas s'il y a encore de la place pour ces livres. Rien n'a été ajouté. Appuyez d'abord sur «\u00a0Synchroniser maintenant\u00a0».",
   bookshelf_older_reading: 'Lecture de la copie…',
   bookshelf_older_copy: 'Copie du {}',
   bookshelf_older_missing: 'Livres de la copie qui ne sont pas ici\u00a0: {}',
@@ -1225,7 +1229,6 @@ export const bookshelfFr: BookshelfTexts = {
     'Peut-être un doublon\u00a0: un livre semblable est déjà ici ou dans la corbeille.',
   bookshelf_older_add: 'Ajouter à ma bibliothèque\u00a0: {}',
   bookshelf_older_added: 'Livres ajoutés\u00a0: {}',
-  bookshelf_older_show: 'Afficher les livres',
   bookshelf_older_others: 'Autres copies',
   bookshelf_older_pruned: "Cette copie n'est plus en ligne. Voici la liste actuelle.",
   bookshelf_older_damaged: 'Cette copie est illisible. Choisissez-en une autre.',

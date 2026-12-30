@@ -190,10 +190,11 @@ describe('library jobs', () => {
   });
 
   it('adding books of an earlier copy: runs alone, and leaves no report', async () => {
-    const { jobs } = await setup();
+    const { jobs, closingIsWarned } = await setup();
     let end!: (value: string) => void;
     const adding = jobs.getState().addBooks(() => new Promise<string>((r) => (end = r)));
     expect(jobs.getState().job).toEqual({ kind: 'add-books' });
+    expect(closingIsWarned()).toBe(true);
     jobs.getState().leaveScreen();
     expect(jobs.getState().job).toEqual({ kind: 'add-books' });
     const second = vi.fn(() => Promise.resolve(1));
@@ -202,6 +203,7 @@ describe('library jobs', () => {
     expect(await jobs.getState().buildBackup()).toBe(false);
     end('done');
     expect(await adding).toBe('done');
+    expect(closingIsWarned()).toBe(false);
     expect(jobs.getState()).toMatchObject({ job: null, report: null });
     await expect(
       jobs.getState().addBooks(() => Promise.reject(new Error('no room'))),

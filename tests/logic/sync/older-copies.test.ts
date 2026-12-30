@@ -1,7 +1,10 @@
 // Books from earlier online copies (plans/sync/older-copies.md): whole devices, and the real server code.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { createBackup } from '../../../src/core/helpers/backup/backup-export';
+import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
 import { keepAccount } from '../../../src/logic/account/account-device';
-import { canonicalBook, packCopy } from '../../../src/logic/sync/online-copy';
+import { confirmJoin, prepareJoin } from '../../../src/logic/sync/joining';
+import { canonicalBook, CopyError, packCopy } from '../../../src/logic/sync/online-copy';
 import { OlderCopies } from '../../../src/logic/sync/older-copies';
 import type { CopyInfo } from '../../../src/logic/sync/sync-api';
 import {
@@ -120,10 +123,13 @@ test('a book comes back with all that it had, as a new one, on the shelves', asy
   expect(books).toHaveLength(1);
   const events: unknown[] = [];
   a.lib.events.subscribe(({ kind }) => events.push(kind));
-  expect(await older.add(books)).toMatchObject({ kind: 'added', leftOut: 0 });
+  const end = await older.add(books);
+  expect(end).toMatchObject({ kind: 'added', leftOut: 0 });
   expect(events).toEqual(['books']);
   const now = (await a.books()).find(({ title }) => title === 'Dune')!;
   expect(now.uuid).not.toBe(uuid(2));
+  // Where its page is.
+  expect(end).toMatchObject({ books: [{ id: now.id, title: 'Dune' }] });
   expect(now.id).not.toBe(before.id);
   expect(now.deleted).toBe(false);
   expect(canonicalBook(now.copyWith({ uuid: uuid(2), deleted: true }))).toBe(canonicalBook(before));
@@ -269,6 +275,20 @@ test.each([
     },
   ],
   [
+    'a restore',
+    async (a: Device) => {
+      const state = (await readSyncState(a.lib.db))!;
+      await a.lib.db.batch([writeSyncStateStatement({ ...state, state: 'after-restore' })]);
+    },
+  ],
+  [
+    'joining',
+    async (a: Device) => {
+      const state = (await readSyncState(a.lib.db))!;
+      await a.lib.db.batch([writeSyncStateStatement({ ...state, state: 'joining' })]);
+    },
+  ],
+  [
     'signed out',
     () => {
       keepAccount(null);
@@ -287,6 +307,77 @@ test.each([
     expect(await what).toEqual({ kind: 'outdated' });
   expect(site.requests).toEqual([]);
   expect(await allTitles(a)).toEqual(['B1']);
+});
+
+test('not while joining waits for the reader: it could give the book its old uuid again', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1);
+  const { bytes } = await createBackup(a.lib);
+  await a.add(2, { isbn: isbn(2) });
+  await a.sync();
+  await b.sync();
+  // Not sent yet: it takes B2 away wherever it has the uuid of now.
+  await b.delete(2);
+  const before = await opened(a);
+  await restoreBackup(a.lib, bytes, { skipSafetyCopy: true });
+  const restored = await a.sync();
+  if (restored.kind !== 'after-restore') throw new Error(restored.kind);
+  const asked = await a.sync({ choice: { question: restored.question, take: 'add' } });
+  if (asked.kind !== 'joining') throw new Error(asked.kind);
+  // Neither on a screen from before nor on a new one.
+  const waiting = await opened(a);
+  for (const older of [before, waiting]) {
+    expect(await older.list()).toEqual({ kind: 'outdated' });
+    expect(await older.add([book({ uuid: uuid(2), title: 'B2', isbn: isbn(2) })])).toEqual({
+      kind: 'outdated',
+    });
+  }
+  expect(await allTitles(a)).toEqual(['B1']);
+  const prepared = await prepareJoin(a.lib, asked);
+  const answers = prepared.merge.matches.suggested;
+  await confirmJoin(a.lib, prepared, { answers, goals: 'mine' });
+  for (const one of [a, b, a]) await one.sync();
+  expect(await allTitles(a)).toEqual(['B1']);
+
+  // Settled: now it can come back, and stays.
+  const { older, books } = await lost(a);
+  expect(await older.add(books)).toMatchObject({ books: [{ title: 'B2' }] });
+  for (const one of [a, b, a, b]) await one.sync();
+  for (const one of [a, b]) expect(await allTitles(one)).toEqual(['B1', 'B2']);
+});
+
+test('what is kept of the copy online is damaged: nothing is written, and it says so', async () => {
+  const a = await device();
+  await withLost(a, 3);
+  const { older, books } = await lost(a);
+  const state = (await readSyncState(a.lib.db))!;
+  await a.lib.db.batch([writeSyncStateStatement({ ...state, base: new Uint8Array([1, 2, 3]) })]);
+  // What is known to be too big is so whatever cannot be read.
+  limit.books = 2;
+  expect(await older.add(books)).toEqual({ kind: 'too-big' });
+  limit.books = Infinity;
+  expect(await older.add(books)).toEqual({ kind: 'unknown-size' });
+  expect(await allTitles(a)).toEqual(['B1']);
+});
+
+test('something here that cannot be sent at all: nothing is written', async () => {
+  const a = await device();
+  await withLost(a);
+  const { older, books } = await lost(a);
+  vi.mocked(packCopy).mockRejectedValueOnce(new CopyError('damaged'));
+  expect(await older.add(books)).toEqual({ kind: 'unsendable' });
+  expect(await allTitles(a)).toEqual(['B1']);
+});
+
+test('opened again after the books were added: they are marked as likely doubles', async () => {
+  const a = await device();
+  await withLost(a);
+  const { older, books } = await lost(a);
+  await older.add(books);
+  const again = await opened(a);
+  expect(await open(again, (await copiesOf(again)).at(-1)!)).toMatchObject([
+    { book: { title: 'B2' }, isDouble: true },
+  ]);
 });
 
 test('a library that keeps changing: it gives up, and nothing is written', async () => {
@@ -327,7 +418,7 @@ test('the answer of the database is lost: written once, and never a second time'
   a.lib.db.batch = dying;
   // Not even that can be asked: nobody knows.
   a.lib.db.select = (sql, bind) =>
-    sql.startsWith('SELECT 1 ') ? Promise.reject(new Error('dead')) : select(sql, bind);
+    sql.startsWith('SELECT id, uuid ') ? Promise.reject(new Error('dead')) : select(sql, bind);
   await expect(older.add(books)).rejects.toThrow('dead');
   a.lib.db.select = select;
   expect(await older.add(books)).toMatchObject({ kind: 'added', books: [], leftOut: 1 });
@@ -339,7 +430,9 @@ test('the answer of the database is lost: written once, and never a second time'
   const other = await lost(a);
   a.lib.db.batch = dying;
   expect(titles(other.books)).toEqual(['B1', 'B2']);
-  expect(await other.older.add([other.books[0]!])).toMatchObject({ books: [{ title: 'B1' }] });
+  const found = await other.older.add([other.books[0]!]);
+  const { id } = (await a.books()).find(({ title }) => title === 'B1')!;
+  expect(found).toMatchObject({ books: [{ title: 'B1', id }] });
   a.lib.db.batch = () => Promise.reject(new Error('nothing was written'));
   await expect(other.older.add([other.books[1]!])).rejects.toThrow('nothing was written');
 });

@@ -133,8 +133,44 @@ test('without a connection it says so, and goes on when there is one', async ({
   await copies(page).click();
   await dialog(page).getByRole('checkbox', { name: 'Select all' }).check();
   await dialog(page).getByRole('button', { name: 'Add to my library: 1' }).click();
-  await dialog(page).getByRole('link', { name: 'Show the books' }).click();
-  await expect(page.getByText('Beta', { exact: true })).toBeVisible();
+  await dialog(page).getByRole('link', { name: /^Beta/ }).click();
+  await expect(page).toHaveURL(/\/book\/\d+$/);
+  await expect(page.getByText('Beta', { exact: true }).first()).toBeVisible();
+});
+
+test('nothing could be added: that is in view and has the focus, also below a long list', async ({
+  site,
+  context,
+}) => {
+  const page = await device(
+    site,
+    context,
+    Array.from({ length: 41 }, (_, i) => spec(i + 1, `Book ${i + 1}`)),
+  );
+  await page.setViewportSize({ width: 360, height: 640 });
+  await start(page);
+  await deleteForGood(page, ...Array.from({ length: 40 }, (_, i) => i + 2));
+  await sync(page);
+  await opener(page).click();
+  await copies(page).click();
+  await dialog(page).getByRole('checkbox', { name: 'Select all' }).check();
+  // In the middle: with another length or end, the row would not be believed at all.
+  await page.evaluate(async () => {
+    const { db } = window.__bookshelf!;
+    const [row] = await db.select('SELECT base FROM web_sync');
+    const base = (row!.base as Uint8Array).slice().fill(255, 10, 60);
+    await db.batch([{ sql: 'UPDATE web_sync SET base = ?', bind: [base] }]);
+  });
+  await dialog(page).getByRole('listitem').last().scrollIntoViewIfNeeded();
+  const add = dialog(page).getByRole('button', { name: 'Add to my library: 40' });
+  await add.focus();
+  await page.keyboard.press('Enter');
+  const note = dialog(page).getByRole('note');
+  await expect(note).toContainText('not known whether these books still fit');
+  await expect(note).toBeFocused();
+  await expect(note).toBeInViewport({ ratio: 0.9 });
+  await expect(add).toBeVisible();
+  expect((await books(page)).map(({ title }) => title)).toEqual(['Book 1']);
 });
 
 for (const [name, viewport, scheme, font, language] of [

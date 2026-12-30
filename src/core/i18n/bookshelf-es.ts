@@ -1195,6 +1195,10 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_older_none: 'Todavía no hay copias anteriores en línea.',
   bookshelf_older_behind:
     'Otro dispositivo ha guardado algo más reciente que todavía no está aquí. Llega con «Sincronizar ahora».',
+  bookshelf_older_only_newer:
+    'Todavía no se puede mostrar nada anterior: lo que hay en línea es más reciente que la biblioteca de aquí, o es igual. Pulsa «Sincronizar ahora» y vuelve a mirar.',
+  bookshelf_older_unknown_size:
+    'Lo que este dispositivo ha guardado de la última sincronización no se puede leer, así que no se sabe si estos libros caben todavía. No se ha añadido nada. Pulsa primero «Sincronizar ahora».',
   bookshelf_older_reading: 'Leyendo la copia…',
   bookshelf_older_copy: 'Copia del {}',
   bookshelf_older_missing: 'Libros de la copia que no están aquí: {}',
@@ -1203,7 +1207,6 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_older_double: 'Quizá esté repetido: ya hay un libro parecido aquí o en la papelera.',
   bookshelf_older_add: 'Añadir a mi biblioteca: {}',
   bookshelf_older_added: 'Libros añadidos: {}',
-  bookshelf_older_show: 'Mostrar los libros',
   bookshelf_older_others: 'Otras copias',
   bookshelf_older_pruned: 'Esa copia ya no está en línea. Esta es la lista actual.',
   bookshelf_older_damaged: 'Esta copia no se puede leer. Elige otra.',

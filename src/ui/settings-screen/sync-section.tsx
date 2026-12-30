@@ -113,8 +113,6 @@ export function SyncSection({
     if (!waiting) void action();
   };
   const waits = { 'aria-disabled': waiting || undefined, sx: buttonSx };
-  /** There is something online that this library was brought together with. */
-  const hasCopies = synced && !others && accountId !== null && sync.lastAt !== null;
   async function openOlder(link: string, account: string) {
     try {
       const { OlderCopiesDialog: Dialog } = await import('./older-copies-dialog');
@@ -125,6 +123,15 @@ export function SyncSection({
     }
   }
   const asks = outcome !== null && QUESTIONS.includes(outcome.kind) ? outcome : null;
+  /** Both sides were brought together, and nothing about it waits for the reader (older-copies.ts). */
+  const hasCopies =
+    synced?.mode === 'ok' &&
+    !others &&
+    accountId !== null &&
+    sync.lastAt !== null &&
+    !asks &&
+    outcome?.kind !== 'damaged' &&
+    !sync.attention;
 
   return (
     <Box
@@ -315,10 +322,7 @@ export function SyncSection({
       {older && (
         <older.Dialog
           open={
-            older.open &&
-            hasCopies === true &&
-            older.link === synced?.link &&
-            older.accountId === accountId
+            older.open && hasCopies && older.link === synced?.link && older.accountId === accountId
           }
           link={older.link}
           accountId={older.accountId}

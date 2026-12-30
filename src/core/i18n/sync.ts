@@ -150,6 +150,10 @@ export const syncTexts = {
   bookshelf_older_none: 'There are no earlier copies online yet.',
   bookshelf_older_behind:
     'Another device has saved something newer, which is not here yet. “Sync now” brings it.',
+  bookshelf_older_only_newer:
+    'Nothing earlier can be shown yet: what is online is newer than the library here, or says the same. Press “Sync now”, then look again.',
+  bookshelf_older_unknown_size:
+    'What this device has kept of the last sync cannot be read, so it is not known whether these books still fit. Nothing was added. Press “Sync now” first.',
   bookshelf_older_reading: 'Reading the copy…',
   bookshelf_older_copy: 'Copy of {}',
   bookshelf_older_missing: 'Books in it that are not here: {}',
@@ -158,7 +162,6 @@ export const syncTexts = {
   bookshelf_older_double: 'Maybe a double: a book like it is already here or in the trash.',
   bookshelf_older_add: 'Add to my library: {}',
   bookshelf_older_added: 'Books added: {}',
-  bookshelf_older_show: 'Show the books',
   bookshelf_older_others: 'Other copies',
   bookshelf_older_pruned: 'That copy is not online any more. This is the list as it is now.',
   bookshelf_older_damaged: 'This copy cannot be read. Choose another one.',

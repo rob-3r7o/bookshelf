@@ -3,7 +3,7 @@
 // read and written is played here; tests/logic/sync/older-copies.test.ts has the real thing, and
 // e2e/phase-13/older-copies.spec.ts both together.
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { createMemoryRouter, MemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { CopyList, MissingBook, OlderCopies } from '../../src/logic/sync/older-copies';
 import { Book } from '../../src/model/book';
@@ -67,23 +67,22 @@ afterEach(() => {
   vi.resetAllMocks();
 });
 
-async function show() {
-  render(
-    <MemoryRouter>
-      <AppLibraryContext.Provider value={lib}>
-        <AppStoresContext.Provider value={stores}>
-          <OlderCopiesDialog
-            open
-            link="l"
-            accountId="a1"
-            onClose={onClose}
-            onClosed={() => undefined}
-            onSignIn={onSignIn}
-          />
-        </AppStoresContext.Provider>
-      </AppLibraryContext.Provider>
-    </MemoryRouter>,
-  );
+const page = () => (
+  <AppLibraryContext.Provider value={lib}>
+    <AppStoresContext.Provider value={stores}>
+      <OlderCopiesDialog
+        open
+        link="l"
+        accountId="a1"
+        onClose={onClose}
+        onClosed={() => undefined}
+        onSignIn={onSignIn}
+      />
+    </AppStoresContext.Provider>
+  </AppLibraryContext.Provider>
+);
+async function show(whole = <MemoryRouter>{page()}</MemoryRouter>) {
+  render(whole);
   await waitFor(() => expect(screen.queryByRole('progressbar')).toBeNull());
   return screen.getByRole('dialog', { name: 'Books from earlier copies' });
 }
@@ -147,14 +146,13 @@ it('from the copies to the books, and to what was added', async () => {
   expect(played.add).toHaveBeenCalledTimes(1);
   expect(onClose).not.toHaveBeenCalled();
   await act(async () => {
-    end({ kind: 'added', books: [books[0]!.book], leftOut: 1 });
+    end({ kind: 'added', books: [books[0]!.book.copyWith({ id: 71 })], leftOut: 1 });
     await Promise.resolve();
   });
   expect(document.activeElement?.textContent).toBe('Books added: 1');
   expect(dialog.textContent).toContain('already in the library: 1');
-  expect(screen.getByRole('link', { name: 'Show the books' }).getAttribute('href')).toBe(
-    '/?list=read',
-  );
+  // To its own page: on the shelves a tab or a filter could hide it.
+  expect(screen.getByRole('link', { name: 'Book 1, Ann' }).getAttribute('href')).toBe('/book/71');
   await press('Other copies');
   expect(copies()).toHaveLength(2);
   await press('Close');
@@ -179,9 +177,19 @@ it('a long list is drawn in parts, and all of it can be ticked', async () => {
 it('says when there is no copy, nothing is missing, or something newer is online', async () => {
   played.list.mockResolvedValue({ kind: 'ok', copies: [], isBehind: true });
   const dialog = await show();
-  expect(dialog.textContent).toContain('There are no earlier copies online yet.');
-  expect(dialog.textContent).toContain('“Sync now” brings it');
+  const newer = /^Nothing earlier can be shown yet: .* Press “Sync now”, then look again\.$/;
+  expect(within(dialog).getAllByText(newer).length).toBeGreaterThan(0);
+  expect(dialog.textContent).not.toContain('There are no earlier copies online yet.');
+  await waitFor(() => expect(said()).toMatch(newer));
+  cleanup();
+  played.list.mockResolvedValue({ kind: 'ok', copies: [], isBehind: false });
+  await show();
   await waitFor(() => expect(said()).toBe('There are no earlier copies online yet.'));
+  cleanup();
+  played.list.mockResolvedValue({ ...LIST, isBehind: true });
+  await show();
+  expect(copies()).toHaveLength(2);
+  await waitFor(() => expect(said()).toContain('“Sync now” brings it'));
   cleanup();
   played.list.mockResolvedValue(LIST);
   played.open.mockResolvedValue({ kind: 'ok', missing: [] });
@@ -246,13 +254,64 @@ it('not added: says why, and what was ticked stays', async () => {
   expect(screen.getByRole('note').textContent).toMatch(
     /too big to be synced, so nothing was added/,
   );
+  // It stands above the list, which can be long: the focus brings it into view.
+  expect(document.activeElement).toBe(screen.getByRole('note'));
+  expect(box(/^Book 1/).checked).toBe(true);
+  played.add.mockResolvedValueOnce({ kind: 'unknown-size' });
+  await press('Add to my library: 1');
+  expect(screen.getByRole('note').textContent).toMatch(/not known whether these books still fit/);
+  expect(document.activeElement).toBe(screen.getByRole('note'));
   played.add.mockRejectedValueOnce(new Error('boom'));
   await press('Add to my library: 1');
   await waitFor(() =>
     expect(screen.getByRole('note').textContent).toMatch(/Something went wrong\. Try again/),
   );
-  expect(document.activeElement).toBe(button('Add to my library: 1'));
+  expect(document.activeElement).toBe(screen.getByRole('note'));
+  expect(box(/^Book 1/).checked).toBe(true);
   expect(stores.jobs.getState().job).toBeNull();
+});
+
+it('while the books are written the page cannot be left, by a link or by Back', async () => {
+  played.open.mockResolvedValue({ kind: 'ok', missing: [missing(1)] });
+  const router = createMemoryRouter(
+    [
+      { path: '/', element: page() },
+      { path: '*', element: <p>elsewhere</p> },
+    ],
+    { initialEntries: ['/before', '/'], initialIndex: 1 },
+  );
+  await show(<RouterProvider router={router} />);
+  await openFirst();
+  fireEvent.click(box(/^Book 1/));
+  let end!: (value: Awaited<ReturnType<OlderCopies['add']>>) => void;
+  played.add.mockReturnValue(new Promise((resolve) => (end = resolve)));
+  await press('Add to my library: 1');
+  expect(screen.queryByRole('link')).toBeNull();
+  await act(() => router.navigate(-1));
+  await act(() => router.navigate('/trash'));
+  expect(router.state.location.pathname).toBe('/');
+  await act(async () => {
+    end({ kind: 'added', books: [missing(1).book.copyWith({ id: 5 })], leftOut: 0 });
+    await Promise.resolve();
+  });
+  expect(document.activeElement?.textContent).toBe('Books added: 1');
+  await act(() => router.navigate(-1));
+  expect(router.state.location.pathname).toBe('/before');
+});
+
+it('many added books: drawn in parts, each with a link of its own', async () => {
+  const books = Array.from({ length: 60 }, (_, i) => missing(i + 1));
+  played.open.mockResolvedValue({ kind: 'ok', missing: books });
+  await show();
+  await openFirst();
+  fireEvent.click(box('Select all'));
+  const added = books.map(({ book: one }, i) => one.copyWith({ id: i + 100 }));
+  played.add.mockResolvedValue({ kind: 'added', books: added, leftOut: 0 });
+  await press('Add to my library: 60');
+  expect(screen.getAllByRole('link')).toHaveLength(50);
+  await press('Show more (10)');
+  expect(document.activeElement).toBe(screen.getAllByRole('listitem')[50]);
+  expect(screen.getAllByRole('link').at(-1)!.getAttribute('href')).toBe('/book/159');
 });
 
 it('waits for another job', async () => {

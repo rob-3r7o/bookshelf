@@ -32,7 +32,8 @@ import {
 import type { CopyInfo } from '../../logic/sync/sync-api';
 import type { Book } from '../../model/book';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
-import { homePath, paths } from '../app-shell/routes';
+import { paths } from '../app-shell/routes';
+import { useNavigationGuard } from '../app-shell/use-navigation-guard';
 import { STATUS_TEXT } from '../common/field-text';
 import { useOpenEditor } from '../common/use-open-editor';
 import { Announcer } from './announcer';
@@ -42,7 +43,7 @@ import { useShowMore } from './use-show-more';
 import { dateText } from './use-syncing';
 import { buttonSx } from './waiting-sx';
 
-/** The books drawn at first, and with each "Show more". */
+/** The books drawn at first in each list, and with each "Show more". */
 const PAGE = 50;
 
 const PROBLEMS: Readonly<Record<OlderProblem | 'failed', SyncKey>> = {
@@ -56,6 +57,8 @@ const PROBLEMS: Readonly<Record<OlderProblem | 'failed', SyncKey>> = {
   damaged: 'bookshelf_older_damaged',
   newer: 'bookshelf_older_newer',
   'too-big': 'bookshelf_older_too_big',
+  'unknown-size': 'bookshelf_older_unknown_size',
+  unsendable: 'bookshelf_sync_damaged_here',
   failed: 'bookshelf_older_failed',
 };
 type Problem = keyof typeof PROBLEMS;
@@ -94,6 +97,7 @@ export function OlderCopiesDialog({
   const [problem, setProblem] = useState<Problem | null>(null);
   const [chosen, setChosen] = useState<ReadonlySet<MissingBook>>(new Set());
   const top = useRef<HTMLHeadingElement>(null);
+  const problemBox = useRef<HTMLDivElement>(null);
   const reading = useRef<AbortController | null>(null);
 
   /** `busy` is set already. Null: it was stopped. */
@@ -137,7 +141,8 @@ export function OlderCopiesDialog({
     }
   }
   async function add() {
-    const books = [...chosen].map(({ book }) => book);
+    if (view.at !== 'copy') return;
+    const books = view.missing.filter((one) => chosen.has(one)).map(({ book }) => book);
     setProblem(null);
     setBusy('add');
     try {
@@ -160,6 +165,13 @@ export function OlderCopiesDialog({
   useEffect(() => {
     if (list) top.current?.focus();
   }, [view, list]);
+  // Nothing was added: that stands above a list that can be long, and "Add" is below it.
+  const isRefused = problem !== null && view.at === 'copy';
+  useEffect(() => {
+    if (isRefused) problemBox.current?.focus();
+  }, [isRefused]);
+  // What came of it would be said nowhere, and which books were added not known any more.
+  useNavigationGuard(() => busy === 'add');
 
   const waiting = busy !== null || job !== null;
   const close = () => {
@@ -176,11 +188,9 @@ export function OlderCopiesDialog({
           : '';
   const missingText =
     view.at === 'copy' ? ts('bookshelf_older_missing', [view.missing.length]) : '';
-  const isEmpty = view.at === 'list' && list?.copies.length === 0;
-  const said =
-    runs ||
-    (problem ? ts(PROBLEMS[problem]) : '') ||
-    (isEmpty ? ts('bookshelf_older_none') : missingText);
+  const listText = view.at === 'list' && list ? textOf(list) : '';
+  // What gets the focus is read with it.
+  const said = runs || (isRefused ? '' : problem ? ts(PROBLEMS[problem]) : listText || missingText);
 
   return (
     <Dialog
@@ -215,7 +225,13 @@ export function OlderCopiesDialog({
 
         {problem && (
           // Not an alert of its own: the announcer reads it.
-          <Alert role="note" severity="warning" sx={{ my: 2 }}>
+          <Alert
+            ref={problemBox}
+            role="note"
+            tabIndex={-1}
+            severity="warning"
+            sx={{ my: 2, outline: 'none' }}
+          >
             {ts(PROBLEMS[problem])}
             {problem === 'signed-out' && (
               <Box>
@@ -253,16 +269,20 @@ export function OlderCopiesDialog({
         )}
 
         {view.at === 'list' && list && (
-          <Copies list={list} waiting={waiting} onOpen={(copy) => void openCopy(copy)} />
+          <Copies
+            list={list}
+            text={listText}
+            waiting={waiting}
+            onOpen={(copy) => void openCopy(copy)}
+          />
         )}
         {view.at === 'copy' && (
           <Missing
             missing={view.missing}
             text={missingText}
             chosen={chosen}
-            onChoose={(next) => {
-              if (busy !== 'add') setChosen(next);
-            }}
+            writing={busy === 'add'}
+            onChoose={setChosen}
           />
         )}
         {view.at === 'added' && (
@@ -272,13 +292,7 @@ export function OlderCopiesDialog({
                 {t('bookshelf_import_left_out', [view.leftOut])}
               </Typography>
             )}
-            {view.books.length > 0 && (
-              <Typography sx={{ mt: 1 }}>
-                <Link component={RouterLink} to={shelfOf(view.books)}>
-                  {ts('bookshelf_older_show')}
-                </Link>
-              </Typography>
-            )}
+            <Added books={view.books} />
           </>
         )}
         {runs && (
@@ -324,29 +338,52 @@ export function OlderCopiesDialog({
 
 const headingSx = { fontWeight: 'bold', outline: 'none' } as const;
 
-/** The list that they are all in, if there is one. */
-function shelfOf(books: readonly Book[]): string {
-  const [first, ...others] = books;
-  return first && others.every(({ status }) => status === first.status)
-    ? homePath(first.status)
-    : paths.home;
+/** What there is to say about the copies, beside the list of them. */
+const textOf = ({ copies, isBehind }: CopyList): string =>
+  copies.length > 0
+    ? isBehind
+      ? ts('bookshelf_older_behind')
+      : ''
+    : ts(isBehind ? 'bookshelf_older_only_newer' : 'bookshelf_older_none');
+
+/** Each leads to its own page: on the shelves a filter could hide it. */
+function Added({ books }: { books: readonly Book[] }) {
+  const { shown, list, more } = useShowMore<HTMLUListElement>(PAGE);
+  return (
+    <>
+      <Box component="ul" ref={list} sx={{ m: 0, mt: 1, paddingInlineStart: 3 }}>
+        {books.slice(0, shown).map((book) => (
+          <Box component="li" tabIndex={-1} key={book.id} sx={{ py: 0.5 }}>
+            <Link component={RouterLink} to={paths.book(book.id!)}>
+              {nameOf(book)}
+            </Link>
+          </Box>
+        ))}
+      </Box>
+      {books.length > shown && (
+        <Button onClick={more} sx={buttonSx}>
+          {tm('bookshelf_merge_show_more', [books.length - shown])}
+        </Button>
+      )}
+    </>
+  );
 }
 
 function Copies({
-  list: { copies, isBehind },
+  list: { copies },
+  text,
   waiting,
   onOpen,
 }: {
   list: CopyList;
+  text: string;
   waiting: boolean;
   onOpen: (copy: CopyInfo) => void;
 }) {
   return (
     <>
-      {isBehind && <Typography sx={{ mt: 2 }}>{ts('bookshelf_older_behind')}</Typography>}
-      {copies.length === 0 ? (
-        <Typography sx={{ mt: 2, fontWeight: 'bold' }}>{ts('bookshelf_older_none')}</Typography>
-      ) : (
+      {text && <Typography sx={{ mt: 2, fontWeight: 'bold' }}>{text}</Typography>}
+      {copies.length > 0 && (
         <Box component="ul" sx={{ listStyle: 'none', m: 0, mt: 2, p: 0 }}>
           {copies.map((copy) => (
             <Box component="li" key={copy.number} sx={{ mb: 1 }}>
@@ -374,28 +411,38 @@ function Missing({
   missing,
   text,
   chosen,
+  writing,
   onChoose,
 }: {
   missing: readonly MissingBook[];
   text: string;
   chosen: ReadonlySet<MissingBook>;
+  /** Nothing can be changed, or left. */
+  writing: boolean;
   onChoose: (chosen: ReadonlySet<MissingBook>) => void;
 }) {
   const { shown, list, more } = useShowMore<HTMLUListElement>(PAGE);
   const isAll = chosen.size === missing.length;
+  const choose = (next: ReadonlySet<MissingBook>) => {
+    if (!writing) onChoose(next);
+  };
   const toggle = (one: MissingBook) => {
     const next = new Set(chosen);
     if (!next.delete(one)) next.add(one);
-    onChoose(next);
+    choose(next);
   };
   return (
     <>
       <Typography sx={{ mt: 1 }}>{text}</Typography>
       <Typography variant="body2" sx={{ mt: 1 }}>
         {ts('bookshelf_older_trash', [t('restore_book')])}{' '}
-        <Link component={RouterLink} to={paths.trash}>
-          {t('bookshelf_trash')}
-        </Link>
+        {writing ? (
+          t('bookshelf_trash')
+        ) : (
+          <Link component={RouterLink} to={paths.trash}>
+            {t('bookshelf_trash')}
+          </Link>
+        )}
       </Typography>
       {missing.length > 0 && (
         <>
@@ -404,7 +451,7 @@ function Missing({
               <Checkbox
                 checked={isAll}
                 indeterminate={!isAll && chosen.size > 0}
-                onChange={() => onChoose(new Set(isAll ? [] : missing))}
+                onChange={() => choose(new Set(isAll ? [] : missing))}
               />
             }
             label={t('select_all')}

@@ -697,6 +697,34 @@ describe('books from earlier copies', () => {
     expect(offered()).toBeNull();
   });
 
+  it.each<[string, Outcome]>([
+    ['a restore', { kind: 'after-restore', question: QUESTION }],
+    ['joining', JOINING],
+    ['damaged', { kind: 'damaged', question: null }],
+  ])('are not offered while something is to be settled: %s', async (_, outcome) => {
+    await synced();
+    await show();
+    await press('Sync now');
+    await screen.findByTestId('sync-result');
+    expect(offered()).not.toBeNull();
+    played.exchange.mockResolvedValue(outcome);
+    await press('Sync now');
+    await waitFor(() => expect(offered()).toBeNull());
+  });
+
+  it.each<SyncMode>(['joining', 'after-restore', 'ask-generation', 'replacing'])(
+    'are not offered in the state %s',
+    async (mode) => {
+      await synced();
+      await show();
+      await press('Sync now');
+      await screen.findByTestId('sync-result');
+      await synced(mode);
+      act(() => void window.dispatchEvent(new Event('focus')));
+      await waitFor(() => expect(offered()).toBeNull());
+    },
+  );
+
   it('nothing syncs by itself meanwhile, and closing gives the focus back', async () => {
     await synced();
     await show();
