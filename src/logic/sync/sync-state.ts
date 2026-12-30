@@ -93,8 +93,9 @@ export async function readSyncState(db: Pick<AsyncDb, 'select'>): Promise<SyncSt
     pending: bytes && { ...parsed(text), bytes },
   };
   if (row.seal === sealOf(state, text)) return state;
-  // As if syncing had just begun; but what the reader has to say after a restore stays a question.
-  const mode = state.state === 'after-restore' ? state.state : 'joining';
+  // As if syncing had just begun; but which library it shall be stays a question.
+  const asks = state.state === 'after-restore' || state.state === 'ask-generation';
+  const mode = asks ? state.state : 'joining';
   return { ...newSyncState(known.account), ...known, state: mode };
 }
 function parsed(text: string | null): Omit<PendingSave, 'bytes'> {
