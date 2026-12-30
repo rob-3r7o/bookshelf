@@ -910,7 +910,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_server_not:
     'Le serveur ne reçoit ni votre nom ni votre photo, et aucun de vos livres tant que vous ne commencez pas à synchroniser.',
   bookshelf_privacy_cookies:
-    "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (jusqu'à 400 jours). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
+    "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (400 jours, qui repartent tant que vous utilisez l'application). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
   bookshelf_privacy_sync_title: 'Si vous synchronisez votre bibliothèque',
   bookshelf_privacy_sync_what:
     "Une copie complète de votre bibliothèque est envoyée si quelque chose a changé\u00a0: quand vous commencez à synchroniser, quand vous appuyez sur «\u00a0Synchroniser maintenant\u00a0» et, tant que «\u00a0Synchroniser automatiquement\u00a0» est activé sur cet appareil, aussi toute seule après des modifications et quand vous ouvrez l'application ou y revenez. L'application demande alors aussi au serveur les modifications de vos autres appareils, sans rien envoyer. La copie contient tous vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, genres, étiquettes, dates et progression de lecture, et les autres versions conservées avec un livre\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
@@ -942,7 +942,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Google : quand vous vous connectez, sur la page de Google et selon ses règles',
   bookshelf_privacy_delete_title: 'Suppression',
   bookshelf_privacy_delete_account:
-    "«\u00a0Supprimer le compte\u00a0», dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google, toutes vos connexions et les copies de votre bibliothèque (copies de récupération\u00a0: 30 jours au maximum). Il faut s'être connecté au cours des 10 dernières minutes.",
+    "«\u00a0Supprimer le compte\u00a0», dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google, toutes vos connexions et les copies de votre bibliothèque (copies de récupération\u00a0: 30 jours au maximum). Le compte prend fin aussitôt\u00a0; si le serveur ne peut pas supprimer les copies à ce moment-là, il réessaie jusqu'à ce qu'elles aient disparu. Il faut s'être connecté au cours des 10 dernières minutes.",
   bookshelf_privacy_delete_google:
     'Vous pouvez aussi retirer Bookshelf des applications associées à votre compte Google.',
   bookshelf_privacy_delete_device:

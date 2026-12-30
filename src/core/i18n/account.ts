@@ -81,7 +81,7 @@ export const account = {
   bookshelf_privacy_server_not:
     'The server gets no name and no picture, and none of your books unless you start syncing.',
   bookshelf_privacy_cookies:
-    'Signing in uses only cookies that it needs: one for the sign-in under way (a few minutes), one that hands your email address to the app (5 minutes) and one that keeps you signed in (up to 400 days). The app keeps your email address on this device until you sign out, to show it to you.',
+    'Signing in uses only cookies that it needs: one for the sign-in under way (a few minutes), one that hands your email address to the app (5 minutes) and one that keeps you signed in (400 days, which start anew while you use the app). The app keeps your email address on this device until you sign out, to show it to you.',
   bookshelf_privacy_sync_title: 'If you sync your library',
   bookshelf_privacy_sync_what:
     'A complete copy of your library is sent if anything has changed: when you start syncing, when you press “Sync now”, and, while “Sync automatically” is on for this device, also by itself after changes and when you open the app or come back to it. Then the app also asks the server for changes from your other devices without sending anything. The copy holds all your books, also those in the trash, with ratings, notes, reviews, quotes, genres, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
@@ -113,7 +113,7 @@ export const account = {
     'Google: when you sign in, on Google’s own page and under its rules',
   bookshelf_privacy_delete_title: 'Deleting',
   bookshelf_privacy_delete_account:
-    '“Delete account”, under Settings and then Account, removes your account number, Google’s number, all your sign-ins and the copies of your library from the server (recovery copies: up to 30 days). It asks for a sign-in of the last 10 minutes.',
+    '“Delete account”, under Settings and then Account, removes your account number, Google’s number, all your sign-ins and the copies of your library from the server (recovery copies: up to 30 days). Your account ends at once; if the server cannot remove the copies at that moment, it tries again until they are gone. It asks for a sign-in of the last 10 minutes.',
   bookshelf_privacy_delete_google:
     'You can also remove Bookshelf from the connected apps in your Google Account.',
   bookshelf_privacy_delete_device:

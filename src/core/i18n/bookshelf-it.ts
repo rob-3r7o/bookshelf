@@ -892,7 +892,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_privacy_server_not:
     'Il server non riceve né il tuo nome né la tua foto, e nessuno dei tuoi libri se non inizi a sincronizzare.',
   bookshelf_privacy_cookies:
-    "Per l'accesso si usano solo i cookie necessari: uno per l'accesso in corso (pochi minuti), uno che passa il tuo indirizzo email all'app (5 minuti) e uno che ti mantiene collegato (fino a 400 giorni). L'app conserva il tuo indirizzo email su questo dispositivo finché non esci, per mostrartelo.",
+    "Per l'accesso si usano solo i cookie necessari: uno per l'accesso in corso (pochi minuti), uno che passa il tuo indirizzo email all'app (5 minuti) e uno che ti mantiene collegato (400 giorni, che ripartono finché usi l'app). L'app conserva il tuo indirizzo email su questo dispositivo finché non esci, per mostrartelo.",
   bookshelf_privacy_sync_title: 'Se sincronizzi i tuoi libri',
   bookshelf_privacy_sync_what:
     "Una copia completa dei tuoi libri viene inviata se qualcosa è cambiato: quando inizi a sincronizzare, quando premi «Sincronizza ora» e, finché «Sincronizza automaticamente» è attivo su questo dispositivo, anche da sola dopo le modifiche e quando apri l'app o ci torni. In quel caso l'app chiede anche al server le modifiche degli altri tuoi dispositivi, senza inviare niente. La copia contiene tutti i tuoi libri, anche quelli nel cestino, con voti, note, recensioni, citazioni, generi, etichette, date e avanzamento di lettura e le altre versioni conservate con un libro; i tuoi obiettivi di lettura; e i numeri casuali dei libri eliminati, con la data. Le copertine e le impostazioni dell'app non vengono inviate.",
@@ -924,7 +924,7 @@ export const bookshelfIt: BookshelfTexts = {
     'Google: quando accedi, sulla pagina di Google e secondo le sue regole',
   bookshelf_privacy_delete_title: 'Cancellazione',
   bookshelf_privacy_delete_account:
-    "«Elimina l'account», in Impostazioni e poi Account, rimuove dal server il tuo numero di account, il numero di Google, tutti i tuoi accessi e le copie dei tuoi libri (copie di ripristino: fino a 30 giorni). Richiede un accesso effettuato negli ultimi 10 minuti.",
+    "«Elimina l'account», in Impostazioni e poi Account, rimuove dal server il tuo numero di account, il numero di Google, tutti i tuoi accessi e le copie dei tuoi libri (copie di ripristino: fino a 30 giorni). L'account finisce subito; se in quel momento il server non riesce a rimuovere le copie, riprova finché non ci sono più. Richiede un accesso effettuato negli ultimi 10 minuti.",
   bookshelf_privacy_delete_google:
     'Puoi anche rimuovere Bookshelf dalle app collegate del tuo Account Google.',
   bookshelf_privacy_delete_device:

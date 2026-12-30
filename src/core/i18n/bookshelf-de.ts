@@ -923,7 +923,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_privacy_server_not:
     'Der Server bekommt weder deinen Namen noch ein Bild, und keines deiner Bücher, solange du nicht zu synchronisieren beginnst.',
   bookshelf_privacy_cookies:
-    'Die Anmeldung nutzt nur Cookies, die sie braucht: eines für die laufende Anmeldung (wenige Minuten), eines, das deine E-Mail-Adresse an die App übergibt (5 Minuten), und eines, das dich angemeldet hält (bis zu 400 Tage). Die App speichert deine E-Mail-Adresse auf diesem Gerät, bis du dich abmeldest, um sie dir zu zeigen.',
+    'Die Anmeldung nutzt nur Cookies, die sie braucht: eines für die laufende Anmeldung (wenige Minuten), eines, das deine E-Mail-Adresse an die App übergibt (5 Minuten), und eines, das dich angemeldet hält (400 Tage, die neu beginnen, solange du die App benutzt). Die App speichert deine E-Mail-Adresse auf diesem Gerät, bis du dich abmeldest, um sie dir zu zeigen.',
   bookshelf_privacy_sync_title: 'Wenn du deine Bibliothek synchronisierst',
   bookshelf_privacy_sync_what:
     'Eine vollständige Kopie deiner Bibliothek wird geschickt, falls sich etwas geändert hat: wenn du zu synchronisieren beginnst, wenn du „Jetzt synchronisieren“ drückst und, solange „Automatisch synchronisieren“ auf diesem Gerät eingeschaltet ist, auch von selbst nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Dann fragt die App den Server auch nach Änderungen von deinen anderen Geräten, ohne etwas zu schicken. Die Kopie enthält alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Genres, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Cover und die Einstellungen der App werden nicht geschickt.',
@@ -955,7 +955,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Google: wenn du dich anmeldest, auf der Seite von Google und nach dessen Regeln',
   bookshelf_privacy_delete_title: 'Löschen',
   bookshelf_privacy_delete_account:
-    '„Konto löschen“, unter Einstellungen und dann Konto, entfernt deine Kontonummer, Googles Nummer, alle deine Anmeldungen und die Kopien deiner Bibliothek vom Server (Wiederherstellungskopien: bis zu 30 Tage). Dafür braucht es eine Anmeldung aus den letzten 10 Minuten.',
+    '„Konto löschen“, unter Einstellungen und dann Konto, entfernt deine Kontonummer, Googles Nummer, alle deine Anmeldungen und die Kopien deiner Bibliothek vom Server (Wiederherstellungskopien: bis zu 30 Tage). Das Konto endet sofort; kann der Server die Kopien in dem Moment nicht löschen, versucht er es wieder, bis sie weg sind. Dafür braucht es eine Anmeldung aus den letzten 10 Minuten.',
   bookshelf_privacy_delete_google:
     'Du kannst Bookshelf auch in deinem Google-Konto aus den verbundenen Apps entfernen.',
   bookshelf_privacy_delete_device:

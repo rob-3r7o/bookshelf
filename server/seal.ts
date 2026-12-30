@@ -36,6 +36,17 @@ export async function unseal(sealed: string, secret: string): Promise<string> {
   );
 }
 
+/** One connection has a whole IPv6 network (its first half) to choose addresses from: it counts as one. */
+export function networkOf(address: string): string {
+  if (!address.includes(':') || address.includes('.')) return address;
+  const [start = '', end] = address.toLowerCase().split('::');
+  const groups = start === '' ? [] : start.split(':');
+  const after = end ? end.split(':') : [];
+  while (end !== undefined && groups.length + after.length < 8) groups.push('0');
+  const all = [...groups, ...after].map((group) => group.replace(/^0+(?=.)/, ''));
+  return `${all.slice(0, 4).join(':')}::/64`;
+}
+
 export async function addressHash(address: string, secret: string): Promise<string> {
   const key = await crypto.subtle.importKey(
     'raw',
@@ -44,5 +55,5 @@ export async function addressHash(address: string, secret: string): Promise<stri
     false,
     ['sign'],
   );
-  return toText(new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(address))));
+  return toText(new Uint8Array(await crypto.subtle.sign('HMAC', key, bytes(networkOf(address)))));
 }
