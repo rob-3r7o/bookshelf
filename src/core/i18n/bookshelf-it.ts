@@ -126,6 +126,11 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_cover_preview: 'Anteprima della copertina',
   bookshelf_cover_section: 'Copertina',
   bookshelf_ol_search_label: 'Cerca in Open Library',
+  bookshelf_ol_results_for: 'Risultati per {}',
+  bookshelf_ol_search_instead: 'Cerca invece {}',
+  bookshelf_ol_did_you_mean: 'Forse cercavi {}?',
+  bookshelf_ol_suggestions: 'Suggerimenti: {}',
+  bookshelf_ol_suggestions_label: 'Suggerimenti',
   bookshelf_ol_search_type: 'Cerca per',
   bookshelf_ol_searching: 'Ricerca in Open Library',
   bookshelf_ol_load_more: 'Mostra altri risultati',
@@ -915,7 +920,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_privacy_outside_ol:
     "Open Library e Internet Archive: ricerche di libri (le parole o l'ISBN che scrivi o scansioni), edizioni, descrizioni, copertine e generi; per scaricare le copertine mancanti e trovare i generi mancanti, solo quando lo avvii tu, anche gli ISBN e gli ID di Open Library dei tuoi libri a cui mancano",
   bookshelf_privacy_outside_apple:
-    'Apple: ricerche di copertine online (ISBN, titolo e autore, o le tue parole), e le copertine e le descrizioni mostrate in Scopri',
+    'Apple: ricerche di copertine online (ISBN, titolo e autore, o le tue parole), e le copertine e le descrizioni mostrate in Scopri; e ciò che cerchi in Open Library quando i risultati non corrispondono, per trovare gli errori di battitura',
   bookshelf_privacy_outside_shops:
     "Amazon, Penguin Random House e Casa del Libro: una copertina tramite l'ISBN del libro, quando cerchi una copertina online o scarichi le copertine mancanti con le librerie attivate",
   bookshelf_privacy_outside_data:

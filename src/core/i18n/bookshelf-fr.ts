@@ -126,6 +126,11 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_cover_preview: 'Aperçu de la couverture',
   bookshelf_cover_section: 'Couverture',
   bookshelf_ol_search_label: 'Rechercher dans Open Library',
+  bookshelf_ol_results_for: 'Résultats pour {}',
+  bookshelf_ol_search_instead: 'Rechercher plutôt {}',
+  bookshelf_ol_did_you_mean: 'Vouliez-vous dire {} ?',
+  bookshelf_ol_suggestions: 'Suggestions : {}',
+  bookshelf_ol_suggestions_label: 'Suggestions',
   bookshelf_ol_search_type: 'Rechercher par',
   bookshelf_ol_searching: 'Recherche dans Open Library',
   bookshelf_ol_load_more: 'Afficher plus',
@@ -933,7 +938,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_outside_ol:
     "Open Library et Internet Archive : recherches de livres (les mots ou l'ISBN que vous saisissez ou scannez), éditions, descriptions, couvertures et genres ; pour télécharger les couvertures manquantes et trouver les genres manquants, uniquement quand vous le lancez, aussi les ISBN et les identifiants Open Library de vos livres auxquels ils manquent",
   bookshelf_privacy_outside_apple:
-    'Apple : recherches de couvertures en ligne (ISBN, titre et auteur, ou vos mots), ainsi que les couvertures et descriptions affichées dans Découvrir',
+    'Apple : recherches de couvertures en ligne (ISBN, titre et auteur, ou vos mots), ainsi que les couvertures et descriptions affichées dans Découvrir ; et ce que vous cherchez dans Open Library quand les résultats ne correspondent pas, pour trouver les fautes de frappe',
   bookshelf_privacy_outside_shops:
     "Amazon, Penguin Random House et Casa del Libro : une couverture d'après l'ISBN du livre, quand vous cherchez une couverture en ligne ou téléchargez les couvertures manquantes avec les librairies activées",
   bookshelf_privacy_outside_data:

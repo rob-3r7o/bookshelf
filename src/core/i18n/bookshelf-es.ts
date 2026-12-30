@@ -125,6 +125,11 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_cover_preview: 'Vista previa de la portada',
   bookshelf_cover_section: 'Portada',
   bookshelf_ol_search_label: 'Buscar en Open Library',
+  bookshelf_ol_results_for: 'Resultados de {}',
+  bookshelf_ol_search_instead: 'Buscar {} en su lugar',
+  bookshelf_ol_did_you_mean: '¿Querías decir {}?',
+  bookshelf_ol_suggestions: 'Sugerencias: {}',
+  bookshelf_ol_suggestions_label: 'Sugerencias',
   bookshelf_ol_search_type: 'Buscar por',
   bookshelf_ol_searching: 'Buscando en Open Library',
   bookshelf_ol_load_more: 'Cargar más',
@@ -921,7 +926,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_privacy_outside_ol:
     'Open Library e Internet Archive: búsquedas de libros (las palabras o el ISBN que escribes o escaneas), ediciones, descripciones, portadas y géneros; al descargar las portadas que faltan y al buscar los géneros que faltan, solo cuando tú lo inicias, también los ISBN y los ID de Open Library de tus libros a los que les faltan',
   bookshelf_privacy_outside_apple:
-    'Apple: búsquedas de portadas en línea (ISBN, título y autor, o tus palabras), y las portadas y descripciones que se muestran en Descubrir',
+    'Apple: búsquedas de portadas en línea (ISBN, título y autor, o tus palabras), y las portadas y descripciones que se muestran en Descubrir; y lo que buscas en Open Library cuando los resultados no encajan, para encontrar errores al escribir',
   bookshelf_privacy_outside_shops:
     'Amazon, Penguin Random House y Casa del Libro: una portada por el ISBN del libro, cuando buscas una portada en línea o descargas las portadas que faltan con las librerías activadas',
   bookshelf_privacy_outside_data:
