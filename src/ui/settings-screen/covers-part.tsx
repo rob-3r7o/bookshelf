@@ -64,9 +64,13 @@ export function CoversPart({
   const heading = useRef<HTMLHeadingElement>(null);
   /** The button that opened a dialog, which gets the focus back. */
   const opener = useRef<HTMLElement | null>(null);
-  const [ask, setAsk] = useState<{ shown: Identity; deleted: boolean; again: boolean } | null>(
-    null,
-  );
+  const [ask, setAsk] = useState<{
+    shown: Identity;
+    deleted: boolean;
+    again: boolean;
+    opening: number;
+  } | null>(null);
+  const openings = useRef(0);
   const [askOpen, setAskOpen] = useState(false);
   const [wiping, setWiping] = useState<{ shown: Identity; again: boolean } | null>(null);
   const [wipeOpen, setWipeOpen] = useState(false);
@@ -128,7 +132,8 @@ export function CoversPart({
     what();
   };
   const openAsk = (shown: CoversStatus, again = false) => {
-    setAsk({ shown: shown.shown, deleted: shown.isDeleted, again });
+    openings.current++;
+    setAsk({ shown: shown.shown, deleted: shown.isDeleted, again, opening: openings.current });
     setAskOpen(true);
   };
   const openWipe = (shown: Identity, again = false) => {
@@ -285,6 +290,7 @@ export function CoversPart({
           open={askOpen}
           deleted={ask.deleted}
           again={ask.again}
+          opening={ask.opening}
           sizeHere={store.getState().sizeHere}
           onYes={() => {
             if (askOpen) void switchOn(ask.shown); // not twice while it fades out
@@ -410,6 +416,8 @@ function On({
 }) {
   const roomId = useId();
   const left = found?.left;
+  // All that are online, whether the same as here or not. While a round runs only `found` moves.
+  const total = (running === 'round' ? found?.room.count : undefined) ?? status.onlineTotal;
   const isLeft = (left?.count ?? 0) > 0;
   const enough = status.hadEnough;
   // What was left as it is has a line of its own.
@@ -423,7 +431,9 @@ function On({
   return (
     <>
       <Typography data-testid="covers-counts">
-        {ts('bookshelf_coversync_counts', [status.covers, status.online])}
+        {total === null
+          ? ts('bookshelf_coversync_counts_here', [status.covers])
+          : ts('bookshelf_coversync_counts', [status.covers, total])}
       </Typography>
       {found && (
         <Box sx={{ mt: 1 }}>

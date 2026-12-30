@@ -907,7 +907,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_privacy_sync_read:
     'Las copias no están cifradas con una clave que solo tengas tú: técnicamente, Cloudflare y quien gestiona Bookshelf podrían leerlas. Solo sirven para sincronizar tus dispositivos.',
   bookshelf_privacy_sync_covers:
-    'Las portadas solo se envían si activas también su sincronización, en Sincronización. Entonces se envían las imágenes de las portadas de tus libros, también tus propias fotos, con lo que la cámara haya podido escribir en ellas (como la fecha, la cámara o el lugar). Cada una se guarda con el número aleatorio de su libro, en Cloudflare junto a tu biblioteca; no está cifrada con una clave que solo tengas tú. Se quedan hasta que pulses «Eliminar las portadas en línea» o elimines la cuenta (copias de recuperación: hasta 30 días), también si desactivas las portadas o la sincronización. Una cuenta puede tener hasta 60 MB y 2000 portadas, 1 MB por imagen; solo las 40 primeras cuentas pueden sincronizar portadas. El servidor también cuenta cuántas veces se pidieron ese día.',
+    'Las portadas solo se envían si activas también su sincronización, en Sincronización. Entonces se envían las imágenes de las portadas de tus libros, también tus propias fotos. Una foto que elegiste o recortaste en Bookshelf no lleva nada de lo que la cámara escribió en ella; una portada que vino en una copia de seguridad, de Openreads por ejemplo, se envía tal cual y todavía puede contener cuándo y dónde se tomó. Cada una se guarda con el número aleatorio de su libro, en Cloudflare junto a tu biblioteca; no está cifrada con una clave que solo tengas tú. Se quedan hasta que pulses «Eliminar las portadas en línea» o elimines la cuenta (copias de recuperación: hasta 30 días): también si desactivas las portadas o la sincronización, quitas la portada a un libro o eliminas el libro. Una portada que sustituyes por otra se sobrescribe. Una cuenta puede tener hasta 60 MB y 2000 portadas, 1 MB por imagen; solo las 40 primeras cuentas pueden sincronizar portadas. El servidor también cuenta cuántas veces se pidieron ese día.',
   bookshelf_privacy_sync_stop:
     'Si desactivas «Sincronizar automáticamente», dejas de sincronizar en un dispositivo o cierras sesión, las copias siguen en línea. Se eliminan con la cuenta.',
   bookshelf_privacy_host_title: 'El alojamiento: Cloudflare',
@@ -1238,12 +1238,12 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_coversync_ask_deleted:
     'Las portadas en línea se eliminaron en uno de tus dispositivos.',
   bookshelf_coversync_ask_body:
-    'Se envían todas las portadas de este dispositivo, también tus propias fotos, con lo que la cámara escribió en ellas. Se quedan en Cloudflare junto a tus libros hasta que las elimines aquí o elimines la cuenta.',
+    'Se envían todas las portadas de este dispositivo, también tus propias fotos. Una foto que vino en una copia de seguridad puede contener cuándo y dónde se tomó; elegir o recortar una imagen aquí lo borra. Se quedan en Cloudflare junto a tus libros hasta que las elimines aquí o elimines la cuenta, también cuando quitas la portada a un libro.',
   bookshelf_coversync_ask_size: 'Por enviar: unos {} MB.',
   bookshelf_coversync_ask_day:
     'Por sí solo, este dispositivo mueve como máximo 10 MB de portadas al día.',
   bookshelf_coversync_ask_yes: 'Sincronizar portadas',
-  bookshelf_coversync_counts: 'Portadas aquí: {}. Iguales en línea: {}.',
+  bookshelf_coversync_counts: 'Portadas aquí: {}. En línea: {}.',
   bookshelf_coversync_room: 'Espacio usado en línea: {} de {} MB',
   bookshelf_coversync_switching: 'Activando…',
   bookshelf_coversync_on: 'La sincronización de portadas está activada.',
@@ -1280,10 +1280,10 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_coversync_compare: 'Comparar',
   bookshelf_coversync_compare_title: 'Comparar las portadas',
   bookshelf_coversync_compare_how:
-    'Elige qué portada tendrá cada libro. Nada cambia antes de que respondas.',
-  bookshelf_coversync_all_online: 'Usar las de en línea',
-  bookshelf_coversync_all_mine: 'Usar las de este dispositivo',
-  bookshelf_coversync_all_left: 'Dejarlas como están',
+    'Elige qué portada tendrá cada libro. Nada cambia hasta que guardes tus elecciones.',
+  bookshelf_coversync_all_online: 'Seleccionar las de en línea para todos',
+  bookshelf_coversync_all_mine: 'Seleccionar las de este dispositivo para todos',
+  bookshelf_coversync_all_left: 'Seleccionar «Dejarla como está» para todos',
   bookshelf_coversync_here: 'Aquí',
   bookshelf_coversync_online: 'En línea',
   bookshelf_coversync_alt_here: 'Portada aquí: {}',
@@ -1299,6 +1299,14 @@ export const bookshelfEs: BookshelfTexts = {
     'Algo ha cambiado entretanto y no se ha respondido nada. Vuelve a mirar.',
   bookshelf_coversync_counted:
     'Algo ha cambiado entretanto: han contado {} de {} respuestas. Vuelve a mirar las demás.',
+  bookshelf_coversync_size_failed: 'No se pudo calcular cuánto se enviaría.',
+  bookshelf_coversync_counts_here: 'Portadas aquí: {}.',
+  bookshelf_coversync_selected: 'Seleccionado para {} libros: {}',
+  bookshelf_coversync_previous: 'Libros anteriores',
+  bookshelf_coversync_next: 'Libros siguientes',
+  bookshelf_coversync_range: '{} a {} de {}',
+  bookshelf_coversync_saving: 'Guardando tus elecciones…',
+  bookshelf_coversync_counting: 'Calculando cuánto se enviaría…',
   bookshelf_coversync_answered: 'Tu elección se ha guardado.',
   bookshelf_coversync_exceptions: 'Libros cuya portada no se sincroniza: {}',
   bookshelf_coversync_show: 'Mostrar los libros',

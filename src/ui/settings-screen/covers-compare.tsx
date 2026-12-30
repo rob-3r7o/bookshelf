@@ -9,12 +9,12 @@ import {
   DialogContent,
   DialogTitle,
   DialogContentText,
+  LinearProgress,
   Typography,
 } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
 import type { StoreApi } from 'zustand/vanilla';
 import { t } from '../../core/i18n/en';
-import { tm } from '../../core/i18n/merge';
 import { ts } from '../../core/i18n/sync';
 import type { CoversStoreState } from '../../logic/sync/covers/covers-store';
 import type { CoverPair, PairAnswer } from '../../logic/sync/covers/covers-switch';
@@ -24,13 +24,19 @@ import { useLayout } from '../app-shell/use-layout';
 import { Announcer } from './announcer';
 import { Choice } from './merge-dialog';
 import type { Comparing } from './covers-part';
-import { useShowMore } from './use-show-more';
 import { buttonSx, rowSx } from './waiting-sx';
 
-/** The books drawn at first, and with each "Show more". */
+/** So many books are on a page, and only their pictures are kept. */
 const PAGE = 10;
 /** So many are asked for at a time: each may take up to 1 MB, and one answer holds 3. */
 const AT_A_TIME = 3;
+
+const PICKS = {
+  'use-mine': 'bookshelf_coversync_pick_mine',
+  'use-online': 'bookshelf_coversync_pick_online',
+  left: 'bookshelf_coversync_pick_left',
+} as const satisfies Record<PairAnswer, string>;
+const ANSWERS = Object.keys(PICKS) as PairAnswer[];
 
 /** Object URLs; null: there is no picture to show. */
 type Pictures = ReadonlyMap<number, { mine: string | null; online: string | null }>;
@@ -58,23 +64,34 @@ export function CompareCovers({
   // As the app's other dialogs with pictures: the whole screen of a phone.
   const isPhone = useLayout() === 'phone';
   const [pairs, setPairs] = useState(first);
+  const [page, setPage] = useState(0);
   const [choices, setChoices] = useState<ReadonlyMap<number, PairAnswer>>(new Map());
   const [pictures, setPictures] = useState<Pictures>(new Map());
   const [failed, setFailed] = useState(false);
+  /** Written on top: what was shown is not what is asked any more. */
   const [note, setNote] = useState('');
-  const [isBusy, setBusy] = useState(false);
+  /** Read out only. */
+  const [said, setSaid] = useState('');
+  const [isSaving, setSaving] = useState(false);
   const top = useRef<HTMLParagraphElement>(null);
-  const { shown, list, more } = useShowMore<HTMLUListElement>(PAGE);
+  const list = useRef<HTMLUListElement>(null);
+  const turned = useRef(false);
+  const visible = pairs.slice(page * PAGE, (page + 1) * PAGE);
 
+  // Only the pictures on the page are held: a library can have 2,000 books.
   const urls = useRef<string[]>([]);
-  const isLoading = useRef(false);
+  const dropPictures = () => {
+    urls.current.splice(0).forEach((url) => URL.revokeObjectURL(url));
+    setPictures(new Map());
+    setFailed(false);
+  };
   const isLive = useRef(true);
   useEffect(() => {
     isLive.current = true;
     const made = urls.current;
     return () => {
       isLive.current = false;
-      made.forEach((url) => URL.revokeObjectURL(url));
+      made.splice(0).forEach((url) => URL.revokeObjectURL(url));
     };
   }, []);
 
@@ -83,9 +100,10 @@ export function CompareCovers({
     const status = store.getState().status;
     const now = (of === 'pairs' ? status?.pairs : status?.left) ?? [];
     setPairs(now);
+    setPage(0);
     setChoices(new Map());
-    setPictures(new Map());
-    setFailed(false);
+    dropPictures();
+    setSaid('');
     setNote(why);
     if (now.length === 0) {
       onSay(why);
@@ -94,13 +112,14 @@ export function CompareCovers({
   }
 
   useEffect(() => {
-    if (!open || failed || isLoading.current) return;
+    if (!open || failed) return;
     const next = pairs
-      .slice(0, shown)
+      .slice(page * PAGE, (page + 1) * PAGE)
       .filter(({ id }) => !pictures.has(id))
       .slice(0, AT_A_TIME);
     if (next.length === 0) return;
-    isLoading.current = true;
+    /** Not any more once the page is left. */
+    let isWanted = true;
     const urlOf = (bytes: Uint8Array | null) => {
       if (!bytes) return null;
       const url = URL.createObjectURL(
@@ -117,66 +136,106 @@ export function CompareCovers({
         return null;
       })
       .then((both) => {
-        isLoading.current = false;
         if (!isLive.current) return;
         // Not what these were about any more: the store has what is to be asked now.
         if (both === 'outdated') return takeAgain(ts('bookshelf_coversync_changed'));
+        if (!isWanted) return;
         if (!both) return setFailed(true);
-        setPictures((before) => {
-          const all = new Map(before);
-          for (const { id } of next) {
-            const one = both.get(id);
-            all.set(id, { mine: urlOf(one?.mine ?? null), online: urlOf(one?.online ?? null) });
-          }
-          return all;
+        const added = next.map(({ id }) => {
+          const one = both.get(id);
+          return [
+            id,
+            { mine: urlOf(one?.mine ?? null), online: urlOf(one?.online ?? null) },
+          ] as const;
         });
+        setPictures((before) => new Map([...before, ...added]));
       });
+    return () => {
+      isWanted = false;
+    };
     // eslint-disable-next-line react-hooks/exhaustive-deps -- `takeAgain` is only for what comes back
-  }, [open, pairs, shown, pictures, failed, store]);
+  }, [open, pairs, page, pictures, failed, store]);
 
-  async function send(groups: readonly (readonly [readonly CoverPair[], PairAnswer])[]) {
-    if (isBusy) return;
-    setBusy(true);
+  // The new page is read from its first book on.
+  useEffect(() => {
+    if (!turned.current) return;
+    turned.current = false;
+    const book = list.current?.firstElementChild as HTMLElement | null;
+    // From its top: the dialog is still scrolled to where the page before ended.
+    book?.scrollIntoView?.({ block: 'start' });
+    book?.focus({ preventScroll: true });
+  }, [page]);
+
+  const pages = Math.ceil(pairs.length / PAGE);
+  const rangeOf = (at: number) =>
+    ts('bookshelf_coversync_range', [
+      at * PAGE + 1,
+      Math.min(pairs.length, (at + 1) * PAGE),
+      pairs.length,
+    ]);
+  function turn(to: number) {
+    if (isSaving || to < 0 || to >= pages) return;
+    turned.current = true;
+    dropPictures();
+    setPage(to);
     setNote('');
+    setSaid(rangeOf(to));
+  }
+
+  /** Only chosen: nothing is answered before it is saved. */
+  function selectAll(answer: PairAnswer) {
+    if (isSaving) return;
+    setChoices(new Map(pairs.map(({ id }) => [id, answer])));
+    setNote('');
+    setSaid(ts('bookshelf_coversync_selected', [pairs.length, ts(PICKS[answer])]));
+  }
+
+  const chosen = pairs.filter(({ id }) => choices.has(id));
+  // A cover is not replaced by one that the reader could not see yet; leaving replaces nothing.
+  const isSeen = !failed && visible.every(({ id }) => pictures.has(id));
+  const canSave =
+    !isSaving &&
+    chosen.length > 0 &&
+    (isSeen || chosen.every(({ id }) => choices.get(id) === 'left'));
+
+  async function save() {
+    if (!canSave) return;
+    setSaving(true);
+    setNote('');
+    setSaid(ts('bookshelf_coversync_saving'));
     let counted = 0;
-    let total = 0;
     try {
-      for (const [some, answer] of groups) {
-        if (some.length === 0) continue;
-        total += some.length;
-        counted += await store.getState().answer(some, answer);
+      for (const answer of ANSWERS) {
+        const some = chosen.filter(({ id }) => choices.get(id) === answer);
+        if (some.length > 0) counted += await store.getState().answer(some, answer);
       }
     } catch (error) {
       console.warn('Covers online: not answered', error);
       setNote(ts('bookshelf_coversync_failed'));
-      setBusy(false);
+      setSaving(false);
       return;
     }
     if (!isLive.current) return;
-    setBusy(false);
-    if (counted === total) {
+    setSaving(false);
+    if (counted === chosen.length) {
       onSay(ts('bookshelf_coversync_answered'));
       onClose();
     } else
       takeAgain(
         counted === 0
           ? ts('bookshelf_coversync_changed')
-          : ts('bookshelf_coversync_counted', [counted, total]),
+          : ts('bookshelf_coversync_counted', [counted, chosen.length]),
       );
   }
-  const all = (answer: PairAnswer) => () => void send([[pairs, answer]]);
-  const chosen = pairs.filter(({ id }) => choices.has(id));
-  const own = () =>
-    void send(
-      (['use-mine', 'use-online', 'left'] as const).map(
-        (answer) => [chosen.filter(({ id }) => choices.get(id) === answer), answer] as const,
-      ),
-    );
+  /** Not while it saves: how it went would not be heard. */
+  const close = () => {
+    if (!isSaving) onClose();
+  };
 
   return (
     <Dialog
       open={open}
-      onClose={onClose}
+      onClose={close}
       aria-labelledby={titleId}
       slotProps={{ transition: { onExited: onClosed } }}
       fullScreen={isPhone}
@@ -188,7 +247,7 @@ export function CompareCovers({
         {ts('bookshelf_coversync_compare_title')}
       </DialogTitle>
       <DialogContent sx={{ overflowWrap: 'anywhere' }}>
-        <Announcer message={note || (failed ? ts('bookshelf_coversync_not_loaded') : '')} />
+        <Announcer message={note || (failed ? ts('bookshelf_coversync_not_loaded') : '') || said} />
         <DialogContentText ref={top} tabIndex={-1} sx={{ outline: 'none' }}>
           {ts('bookshelf_coversync_compare_how')}
         </DialogContentText>
@@ -204,8 +263,8 @@ export function CompareCovers({
             <Button
               key={answer}
               variant="outlined"
-              aria-disabled={isBusy || undefined}
-              onClick={all(answer)}
+              aria-disabled={isSaving || undefined}
+              onClick={() => selectAll(answer)}
               sx={buttonSx}
             >
               {ts(text)}
@@ -225,7 +284,7 @@ export function CompareCovers({
           </Box>
         )}
         <Box component="ul" ref={list} sx={{ listStyle: 'none', m: 0, p: 0 }}>
-          {pairs.slice(0, shown).map(({ id, title }) => (
+          {visible.map(({ id, title }) => (
             <Box component="li" tabIndex={-1} key={id} sx={{ mt: 3 }}>
               <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 1 }}>
                 <Picture
@@ -244,32 +303,45 @@ export function CompareCovers({
                 label={title}
                 hideLabel
                 value={choices.get(id) ?? ''}
-                options={[
-                  ['use-mine', ts('bookshelf_coversync_pick_mine')],
-                  ['use-online', ts('bookshelf_coversync_pick_online')],
-                  ['left', ts('bookshelf_coversync_pick_left')],
-                ]}
-                onChange={(value) => setChoices(new Map(choices).set(id, value as PairAnswer))}
+                options={ANSWERS.map((answer) => [answer, ts(PICKS[answer])] as const)}
+                onChange={(value) => {
+                  if (!isSaving) setChoices(new Map(choices).set(id, value as PairAnswer));
+                }}
               />
             </Box>
           ))}
         </Box>
-        {pairs.length > shown && (
-          <Button onClick={more} sx={buttonSx}>
-            {tm('bookshelf_merge_show_more', [pairs.length - shown])}
-          </Button>
+        {pages > 1 && (
+          <Box sx={[rowSx, { alignItems: 'center' }]}>
+            <Button
+              variant="outlined"
+              aria-disabled={isSaving || page === 0 || undefined}
+              onClick={() => turn(page - 1)}
+              sx={buttonSx}
+            >
+              {ts('bookshelf_coversync_previous')}
+            </Button>
+            <Typography>{rangeOf(page)}</Typography>
+            <Button
+              variant="outlined"
+              aria-disabled={isSaving || page === pages - 1 || undefined}
+              onClick={() => turn(page + 1)}
+              sx={buttonSx}
+            >
+              {ts('bookshelf_coversync_next')}
+            </Button>
+          </Box>
         )}
       </DialogContent>
+      {isSaving && <LinearProgress aria-label={ts('bookshelf_coversync_saving')} />}
       <DialogActions sx={{ flexWrap: 'wrap' }}>
-        <Button autoFocus onClick={onClose} sx={buttonSx}>
+        <Button autoFocus aria-disabled={isSaving || undefined} onClick={close} sx={buttonSx}>
           {t('bookshelf_close')}
         </Button>
         <Button
           variant="contained"
-          aria-disabled={isBusy || chosen.length === 0 || undefined}
-          onClick={() => {
-            if (chosen.length > 0) own();
-          }}
+          aria-disabled={!canSave || undefined}
+          onClick={() => void save()}
           sx={buttonSx}
         >
           {ts('bookshelf_coversync_apply', [chosen.length])}

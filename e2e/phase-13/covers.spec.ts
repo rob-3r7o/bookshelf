@@ -50,8 +50,7 @@ const result = (page: Page) => part(page).getByTestId('sync-result');
 const counts = (page: Page) => covers(page).getByTestId('covers-counts');
 const ask = (page: Page) => page.getByRole('dialog', { name: 'Sync covers too?' });
 const compare = (page: Page) => page.getByRole('dialog', { name: 'Compare the covers' });
-const counted = (here: number, online: number) =>
-  `Covers here: ${here}. The same online: ${online}.`;
+const counted = (here: number, online: number) => `Covers here: ${here}. Online: ${online}.`;
 const DONE = /^(Done\.|Everything is up to date\.)/;
 
 async function start(page: Page) {
@@ -249,7 +248,8 @@ test('both chose another cover: compared side by side, and answered for each', a
   );
   await expect(question).toHaveCount(0);
   await expect.poll(async () => (await digests(phone))[0]).toBe(theirs[0]);
-  await expect(counts(phone)).toHaveText(counted(3, 2));
+  // Online are all three, one of them another one than here.
+  await expect(counts(phone)).toHaveText(counted(3, 3));
   await sync(laptop);
   await expect.poll(async () => (await digests(laptop))[1]).toBe(mine[1]);
   expect((await digests(laptop))[2]).toBe(theirs[2]);
@@ -258,10 +258,88 @@ test('both chose another cover: compared side by side, and answered for each', a
   // What was left can be answered anew, all at once.
   await covers(phone).getByRole('button', { name: 'Compare' }).click();
   await decoded(compare(phone).getByRole('img'));
-  await compare(phone).getByRole('button', { name: 'Use those online' }).click();
+  await compare(phone).getByRole('button', { name: 'Select those online for all' }).click();
+  await compare(phone).getByRole('button', { name: 'Save my choices: 1' }).click();
   await expect(compare(phone)).toHaveCount(0);
   await expect.poll(async () => (await digests(phone))[2]).toBe(theirs[2]);
   await expect(counts(phone)).toHaveText(counted(3, 3));
+});
+
+/** Joins two libraries with books of the same names: by the first and last buttons, in any language. */
+async function join(page: Page) {
+  await part(page).getByRole('button').first().click();
+  await page.getByTestId('sync-question').getByRole('button').first().click();
+  await page.getByRole('dialog').getByRole('button').last().click();
+  await expect(part(page).getByTestId('merge-report')).toBeVisible();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+}
+
+test('twelve that differ: ten on a page, and choosing all answers nothing before saving', async ({
+  site,
+  context,
+  other,
+}) => {
+  const titles = Array.from({ length: 12 }, (_, i) => `Book ${String(i + 1).padStart(2, '0')}`);
+  const books = async (of: BrowserContext, hue: number) => {
+    const pictures: Buffer[] = [];
+    for (const [i] of titles.entries()) pictures.push(await picture(of, hue + i * 12, `${i + 1}`));
+    return titles.map((title, i) => spec(i + 1, title, pictures[i]));
+  };
+  const phone = await device(site, context, await books(context, 0));
+  await start(phone);
+  await switchOn(phone);
+  await expect(counts(phone)).toHaveText(counted(12, 12));
+  const laptop = await device(site, other, await books(other, 180));
+  await openAccount(laptop);
+  await join(laptop);
+  await part(laptop).getByRole('switch').uncheck();
+  await switchOn(laptop);
+  const question = covers(laptop).getByTestId('covers-question');
+  await expect(question).toContainText('Books with another cover here than online: 12');
+  await expect(counts(laptop)).toHaveText(counted(12, 12));
+  const mine = await digests(laptop);
+  const theirs = await digests(phone);
+
+  await question.getByRole('button', { name: 'Compare' }).click();
+  const dialog = compare(laptop);
+  const items = dialog.getByRole('listitem');
+  await expect(items).toHaveCount(10);
+  await expect(dialog).toContainText('1 to 10 of 12');
+  await expect(dialog.getByRole('img')).toHaveCount(20);
+  await decoded(dialog.getByRole('img'));
+  await dialog.getByRole('button', { name: 'Next books' }).click();
+  await expect(items).toHaveCount(2);
+  await expect(dialog).toContainText('11 to 12 of 12');
+  await expect(items.first()).toBeFocused();
+  await expect(items.first().getByRole('img').first()).toBeInViewport();
+  await expect(dialog.getByRole('img')).toHaveCount(4);
+  await decoded(dialog.getByRole('img'));
+
+  // All of them chosen, and nothing is answered: closing leaves everything as it was.
+  await dialog.getByRole('button', { name: 'Select those online for all' }).click();
+  await expect(dialog.getByRole('button', { name: 'Save my choices: 12' })).toBeVisible();
+  await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Close' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(question).toContainText('online: 12');
+  expect(await digests(laptop)).toEqual(mine);
+
+  // Again, with one on the first page left to this device.
+  await question.getByRole('button', { name: 'Compare' }).click();
+  await dialog.getByRole('button', { name: 'Select those online for all' }).click();
+  await decoded(dialog.getByRole('img'));
+  await items.first().getByLabel('Use the one here').check();
+  await dialog.getByRole('button', { name: 'Next books' }).click();
+  await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(2);
+  await dialog.getByRole('button', { name: 'Previous books' }).click();
+  await expect(items.first().getByLabel('Use the one here')).toBeChecked();
+  await decoded(dialog.getByRole('img'));
+  await dialog.getByRole('button', { name: 'Save my choices: 12' }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect.poll(() => digests(laptop)).toEqual([mine[0], ...theirs.slice(1)]);
+  await expect(question).toHaveCount(0);
+  await sync(phone);
+  await expect.poll(async () => (await digests(phone))[0]).toBe(mine[0]);
 });
 
 test('deleted online: switched off everywhere, and sent again only after a new yes', async ({

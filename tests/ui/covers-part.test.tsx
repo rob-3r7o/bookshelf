@@ -49,13 +49,14 @@ const status = (more: Partial<CoversStatus> = {}): CoversStatus => ({
   hadEnough: null,
   covers: 0,
   online: 0,
+  onlineTotal: null,
   pairs: [],
   left: [],
   exceptions: [],
   ...more,
 });
 const on = (more: Partial<CoversStatus> = {}) =>
-  status({ isOn: true, covers: 120, online: 118, ...more });
+  status({ isOn: true, covers: 120, online: 118, onlineTotal: 119, ...more });
 const pair = (id: number, title: string): CoverPair => ({
   id,
   uuid: `u${id}`,
@@ -151,7 +152,8 @@ describe('off', () => {
     await press('Sync covers too…');
     const dialog = screen.getByRole('dialog', { name: 'Sync covers too?' });
     await waitFor(() => expect(dialog.textContent).toContain('about 35 MB'));
-    expect(dialog.textContent).toContain('your own photos too, with what the camera wrote');
+    expect(dialog.textContent).toContain('your own photos too. A photo that came with a backup');
+    expect(dialog.textContent).toContain('also when you take a cover off a book');
     expect(dialog.textContent).toContain('at most 10 MB');
     expect(within(dialog).getByRole('link').getAttribute('href')).toBe('/settings/privacy');
     await press('Not now');
@@ -183,6 +185,47 @@ describe('off', () => {
     await waitFor(() => expect(button('Sync covers').getAttribute('aria-disabled')).toBeNull());
     await press('Sync covers');
     expect(actions.switchOn).toHaveBeenLastCalledWith(later);
+  });
+
+  it('counts the size anew at each opening, and after something came between', async () => {
+    const yes = () => button('Sync covers').getAttribute('aria-disabled');
+    show();
+    await press('Sync covers too…');
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('about 35 MB'));
+    await press('Not now');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+
+    let counted: (bytes: number) => void = () => undefined;
+    actions.sizeHere.mockImplementationOnce(() => new Promise((resolve) => (counted = resolve)));
+    await press('Sync covers too…');
+    // Not yes to the number of before.
+    expect(screen.getByRole('dialog').textContent).not.toContain('about 35 MB');
+    expect(yes()).toBe('true');
+    await act(async () => {
+      counted(2_000_000);
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('dialog').textContent).toContain('about 2 MB');
+
+    actions.switchOn.mockResolvedValueOnce({ kind: 'outdated' });
+    actions.sizeHere.mockResolvedValueOnce(5_000_000);
+    await press('Sync covers');
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('about 5 MB'));
+  });
+
+  it('says when the size could not be counted, and offers no yes until it was', async () => {
+    actions.sizeHere.mockRejectedValueOnce(new Error('no'));
+    show();
+    await press('Sync covers too…');
+    await waitFor(() =>
+      expect(screen.getByRole('dialog').textContent).toContain('could not be counted'),
+    );
+    await press('Sync covers');
+    expect(actions.switchOn).not.toHaveBeenCalled();
+    await press('Try again');
+    await waitFor(() => expect(screen.getByRole('dialog').textContent).toContain('about 35 MB'));
+    await press('Sync covers');
+    expect(actions.switchOn).toHaveBeenCalledOnce();
   });
 
   it('after a deletion says so, in the part and in the question', async () => {
@@ -265,15 +308,26 @@ describe('on', () => {
       found: { left: { count: 2, bytes: 1_400_000 }, room: { bytes: 34_100_000, count: 118 } },
     });
     show();
-    expect(screen.getByTestId('covers-counts').textContent).toBe(
-      'Covers here: 120. The same online: 118.',
-    );
+    expect(screen.getByTestId('covers-counts').textContent).toBe('Covers here: 120. Online: 119.');
     expect(part().textContent).toContain('Room used online: 35 of 60 MB');
     const bar = screen.getByRole('progressbar', { name: /Room used online/ });
     expect(Number(bar.getAttribute('aria-valuenow'))).toBe(57);
     expect(screen.getByTestId('covers-left').textContent).toBe('Still to move: 2 (about 2 MB)');
     set({ running: 'round' });
     expect(screen.getByRole('progressbar', { name: 'Syncing covers…' })).toBeTruthy();
+    // While it runs, what it has found moves.
+    expect(screen.getByTestId('covers-counts').textContent).toBe('Covers here: 120. Online: 118.');
+  });
+
+  it('counts all that are online, also those that differ, and says nothing before a list', () => {
+    covers.setState({
+      status: on({ covers: 3, online: 0, onlineTotal: 3, pairs: [pair(1, 'Alpha')] }),
+    });
+    show();
+    const counts = () => screen.getByTestId('covers-counts').textContent;
+    expect(counts()).toBe('Covers here: 3. Online: 3.');
+    set({ status: on({ covers: 3, online: 0, onlineTotal: null }) });
+    expect(counts()).toBe('Covers here: 3.');
   });
 
   it('gets all of them when asked, and can be stopped; the focus stays', async () => {
@@ -389,20 +443,72 @@ describe('the question', () => {
     expect(button('Save my choices: 0').getAttribute('aria-disabled')).toBe('true');
   });
 
-  it('answers for all of them at once', async () => {
+  /** As a reader: waits for the pictures, then presses it. */
+  const save = async (name: string) => {
+    await waitFor(() => expect(button(name).getAttribute('aria-disabled')).toBeNull());
+    await press(name);
+  };
+  const checked = () =>
+    screen.queryAllByRole('radio', { checked: true }).map((r) => r.closest('label')!.textContent);
+
+  it('selecting all only chooses: nothing is answered before it is saved', async () => {
     await ask();
-    await press('Use those of this device');
+    await press('Select those of this device for all');
+    expect(checked()).toEqual(['Use the one here', 'Use the one here']);
+    expect(actions.answer).not.toHaveBeenCalled();
+    expect(screen.getByRole('dialog').textContent).toContain(
+      'Selected for 2 books: Use the one here',
+    );
+    await press('Select those online for all');
+    expect(checked()).toEqual(['Use the one online', 'Use the one online']);
+    expect(actions.answer).not.toHaveBeenCalled();
+    await save('Save my choices: 2');
     expect(actions.answer).toHaveBeenCalledOnce();
-    expect(actions.answer).toHaveBeenCalledWith(two, 'use-mine');
+    expect(actions.answer).toHaveBeenCalledWith(two, 'use-online');
     expect(said).toHaveBeenLastCalledWith('Your choice is saved.');
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+  });
+
+  it('saves nothing but "leave" while the pictures are not seen', async () => {
+    actions.pictures.mockResolvedValueOnce(null);
+    const dialog = await ask();
+    await waitFor(() => expect(dialog.textContent).toContain('could not be loaded'));
+    const saving = () => button('Save my choices: 2').getAttribute('aria-disabled');
+    await press('Select those online for all');
+    expect(saving()).toBe('true');
+    await press('Save my choices: 2');
+    expect(actions.answer).not.toHaveBeenCalled();
+    await press('Select “leave as it is” for all');
+    expect(saving()).toBeNull();
+    await press('Save my choices: 2');
+    expect(actions.answer).toHaveBeenCalledWith(two, 'left');
+  });
+
+  it('stays while the choices are saved', async () => {
+    let answered: (counted: number) => void = () => undefined;
+    actions.answer.mockImplementationOnce(() => new Promise((resolve) => (answered = resolve)));
+    const dialog = await ask();
+    await press('Select those online for all');
+    await save('Save my choices: 2');
+    expect(within(dialog).getByRole('progressbar', { name: 'Saving your choices…' })).toBeTruthy();
+    expect(button('Close').getAttribute('aria-disabled')).toBe('true');
+    await press('Close');
+    fireEvent.keyDown(dialog, { key: 'Escape' });
+    fireEvent.click(document.querySelector('.MuiBackdrop-root')!);
+    expect(screen.getByRole('dialog')).toBeTruthy();
+    await act(async () => {
+      answered(2);
+      await Promise.resolve();
+    });
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(said).toHaveBeenLastCalledWith('Your choice is saved.');
   });
 
   it('answers only those that the reader chose', async () => {
     const dialog = await ask();
     const [, beta] = within(dialog).getAllByRole('listitem');
     fireEvent.click(within(beta!).getByRole('radio', { name: 'Use the one online' }));
-    await press('Save my choices: 1');
+    await save('Save my choices: 1');
     expect(actions.answer).toHaveBeenCalledOnce();
     expect(actions.answer).toHaveBeenCalledWith([two[1]], 'use-online');
   });
@@ -413,15 +519,18 @@ describe('the question', () => {
       return Promise.resolve(1);
     });
     const dialog = await ask();
-    await press('Use those online');
+    await press('Select those online for all');
+    await save('Save my choices: 2');
     expect(dialog.textContent).toContain('1 of 2 answers counted');
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(1);
+    expect(checked()).toEqual([]);
   });
 
   it('says so when nothing counted', async () => {
     actions.answer.mockResolvedValueOnce(0);
     const dialog = await ask();
-    await press('Leave them as they are');
+    await press('Select “leave as it is” for all');
+    await save('Save my choices: 2');
     expect(dialog.textContent).toContain('nothing was answered');
     expect(within(dialog).getAllByRole('listitem')).toHaveLength(2);
   });
@@ -430,7 +539,8 @@ describe('the question', () => {
     covers.setState({ status: on({ left: [pair(3, 'Gamma')] }) });
     show();
     await press('Compare');
-    await press('Use those online');
+    await press('Select those online for all');
+    await save('Save my choices: 1');
     expect(actions.answer).toHaveBeenCalledWith([pair(3, 'Gamma')], 'use-online');
   });
 
@@ -455,15 +565,43 @@ describe('the question', () => {
     await waitFor(() => expect(within(dialog).getAllByRole('img')).toHaveLength(2));
   });
 
-  it('pictures are asked for a few at a time, a part of the books at a time', async () => {
+  it('shows ten books on a page, keeps what was chosen, and lets the pictures of a page go', async () => {
     const many = Array.from({ length: 14 }, (_, i) => pair(i + 1, `Book ${i + 1}`));
+    let made = 0;
+    URL.createObjectURL = vi.fn(() => `blob:${++made}`);
     covers.setState({ status: on({ pairs: many }) });
     show();
     await press('Compare');
+    const dialog = screen.getByRole('dialog');
+    const items = () => within(dialog).getAllByRole('listitem');
     await waitFor(() => expect(actions.pictures).toHaveBeenCalledTimes(4));
     expect(actions.pictures.mock.calls.map(([some]) => some.length)).toEqual([3, 3, 3, 1]);
-    await press('Show more (4)');
-    await waitFor(() => expect(actions.pictures).toHaveBeenCalledTimes(6));
+    expect(items()).toHaveLength(10);
+    expect(dialog.textContent).toContain('1 to 10 of 14');
+    expect(button('Previous books').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(items()[0]!).getByRole('radio', { name: 'Use the one online' }));
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+
+    await press('Next books');
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toHaveLength(10);
+    expect(items()).toHaveLength(4);
+    expect(dialog.textContent).toContain('11 to 14 of 14');
+    expect(document.activeElement).toBe(items()[0]);
+    expect(button('Next books').getAttribute('aria-disabled')).toBe('true');
+    fireEvent.click(within(items()[1]!).getByRole('radio', { name: 'Use the one here' }));
+    await waitFor(() => expect(within(dialog).getAllByRole('img')).toHaveLength(4));
+
+    await press('Previous books');
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toHaveLength(14);
+    expect(checked()).toEqual(['Use the one online']);
+    await save('Save my choices: 2');
+    expect(actions.answer.mock.calls).toEqual([
+      [[many[11]], 'use-mine'],
+      [[many[0]], 'use-online'],
+    ]);
+    // The rest of the URLs go with the dialog.
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(vi.mocked(URL.revokeObjectURL).mock.calls).toHaveLength(made);
   });
 
   it('is told to the menu, for who is signed in', () => {

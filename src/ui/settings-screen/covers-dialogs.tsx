@@ -29,24 +29,34 @@ interface Props {
 
 export function AskCovers({
   deleted,
+  opening,
   sizeHere,
   ...props
-}: Props & { deleted: boolean; sizeHere: () => Promise<number> }) {
-  /** Undefined: still counted; null: it could not be. */
-  const [size, setSize] = useState<number | null | undefined>(undefined);
+}: Props & {
+  deleted: boolean;
+  /** Which time it is opened: covers change in between, so the size is counted for each. */
+  opening: number;
+  sizeHere: () => Promise<number>;
+}) {
+  const [tries, setTries] = useState(0);
+  const counting = `${opening}:${tries}`;
+  /** Null: it could not be counted. */
+  const [counted, setCounted] = useState<{ for: string; bytes: number | null } | null>(null);
   useEffect(() => {
     let live = true;
     sizeHere().then(
-      (bytes) => live && setSize(bytes),
+      (bytes) => live && setCounted({ for: counting, bytes }),
       (error: unknown) => {
         console.warn('Covers online: not counted', error);
-        if (live) setSize(null);
+        if (live) setCounted({ for: counting, bytes: null });
       },
     );
     return () => {
       live = false;
     };
-  }, [sizeHere]);
+  }, [sizeHere, counting]);
+  /** Undefined: still counted. */
+  const size = counted?.for === counting ? counted.bytes : undefined;
   return (
     <Ask
       {...props}
@@ -54,7 +64,7 @@ export function AskCovers({
       yes={ts('bookshelf_coversync_ask_yes')}
       no={ts('bookshelf_sync_not_now')}
       // Not before the reader has seen how much it is.
-      isWaiting={size === undefined}
+      isWaiting={typeof size !== 'number'}
     >
       {deleted && (
         <DialogContentText sx={{ mb: 1 }}>
@@ -62,12 +72,21 @@ export function AskCovers({
         </DialogContentText>
       )}
       <DialogContentText sx={{ mb: 1 }}>{ts('bookshelf_coversync_ask_body')}</DialogContentText>
-      {size !== null && (
-        <DialogContentText sx={{ mb: 1 }}>
-          {size === undefined
-            ? ts('bookshelf_coversync_loading')
+      <DialogContentText role="status" sx={{ mb: 1 }}>
+        {size === undefined
+          ? ts('bookshelf_coversync_counting')
+          : size === null
+            ? ts('bookshelf_coversync_size_failed')
             : ts('bookshelf_coversync_ask_size', [megabytes(size)])}
-        </DialogContentText>
+      </DialogContentText>
+      {size === null && (
+        <Button
+          variant="outlined"
+          onClick={() => setTries(tries + 1)}
+          sx={[...buttonSx, { mb: 1 }]}
+        >
+          {t('try_again')}
+        </Button>
       )}
       <DialogContentText>
         {ts('bookshelf_coversync_ask_day')}{' '}
