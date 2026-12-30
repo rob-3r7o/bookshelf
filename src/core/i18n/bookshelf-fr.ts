@@ -919,7 +919,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_sync_read:
     "Les copies ne sont pas chiffrées avec une clé que vous seul possédez\u00a0: techniquement, Cloudflare et la personne qui gère Bookshelf pourraient les lire. Elles ne servent qu'à synchroniser vos appareils.",
   bookshelf_privacy_sync_covers:
-    "Les couvertures ne sont envoyées que si vous activez aussi leur synchronisation, dans Synchronisation. Les images des couvertures de vos livres sont alors envoyées, vos propres photos aussi. Une photo que vous avez choisie ou rognée dans Bookshelf ne porte plus rien de ce que l'appareil photo y avait inscrit\u00a0; une couverture venue d'une sauvegarde, d'Openreads par exemple, est envoyée telle quelle et peut encore contenir le moment et le lieu de la prise de vue. Chacune est conservée avec le numéro aléatoire de son livre, chez Cloudflare à côté de votre bibliothèque\u00a0; elle n'est pas chiffrée avec une clé que vous seul possédez. Elles restent jusqu'à ce que vous appuyiez sur «\u00a0Supprimer les couvertures en ligne\u00a0» ou supprimiez le compte (copies de récupération\u00a0: 30 jours au maximum)\u00a0: même si vous désactivez les couvertures ou la synchronisation, retirez la couverture d'un livre ou supprimez le livre. Une couverture que vous remplacez par une autre est écrasée. Un compte peut avoir jusqu'à 60\u00a0Mo et 2\u202f000 couvertures, 1\u00a0Mo par image\u00a0; seuls les 40 premiers comptes peuvent synchroniser les couvertures. Le serveur compte aussi combien de fois elles ont été demandées dans la journée.",
+    "Les couvertures ne sont envoyées que si vous activez aussi leur synchronisation, dans Synchronisation. Les images des couvertures de vos livres sont alors envoyées, vos propres photos aussi. Choisir ou rogner une image de cet appareil efface ce que l'appareil photo y avait inscrit\u00a0; une couverture venue d'une sauvegarde, d'Openreads par exemple, est envoyée telle quelle et peut encore contenir le moment et le lieu de la prise de vue. Chacune est conservée avec le numéro aléatoire de son livre, chez Cloudflare à côté de votre bibliothèque\u00a0; elle n'est pas chiffrée avec une clé que vous seul possédez. Elles restent jusqu'à ce que vous appuyiez sur «\u00a0Supprimer les couvertures en ligne\u00a0» ou supprimiez le compte (copies de récupération\u00a0: 30 jours au maximum)\u00a0: même si vous désactivez les couvertures ou la synchronisation, retirez la couverture d'un livre ou supprimez le livre. Une couverture que vous remplacez par une autre est écrasée. Un compte peut avoir jusqu'à 60\u00a0Mo et 2\u202f000 couvertures, 1\u00a0Mo par image\u00a0; seuls les 40 premiers comptes peuvent synchroniser les couvertures. Le serveur compte aussi combien de fois elles ont été demandées dans la journée.",
   bookshelf_privacy_sync_stop:
     'Si vous désactivez «\u00a0Synchroniser automatiquement\u00a0», arrêtez de synchroniser sur un appareil ou vous déconnectez, les copies restent en ligne. Elles sont supprimées avec le compte.',
   bookshelf_privacy_host_title: "L'hébergeur : Cloudflare",
@@ -1260,7 +1260,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_coversync_ask_deleted:
     "Les couvertures en ligne ont été supprimées sur l'un de vos appareils.",
   bookshelf_coversync_ask_body:
-    "Toutes les couvertures de cet appareil sont envoyées, vos propres photos aussi. Une photo venue d'une sauvegarde peut contenir le moment et le lieu de la prise de vue\u00a0; choisir ou rogner une image ici les efface. Elles restent chez Cloudflare à côté de vos livres jusqu'à ce que vous les supprimiez ici ou que vous supprimiez le compte, même quand vous retirez la couverture d'un livre.",
+    "Toutes les couvertures de cet appareil sont envoyées, vos propres photos aussi. Une photo venue d'une sauvegarde peut contenir le moment et le lieu de la prise de vue\u00a0; choisir ou rogner une image de cet appareil les efface. Elles restent chez Cloudflare à côté de vos livres jusqu'à ce que vous les supprimiez ici ou que vous supprimiez le compte, même quand vous retirez la couverture d'un livre.",
   bookshelf_coversync_ask_size: 'À envoyer\u00a0: environ {}\u00a0Mo.',
   bookshelf_coversync_ask_day:
     'De lui-même, cet appareil transfère au plus 10\u00a0Mo de couvertures par jour.',
@@ -1332,6 +1332,12 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_coversync_range: '{} à {} sur {}',
   bookshelf_coversync_saving: 'Enregistrement de vos choix…',
   bookshelf_coversync_counting: 'Calcul de ce qui serait envoyé…',
+  bookshelf_coversync_selected_one: 'Sélectionné pour 1 livre\u00a0: {}',
+  bookshelf_coversync_unseen_one: 'Parmi eux, 1 livre que vous n’avez pas regardé.',
+  bookshelf_coversync_unseen: 'Parmi eux, {} livres que vous n’avez pas regardés.',
+  bookshelf_coversync_dropped_one: '1 de vos choix ne convient plus et a été retiré.',
+  bookshelf_coversync_dropped: '{} de vos choix ne conviennent plus et ont été retirés.',
+  bookshelf_coversync_book_of: '{}, {} sur {}',
   bookshelf_coversync_answered: 'Votre choix est enregistré.',
   bookshelf_coversync_exceptions: "Livres dont la couverture n'est pas synchronisée\u00a0: {}",
   bookshelf_coversync_show: 'Afficher les livres',

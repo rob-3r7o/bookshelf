@@ -932,7 +932,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_privacy_sync_read:
     'Die Kopien sind nicht mit einem Schlüssel verschlüsselt, den nur du hast: Cloudflare und wer Bookshelf betreibt könnten sie technisch gesehen lesen. Sie dienen nur dazu, deine Geräte zu synchronisieren.',
   bookshelf_privacy_sync_covers:
-    'Titelbilder werden nur geschickt, wenn du unter Synchronisieren auch sie einschaltest. Dann werden die Bilder der Titelbilder deiner Bücher geschickt, auch deine eigenen Fotos. Ein Foto, das du in Bookshelf gewählt oder zugeschnitten hast, trägt nichts mehr von dem, was die Kamera hineingeschrieben hat; ein Titelbild aus einer Sicherung, zum Beispiel von Openreads, wird so geschickt, wie es ist, und kann noch enthalten, wann und wo es aufgenommen wurde. Jedes wird mit der zufälligen Nummer seines Buches bei Cloudflare neben deiner Bibliothek aufbewahrt; es ist nicht mit einem Schlüssel verschlüsselt, den nur du hast. Sie bleiben, bis du „Titelbilder online löschen“ drückst oder das Konto löschst (Wiederherstellungskopien: bis zu 30 Tage): auch wenn du die Titelbilder oder das Synchronisieren ausschaltest, ein Titelbild von einem Buch entfernst oder das Buch löschst. Ein Titelbild, das du durch ein anderes ersetzt, wird überschrieben. Ein Konto kann bis zu 60 MB und 2.000 Titelbilder haben, 1 MB je Bild; nur die ersten 40 Konten können Titelbilder synchronisieren. Der Server zählt auch, wie oft an dem Tag nach ihnen gefragt wurde.',
+    'Titelbilder werden nur geschickt, wenn du unter Synchronisieren auch sie einschaltest. Dann werden die Bilder der Titelbilder deiner Bücher geschickt, auch deine eigenen Fotos. Wird ein Bild von diesem Gerät gewählt oder zugeschnitten, ist entfernt, was die Kamera hineingeschrieben hat; ein Titelbild aus einer Sicherung, zum Beispiel von Openreads, wird so geschickt, wie es ist, und kann noch enthalten, wann und wo es aufgenommen wurde. Jedes wird mit der zufälligen Nummer seines Buches bei Cloudflare neben deiner Bibliothek aufbewahrt; es ist nicht mit einem Schlüssel verschlüsselt, den nur du hast. Sie bleiben, bis du „Titelbilder online löschen“ drückst oder das Konto löschst (Wiederherstellungskopien: bis zu 30 Tage): auch wenn du die Titelbilder oder das Synchronisieren ausschaltest, ein Titelbild von einem Buch entfernst oder das Buch löschst. Ein Titelbild, das du durch ein anderes ersetzt, wird überschrieben. Ein Konto kann bis zu 60 MB und 2.000 Titelbilder haben, 1 MB je Bild; nur die ersten 40 Konten können Titelbilder synchronisieren. Der Server zählt auch, wie oft an dem Tag nach ihnen gefragt wurde.',
   bookshelf_privacy_sync_stop:
     'Wenn du „Automatisch synchronisieren“ ausschaltest, auf einem Gerät nicht mehr synchronisierst oder dich abmeldest, bleiben die Kopien online. Sie werden mit dem Konto gelöscht.',
   bookshelf_privacy_host_title: 'Der Anbieter: Cloudflare',
@@ -1268,7 +1268,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_coversync_ask_deleted:
     'Die Titelbilder online wurden auf einem deiner Geräte gelöscht.',
   bookshelf_coversync_ask_body:
-    'Alle Titelbilder dieses Geräts werden geschickt, auch deine eigenen Fotos. Ein Foto aus einer Sicherung kann enthalten, wann und wo es aufgenommen wurde; wird ein Bild hier gewählt oder zugeschnitten, ist das entfernt. Sie liegen bei Cloudflare neben deinen Büchern, bis du sie hier löschst oder das Konto löschst, auch wenn du ein Titelbild von einem Buch entfernst.',
+    'Alle Titelbilder dieses Geräts werden geschickt, auch deine eigenen Fotos. Ein Foto aus einer Sicherung kann enthalten, wann und wo es aufgenommen wurde; wird ein Bild von diesem Gerät gewählt oder zugeschnitten, ist das entfernt. Sie liegen bei Cloudflare neben deinen Büchern, bis du sie hier löschst oder das Konto löschst, auch wenn du ein Titelbild von einem Buch entfernst.',
   bookshelf_coversync_ask_size: 'Zu schicken: etwa {} MB.',
   bookshelf_coversync_ask_day: 'Von selbst bewegt dieses Gerät höchstens 10 MB Titelbilder am Tag.',
   bookshelf_coversync_ask_yes: 'Titelbilder synchronisieren',
@@ -1339,6 +1339,12 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_coversync_range: '{} bis {} von {}',
   bookshelf_coversync_saving: 'Deine Wahl wird gespeichert…',
   bookshelf_coversync_counting: 'Es wird berechnet, wie viel geschickt würde…',
+  bookshelf_coversync_selected_one: 'Ausgewählt für 1 Buch: {}',
+  bookshelf_coversync_unseen_one: 'Darunter ist 1 Buch, das du nicht angesehen hast.',
+  bookshelf_coversync_unseen: 'Darunter sind {} Bücher, die du nicht angesehen hast.',
+  bookshelf_coversync_dropped_one: '1 deiner Entscheidungen passt nicht mehr und wurde entfernt.',
+  bookshelf_coversync_dropped: '{} deiner Entscheidungen passen nicht mehr und wurden entfernt.',
+  bookshelf_coversync_book_of: '{}, {} von {}',
   bookshelf_coversync_answered: 'Deine Wahl ist gespeichert.',
   bookshelf_coversync_exceptions: 'Bücher, deren Titelbild nicht synchronisiert wird: {}',
   bookshelf_coversync_show: 'Bücher anzeigen',

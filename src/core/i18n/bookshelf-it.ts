@@ -901,7 +901,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_privacy_sync_read:
     'Le copie non sono cifrate con una chiave che hai solo tu: tecnicamente Cloudflare e chi gestisce Bookshelf potrebbero leggerle. Servono solo a sincronizzare i tuoi dispositivi.',
   bookshelf_privacy_sync_covers:
-    "Le copertine vengono inviate solo se attivi anche la loro sincronizzazione, in Sincronizzazione. Vengono allora inviate le immagini delle copertine dei tuoi libri, anche le tue foto. Una foto che hai scelto o ritagliato in Bookshelf non porta nulla di ciò che la fotocamera vi aveva scritto; una copertina arrivata con un backup, per esempio di Openreads, viene inviata com'è e può ancora contenere quando e dove è stata scattata. Ognuna è conservata con il numero casuale del suo libro, presso Cloudflare insieme ai tuoi libri; non è cifrata con una chiave che hai solo tu. Restano finché non premi «Elimina le copertine online» o elimini l'account (copie di ripristino: fino a 30 giorni): anche se disattivi le copertine o la sincronizzazione, togli la copertina a un libro o elimini il libro. Una copertina che sostituisci con un'altra viene sovrascritta. Un account può avere fino a 60 MB e 2.000 copertine, 1 MB per immagine; solo i primi 40 account possono sincronizzare le copertine. Il server conta anche quante volte sono state richieste quel giorno.",
+    "Le copertine vengono inviate solo se attivi anche la loro sincronizzazione, in Sincronizzazione. Vengono allora inviate le immagini delle copertine dei tuoi libri, anche le tue foto. Scegliere o ritagliare un'immagine da questo dispositivo cancella ciò che la fotocamera vi aveva scritto; una copertina arrivata con un backup, per esempio di Openreads, viene inviata com'è e può ancora contenere quando e dove è stata scattata. Ognuna è conservata con il numero casuale del suo libro, presso Cloudflare insieme ai tuoi libri; non è cifrata con una chiave che hai solo tu. Restano finché non premi «Elimina le copertine online» o elimini l'account (copie di ripristino: fino a 30 giorni): anche se disattivi le copertine o la sincronizzazione, togli la copertina a un libro o elimini il libro. Una copertina che sostituisci con un'altra viene sovrascritta. Un account può avere fino a 60 MB e 2.000 copertine, 1 MB per immagine; solo i primi 40 account possono sincronizzare le copertine. Il server conta anche quante volte sono state richieste quel giorno.",
   bookshelf_privacy_sync_stop:
     "Se disattivi «Sincronizza automaticamente», smetti di sincronizzare su un dispositivo o esci dall'account, le copie restano online. Vengono eliminate insieme all'account.",
   bookshelf_privacy_host_title: 'Il fornitore di hosting: Cloudflare',
@@ -1230,7 +1230,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_coversync_ask_deleted:
     'Le copertine online sono state eliminate da uno dei tuoi dispositivi.',
   bookshelf_coversync_ask_body:
-    "Vengono inviate tutte le copertine di questo dispositivo, anche le tue foto. Una foto arrivata con un backup può contenere quando e dove è stata scattata; scegliere o ritagliare un'immagine qui lo cancella. Restano presso Cloudflare insieme ai tuoi libri finché non le elimini qui o elimini l'account, anche quando togli la copertina a un libro.",
+    "Vengono inviate tutte le copertine di questo dispositivo, anche le tue foto. Una foto arrivata con un backup può contenere quando e dove è stata scattata; scegliere o ritagliare un'immagine da questo dispositivo lo cancella. Restano presso Cloudflare insieme ai tuoi libri finché non le elimini qui o elimini l'account, anche quando togli la copertina a un libro.",
   bookshelf_coversync_ask_size: 'Da inviare: circa {} MB.',
   bookshelf_coversync_ask_day:
     'Da solo, questo dispositivo sposta al massimo 10 MB di copertine al giorno.',
@@ -1299,6 +1299,12 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_coversync_range: 'Da {} a {} di {}',
   bookshelf_coversync_saving: 'Salvataggio delle scelte…',
   bookshelf_coversync_counting: 'Calcolo di quanto verrebbe inviato…',
+  bookshelf_coversync_selected_one: 'Selezionato per 1 libro: {}',
+  bookshelf_coversync_unseen_one: 'Tra questi c’è 1 libro che non hai guardato.',
+  bookshelf_coversync_unseen: 'Tra questi ci sono {} libri che non hai guardato.',
+  bookshelf_coversync_dropped_one: '1 delle tue scelte non vale più ed è stata tolta.',
+  bookshelf_coversync_dropped: '{} delle tue scelte non valgono più e sono state tolte.',
+  bookshelf_coversync_book_of: '{}, {} di {}',
   bookshelf_coversync_answered: 'La tua scelta è salvata.',
   bookshelf_coversync_exceptions: 'Libri la cui copertina non è sincronizzata: {}',
   bookshelf_coversync_show: 'Mostra i libri',

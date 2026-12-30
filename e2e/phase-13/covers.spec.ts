@@ -327,10 +327,16 @@ test('twelve that differ: ten on a page, and choosing all answers nothing before
   // Again, with one on the first page left to this device.
   await question.getByRole('button', { name: 'Compare' }).click();
   await dialog.getByRole('button', { name: 'Select those online for all' }).click();
+  // The two on the second page were not opened in this dialog.
+  const save12 = dialog.getByRole('button', { name: 'Save my choices: 12' });
+  await expect(save12).toHaveAccessibleDescription('Of these, 2 books you have not looked at.');
   await decoded(dialog.getByRole('img'));
   await items.first().getByLabel('Use the one here').check();
   await dialog.getByRole('button', { name: 'Next books' }).click();
+  await expect(dialog.getByRole('listitem', { name: /Book 11.*, 11 of 12/ })).toBeFocused();
   await expect(dialog.getByRole('radio', { checked: true })).toHaveCount(2);
+  await decoded(dialog.getByRole('img'));
+  await expect(save12).toHaveAccessibleDescription('');
   await dialog.getByRole('button', { name: 'Previous books' }).click();
   await expect(items.first().getByLabel('Use the one here')).toBeChecked();
   await decoded(dialog.getByRole('img'));
@@ -556,6 +562,51 @@ test('the question is told by the dot in the menu', async ({ site, context, othe
   await expect(covers(phone).getByTestId('covers-question')).toBeVisible();
   await phone.getByRole('button', { name: 'Back' }).click();
   await expect(phone.getByRole('link', { name: /^Account/ })).toContainText(WAITS);
+});
+
+test('fits: the pages of the comparison on a small phone, text at 200 %', async ({
+  site,
+  context,
+  other,
+}, info) => {
+  const titles = Array.from({ length: 12 }, (_, i) => `Book ${i + 1}`);
+  const books = async (of: BrowserContext, hue: number) => {
+    const pictures: Buffer[] = [];
+    for (const [i] of titles.entries()) pictures.push(await picture(of, hue + i * 25, `${i + 1}`));
+    return titles.map((title, i) => spec(i + 1, title, pictures[i]));
+  };
+  const phone = await device(site, context, await books(context, 0));
+  await start(phone);
+  await switchOn(phone);
+  await expect(counts(phone)).toHaveText(counted(12, 12));
+  const laptop = await device(site, other, await books(other, 180));
+  await laptop.setViewportSize({ width: 320, height: 640 });
+  await openAccount(laptop);
+  await join(laptop);
+  await part(laptop).getByRole('switch').uncheck();
+  await switchOn(laptop);
+  await expect(covers(laptop).getByTestId('covers-question')).toContainText('online: 12');
+  await laptop.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  await covers(laptop).getByRole('button', { name: 'Compare' }).click();
+  const dialog = compare(laptop);
+  const look = async (step: string) => {
+    await expect(laptop.locator('.MuiDialog-container')).toHaveCSS('opacity', '1');
+    expect(await layoutProblems(laptop), step).toEqual([]);
+    await laptop.screenshot({ path: info.outputPath(`${step}.png`) });
+  };
+  await dialog.getByRole('button', { name: 'Select those online for all' }).click();
+  await expect(dialog).toContainText('Of these, 2 books you have not looked at.');
+  const next = dialog.getByRole('button', { name: 'Next books' });
+  await next.scrollIntoViewIfNeeded();
+  await expect(next).toBeInViewport({ ratio: 1 });
+  await look('page-buttons');
+  await next.click();
+  await expect(dialog.getByRole('listitem')).toHaveCount(2);
+  await look('page-2');
+  const previous = dialog.getByRole('button', { name: 'Previous books' });
+  await previous.scrollIntoViewIfNeeded();
+  await expect(previous).toBeInViewport({ ratio: 1 });
+  await look('page-2-buttons');
 });
 
 for (const [name, viewport, scheme, font, language] of [

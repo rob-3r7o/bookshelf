@@ -416,8 +416,11 @@ function On({
 }) {
   const roomId = useId();
   const left = found?.left;
-  // All that are online, whether the same as here or not. While a round runs only `found` moves.
-  const total = (running === 'round' ? found?.room.count : undefined) ?? status.onlineTotal;
+  // All that are online, whether the same as here or not. Null: not known, and then what an earlier round
+  // found is old too: somebody may have deleted them since.
+  const isKnown = status.onlineTotal !== null;
+  // While a round runs only `found` moves.
+  const total = isKnown && running === 'round' && found ? found.room.count : status.onlineTotal;
   const isLeft = (left?.count ?? 0) > 0;
   const enough = status.hadEnough;
   // What was left as it is has a line of its own.
@@ -435,7 +438,7 @@ function On({
           ? ts('bookshelf_coversync_counts_here', [status.covers])
           : ts('bookshelf_coversync_counts', [status.covers, total])}
       </Typography>
-      {found && (
+      {found && isKnown && (
         <Box sx={{ mt: 1 }}>
           <Typography id={roomId} variant="body2">
             {ts('bookshelf_coversync_room', [

@@ -328,6 +328,13 @@ describe('on', () => {
     expect(counts()).toBe('Covers here: 3. Online: 3.');
     set({ status: on({ covers: 3, online: 0, onlineTotal: null }) });
     expect(counts()).toBe('Covers here: 3.');
+    // Deleted elsewhere meanwhile: what an earlier round found is not said, also while one runs.
+    set({
+      running: 'round',
+      found: { left: { count: 0, bytes: 0 }, room: { bytes: 9, count: 9 } },
+    });
+    expect(counts()).toBe('Covers here: 3.');
+    expect(part().textContent).not.toContain('Room used online');
   });
 
   it('gets all of them when asked, and can be stopped; the focus stays', async () => {
@@ -515,7 +522,7 @@ describe('the question', () => {
 
   it('asks again about those that changed meanwhile, and says how many counted', async () => {
     actions.answer.mockImplementationOnce(() => {
-      covers.setState({ status: on({ pairs: [pair(2, 'Beta')] }) });
+      covers.setState({ status: on({ pairs: [{ ...pair(2, 'Beta'), rev: 9 }] }) });
       return Promise.resolve(1);
     });
     const dialog = await ask();
@@ -602,6 +609,94 @@ describe('the question', () => {
     // The rest of the URLs go with the dialog.
     await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
     expect(vi.mocked(URL.revokeObjectURL).mock.calls).toHaveLength(made);
+  });
+
+  const many = (count: number) =>
+    Array.from({ length: count }, (_, i) => pair(i + 1, `Book ${i + 1}`));
+  /** Both pictures of each are there. */
+  const whole: CoversStoreState['pictures'] = (pairs) =>
+    Promise.resolve(
+      new Map(pairs.map(({ id }) => [id, { mine: new Uint8Array(1), online: new Uint8Array(1) }])),
+    );
+  const compareThem = async (pairs: readonly CoverPair[]) => {
+    covers.setState({ status: on({ pairs }) });
+    show();
+    await press('Compare');
+    return screen.getByRole('dialog');
+  };
+  /** What the save button is described by. */
+  const warning = () => {
+    const id = button(/^Save my choices/).getAttribute('aria-describedby');
+    return id ? document.getElementById(id)!.textContent : null;
+  };
+  const images = (dialog: HTMLElement, count: number) =>
+    waitFor(() => expect(within(dialog).queryAllByRole('img')).toHaveLength(count));
+
+  it('says how many books that would be replaced were not looked at', async () => {
+    actions.pictures.mockImplementation(whole);
+    const dialog = await compareThem(many(14));
+    await images(dialog, 20);
+    expect(warning()).toBeNull();
+    await press('Select those online for all');
+    expect(warning()).toBe('Of these, 4 books you have not looked at.');
+    await press('Select “leave as it is” for all');
+    expect(warning()).toBeNull();
+    await press('Select those of this device for all');
+    await press('Next books');
+    await images(dialog, 8);
+    expect(warning()).toBeNull();
+    // Still looked at, when their pictures are gone again.
+    await press('Previous books');
+    expect(warning()).toBeNull();
+  });
+
+  it('a book with a picture that could not be shown was not looked at; one, and said so', async () => {
+    const dialog = await compareThem([pair(1, 'Alpha')]);
+    await images(dialog, 1);
+    await press('Select those online for all');
+    expect(warning()).toBe('Of these, 1 book you have not looked at.');
+    expect(dialog.textContent).toContain('Selected for 1 book: Use the one online');
+  });
+
+  it('ignores "outdated" from a page that was left', async () => {
+    actions.pictures.mockImplementation(whole);
+    let late: (answer: 'outdated') => void = () => undefined;
+    actions.pictures.mockImplementationOnce(() => new Promise((resolve) => (late = resolve)));
+    const dialog = await compareThem(many(14));
+    await press('Select those online for all');
+    await press('Next books');
+    await images(dialog, 8);
+    await act(async () => {
+      late('outdated');
+      await Promise.resolve();
+    });
+    expect(dialog.textContent).toContain('11 to 14 of 14');
+    expect(dialog.textContent).not.toContain('Something has changed');
+    expect(button('Save my choices: 14')).toBeTruthy();
+  });
+
+  it('keeps the choices of the books whose pictures are the same, and says what was dropped', async () => {
+    const [alpha, beta] = two;
+    actions.pictures.mockImplementation(whole);
+    actions.answer.mockImplementationOnce(() => {
+      covers.setState({ status: on({ pairs: [alpha!, { ...beta!, rev: 9 }] }) });
+      return Promise.resolve(0);
+    });
+    const dialog = await compareThem(two);
+    await images(dialog, 4);
+    await press('Select those online for all');
+    await save('Save my choices: 2');
+    expect(dialog.textContent).toContain('nothing was answered');
+    expect(dialog.textContent).toContain('1 of your choices no longer fits and was removed.');
+    expect(checked()).toEqual(['Use the one online']);
+    expect(button('Save my choices: 1')).toBeTruthy();
+  });
+
+  it('names each book with its place, which is where the focus goes on a new page', async () => {
+    const dialog = await compareThem(many(14));
+    await press('Next books');
+    const first = within(dialog).getByRole('listitem', { name: /Book 11.*, 11 of 14$/ });
+    expect(document.activeElement).toBe(first);
   });
 
   it('is told to the menu, for who is signed in', () => {
