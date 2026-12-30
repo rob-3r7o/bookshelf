@@ -34,6 +34,7 @@ import { useBulkEdit } from './multi-select-fab/use-bulk-edit';
 import { SelectionAppBar } from './selection-app-bar';
 import { useGenreSections } from './use-genre-sections';
 import { useSelectionHistory } from './use-selection-history';
+import { useSwipe } from './use-swipe';
 
 /** Also fetched as soon as the app is on screen (app-routes.tsx). */
 const SortFilterSheet = lazy(async () => ({
@@ -148,6 +149,17 @@ export function HomeScreen() {
   useShortcut('Escape', clearSelection, { enabled: selecting });
   const selectionHistory = useSelectionHistory(selecting, clearSelection);
 
+  const panel = useRef<HTMLDivElement>(null);
+  const list = useRef<HTMLDivElement>(null);
+  const nextTo = (step: 1 | -1) => order[order.indexOf(active) + step];
+  useSwipe({
+    area: panel,
+    content: list,
+    place: active,
+    can: (step) => nextTo(step) !== undefined,
+    onSwipe: (step) => selectList(nextTo(step)!),
+  });
+
   const clearFilters = () => sort[active].getState().clearFilters();
 
   return (
@@ -214,30 +226,34 @@ export function HomeScreen() {
         </Box>
       ) : null}
       <Box
+        ref={panel}
         role="tabpanel"
         aria-labelledby={`list-tab-${listSlug(active)}`}
-        sx={{ pt: 1.5, pb: 12 }}
+        // Also a short or empty list can be swiped, and one on its way does not widen the page.
+        sx={{ pt: 1.5, pb: 12, minHeight: '50vh', boxSizing: 'border-box', overflowX: 'clip' }}
       >
-        {banner.listReady ? (
-          <BookCollection
-            key={active}
-            books={books}
-            totalCount={listBooks.length}
-            selectable
-            sections={sections}
-            closed={closed}
-            onToggleSection={onToggleSection}
-            focusKey={`home:${active}`}
-            above={`${unfinishedBook !== null} ${showsReminder} ${filterCount > 0}`}
-            empty={
-              listBooks.length === 0 ? (
-                <ThisListIsEmpty />
-              ) : (
-                <FilteredEmpty onClear={clearFilters} />
-              )
-            }
-          />
-        ) : null}
+        <Box ref={list}>
+          {banner.listReady ? (
+            <BookCollection
+              key={active}
+              books={books}
+              totalCount={listBooks.length}
+              selectable
+              sections={sections}
+              closed={closed}
+              onToggleSection={onToggleSection}
+              focusKey={`home:${active}`}
+              above={`${unfinishedBook !== null} ${showsReminder} ${filterCount > 0}`}
+              empty={
+                listBooks.length === 0 ? (
+                  <ThisListIsEmpty />
+                ) : (
+                  <FilteredEmpty onClear={clearFilters} />
+                )
+              }
+            />
+          ) : null}
+        </Box>
       </Box>
       {selecting && actionsInMenu ? (
         anySelected ? (
