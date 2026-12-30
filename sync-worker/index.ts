@@ -162,7 +162,8 @@ export class Library extends DurableObject implements LibraryApi {
   }
 
   async clearCovers(epoch: number, id: string) {
-    const answer = await this.whole(() => this.core.clearCovers(epoch, id));
+    const answer = this.ctx.storage.transactionSync(() => this.core.clearCovers(epoch, id));
+    // Nothing waits before this, so both are kept or neither: no picture stays that nobody deletes.
     if (this.core.hasLeftover()) await this.ctx.storage.setAlarm(Date.now());
     return answer;
   }
