@@ -1209,4 +1209,32 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_other_how:
     "Pour continuer avec l'autre compte, déconnectez-vous et connectez-vous à celui-là. Ou commencez avec ce compte\u00a0: les livres d'ici lui sont alors envoyés et fusionnés avec ceux qu'il a.",
   bookshelf_sync_other_start: 'Arrêter, et commencer avec ce compte',
+  bookshelf_older_title: 'Livres de copies précédentes',
+  bookshelf_older_how:
+    "Quand vous synchronisez, des copies précédentes de votre bibliothèque restent en ligne quelques jours. Choisissez-en une pour voir lesquels de ses livres manquent ici. Les livres sont seulement ajoutés\u00a0: rien de ce qui est ici n'est modifié ni supprimé.",
+  bookshelf_older_looking: 'Recherche des copies précédentes…',
+  bookshelf_older_none: "Il n'y a pas encore de copies précédentes en ligne.",
+  bookshelf_older_behind:
+    "Un autre appareil a enregistré quelque chose de plus récent, qui n'est pas encore ici. «\u00a0Synchroniser maintenant\u00a0» l'apporte.",
+  bookshelf_older_reading: 'Lecture de la copie…',
+  bookshelf_older_copy: 'Copie du {}',
+  bookshelf_older_missing: 'Livres de la copie qui ne sont pas ici\u00a0: {}',
+  bookshelf_older_trash:
+    'Les livres qui sont ici dans la corbeille ne figurent pas dans cette liste\u00a0: la corbeille a son propre «\u00a0{}\u00a0».',
+  bookshelf_older_double:
+    'Peut-être un doublon\u00a0: un livre semblable est déjà ici ou dans la corbeille.',
+  bookshelf_older_add: 'Ajouter à ma bibliothèque\u00a0: {}',
+  bookshelf_older_added: 'Livres ajoutés\u00a0: {}',
+  bookshelf_older_show: 'Afficher les livres',
+  bookshelf_older_others: 'Autres copies',
+  bookshelf_older_pruned: "Cette copie n'est plus en ligne. Voici la liste actuelle.",
+  bookshelf_older_damaged: 'Cette copie est illisible. Choisissez-en une autre.',
+  bookshelf_older_newer:
+    'Cette copie a été enregistrée par une version plus récente de Bookshelf. Rechargez la page pour mettre celle-ci à jour.',
+  bookshelf_older_too_big:
+    "Avec ces livres, votre bibliothèque serait trop grande pour être synchronisée\u00a0: rien n'a été ajouté. Choisissez-en moins.",
+  bookshelf_older_outdated:
+    "Entre-temps, le compte ou la synchronisation de cet appareil a changé\u00a0: rien n'a été fait. Fermez cette fenêtre et rouvrez-la.",
+  bookshelf_older_failed:
+    'Un problème est survenu. Réessayez\u00a0; si cela se reproduit, rechargez la page.',
 };

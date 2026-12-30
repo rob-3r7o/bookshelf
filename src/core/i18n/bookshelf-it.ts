@@ -1180,4 +1180,31 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_other_how:
     "Per continuare con l'altro account, esci e accedi con quello. Oppure inizia con questo account: i libri qui gli vengono inviati e uniti a quelli che ha.",
   bookshelf_sync_other_start: 'Interrompi e inizia con questo account',
+  bookshelf_older_title: 'Libri da copie precedenti',
+  bookshelf_older_how:
+    'Mentre sincronizzi, le copie precedenti dei tuoi libri restano online per alcuni giorni. Scegline una per vedere quali dei suoi libri mancano qui. I libri vengono solo aggiunti: niente di ciò che è qui viene modificato o tolto.',
+  bookshelf_older_looking: 'Ricerca delle copie precedenti…',
+  bookshelf_older_none: 'Online non ci sono ancora copie precedenti.',
+  bookshelf_older_behind:
+    "Un altro dispositivo ha salvato qualcosa di più recente, che qui non c'è ancora. Arriva con «Sincronizza ora».",
+  bookshelf_older_reading: 'Lettura della copia…',
+  bookshelf_older_copy: 'Copia del {}',
+  bookshelf_older_missing: 'Libri della copia che non sono qui: {}',
+  bookshelf_older_trash:
+    "I libri che qui sono nel cestino non compaiono in questo elenco: nel cestino c'è «{}».",
+  bookshelf_older_double: 'Forse un doppione: un libro simile è già qui o nel cestino.',
+  bookshelf_older_add: 'Aggiungi ai miei libri: {}',
+  bookshelf_older_added: 'Libri aggiunti: {}',
+  bookshelf_older_show: 'Mostra i libri',
+  bookshelf_older_others: 'Altre copie',
+  bookshelf_older_pruned: "Quella copia non è più online. Questo è l'elenco attuale.",
+  bookshelf_older_damaged: "Questa copia non è leggibile. Scegline un'altra.",
+  bookshelf_older_newer:
+    'Questa copia è stata salvata da una versione più recente di Bookshelf. Ricarica la pagina per aggiornare questa.',
+  bookshelf_older_too_big:
+    'Con questi, i tuoi libri occuperebbero troppo spazio per essere sincronizzati, quindi non è stato aggiunto nulla. Scegline di meno.',
+  bookshelf_older_outdated:
+    "Nel frattempo l'account o la sincronizzazione su questo dispositivo sono cambiati, quindi non è stato fatto nulla. Chiudi e apri di nuovo.",
+  bookshelf_older_failed:
+    'Qualcosa è andato storto. Riprova; se succede ancora, ricarica la pagina.',
 };
