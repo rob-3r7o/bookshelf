@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 9;
+export const WEB_SCHEMA_VERSION = 10;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -166,6 +166,16 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
         'seq INTEGER NOT NULL, number INTEGER NOT NULL, generation INTEGER NOT NULL, base BLOB, ' +
         'pending TEXT, pending_bytes BLOB, seal TEXT NOT NULL)',
     );
+  },
+  // 10: genres (model/book-genre.ts). A copy online is of schema 10 only once a book has one.
+  10: (db) => {
+    addColumns(db, [['bs_genres', 'TEXT']]);
+    remakeColumnTriggers(db, [
+      ...TEXT_COLUMNS,
+      ...EXTRA_TEXT_COLUMNS,
+      'bs_versions',
+      'bs_genres',
+    ]);
   },
 };
 

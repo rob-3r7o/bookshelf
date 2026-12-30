@@ -119,6 +119,7 @@ describe("Bookshelf's own texts", () => {
       'status_label',
       'summary_brand',
       'sync_join_online',
+      'version_genres',
     ],
     'es-ES': [
       'app_name',
@@ -154,6 +155,7 @@ describe("Bookshelf's own texts", () => {
       'stats_chart_format',
       'stats_chart_total',
       'summary_brand',
+      'version_genres',
     ],
   };
 

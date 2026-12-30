@@ -31,7 +31,14 @@ import {
   type GoalQuestion,
   type MergedCopies,
 } from './merge-copies';
-import { canonicalText, CopyError, packCopy, readCopy, type LibraryContent } from './online-copy';
+import {
+  canonicalText,
+  CopyError,
+  packCopy,
+  readCopy,
+  schemaFor,
+  type LibraryContent,
+} from './online-copy';
 import {
   fetchCopy,
   join,
@@ -322,8 +329,9 @@ async function step(session: Session): Promise<Outcome | null> {
     if (!isSubset(books.map(leavingText), new Set(agreed))) return { kind: 'ask-leaving', books };
   }
 
-  const text = await canonicalText(merged.content);
-  const nothingToSend = head.number > 0 && text === (await canonicalText(theirs));
+  const schema = schemaFor(merged.content, head.schema);
+  const text = await canonicalText(merged.content, schema);
+  const nothingToSend = head.number > 0 && text === (await canonicalText(theirs, schema));
   const nothingAtAll = head.number === 0 && (await isEmpty(merged.content));
   let pending: PendingSave | null = null;
   let tooBig = false;
@@ -335,7 +343,7 @@ async function step(session: Session): Promise<Outcome | null> {
         kind: 'save',
         number: head.number,
         generation: head.generation,
-        schema: WEB_SCHEMA_VERSION,
+        schema,
         bytes: (await packCopy(merged.content, text)) as Uint8Array<ArrayBuffer>,
       };
     } catch (error) {
@@ -445,14 +453,18 @@ async function replaceOnline(
   const gone = new Map(before?.gone);
   for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
   const content = { books: mine.books, goals: mine.goals, gone };
+  const schema = schemaFor(content, head.schema);
   const pending = {
     op: crypto.randomUUID(),
     seq: state.seq + 1,
     kind: 'replace' as const,
     number: head.number,
     generation: head.generation,
-    schema: WEB_SCHEMA_VERSION,
-    bytes: (await packCopy(content, await canonicalText(content))) as Uint8Array<ArrayBuffer>,
+    schema,
+    bytes: (await packCopy(
+      content,
+      await canonicalText(content, schema),
+    )) as Uint8Array<ArrayBuffer>,
     from: state.state,
   };
   await write(

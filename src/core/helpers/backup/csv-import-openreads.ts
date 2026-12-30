@@ -21,6 +21,7 @@
 // any other invalid number here, instead of being stored rounded (see dartIntTryParse).
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
 import { Book, normalizeSeries, seriesNumberOrNull } from '../../../model/book';
+import { parseGenres } from '../../../model/book-genre';
 import { parseProgress } from '../../../model/progress-entry';
 import { parseQuotes } from '../../../model/quote';
 import { DartDateTime } from '../../../model/dart-date-time';
@@ -152,6 +153,7 @@ function parseBook(i: number, csv: string[][], decimalComma: boolean, clock: () 
     seriesNumber: seriesNumber(extra(i, csv, 'series_number'), decimalComma),
     progress: parseProgress(extra(i, csv, 'progress')),
     quotes: parseQuotes(extra(i, csv, 'quotes')),
+    genres: parseGenres(extra(i, csv, 'genres')),
   });
 }
 

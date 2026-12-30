@@ -996,6 +996,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_version_subtitle: 'Subtítulo',
   bookshelf_version_status: 'Estado',
   bookshelf_version_readings: 'Lecturas',
+  bookshelf_version_genres: 'Géneros',
   bookshelf_version_favourite: 'Favorito',
   bookshelf_version_cover: 'Portada',
   // Syncing (sync.ts).

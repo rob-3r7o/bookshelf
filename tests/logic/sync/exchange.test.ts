@@ -4,6 +4,7 @@ import { createBackup } from '../../../src/core/helpers/backup/backup-export';
 import { restoreBackup } from '../../../src/core/helpers/backup/backup-import';
 import { exchange, type Outcome } from '../../../src/logic/sync/exchange';
 import { confirmJoin, JoinOutdatedError, prepareJoin } from '../../../src/logic/sync/joining';
+import { readHead } from '../../../src/logic/sync/sync-api';
 import { readCopy } from '../../../src/logic/sync/online-copy';
 import {
   newSyncState,
@@ -1064,4 +1065,59 @@ test('random histories over a bad network', async () => {
     for (let n = 1; n <= made; n++)
       expect(left.has(uuid(n)) || deleted.has(uuid(n)), `seed ${seed}, book ${n}`).toBe(true);
   }
+});
+
+describe('genres, which devices with an older app do not know', () => {
+  const headOf = async (one: Device) => {
+    const { device: name } = (await readSyncState(one.lib.db))!;
+    const head = await readHead({ accountId: site.accountId, device: name! });
+    return head.kind === 'ok' ? head.schema : head.kind;
+  };
+
+  test('the copy online stays as it was until a book has one, and is never old again', async () => {
+    const [a, b] = [await device(), await device()];
+    await a.add(1);
+    await a.sync();
+    expect(await headOf(a)).toBe(9);
+    await b.sync();
+    await a.set(1, 'bs_genres', '["g:fantasy"]');
+    await b.set(1, 'bs_genres', '["c:Epic"]');
+    await a.sync();
+    expect(await headOf(a)).toBe(10);
+    expect(await b.sync()).toEqual(DONE(true, true));
+    expect(await a.sync()).toEqual(DONE(true, false));
+    expect((await a.books())[0]!.genres).toEqual(['c:Epic', 'g:fantasy']);
+    await a.set(1, 'bs_genres', null);
+    expect(await a.sync()).toEqual(DONE(false, true));
+    expect(await headOf(a)).toBe(10);
+    await b.sync();
+    expect((await b.books())[0]!.genres).toEqual([]);
+    // And with nothing new, nothing is sent.
+    expect(await b.sync()).toEqual(DONE(false, false));
+    expect(await a.sync()).toEqual(DONE(false, false));
+  });
+
+  test('a save of the app before the update is settled with its own bytes', async () => {
+    const a = await device();
+    await a.add(1);
+    site.wire = (_path, method) => (method === 'PUT' ? 'lost' : 'ok');
+    await a.sync();
+    expect((await readSyncState(a.lib.db))!.pending).toMatchObject({ schema: 9 });
+    await a.set(1, 'bs_genres', '["g:fantasy"]');
+    site.wire = () => 'ok';
+    expect(await a.sync()).toEqual(DONE(false, true));
+    expect(await headOf(a)).toBe(10);
+    expect((await readSyncState(a.lib.db))!).toMatchObject({ number: 2, pending: null });
+  });
+
+  test('in the trash they count too, and go with a library that replaces the one online', async () => {
+    const [a, b] = [await device(), await device()];
+    await b.add(2);
+    await b.sync();
+    await a.add(1, { deleted: true, genres: ['g:crime'] });
+    await a.sync();
+    expect(await headOf(a)).toBe(10);
+    await b.sync();
+    expect((await b.books())[0]!.genres).toEqual(['g:crime']);
+  });
 });

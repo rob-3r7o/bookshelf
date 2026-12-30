@@ -1022,6 +1022,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_version_subtitle: 'Untertitel',
   bookshelf_version_status: 'Lesestatus',
   bookshelf_version_readings: 'Lesevorgänge',
+  bookshelf_version_genres: 'Genres',
   bookshelf_version_favourite: 'Favorit',
   bookshelf_version_cover: 'Titelbild',
   // Syncing (sync.ts).

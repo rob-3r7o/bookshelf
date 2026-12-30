@@ -4,6 +4,7 @@
 // more of them. With `base`, the version both came from, each side's additions, changes and removals
 // count, entry by entry: a side that is as in `base` takes the other side's list exactly.
 // The entries do not depend on which side is `mine`; the order of a list without one (tags) does.
+import { genreKey, type BookGenre } from '../../../model/book-genre';
 import type { DartDateTime } from '../../../model/dart-date-time';
 import type { ProgressEntry } from '../../../model/progress-entry';
 import type { Quote } from '../../../model/quote';
@@ -38,6 +39,14 @@ export const TAGS: Kind<string> = {
   identity: itself,
   about: (tag) => [tag],
   unite: (a, b) => (a === b ? a : null),
+};
+
+/** Two spellings of a typed genre are one genre; always the same one of them stays. */
+export const GENRES: Kind<BookGenre> = {
+  key: itself,
+  identity: genreKey,
+  about: (genre) => [genreKey(genre)],
+  unite: (a, b) => (genreKey(a) === genreKey(b) ? (a <= b ? a : b) : null),
 };
 
 /** The same passage added on two devices is one quote; its page can be missing on one side. */
