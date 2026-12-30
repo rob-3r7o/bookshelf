@@ -208,8 +208,7 @@ export function startAutoSync({
       case 'off': // Another start of syncing, to which nobody has agreed here.
         keepAutoSync(null);
         return;
-      case 'elsewhere':
-        rests = true;
+      case 'elsewhere': // It may fail there: looked at again after the usual pause.
         keepAutoSync(auto);
         return;
       case 'too-many':
