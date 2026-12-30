@@ -76,10 +76,13 @@ describe('sortAttribute', () => {
     });
   });
 
-  it('a started-only book has a start date but no finish date', () => {
-    const b = mk('s', { status: BookStatus.inProgress, readings: [reading(day(2024, 1, 2))] });
-    expect(sortAttribute(b, SortType.byStartDate)?.kind).toBe('startDate');
-    expect(sortAttribute(b, SortType.byFinishDate)).toBeNull();
+  it('with only one of the two dates, that one is shown, under its own name', () => {
+    const begun = mk('s', { readings: [reading(day(2024, 1, 2))] });
+    const ended = mk('f', { readings: [reading(null, day(2023, 5, 6))] });
+    for (const type of [SortType.byStartDate, SortType.byFinishDate]) {
+      expect(sortAttribute(begun, type)).toEqual({ kind: 'startDate', value: day(2024, 1, 2) });
+      expect(sortAttribute(ended, type)).toEqual({ kind: 'finishDate', value: day(2023, 5, 6) });
+    }
   });
 });
 

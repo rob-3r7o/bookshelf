@@ -15,6 +15,8 @@
 //   chosen by `isAfter` (microsecond precision) first.
 //
 // Intentional deviations (documented improvements):
+// - by start date, a book without one goes by its finish date, and the other way round (Dart puts
+//   it last); only a book with neither comes last;
 // - the input array is never reordered (Dart sorts the shared stream snapshot in place);
 // - keys (`getTitleSortKey`, removeDiacritics(lower)) are computed once per book, not inside
 //   the comparator;
@@ -202,9 +204,9 @@ function primaryKey(book: Book, sortType: SortType, titleKey: string): Key | nul
     case SortType.byDateModified:
       return book.dateModified.epochMs;
     case SortType.byStartDate:
-      return getLatestStartDate(book)?.epochMs ?? null;
+      return (getLatestStartDate(book) ?? getLatestFinishDate(book))?.epochMs ?? null;
     case SortType.byFinishDate:
-      return getLatestFinishDate(book)?.epochMs ?? null;
+      return (getLatestFinishDate(book) ?? getLatestStartDate(book))?.epochMs ?? null;
     case SortType.byPublisher:
       return book.publisher === null ? null : lowerKey(book.publisher); // '' counts as a value
     case SortType.byPublicationYear:
