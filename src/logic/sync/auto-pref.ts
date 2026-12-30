@@ -3,6 +3,12 @@
 // auto-sync.ts. No Dart counterpart.
 import { isRecord } from '../persist';
 
+/**
+ * Not released yet: only in builds made to try it. Without it nobody can agree to it, and nothing runs
+ * by itself. The texts of the privacy page and of the start change with it.
+ */
+export const AUTO_SYNC_READY = import.meta.env.VITE_AUTO_SYNC === '1';
+
 export interface AutoSync {
   /** The start of syncing that the reader agreed to; another one inherits nothing. */
   readonly link: string;
@@ -35,6 +41,7 @@ let unkept: AutoSync | null | undefined;
 
 /** Null: only by hand. Read anew each time: another tab may have had the library before. */
 export function readAutoSync(): AutoSync | null {
+  if (!AUTO_SYNC_READY) return null;
   if (unkept !== undefined) return unkept;
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(AUTO_SYNC_KEY) ?? 'null');
@@ -49,6 +56,7 @@ export function readAutoSync(): AutoSync | null {
  * blanks behind it: what comes of a run finds room where its beginning did, also in a full storage.
  */
 export function keepAutoSync(auto: AutoSync | null): boolean {
+  if (auto && !AUTO_SYNC_READY) return false;
   try {
     if (auto) localStorage.setItem(AUTO_SYNC_KEY, JSON.stringify(auto).padEnd(400));
     else localStorage.removeItem(AUTO_SYNC_KEY);
