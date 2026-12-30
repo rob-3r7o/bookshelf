@@ -1,5 +1,6 @@
 // A device for the tests of syncing: a library of its own, and what its reader does.
 import { insertBookStatement } from '../../../src/database/database-controler';
+import { currentCoverGeneration } from '../../../src/core/helpers/backup/backup-general';
 import { exchange, type ExchangeOptions } from '../../../src/logic/sync/exchange';
 import { canonicalBook } from '../../../src/logic/sync/online-copy';
 import {
@@ -9,13 +10,20 @@ import {
   type SyncMode,
 } from '../../../src/logic/sync/sync-state';
 import { Book, type BookInit } from '../../../src/model/book';
+import { newCoverFileName } from '../../../src/resources/cover-store';
+import {
+  readersCoverStatement,
+  removeCoverStatements,
+  setCoverStatements,
+} from '../../../src/resources/covers';
 import { memoryLibrary, type TestLibrary } from '../../helpers/library';
 import { book, uuid } from '../../core/merge/books';
 
 export class Device {
   constructor(
     readonly lib: TestLibrary,
-    readonly accountId: string,
+    /** `CoverDevice.moveTo` changes it. */
+    public accountId: string,
   ) {}
 
   sync(options?: ExchangeOptions) {
@@ -43,6 +51,26 @@ export class Device {
   set(n: number, column: string, value: string | number | null) {
     const sql = `UPDATE booksTable SET ${column} = ? WHERE uuid = ?`;
     return this.lib.db.batch([{ sql, bind: [value, uuid(n)] }]);
+  }
+  /** As any part of the app that finds one: nobody has chosen it (that is what the form does). */
+  async cover(n: number, bytes: Uint8Array = new TextEncoder().encode(`picture ${n}`)) {
+    const id = await this.idOf(n);
+    const file = newCoverFileName();
+    await this.lib.covers.writeFile(await currentCoverGeneration(this.lib.db), file, bytes);
+    await this.lib.db.batch(setCoverStatements(id, file));
+  }
+  async removeCover(n: number) {
+    const id = await this.idOf(n);
+    await this.lib.db.batch([readersCoverStatement(id, 'remove'), ...removeCoverStatements(id)]);
+  }
+  async idOf(n: number) {
+    const rows = await this.lib.db.select('SELECT id FROM booksTable WHERE uuid = ?', [uuid(n)]);
+    return Number(rows[0]!.id);
+  }
+  /** The reader chooses one in the form. */
+  async chooseCover(n: number) {
+    await this.cover(n, new TextEncoder().encode(`chosen ${n}`));
+    await this.lib.db.batch([readersCoverStatement(await this.idOf(n), 'set')]);
   }
   delete(n: number) {
     return this.lib.db.batch([{ sql: 'DELETE FROM booksTable WHERE uuid = ?', bind: [uuid(n)] }]);

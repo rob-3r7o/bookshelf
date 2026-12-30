@@ -9,6 +9,12 @@ export async function contentRevision(db: AsyncDb): Promise<number> {
   return Number(row?.value ?? 0);
 }
 
+/** The same for what is in the copy online: a cover, which is not in it, does not count (migration 11). */
+export async function copyRevision(db: AsyncDb): Promise<number> {
+  const row = (await db.select("SELECT value FROM web_meta WHERE key = 'copy_revision'"))[0];
+  return Number(row?.value ?? 0);
+}
+
 /** Names this database, made with it (web migration 6): revisions of another one mean nothing here. */
 export async function libraryId(db: AsyncDb): Promise<string> {
   const row = (await db.select("SELECT value FROM web_meta WHERE key = 'library_id'"))[0];

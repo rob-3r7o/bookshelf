@@ -875,9 +875,9 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_account_delete: 'Supprimer le compte',
   bookshelf_account_delete_title: 'Supprimer le compte ?',
   bookshelf_account_delete_body:
-    'Le compte, toutes ses connexions et les copies en ligne de votre bibliothèque sont supprimés, et cet appareil ne synchronise plus. Les livres de cet appareil restent.',
+    'Le compte, toutes ses connexions et les copies en ligne de votre bibliothèque et des couvertures sont supprimés, et cet appareil ne synchronise plus. Les livres de cet appareil restent.',
   bookshelf_account_deleted:
-    'Votre compte a été supprimé, avec les copies en ligne de votre bibliothèque. Vos livres sont toujours sur cet appareil.',
+    'Votre compte a été supprimé, avec les copies en ligne de votre bibliothèque et des couvertures. Vos livres sont toujours sur cet appareil.',
   bookshelf_account_delete_signed_out:
     "Vous êtes déconnecté, et il n'a pas été possible de confirmer que le compte a été supprimé. En vous reconnectant, vous pourrez le supprimer ; s'il l'était déjà, la connexion en crée un nouveau, vide.",
   bookshelf_account_delete_other:
@@ -913,11 +913,13 @@ export const bookshelfFr: BookshelfTexts = {
     "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (400 jours, qui repartent tant que vous utilisez l'application). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
   bookshelf_privacy_sync_title: 'Si vous synchronisez votre bibliothèque',
   bookshelf_privacy_sync_what:
-    "Une copie complète de votre bibliothèque est envoyée si quelque chose a changé\u00a0: quand vous commencez à synchroniser, quand vous appuyez sur «\u00a0Synchroniser maintenant\u00a0» et, tant que «\u00a0Synchroniser automatiquement\u00a0» est activé sur cet appareil, aussi toute seule après des modifications et quand vous ouvrez l'application ou y revenez. L'application demande alors aussi au serveur les modifications de vos autres appareils, sans rien envoyer. La copie contient tous vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, genres, étiquettes, dates et progression de lecture, et les autres versions conservées avec un livre\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
+    "Une copie complète de votre bibliothèque est envoyée si quelque chose a changé\u00a0: quand vous commencez à synchroniser, quand vous appuyez sur «\u00a0Synchroniser maintenant\u00a0» et, tant que «\u00a0Synchroniser automatiquement\u00a0» est activé sur cet appareil, aussi toute seule après des modifications et quand vous ouvrez l'application ou y revenez. L'application demande alors aussi au serveur les modifications de vos autres appareils, sans rien envoyer. La copie contient tous vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, genres, étiquettes, dates et progression de lecture, et les autres versions conservées avec un livre\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les réglages de l'application ne sont pas envoyés, et les couvertures seulement comme indiqué ci-dessous.",
   bookshelf_privacy_sync_kept:
     "Le serveur conserve jusqu'à trois des copies les plus récentes et la dernière de chacun des sept derniers jours, 12\u00a0Mo en tout\u00a0: quand la place manque, les plus anciennes partent en premier. Les copies dépassées sont supprimées quand une nouvelle est enregistrée. Il conserve aussi un nom aléatoire pour chaque appareil qui synchronise, la date de son dernier passage et le nombre de synchronisations du jour.",
   bookshelf_privacy_sync_read:
     "Les copies ne sont pas chiffrées avec une clé que vous seul possédez\u00a0: techniquement, Cloudflare et la personne qui gère Bookshelf pourraient les lire. Elles ne servent qu'à synchroniser vos appareils.",
+  bookshelf_privacy_sync_covers:
+    "Les couvertures ne sont envoyées que si vous activez aussi leur synchronisation, dans Synchronisation. Les images des couvertures de vos livres sont alors envoyées, vos propres photos aussi. Choisir ou rogner une image de cet appareil efface ce que l'appareil photo y avait inscrit\u00a0; une couverture venue d'une sauvegarde, d'Openreads par exemple, est envoyée telle quelle et peut encore contenir le moment et le lieu de la prise de vue. Chacune est conservée avec le numéro aléatoire de son livre, chez Cloudflare à côté de votre bibliothèque\u00a0; elle n'est pas chiffrée avec une clé que vous seul possédez. Elles restent jusqu'à ce que vous appuyiez sur «\u00a0Supprimer les couvertures en ligne\u00a0» ou supprimiez le compte (copies de récupération\u00a0: 30 jours au maximum)\u00a0: même si vous désactivez les couvertures ou la synchronisation, retirez la couverture d'un livre ou supprimez le livre. Une couverture que vous remplacez par une autre est écrasée. Un compte peut avoir jusqu'à 60\u00a0Mo et 2\u202f000 couvertures, 1\u00a0Mo par image\u00a0; seuls les 40 premiers comptes peuvent synchroniser les couvertures. Le serveur compte aussi combien de fois elles ont été demandées dans la journée.",
   bookshelf_privacy_sync_stop:
     'Si vous désactivez «\u00a0Synchroniser automatiquement\u00a0», arrêtez de synchroniser sur un appareil ou vous déconnectez, les copies restent en ligne. Elles sont supprimées avec le compte.',
   bookshelf_privacy_host_title: "L'hébergeur : Cloudflare",
@@ -942,7 +944,7 @@ export const bookshelfFr: BookshelfTexts = {
     'Google : quand vous vous connectez, sur la page de Google et selon ses règles',
   bookshelf_privacy_delete_title: 'Suppression',
   bookshelf_privacy_delete_account:
-    "«\u00a0Supprimer le compte\u00a0», dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google, toutes vos connexions et les copies de votre bibliothèque (copies de récupération\u00a0: 30 jours au maximum). Le compte prend fin aussitôt\u00a0; si le serveur ne peut pas supprimer les copies à ce moment-là, il réessaie jusqu'à ce qu'elles aient disparu. Il faut s'être connecté au cours des 10 dernières minutes.",
+    "«\u00a0Supprimer le compte\u00a0», dans Paramètres puis Compte, retire du serveur votre numéro de compte, le numéro de Google, toutes vos connexions et les copies de votre bibliothèque et de ses couvertures (copies de récupération\u00a0: 30 jours au maximum). Le compte prend fin aussitôt\u00a0; si le serveur ne peut pas supprimer les copies à ce moment-là, il réessaie jusqu'à ce qu'elles aient disparu. Il faut s'être connecté au cours des 10 dernières minutes.",
   bookshelf_privacy_delete_google:
     'Vous pouvez aussi retirer Bookshelf des applications associées à votre compte Google.',
   bookshelf_privacy_delete_device:
@@ -1064,7 +1066,7 @@ export const bookshelfFr: BookshelfTexts = {
   // Syncing (sync.ts).
   bookshelf_sync_title: 'Synchronisation',
   bookshelf_sync_what:
-    "La synchronisation garde votre bibliothèque identique sur vos appareils\u00a0: livres, commentaires, notes, citations et objectifs de lecture. Les couvertures ne sont pas encore synchronisées, et les réglages de l'application restent sur chaque appareil.",
+    "La synchronisation garde votre bibliothèque identique sur vos appareils\u00a0: livres, commentaires, notes, citations et objectifs de lecture. Les couvertures ne sont synchronisées que si vous l'activez aussi, et les réglages de l'application restent sur chaque appareil.",
   bookshelf_sync_consent:
     "Quand vous commencez, une copie de votre bibliothèque est envoyée au serveur de Bookshelf chez Cloudflare. Techniquement, Cloudflare pourrait la lire. Ensuite, cet appareil synchronise automatiquement, après des modifications et quand vous ouvrez l'application\u00a0; vous pouvez désactiver cela ici.",
   bookshelf_sync_privacy_link: "Ce qui est envoyé, et combien de temps c'est conservé",
@@ -1075,7 +1077,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_auto_refused:
     "Le navigateur n'a pas pu enregistrer le réglage «\u00a0Synchroniser automatiquement\u00a0», donc cet appareil ne synchronise pas tout seul. Appuyez sur «\u00a0Synchroniser maintenant\u00a0» après des modifications, ou réessayez avec l'interrupteur.",
   bookshelf_sync_no_covers:
-    "Livres sans couverture sur cet appareil\u00a0: {}. Les couvertures ne sont pas synchronisées, mais l'application peut les chercher en ligne.",
+    "Livres sans couverture sur cet appareil\u00a0: {}. Les couvertures peuvent aussi être synchronisées, ou l'application peut les chercher en ligne.",
   bookshelf_sync_auto_missing:
     "La synchronisation automatique n'a pas pu être chargée, donc rien ne se synchronise tout seul pour le moment. Rechargez la page quand vous êtes en ligne, ou appuyez sur «\u00a0Synchroniser maintenant\u00a0».",
   bookshelf_sync_hint_attention:
@@ -1240,4 +1242,111 @@ export const bookshelfFr: BookshelfTexts = {
     "Entre-temps, le compte ou la synchronisation de cet appareil a changé\u00a0: rien n'a été fait. Fermez cette fenêtre et rouvrez-la.",
   bookshelf_older_failed:
     'Un problème est survenu. Réessayez\u00a0; si cela se reproduit, rechargez la page.',
+  bookshelf_older_no_covers:
+    'Ces copies ne contiennent pas de couvertures. Elles peuvent aussi être synchronisées\u00a0: voyez «\u00a0Couvertures\u00a0» sur la page derrière.',
+  bookshelf_coversync_title: 'Couvertures',
+  bookshelf_coversync_off:
+    'Les couvertures ne sont pas synchronisées. Activez-le pour les avoir aussi sur vos autres appareils.',
+  bookshelf_coversync_off_here:
+    'La synchronisation des couvertures est désactivée sur cet appareil. Les couvertures en ligne y restent.',
+  bookshelf_coversync_deleted:
+    'Les couvertures en ligne ont été supprimées. La synchronisation des couvertures est désactivée.',
+  bookshelf_coversync_unconfirmed:
+    "La synchronisation des couvertures est désactivée, mais il n'a pas été possible de confirmer que les couvertures en ligne ont été supprimées.",
+  bookshelf_coversync_not_possible:
+    "Seuls les 40 premiers comptes peuvent synchroniser les couvertures, et le vôtre n'en fait pas partie.",
+  bookshelf_coversync_switch_on: 'Synchroniser aussi les couvertures…',
+  bookshelf_coversync_ask_title: 'Synchroniser aussi les couvertures\u00a0?',
+  bookshelf_coversync_ask_deleted:
+    "Les couvertures en ligne ont été supprimées sur l'un de vos appareils.",
+  bookshelf_coversync_ask_body:
+    "Toutes les couvertures de cet appareil sont envoyées, vos propres photos aussi. Une photo venue d'une sauvegarde peut contenir le moment et le lieu de la prise de vue\u00a0; choisir ou rogner une image de cet appareil les efface. Elles restent chez Cloudflare à côté de vos livres jusqu'à ce que vous les supprimiez ici ou que vous supprimiez le compte, même quand vous retirez la couverture d'un livre.",
+  bookshelf_coversync_ask_size: 'À envoyer\u00a0: environ {}\u00a0Mo.',
+  bookshelf_coversync_ask_day:
+    'De lui-même, cet appareil transfère au plus 10\u00a0Mo de couvertures par jour.',
+  bookshelf_coversync_ask_yes: 'Synchroniser les couvertures',
+  bookshelf_coversync_counts: 'Couvertures ici\u00a0: {}. En ligne\u00a0: {}.',
+  bookshelf_coversync_room: 'Place utilisée en ligne\u00a0: {} sur {}\u00a0Mo',
+  bookshelf_coversync_switching: 'Activation…',
+  bookshelf_coversync_on: 'La synchronisation des couvertures est activée.',
+  bookshelf_coversync_running: 'Synchronisation des couvertures…',
+  bookshelf_coversync_deleting: 'Suppression des couvertures en ligne…',
+  bookshelf_coversync_left: 'Encore à transférer\u00a0: {} (environ {}\u00a0Mo)',
+  bookshelf_coversync_get_all: 'Transférer toutes les couvertures maintenant (environ {}\u00a0Mo)',
+  bookshelf_coversync_stop_all: 'Arrêter le transfert des couvertures',
+  bookshelf_coversync_all_done: 'Toutes les couvertures sont synchronisées.',
+  bookshelf_coversync_stop: 'Ne plus synchroniser les couvertures',
+  bookshelf_coversync_delete: 'Supprimer les couvertures en ligne…',
+  bookshelf_coversync_delete_title: 'Supprimer les couvertures en ligne\u00a0?',
+  bookshelf_coversync_delete_body:
+    'Les couvertures en ligne sont supprimées. Chaque appareil garde les siennes, et la synchronisation des couvertures est désactivée sur tous.',
+  bookshelf_coversync_delete_yes: 'Supprimer',
+  bookshelf_coversync_delete_done: 'Les couvertures en ligne ont été supprimées.',
+  bookshelf_coversync_today_server:
+    "Assez pour aujourd'hui. Les couvertures reprennent après le {}.",
+  bookshelf_coversync_today_device:
+    "De lui-même, cet appareil transfère au plus 10\u00a0Mo de couvertures par jour. La suite vient après le {}\u00a0; «\u00a0Transférer toutes les couvertures maintenant\u00a0» n'attend pas.",
+  bookshelf_coversync_space:
+    "Il n'y a pas assez de place sur cet appareil. Libérez de la place, puis appuyez sur «\u00a0Transférer toutes les couvertures maintenant\u00a0».",
+  bookshelf_coversync_full:
+    "Il n'y a plus de place en ligne. Supprimer les couvertures en ligne et les renvoyer libère aussi la place des livres qui ne sont plus là.",
+  bookshelf_coversync_offline:
+    'Vous êtes hors ligne. Les couvertures reprennent à votre retour en ligne.',
+  bookshelf_coversync_elsewhere:
+    'Un autre onglet ou une autre fenêtre synchronise les couvertures.',
+  bookshelf_coversync_unavailable:
+    'Le serveur est injoignable pour le moment. Les couvertures reprennent plus tard.',
+  bookshelf_coversync_busy:
+    'Vos autres appareils synchronisent aussi des couvertures. Réessayez dans un instant.',
+  bookshelf_coversync_failed:
+    'Un problème est survenu avec les couvertures. Réessayez\u00a0; si cela se reproduit, rechargez la page.',
+  bookshelf_coversync_differ: 'Livres dont la couverture ici diffère de celle en ligne\u00a0: {}',
+  bookshelf_coversync_kept: 'Livres aux couvertures différentes, laissées telles quelles\u00a0: {}',
+  bookshelf_coversync_compare: 'Comparer',
+  bookshelf_coversync_compare_title: 'Comparer les couvertures',
+  bookshelf_coversync_compare_how:
+    'Choisissez la couverture de chaque livre. Rien ne change avant que vous enregistriez vos choix.',
+  bookshelf_coversync_all_online: 'Sélectionner celles en ligne pour tous',
+  bookshelf_coversync_all_mine: 'Sélectionner celles de cet appareil pour tous',
+  bookshelf_coversync_all_left: 'Sélectionner «\u00a0La laisser telle quelle\u00a0» pour tous',
+  bookshelf_coversync_here: 'Ici',
+  bookshelf_coversync_online: 'En ligne',
+  bookshelf_coversync_alt_here: 'Couverture ici\u00a0: {}',
+  bookshelf_coversync_alt_online: 'Couverture en ligne\u00a0: {}',
+  bookshelf_coversync_pick_mine: "Prendre celle d'ici",
+  bookshelf_coversync_pick_online: 'Prendre celle en ligne',
+  bookshelf_coversync_pick_left: 'La laisser telle quelle',
+  bookshelf_coversync_apply: 'Enregistrer mes choix\u00a0: {}',
+  bookshelf_coversync_no_picture: "Impossible d'afficher cette image.",
+  bookshelf_coversync_loading: 'Chargement des images…',
+  bookshelf_coversync_not_loaded: 'Impossible de charger les images.',
+  bookshelf_coversync_changed:
+    'Quelque chose a changé entre-temps, et aucune réponse n’a été donnée. Regardez à nouveau.',
+  bookshelf_coversync_counted:
+    'Quelque chose a changé entre-temps\u00a0: {} réponses sur {} ont compté. Regardez à nouveau les autres.',
+  bookshelf_coversync_size_failed: 'Impossible de calculer ce qui serait envoyé.',
+  bookshelf_coversync_counts_here: 'Couvertures ici\u00a0: {}.',
+  bookshelf_coversync_selected: 'Sélectionné pour {} livres\u00a0: {}',
+  bookshelf_coversync_previous: 'Livres précédents',
+  bookshelf_coversync_next: 'Livres suivants',
+  bookshelf_coversync_range: '{} à {} sur {}',
+  bookshelf_coversync_saving: 'Enregistrement de vos choix…',
+  bookshelf_coversync_counting: 'Calcul de ce qui serait envoyé…',
+  bookshelf_coversync_selected_one: 'Sélectionné pour 1 livre\u00a0: {}',
+  bookshelf_coversync_unseen_one: 'Parmi eux, 1 livre que vous n’avez pas regardé.',
+  bookshelf_coversync_unseen: 'Parmi eux, {} livres que vous n’avez pas regardés.',
+  bookshelf_coversync_dropped_one: '1 de vos choix ne convient plus et a été retiré.',
+  bookshelf_coversync_dropped: '{} de vos choix ne conviennent plus et ont été retirés.',
+  bookshelf_coversync_book_of: '{}, {} sur {}',
+  bookshelf_coversync_answered: 'Votre choix est enregistré.',
+  bookshelf_coversync_exceptions: "Livres dont la couverture n'est pas synchronisée\u00a0: {}",
+  bookshelf_coversync_show: 'Afficher les livres',
+  bookshelf_coversync_hide: 'Masquer les livres',
+  bookshelf_coversync_why_too_big: "L'image dépasse 1\u00a0Mo.",
+  bookshelf_coversync_why_unsupported: "Ce navigateur ne peut pas lire l'image.",
+  bookshelf_coversync_why_removed: 'Vous avez retiré la couverture ici.',
+  bookshelf_coversync_why_unusable: 'La couverture en ligne ne peut pas être affichée ici.',
+  bookshelf_coversync_why_full: "Il n'y a plus de place en ligne.",
+  bookshelf_coversync_missing:
+    "Livres sans couverture sur cet appareil\u00a0: {}. L'application peut les chercher en ligne.",
 };

@@ -4,7 +4,7 @@
 import { NewerDatabaseError } from './errors';
 import type { SqlDb } from './sql-db';
 
-export const WEB_SCHEMA_VERSION = 10;
+export const WEB_SCHEMA_VERSION = 11;
 
 /** RFC 4122 version-4 UUID built from SQLite's PRNG. */
 export const SQL_UUID_V4 =
@@ -172,6 +172,100 @@ const webMigrations: Record<number, (db: SqlDb) => void> = {
     addColumns(db, [['bs_genres', 'TEXT']]);
     remakeColumnTriggers(db, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS, 'bs_versions', 'bs_genres']);
   },
+  // 11: covers online (src/logic/sync/covers/covers-state.ts). Only this device's: the copy online keeps
+  // its schema (COPY_SCHEMA in src/logic/sync/sync-state.ts), so older apps go on syncing.
+  11: (db) => {
+    // What each book's cover was last compared with, and what the reader said of it. A token names a
+    // cover here: generation/file. By id: a restore, which makes all books anew, forgets all of it.
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS web_cover_sync (book_id INTEGER PRIMARY KEY, ' +
+        // The same picture is here and online.
+        'agreed_token TEXT, agreed_rev INTEGER, ' +
+        // Of the picture here, so that it is read only once.
+        'own_token TEXT, own_digest TEXT, own_size INTEGER, own_flaw TEXT, ' +
+        // The reader took it away in the form, or chose the one with this token there.
+        'removed INTEGER NOT NULL DEFAULT 0, chosen TEXT, ' +
+        // The same, until the books were synced: like an edited text it keeps a book that was deleted
+        // for good elsewhere (merge-copies.ts).
+        'unsent TEXT, ' +
+        // Why it is left as it is, or what the reader answered: for this token and this rev online.
+        'note TEXT, note_token TEXT, note_rev INTEGER)',
+    );
+    // `changes` counts what may give covers something to do; up to `settled` all of it is done. A round
+    // has to have read a list online that is not older than `least_rev`.
+    db.exec(
+      'CREATE TABLE IF NOT EXISTS web_covers_state (id INTEGER PRIMARY KEY CHECK (id = 1), ' +
+        'link TEXT NOT NULL, account TEXT NOT NULL, epoch INTEGER NOT NULL, is_on INTEGER NOT NULL, ' +
+        'rev INTEGER NOT NULL, covers_rev INTEGER NOT NULL, changes INTEGER NOT NULL, ' +
+        'settled INTEGER NOT NULL, off_why TEXT, clear_op TEXT, least_rev INTEGER NOT NULL DEFAULT 0)',
+    );
+    // How often another library has taken the place of this one, here or online: also before the reader
+    // has said anything of covers, because what he is asked first is about a library too.
+    db.exec("INSERT OR IGNORE INTO web_meta (key, value) VALUES ('covers_library', '0')");
+    const changed = 'UPDATE web_covers_state SET changes = changes + 1;';
+    // All that comes from the account. What the reader said of the cover here stays.
+    const forget =
+      'UPDATE web_cover_sync SET agreed_token = NULL, agreed_rev = NULL, ' +
+      'note = NULL, note_token = NULL, note_rev = NULL';
+    const pictureIsHere = 'UPDATE web_cover_sync SET removed = 0 WHERE book_id = NEW.book_id;';
+    for (const [name, when, body] of [
+      [
+        'web_cover_sync_book_delete',
+        'AFTER DELETE ON booksTable',
+        'DELETE FROM web_cover_sync WHERE book_id = OLD.id;',
+      ],
+      ['web_cover_sync_book_insert', 'AFTER INSERT ON booksTable', changed],
+      // It is another book for the server now.
+      [
+        'web_cover_sync_book_uuid',
+        'AFTER UPDATE OF uuid ON booksTable WHEN OLD.uuid IS NOT NEW.uuid',
+        `${forget} WHERE book_id = NEW.id; ${changed}`,
+      ],
+      // Another start of syncing, or another account, whoever writes it: nothing that was agreed, asked
+      // or allowed before counts for it. (An UPSERT comes by here too.)
+      [
+        'web_covers_link',
+        'BEFORE INSERT ON web_sync WHEN NOT EXISTS ' +
+          '(SELECT 1 FROM web_sync WHERE link = NEW.link AND account = NEW.account)',
+        `DELETE FROM web_covers_state; ${forget};`,
+      ],
+      // A restore, a join, a new generation, and the answer to each: an ordinary save changes neither.
+      // What was agreed and answered was about the library of before.
+      [
+        'web_covers_library',
+        'AFTER UPDATE ON web_sync WHEN OLD.state <> NEW.state OR OLD.generation <> NEW.generation',
+        "UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'covers_library'; " +
+          `${forget}; ${changed}`,
+      ],
+      ['web_covers_unlink', 'AFTER DELETE ON web_sync', `DELETE FROM web_covers_state; ${forget};`],
+      ['web_cover_sync_insert', 'AFTER INSERT ON web_covers', pictureIsHere + changed],
+      ['web_cover_sync_update', 'AFTER UPDATE OF file ON web_covers', pictureIsHere + changed],
+      ['web_cover_sync_delete', 'AFTER DELETE ON web_covers', changed],
+    ] as const)
+      db.exec(`CREATE TRIGGER IF NOT EXISTS ${name} ${when} BEGIN ${body} END`);
+    // The copy revision (src/resources/content-revision.ts): from the same number, so that what a
+    // device has written down as online still is.
+    db.exec(
+      "INSERT OR IGNORE INTO web_meta (key, value) SELECT 'copy_revision', value FROM web_meta WHERE key = 'content_revision'",
+    );
+    for (const [name, change] of [
+      ['insert', 'INSERT'],
+      ['delete', 'DELETE'],
+    ] as const)
+      db.exec(
+        `CREATE TRIGGER IF NOT EXISTS web_copy_book_${name} AFTER ${change} ON booksTable ${COPY_BUMP}`,
+      );
+    for (const [name, change, row] of [
+      ['insert', 'INSERT', 'NEW'],
+      ['update', 'UPDATE', 'NEW'],
+      ['delete', 'DELETE', 'OLD'],
+    ] as const)
+      db.exec(
+        `CREATE TRIGGER IF NOT EXISTS web_copy_goals_${name} AFTER ${change} ON web_meta ` +
+          `WHEN ${row}.key = 'reading_challenges' ${COPY_BUMP}`,
+      );
+    remakeColumnTriggers(db, [...TEXT_COLUMNS, ...EXTRA_TEXT_COLUMNS, 'bs_versions', 'bs_genres']);
+  },
 };
 
 function addColumns(db: SqlDb, columns: readonly (readonly [name: string, type: string])[]): void {
@@ -186,6 +280,8 @@ function remakeColumnTriggers(db: SqlDb, textColumns: readonly string[]): void {
   db.exec(revUpdateTriggerSql(db));
   db.exec('DROP TRIGGER IF EXISTS web_content_book_update');
   db.exec(contentUpdateTriggerSql(db));
+  db.exec('DROP TRIGGER IF EXISTS web_copy_book_update');
+  db.exec(copyUpdateTriggerSql(db));
   for (const when of ['INSERT', 'UPDATE'] as const) {
     db.exec(`DROP TRIGGER IF EXISTS booksTable_no_separator_${when.toLowerCase()}`);
     db.exec(separatorTriggerSql(when, textColumns));
@@ -198,6 +294,18 @@ const CONTENT_BUMP =
 /** `web_content_book_update` on every booksTable column except blur_hash (migration 6). */
 const contentUpdateTriggerSql = (db: SqlDb): string =>
   `CREATE TRIGGER web_content_book_update AFTER UPDATE OF ${columnsExceptBlurHash(db).join(', ')} ON booksTable ${CONTENT_BUMP}`;
+
+const COPY_BUMP =
+  "BEGIN UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'copy_revision'; END";
+
+/**
+ * The same without the cover, which is not in the copy online (migration 11). For the covers that the
+ * app finds: one chosen in the form is an edit of the book, with a new `date_modified`.
+ */
+const copyUpdateTriggerSql = (db: SqlDb): string =>
+  `CREATE TRIGGER web_copy_book_update AFTER UPDATE OF ${columnsExceptBlurHash(db)
+    .filter((c) => c !== 'has_cover')
+    .join(', ')} ON booksTable ${COPY_BUMP}`;
 
 const REV_BUMP =
   "UPDATE web_meta SET value = CAST(value AS INTEGER) + 1 WHERE key = 'book_rev_seq'; " +

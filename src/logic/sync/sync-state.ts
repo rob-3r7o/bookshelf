@@ -5,6 +5,12 @@ import type { SqlStatement } from '../../database/sql-db';
 import type { PendingSave } from './sync-api';
 
 /**
+ * The highest schema of the copy online that this app understands (online-copy.ts): that of the
+ * database here (WEB_SCHEMA_VERSION) grows also for what only this device needs.
+ */
+export const COPY_SCHEMA = 10;
+
+/**
  * `joining`: this library and the one online have not been brought together yet.
  * `after-restore`: a backup has taken the place of the library, and the reader has not said yet
  * what that means for the copy online. `replacing`: the reader has said that it takes the place of
@@ -106,15 +112,21 @@ function parsed(text: string | null): Omit<PendingSave, 'bytes'> {
   }
 }
 
+const COLUMNS = [
+  ...['link', 'rev', 'state', 'account', 'device', 'seq', 'number', 'generation'],
+  ...['base', 'pending', 'pending_bytes', 'seal'],
+];
 /** The caller holds the library lock and has compared `rev` in it. */
 export function writeSyncStateStatement(state: SyncState): SqlStatement {
   const { pending } = state;
   const { bytes = null, ...save } = pending ?? {};
   const text = pending && JSON.stringify(save);
   return {
+    // Not REPLACE: whether that also counts as a deletion, for the triggers of the covers (web migration
+    // 11), is a setting of the database.
     sql:
-      'INSERT OR REPLACE INTO web_sync (id, link, rev, state, account, device, seq, number, generation, ' +
-      'base, pending, pending_bytes, seal) VALUES (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      `INSERT INTO web_sync (id, ${COLUMNS.join(', ')}) VALUES (1${', ?'.repeat(COLUMNS.length)}) ` +
+      `ON CONFLICT(id) DO UPDATE SET ${COLUMNS.map((c) => `${c} = excluded.${c}`).join(', ')}`,
     bind: [
       state.link,
       state.rev + 1,
@@ -132,4 +144,9 @@ export function writeSyncStateStatement(state: SyncState): SqlStatement {
   };
 }
 
+/** With it goes all that was agreed about covers (web migration 11): that was for this start of syncing. */
 export const stopSyncStatement: SqlStatement = { sql: 'DELETE FROM web_sync' };
+
+// Of the covers (covers/covers-state.ts) only what is needed before their code is loaded.
+export const areCoversOn = async (db: Pick<AsyncDb, 'select'>): Promise<boolean> =>
+  (await db.select('SELECT 1 FROM web_covers_state WHERE is_on = 1')).length > 0;

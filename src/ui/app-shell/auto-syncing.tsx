@@ -8,6 +8,7 @@ import { browserBackfillScheduling } from '../../logic/blur-hash-backfill';
 import { startAutoSync } from '../../logic/sync/auto-sync';
 import { syncStoreOf } from '../../logic/sync/sync-store';
 import { useAppLibrary, useAppStores, useLibrary } from './app-stores';
+import { watchCoversQuestion } from './covers-question';
 import { paths } from './routes';
 import { useSnackbar } from './snackbar-context';
 
@@ -46,7 +47,12 @@ export default function AutoSyncing() {
   useEffect(() => {
     if (!isIdle) return undefined;
     const store = syncStoreOf(lib, jobs);
-    return startAutoSync({ lib, store, jobs, onAttention: () => say.current() });
+    const unwatch = watchCoversQuestion(lib, store, jobs);
+    const stop = startAutoSync({ lib, store, jobs, onAttention: () => say.current() });
+    return () => {
+      unwatch();
+      stop();
+    };
   }, [isIdle, lib, jobs]);
   return null;
 }

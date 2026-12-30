@@ -87,9 +87,12 @@ export class OpfsSafetyCopyStore implements SafetyCopyStore {
 
   async write(name: string, bytes: Uint8Array): Promise<void> {
     const handle = await (await this.dirOf(name)).getFileHandle(name, { create: true });
+    // A part of a buffer is copied first: WebKit would write all of it (cover-store.ts). Not a whole one,
+    // which can be 200 MB.
+    const own = bytes.byteLength < bytes.buffer.byteLength ? bytes.slice() : bytes;
     const w = await handle.createWritable();
     try {
-      await w.write(bytes as Uint8Array<ArrayBuffer>);
+      await w.write(own as Uint8Array<ArrayBuffer>);
       await w.close();
     } catch (e) {
       await w.abort().catch(() => undefined);

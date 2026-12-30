@@ -9,7 +9,10 @@ import { YearlyChallenge } from '../../model/yearly-challenge';
 import { canonicalBook, type LibraryContent } from './online-copy';
 
 /** The library of this device; what it deleted for good is what `base` has and it has not. */
-export type OwnLibrary = Pick<LibraryContent, 'books' | 'goals'>;
+export interface OwnLibrary extends Pick<LibraryContent, 'books' | 'goals'> {
+  /** Ids of books whose cover the reader chose since the last exchange: a change, though the copy has no covers. */
+  readonly newCovers?: ReadonlySet<number>;
+}
 
 export interface GoalQuestion {
   readonly year: number;
@@ -63,7 +66,7 @@ export function* mergeCopies(
     // Unless it was known here as deleted: then it has been added again since.
     else if (theirs.gone.has(uuid) && (before || !base.gone.has(uuid))) {
       // Deleted for good elsewhere. What was changed here since is not lost with it.
-      if (before && sameBook(before, book)) next = null;
+      if (before && sameBook(before, book) && !mine.newCovers?.has(book.id!)) next = null;
       else if (!book.deleted) next = book.copyWith({ deleted: true });
     }
     if (next === null) removed.push(book);

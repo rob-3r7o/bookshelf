@@ -17,6 +17,8 @@ const ACCOUNT_KEY = 'bookshelf:account:v1';
 export interface Site {
   /** What happens to a request on its way; `unanswered`: it arrives, and its answer is lost. */
   wire: (path: string, method: string) => 'ok' | 'lost' | 'unanswered';
+  /** The server has done it, and the answer is kept back until this resolves; for a reload meanwhile. */
+  hold: (path: string, method: string) => Promise<void> | undefined;
   /** Every request to the syncing part, as "PUT copy". */
   requests: string[];
   /** Signs a device in and answers it from here on; gives the account's number. */
@@ -42,6 +44,7 @@ export function startSite(): Site {
   };
   const site: Site = {
     wire: () => 'ok',
+    hold: () => undefined,
     requests: [],
     async serve(context, person = 'ann') {
       const token = crypto.randomUUID().padEnd(43, '-');
@@ -74,11 +77,15 @@ export function startSite(): Site {
           env,
         );
         if (wire === 'unanswered') return route.abort('connectionreset');
-        await route.fulfill({
+        const held = site.hold(path, method);
+        await held;
+        const answered = route.fulfill({
           status: response.status,
           headers: Object.fromEntries([...response.headers].filter(([k]) => k !== 'set-cookie')),
           body: Buffer.from(await response.arrayBuffer()),
         });
+        // Who asked can be gone by now.
+        await (held ? answered.catch(() => undefined) : answered);
       });
       return signedIn.accountId;
     },

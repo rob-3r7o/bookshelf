@@ -71,6 +71,7 @@ const page = () => (
   <AppLibraryContext.Provider value={lib}>
     <AppStoresContext.Provider value={stores}>
       <OlderCopiesDialog
+        canSyncCovers={false}
         open
         link="l"
         accountId="a1"

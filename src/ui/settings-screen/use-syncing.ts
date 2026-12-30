@@ -11,7 +11,7 @@ import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy } from '../../resources/safety-copy';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
 import { useSnackbar } from '../app-shell/snackbar-context';
-import { useAutoSyncLink, useAutoSyncMissing, useSyncAttention } from '../app-shell/use-auto-sync';
+import { useAutoSyncLink, useAutoSyncMissing, useBooksAttention } from '../app-shell/use-auto-sync';
 
 export const dateText = (ms: number) => formatDateTime(DartDateTime.fromEpochMs(ms));
 
@@ -29,7 +29,7 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   const [copyAt, setCopyAt] = useState<number | null | undefined>(undefined);
   const { running, synced } = state;
   const isAuto = useAutoSyncLink() === (synced?.link ?? '');
-  const attention = useSyncAttention() && isAuto;
+  const attention = useBooksAttention() && isAuto;
   const autoMissing = useAutoSyncMissing() && isAuto;
   const { notify } = useSnackbar();
 

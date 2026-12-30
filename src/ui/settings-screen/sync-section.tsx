@@ -22,11 +22,12 @@ import { ta } from '../../core/i18n/account';
 import { t } from '../../core/i18n/en';
 import { ts, type SyncKey } from '../../core/i18n/sync';
 import type { Question } from '../../logic/sync/exchange';
-import type { SyncOutcome } from '../../logic/sync/sync-store';
+import type { SyncOutcome, SyncStoreState } from '../../logic/sync/sync-store';
 import type { SyncMode } from '../../logic/sync/sync-state';
-import { useLibrary } from '../app-shell/app-stores';
+import type { StoreApi } from 'zustand';
 import { paths } from '../app-shell/routes';
 import { useSnackbar } from '../app-shell/snackbar-context';
+import { BooksWithoutCover } from './books-without-cover';
 import { RUNNING } from './job-running';
 import { MergeDone } from './merge-result';
 import { JoinDialog } from './sync-joining';
@@ -52,11 +53,16 @@ const QUESTIONS: readonly SyncOutcome['kind'][] = [
 
 export function SyncSection({
   sync,
+  store,
+  onSay,
   accountId,
   busy,
   onSignIn,
 }: {
   sync: Syncing;
+  store: StoreApi<SyncStoreState>;
+  /** What the covers say for screen readers. */
+  onSay: (text: string) => void;
   accountId: string | null;
   /** The account page itself is waiting for an answer. */
   busy: boolean;
@@ -82,6 +88,9 @@ export function SyncSection({
   const dialogText = useId();
   const autoText = useId();
   const waiting = running !== null || job !== null || busy;
+  /** Loaded for a synced library only. */
+  const [Covers, setCovers] = useState<typeof import('./covers-part').CoversPart | null>(null);
+  const [isCoversMissing, setCoversMissing] = useState(false);
 
   /** What had the focus is gone: a button that was pressed, or a question that was answered. */
   const rescueFocus = () => {
@@ -104,6 +113,17 @@ export function SyncSection({
   useEffect(() => {
     if (wasHere.current) rescueFocus();
   }, [synced, running, outcome, report]);
+  const isSynced = synced?.mode === 'ok' && synced.account === accountId;
+  useEffect(() => {
+    if (!isSynced || Covers) return;
+    import('./covers-part').then(
+      ({ CoversPart }) => setCovers(() => CoversPart),
+      (error: unknown) => {
+        console.warn('Covers: not loaded', error);
+        setCoversMissing(true);
+      },
+    );
+  }, [isSynced, Covers]);
 
   if (synced === undefined && !outcome) return null; // Not read yet: a moment.
   const hint =
@@ -129,6 +149,8 @@ export function SyncSection({
   /** Both sides were brought together. Whatever else keeps them from syncing, the dialog says itself. */
   const hasCopies =
     synced?.mode === 'ok' && !others && accountId !== null && sync.lastAt !== null && !asksForBooks;
+  const hasNote = synced && !others && !asks && sync.lastAt !== null;
+  const wantsCovers = hasCopies && !asks;
 
   return (
     <Box
@@ -278,7 +300,12 @@ export function SyncSection({
       )}
 
       {/* Below the result and what is asked: those come first, also for the keyboard. */}
-      {synced && !others && !asks && sync.lastAt !== null && <BooksWithoutCover />}
+      {hasNote &&
+        (wantsCovers && Covers ? (
+          <Covers syncStore={store} onSignIn={onSignIn} onSay={onSay} />
+        ) : (
+          (!wantsCovers || isCoversMissing) && <BooksWithoutCover canSync={false} />
+        ))}
 
       {synced && (
         <Box sx={rowSx}>
@@ -323,6 +350,7 @@ export function SyncSection({
           }
           link={older.link}
           accountId={older.accountId}
+          canSyncCovers={sync.covers !== null && sync.covers?.possible !== false}
           onClose={() => setOlder({ ...older, open: false })}
           onClosed={() => {
             setOlder(null);
@@ -362,20 +390,6 @@ export function SyncSection({
         </DialogActions>
       </Dialog>
     </Box>
-  );
-}
-
-/** Books come from the other devices without their covers. */
-function BooksWithoutCover() {
-  const count = useLibrary((s) => s.books.filter((b) => !b.deleted && !b.hasCover).length);
-  if (count === 0) return null;
-  return (
-    <Typography data-testid="sync-no-covers" sx={{ mt: 2 }}>
-      {ts('bookshelf_sync_no_covers', [count])}{' '}
-      <Link component={RouterLink} to={paths.settingsMissingCovers}>
-        {t('download_missing_covers')}
-      </Link>
-    </Typography>
   );
 }
 

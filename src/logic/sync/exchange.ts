@@ -7,9 +7,8 @@ import { withLibraryLock, type Library } from '../../core/helpers/backup/backup-
 import { runInSlices } from '../../core/helpers/in-slices';
 import { insertBookStatement, updateBookStatement } from '../../database/database-controler';
 import type { SqlStatement } from '../../database/sql-db';
-import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import { Book } from '../../model/book';
-import { contentRevision } from '../../resources/content-revision';
+import { copyRevision } from '../../resources/content-revision';
 import { collectCoverGarbageQuietly } from '../../resources/covers';
 import { editorsClosed, isEditing } from '../open-editors';
 import {
@@ -30,6 +29,7 @@ import {
   takeOnline,
   type GoalQuestion,
   type MergedCopies,
+  type OwnLibrary,
 } from './merge-copies';
 import {
   canonicalText,
@@ -46,10 +46,12 @@ import {
   sendCopy,
   type Caller,
   type Head,
+  type HeadCovers,
   type PendingSave,
   type Refusal,
 } from './sync-api';
 import {
+  COPY_SCHEMA,
   readSyncState,
   writeSyncStateStatement,
   type SyncMode,
@@ -59,7 +61,7 @@ import {
 export type Outcome =
   /**
    * Both sides say the same. `received`: something was written here; `sent`: online. `revision`: of
-   * the library here that is online; what was typed since is above it. Null: not known.
+   * the library here that is online (`copyRevision`); what was typed since is above it. Null: not known.
    */
   | { kind: 'done'; received: boolean; sent: boolean; revision: number | null }
   /** This library is not synced. */
@@ -135,6 +137,8 @@ export interface ExchangeOptions {
    * new device name.
    */
   itself?: { link: string; mayAsk: () => boolean; mayJoin: () => boolean };
+  /** What the server says of the covers, each time it is asked what is online (covers/). */
+  onCovers?: (covers: HeadCovers | null) => void;
 }
 
 /**
@@ -166,7 +170,7 @@ interface Session {
   sent: boolean;
   /** The save that this exchange has prepared itself. */
   prepared: string | null;
-  /** The revision of the library that this save holds. */
+  /** The revision of the library that this save holds (`copyRevision`). */
   preparedFrom: number | null;
 }
 
@@ -190,10 +194,12 @@ export async function exchange(
     prepared: null,
     preparedFrom: null,
   };
+  const newCovers = await readNewCovers(lib);
   let restarts = 0;
   for (;;) {
     try {
       const outcome = await step(session);
+      if (outcome?.kind === 'done' && newCovers.size > 0) await forgetNewCovers(lib, newCovers);
       if (outcome) return outcome;
     } catch (error) {
       if (error instanceof CopyError) {
@@ -246,12 +252,13 @@ async function step(session: Session): Promise<Outcome | null> {
 
   const head = await readHead(caller);
   if (head.kind !== 'ok') return head;
+  options.onCovers?.(head.covers);
   if (!head.known) {
     await write(session, state, { device: null });
     throw new Changed();
   }
-  if (head.schema > WEB_SCHEMA_VERSION) return { kind: 'newer' };
-  const revision = await contentRevision(lib.db);
+  if (head.schema > COPY_SCHEMA) return { kind: 'newer' };
+  const revision = await copyRevision(lib.db);
   const { number, generation } = head;
   const question = { link: state.link, rev: state.rev, revision, generation, number };
   const choice = isSame(options.choice?.question, question) ? options.choice!.take : null;
@@ -331,7 +338,7 @@ async function step(session: Session): Promise<Outcome | null> {
     merged = takeOnline(mine, theirs);
     if (choice !== 'online') {
       // Nothing here that was not sent, and no safety copy that would be lost: nothing to ask.
-      const differs = !(await saysTheSame(base, mine, now));
+      const differs = mine.newCovers.size > 0 || !(await saysTheSame(base, mine, now));
       const unsent = differs && isLost ? 'unknown' : differs;
       if (unsent || (isReceived(mine, merged) && (await openSafetyCopy(lib)) !== null))
         return { kind: 'ask-generation', question, unsent };
@@ -565,10 +572,11 @@ async function settle(
   }
 }
 
-export interface ReadLibrary {
-  books: Book[];
-  goals: LibraryContent['goals'];
-  revision: number;
+export interface ReadLibrary extends OwnLibrary {
+  readonly books: readonly Book[];
+  readonly newCovers: ReadonlySet<number>;
+  /** `copyRevision`: whether it is still as it was read. An exchange writes no cover of a book. */
+  readonly revision: number;
 }
 
 export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
@@ -578,10 +586,30 @@ export const readLibrary = (lib: Library): Promise<ReadLibrary> =>
         Book.fromJSON(row),
       ),
       goals: parseChallenges(await lib.challenges.load()),
-      revision: await contentRevision(lib.db),
+      newCovers: new Set((await readNewCovers(lib)).keys()),
+      revision: await copyRevision(lib.db),
     }),
     { mode: 'shared' },
   );
+
+/** The covers that the reader chose since the last exchange (`readersCoverStatement`): book to picture. */
+const readNewCovers = async ({ db }: Library): Promise<ReadonlyMap<number, string>> =>
+  new Map(
+    (await db.select('SELECT book_id, unsent FROM web_cover_sync WHERE unsent IS NOT NULL')).map(
+      (row) => [Number(row.book_id), String(row.unsent)],
+    ),
+  );
+/** Only the pictures of before the exchange: one that was chosen while it ran waits for the next. */
+const forgetNewCovers = (lib: Library, covers: ReadonlyMap<number, string>) =>
+  lib.db
+    .batch([
+      {
+        sql: 'UPDATE web_cover_sync SET unsent = NULL WHERE unsent IN (SELECT value FROM json_each(?))',
+        bind: [JSON.stringify([...covers.values()])],
+      },
+    ])
+    // Then they count once more: a book too many in the trash, never one too few.
+    .catch((error: unknown) => console.warn('Sync: chosen covers still count as new', error));
 
 const isEmpty = async (content: LibraryContent) =>
   (await canonicalText(content)) === (await canonicalText(EMPTY));
@@ -608,7 +636,7 @@ type LibraryWrite =
 /**
  * All in one transaction, or `Changed` when it is no longer about what was read. Books change only
  * when the reader has no form or dialog open: "Sync now" waits for that, outside the lock, which
- * saving what was typed needs. Gives the revision of the library afterwards, when books changed.
+ * saving what was typed needs. Gives the `copyRevision` of the library afterwards, when books changed.
  */
 async function write(...what: Parameters<typeof writeOnce>): Promise<number | null> {
   const [{ options }, , , library] = what;
@@ -641,7 +669,7 @@ async function writeOnce(
     const now = await readSyncState(lib.db);
     // Every write of the row, also a restore's, makes `rev` larger.
     if (now?.link !== before.link || now.rev !== before.rev) throw new Changed();
-    if (library && (await contentRevision(lib.db)) !== library.revision) throw new Changed();
+    if (library && (await copyRevision(lib.db)) !== library.revision) throw new Changed();
     const statements: SqlStatement[] = [];
     let copyName: string | null = null;
     if (merged) {
@@ -680,7 +708,7 @@ async function writeOnce(
         console.warn('Safety copy cleanup failed; will retry at startup', error),
       );
     // It is written: not to know the number only means to look once more.
-    return merged && (await contentRevision(lib.db).catch(() => null));
+    return merged && (await copyRevision(lib.db).catch(() => null));
   });
   if (merged && merged.added.length + merged.changed.length + merged.removed.length > 0)
     lib.events.emit({ kind: 'books' });

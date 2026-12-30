@@ -162,6 +162,34 @@ let gone = false;
 );
 const never = <T>() => new Promise<T>(() => undefined);
 
+function requestLock<T>(
+  locks: LockManager,
+  name: string,
+  options: LockOptions,
+  fn: (lock: Lock | null) => Promise<T>,
+): Promise<T> {
+  if (gone) return never();
+  const granted = (lock: Lock | null) =>
+    // Asked for before the page went away: given back at once.
+    gone ? Promise.reject(new Error('The page is gone')) : fn(lock);
+  return locks.request(name, options, granted).then(
+    (r) => r,
+    (e: unknown) => {
+      if (gone) return never<T>();
+      throw e;
+    },
+  );
+}
+
+/** `fn` with this lock of the browser, or 'elsewhere' at once when it is taken: nobody waits for it. */
+export function withFreeLock<T>(name: string, fn: () => Promise<T>): Promise<T | 'elsewhere'> {
+  const locks = (globalThis.navigator as Navigator | undefined)?.locks;
+  if (!locks) return fn();
+  return requestLock<T | 'elsewhere'>(locks, name, { ifAvailable: true }, (lock) =>
+    lock ? fn() : Promise.resolve('elsewhere'),
+  );
+}
+
 /**
  * Run `fn` while holding the library lock. Mutations, restores, exports and cover GC hold it
  * exclusively (they never overlap); cover reads hold it shared, so they never see a cover being
@@ -175,14 +203,7 @@ export function withLibraryLock<T>(
   const mode = opts.mode ?? 'exclusive';
   if (gone) return never();
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
-  if (locks)
-    return locks.request(LIBRARY_LOCK_NAME, { mode }, fn).then(
-      (r) => r,
-      (e: unknown) => {
-        if (gone) return never<T>();
-        throw e;
-      },
-    );
+  if (locks) return requestLock(locks, LIBRARY_LOCK_NAME, { mode }, fn);
   return fallbackLock.acquire(mode).then(async () => {
     try {
       return await fn();

@@ -2,12 +2,12 @@
 // devices read. Two libraries that say the same make the same text, on every device: that is how a
 // device knows that it has nothing to send. No Dart counterpart.
 import { runInSlices } from '../../core/helpers/in-slices';
-import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import { Book, TAG_SEPARATOR, type BookJSON } from '../../model/book';
 import { versionsToString } from '../../model/other-version';
 import { quotesToString } from '../../model/quote';
 import { YearlyChallenge } from '../../model/yearly-challenge';
 import { readLimited } from '../../resources/read-limited';
+import { COPY_SCHEMA } from './sync-state';
 
 export const COPY_FORMAT = 1;
 /** As the server has it (server/sync-protocol.ts). */
@@ -126,10 +126,8 @@ function* canonicalSteps(
 }
 
 /** The text of the copy. Two libraries say the same exactly when these are equal. */
-export const canonicalText = (
-  content: LibraryContent,
-  schema = WEB_SCHEMA_VERSION,
-): Promise<string> => runInSlices(canonicalSteps(content, schema));
+export const canonicalText = (content: LibraryContent, schema = COPY_SCHEMA): Promise<string> =>
+  runInSlices(canonicalSteps(content, schema));
 
 /**
  * Throws `CopyError('too-big')` for what no device would read, or the server not take. It is read
@@ -172,7 +170,7 @@ export async function readCopy(packed: Uint8Array<ArrayBuffer>): Promise<Library
   if (typeof json !== 'object' || json === null) throw new CopyError('damaged');
   const { format, schema, books, goals, gone } = json as Record<string, unknown>;
   if (!isCount(format) || !isCount(schema)) throw new CopyError('damaged');
-  if (format > COPY_FORMAT || schema > WEB_SCHEMA_VERSION) throw new CopyError('newer');
+  if (format > COPY_FORMAT || schema > COPY_SCHEMA) throw new CopyError('newer');
   if (format !== COPY_FORMAT || schema < FIRST_SCHEMA) throw new CopyError('damaged');
   if (!Array.isArray(books) || !Array.isArray(goals) || !Array.isArray(gone))
     throw new CopyError('damaged');
