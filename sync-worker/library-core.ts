@@ -230,19 +230,21 @@ export class LibraryCore {
   /** Null: what this bundle holds may be looked at. */
   refusesCovers({
     device,
-    epoch,
-    listRev,
+    ...put
   }: CoversPut): CoversRefused | { result: 'unknown-device' } | null {
     if (this.closed()) return { result: 'closed' };
     if (!this.knows(device)) return { result: 'unknown-device' };
     const state = this.coversState();
     if (state.requests < MAX_COVER_REQUESTS_PER_DAY) return null;
     // Refused is refused: the same bundle must not be taken after midnight, when something else may
-    // have been chosen. From now on its list is an old one, and refusing it again writes nothing.
-    if (epoch === state.epoch && listRev === state.rev)
-      this.keepCoversState({ ...state, rev: state.rev + 1 });
+    // have been chosen. One too many says so for the next day (`coversState`), and is written once.
+    if (this.isCurrent(state, put) && state.requests === MAX_COVER_REQUESTS_PER_DAY)
+      this.keepCoversState({ ...state, requests: state.requests + 1 });
     return { result: 'limit', what: 'requests' };
   }
+
+  private isCurrent = (state: CoversState, { epoch, listRev }: Omit<CoversPut, 'device'>) =>
+    epoch === state.epoch && listRev === state.rev;
 
   /** `covers`: read and compared with their digests (put-covers.ts); null: they were not right. */
   takeCovers(put: CoversPut, covers: Cover[] | null): CoversTaken {
@@ -370,10 +372,13 @@ export class LibraryCore {
     const row = this.sql('SELECT * FROM covers_state')[0];
     const today = Math.floor(this.now() / DAY_MS);
     const of = (name: string, otherwise = 0) => Number(row?.[name] ?? otherwise);
-    const ofToday = (name: string) => (of('day') === today ? of(name) : 0);
+    const isToday = of('day') === today;
+    const ofToday = (name: string) => (isToday ? of(name) : 0);
+    // Bundles were refused on that day (`refusesCovers`): their list is an old one now.
+    const isRefused = !isToday && of('requests') > MAX_COVER_REQUESTS_PER_DAY;
     return {
       epoch: of('epoch', 1),
-      rev: of('rev'),
+      rev: of('rev') + (isRefused ? 1 : 0),
       bytes: of('bytes'),
       count: of('count'),
       day: today,
