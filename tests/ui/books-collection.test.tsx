@@ -652,7 +652,7 @@ describe('sections', () => {
     expect(document.activeElement).toBe(heading('Fantasy'));
   });
 
-  it('a card that is gone gives the focus to the next one', () => {
+  it('a card that is gone gives the focus to the nearest one in its section', () => {
     const { rerender } = renderChanging(all);
     act(() => screen.getAllByRole('link', { name: 'Title 2' })[0]!.focus());
     rerender({
@@ -663,7 +663,7 @@ describe('sections', () => {
         { ...sections[1]!, books: [three] },
       ],
     });
-    expect(document.activeElement).toBe(heading('Horror'));
+    expect(document.activeElement).toBe(link('Title 1'));
   });
 
   it('the checkboxes of a book say in which section they are', () => {
@@ -688,6 +688,15 @@ describe('focus and ranges when the collection changes', () => {
     act(() => link('Title 7').focus());
     act(() => stores.display.getState().setGridSize(3));
     expect(document.activeElement).toBe(link('Title 7'));
+  });
+
+  it('is not taken back by a card that goes after the reader has left it', () => {
+    const books = makeBooks(3);
+    const { rerender } = renderChanging({ books });
+    act(() => link('Title 2').focus());
+    act(() => link('Title 2').blur());
+    rerender({ books: [books[0]!, books[2]!] });
+    expect(document.activeElement).toBe(document.body);
   });
 
   it('a range does not begin where an earlier selection did', () => {

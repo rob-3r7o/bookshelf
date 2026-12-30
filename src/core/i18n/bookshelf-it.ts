@@ -1000,6 +1000,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_genres_none: 'Senza genere',
   bookshelf_genres_group: 'Raggruppa per genere',
   bookshelf_genres_group_hint: 'Un libro con più generi compare una volta sotto ciascuno.',
+  bookshelf_genres_bulk: 'Modifica i generi',
+  bookshelf_genres_choose: 'Scegli almeno un genere.',
   bookshelf_genres_bulk_add: 'Aggiungi generi',
   bookshelf_genres_bulk_remove: 'Rimuovi generi',
   bookshelf_genres_damaged: 'Libri con un genere illeggibile: {}',

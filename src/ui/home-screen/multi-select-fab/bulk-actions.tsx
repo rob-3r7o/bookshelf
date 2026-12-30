@@ -1,6 +1,7 @@
 // The bulk actions as controls: toolbar buttons in the selection app bar from 600 px, a
 // speed dial in place of the add button on phones (lib/ui/home_screen/widgets/multi_select_fab.dart).
 import BusinessIcon from '@mui/icons-material/Business';
+import CategoryIcon from '@mui/icons-material/Category';
 import CollectionsBookmarkIcon from '@mui/icons-material/CollectionsBookmark';
 import DeleteIcon from '@mui/icons-material/Delete';
 import EditIcon from '@mui/icons-material/Edit';
@@ -9,6 +10,7 @@ import PersonIcon from '@mui/icons-material/Person';
 import { IconButton, SpeedDial, SpeedDialAction, SpeedDialIcon, Tooltip } from '@mui/material';
 import { useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
+import { tg } from '../../../core/i18n/genres';
 import { ABOVE_BOTTOM_NAV } from '../../app-shell/navigation';
 import type { BulkAction } from './use-bulk-edit';
 
@@ -21,6 +23,7 @@ const ACTIONS: { action: BulkAction; label: () => string; icon: ReactNode }[] = 
     label: () => t('bookshelf_series_change'),
     icon: <CollectionsBookmarkIcon />,
   },
+  { action: 'genres', label: () => tg('bookshelf_genres_bulk'), icon: <CategoryIcon /> },
   { action: 'delete', label: () => t('delete_books'), icon: <DeleteIcon /> },
 ];
 

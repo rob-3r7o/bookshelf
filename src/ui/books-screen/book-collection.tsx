@@ -42,7 +42,13 @@ import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
 import { arrowStep } from '../common/rtl';
 import { BookCard } from './book-card';
-import { collectionRows, placeInRow, type CollectionSection } from './collection-rows';
+import {
+  collectionRows,
+  placeInRow,
+  survivor,
+  type CollectionSection,
+  type FocusedPlace,
+} from './collection-rows';
 import { GRID_GAP, gridColumns, gridRowHeight } from './grid-layout';
 import { NumberOfBooks } from './number-of-books';
 
@@ -76,7 +82,7 @@ const ROW_GAP = 8;
 const FALLBACK_WIDTH = 1024;
 // Sticky app bar (64) and tab strip (48) must not cover a card scrolled into view by focus.
 const SCROLL_MARGIN_TOP = 120;
-const lastFocused = new Map<string, { place: string; index: number }>();
+const lastFocused = new Map<string, FocusedPlace>();
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -148,8 +154,7 @@ export function BookCollection({
   const [focused, setFocused] = useState<string | null>(() => {
     const last = focusKey === undefined ? undefined : lastFocused.get(focusKey);
     if (navigationType !== NavigationType.Pop || last === undefined) return null;
-    if (indexOf.has(last.place)) return last.place;
-    return places[Math.min(last.index, places.length - 1)]?.key ?? null;
+    return survivor(last, rows);
   });
   const isHeading = (row: number) => places[starts[row]!]?.book === null;
 
@@ -217,24 +222,16 @@ export function BookCollection({
   // gets it; its book has left the list, and the next one gets it; or, with another number of
   // columns, it is in another row, which is drawn anew.
   const hadFocus = useRef(false);
-  const before = useRef<{ index: number; section: string | undefined } | null>(null);
+  const before = useRef<FocusedPlace | null>(null);
   useLayoutEffect(() => {
-    const index = focused === null ? undefined : indexOf.get(focused);
-    // What has gone may have lost the focus to a dialog, which has gone too.
-    const lost = hadFocus.current || index === undefined;
-    if (lost && document.activeElement === document.body && before.current) {
-      const { index: old, section } = before.current;
-      const next =
-        index !== undefined
-          ? places[index]
-          : section !== undefined && closed.has(section)
-            ? places[indexOf.get(JSON.stringify([section])) ?? old]
-            : places[Math.min(old, places.length - 1)];
+    if (hadFocus.current && document.activeElement === document.body && before.current) {
       hadFocus.current = false;
-      elementOf(next?.key)?.focus({ preventScroll: true });
+      const next = survivor(before.current, rows);
+      if (next !== null) elementOf(next)?.focus({ preventScroll: true });
     }
-    before.current = index === undefined ? null : { index, section: places[index]!.section?.key };
-  }, [focused, indexOf, places, closed, elementOf]);
+    const index = focused === null ? undefined : indexOf.get(focused);
+    before.current = index === undefined ? null : { places, index };
+  }, [focused, rows, indexOf, places, elementOf]);
   const tabStop =
     focused !== null && isDrawn(focused)
       ? focused
@@ -284,10 +281,10 @@ export function BookCollection({
 
   // ---- selection ---------------------------------------------------------------------------
   const anchor = useRef<string | null>(null);
-  // The next selection is another one.
+  // The next selection is another one, and so is a place that was gone in between.
   useEffect(() => {
-    if (!selecting) anchor.current = null;
-  }, [selecting]);
+    if (!selecting || !indexOf.has(anchor.current ?? '')) anchor.current = null;
+  }, [selecting, indexOf]);
   const toggle = useCallback(
     (id: number, place: string, range: boolean) => {
       const store = selectedStore.getState();
@@ -375,9 +372,9 @@ export function BookCollection({
       hadFocus.current = true;
       setFocused(place);
       if (focusKey !== undefined)
-        lastFocused.set(focusKey, { place, index: indexOf.get(place) ?? 0 });
+        lastFocused.set(focusKey, { places, index: indexOf.get(place) ?? 0 });
     },
-    [focusKey, indexOf],
+    [focusKey, indexOf, places],
   );
   const onToggle = useCallback(
     (book: Book, place: string, range: boolean) => toggle(book.id!, place, range),

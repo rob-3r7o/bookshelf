@@ -1034,6 +1034,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_genres_none: 'Ohne Genre',
   bookshelf_genres_group: 'Nach Genre gruppieren',
   bookshelf_genres_group_hint: 'Ein Buch mit mehreren Genres steht unter jedem davon einmal.',
+  bookshelf_genres_bulk: 'Genres ändern',
+  bookshelf_genres_choose: 'Wähle mindestens ein Genre.',
   bookshelf_genres_bulk_add: 'Genres hinzufügen',
   bookshelf_genres_bulk_remove: 'Genres entfernen',
   bookshelf_genres_damaged: 'Bücher mit einem unlesbaren Genre: {}',

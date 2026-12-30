@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   collectionRows,
   placeInRow,
+  survivor,
   type CollectionSection,
 } from '../../src/ui/books-screen/collection-rows';
 import { makeBooks } from './helpers/books';
@@ -38,6 +39,23 @@ describe('rows of a collection', () => {
       ['["",7]'],
     ]);
     expect(rows.indexOf.size).toBe(rows.places.length);
+  });
+
+  it('when a place goes, the nearest one in its section takes over, then others', () => {
+    const [a, b, c] = [section('a', 0, 2), section('b', 0, 3), section('c', 3, 4)];
+    const { places, indexOf } = collectionRows(books, [a, b, c], NONE, 1);
+    const from = (key: string, ...left: Parameters<typeof collectionRows>) =>
+      survivor({ places, index: indexOf.get(key)! }, collectionRows(...left));
+    // Book 1 is deleted: it was in two sections.
+    const gone = [a, b, c].map((s) => ({ ...s, books: s.books.filter(({ id }) => id !== 1) }));
+    expect(from('["b",1]', books, gone, NONE, 1)).toBe('["b",2]');
+    expect(from('["b",3]', books, [a, section('b', 0, 2), c], NONE, 1)).toBe('["b",2]');
+    expect(from('["b",1]', books, [a, b, c], new Set(['b']), 1)).toBe('["b"]');
+    expect(from('["b",1]', books, [a, c], NONE, 1)).toBe('["c"]');
+    expect(from('["c",4]', books, [a], NONE, 1)).toBe('["a",2]');
+    expect(from('["b",1]', books, [a, b, c], NONE, 1)).toBe('["b",1]');
+    // Another search: nothing to go on from.
+    expect(from('["b",1]', books.slice(5), undefined, NONE, 1)).toBeNull();
   });
 
   it('up and down stay in the column where they can, and end at the ends', () => {

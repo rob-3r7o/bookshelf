@@ -61,3 +61,22 @@ export function placeInRow({ places, starts }: CollectionRows, from: number, by:
   if (to >= starts.length - 1) return places.length - 1;
   return Math.min(starts[to]! + from - starts[row]!, starts[to + 1]! - 1);
 }
+
+/** What had the focus, with all that was around it. */
+export interface FocusedPlace {
+  readonly places: readonly Place[];
+  readonly index: number;
+}
+
+/**
+ * The place itself or, when it has gone, the nearest one that is still there: first after and before
+ * it in its section, up to the heading, then after and before that. Null: nothing of it is left.
+ */
+export function survivor({ places, index }: FocusedPlace, { indexOf }: CollectionRows) {
+  const section = places[index]?.section?.key;
+  const after = places.slice(index);
+  const until = places.slice(0, index).reverse();
+  const inSection = (place: Place) => place.section?.key === section;
+  const candidates = [after.filter(inSection), until.filter(inSection), after, until].flat();
+  return candidates.find(({ key }) => indexOf.has(key))?.key ?? null;
+}

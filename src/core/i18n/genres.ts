@@ -38,6 +38,8 @@ export const genreTexts = {
   bookshelf_genres_none: 'No genre',
   bookshelf_genres_group: 'Group by genre',
   bookshelf_genres_group_hint: 'A book with several genres is shown once under each of them.',
+  bookshelf_genres_bulk: 'Change genres',
+  bookshelf_genres_choose: 'Choose at least one genre.',
   bookshelf_genres_bulk_add: 'Add genres',
   bookshelf_genres_bulk_remove: 'Remove genres',
   bookshelf_genres_damaged: 'Books with a genre that could not be read: {}',
