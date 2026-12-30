@@ -8,6 +8,7 @@ import { account } from '../../src/core/i18n/account';
 import { discover } from '../../src/core/i18n/discover';
 import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { genreTexts } from '../../src/core/i18n/genres';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
@@ -54,6 +55,7 @@ describe('language files', () => {
       ...coverSearch,
       ...shareCover,
       ...saveFileTexts,
+      ...genreTexts,
       ...mergeTexts,
       ...syncTexts,
       ...ratingTexts,
@@ -110,6 +112,7 @@ describe("Bookshelf's own texts", () => {
       'discover_genre_fantasy',
       'discover_genre_horror',
       'discover_genres',
+      'genres_one',
       'licence_name',
       'month_april',
       'month_august',
@@ -119,6 +122,7 @@ describe("Bookshelf's own texts", () => {
       'status_label',
       'summary_brand',
       'sync_join_online',
+      'version_genres',
     ],
     'es-ES': [
       'app_name',
@@ -147,6 +151,7 @@ describe("Bookshelf's own texts", () => {
       'discover_genre_humour',
       'discover_genre_youngadult',
       'discover_genres',
+      'genres_one',
       'licence_name',
       'privacy_contact_title',
       'progress_page',
@@ -154,6 +159,7 @@ describe("Bookshelf's own texts", () => {
       'stats_chart_format',
       'stats_chart_total',
       'summary_brand',
+      'version_genres',
     ],
   };
 
@@ -167,6 +173,7 @@ describe("Bookshelf's own texts", () => {
         ...coverSearch,
         ...shareCover,
         ...saveFileTexts,
+        ...genreTexts,
         ...mergeTexts,
         ...syncTexts,
         ...ratingTexts,

@@ -579,6 +579,17 @@ describe('tags', () => {
     expect((await stored(repo)).tags).toBe('ab');
   });
 
+  it('Ctrl+Enter on a tag saves the book with it', async () => {
+    const { repo } = await setup([{ title: 'T', tags: 'Old' }], { path: '/book/1/edit' });
+    await form();
+    fireEvent.change(field('Enter the title'), { target: { value: 'Changed' } });
+    const chip = screen.getByRole('button', { name: 'Remove tag Old' });
+    chip.focus();
+    fireEvent.keyDown(chip, { key: 'Enter', ctrlKey: true });
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'Changed', tags: 'Old' });
+  });
+
   it('adds a tag that was typed but not entered when saving, and the Add button adds one', async () => {
     const { repo } = await setup([{}], { path: '/book/1/edit' });
     await form();

@@ -29,6 +29,9 @@ export const GENRES = [
 ] as const;
 export type Genre = (typeof GENRES)[number];
 
+/** At most so many genres are told of a book: the strongest. */
+export const MOST_DEFAULT_GENRES = 4;
+
 /** A new genre goes to the end of the list and raises this and the format of the files. */
 const ALL_GENRES = 2 ** GENRES.length - 1;
 

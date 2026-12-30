@@ -12,5 +12,6 @@ export function activeFilterCount(state: SortState, listKind: ListKind): number 
   }
   if (state.tags !== null) n++;
   if (state.bookType !== null) n++;
+  if (state.genres.length > 0) n++;
   return n;
 }

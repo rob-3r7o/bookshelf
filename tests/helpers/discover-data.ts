@@ -2,7 +2,7 @@
 // The unit tests and the browser tests use the same.
 import { WEIGHTS, type Catalogue, type TitleLanguage } from '../../src/model/discover/catalogue';
 import type { ChartBook, Charts } from '../../src/model/discover/charts';
-import type { ChartCountry } from '../../src/model/discover/countries';
+import type { ChartRegion } from '../../src/model/discover/countries';
 import { genreMask, type Genre } from '../../src/model/discover/genres';
 import type { Trending } from '../../src/model/discover/trending';
 
@@ -300,7 +300,8 @@ const chartBook = (id: number, title: string, author: string, more: Partial<Char
 });
 
 /** Six books in the chart, two of them in the catalogue, one more only in the chart of crime. */
-export function testCharts(country: ChartCountry = 'it'): Charts {
+/** That of the world has the same books, all from the French shop. */
+export function testCharts(country: ChartRegion = 'it'): Charts {
   const crime = genreMask(['crime']);
   return {
     format: 1,
@@ -338,7 +339,7 @@ export function testCharts(country: ChartCountry = 'it'): Charts {
         genre: genreMask(['leisure']),
       }),
       chartBook(9007, 'A Quiet Alibi', 'Greta Sand', { genre: crime }),
-    ],
+    ].map((book) => (country === 'world' ? { ...book, store: 'fr' as const } : book)),
     charts: { all: [0, 1, 2, 3, 4, 5], crime: [1, 2, 6], fantasy: [4], leisure: [5] },
     climbing: [1, 4, 3],
   };

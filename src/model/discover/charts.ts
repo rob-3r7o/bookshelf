@@ -1,6 +1,12 @@
 // The Apple Books charts of one country as the daily job writes them (`v1/charts/<country>.json`,
 // scripts/discover/charts.ts) and the app reads them.
-import { isChartCountry, type ChartCountry } from './countries.ts';
+import {
+  isChartCountry,
+  isChartRegion,
+  WORLD,
+  type ChartCountry,
+  type ChartRegion,
+} from './countries.ts';
 import { GENRES, isGenre, isGenreMask, type Genre } from './genres.ts';
 
 export const CHARTS_FORMAT = 1;
@@ -28,11 +34,13 @@ export interface ChartBook {
   released?: string;
   /** Number of the Open Library work, when the catalogue has the book. */
   work?: number;
+  /** In the chart of the world: the country whose shop has this edition. */
+  store?: ChartCountry;
 }
 
 export interface Charts {
   format: typeof CHARTS_FORMAT;
-  country: ChartCountry;
+  country: ChartRegion;
   /** The day the charts were collected, `YYYY-MM-DD`. */
   updated: string;
   /**
@@ -86,7 +94,8 @@ const isChartBook = (value: unknown): value is ChartBook =>
   absentOr(value.isbn, (v) => typeof v === 'string' && /^97[89]\d{10}$/.test(v)) &&
   absentOr(value.publisher, isText) &&
   absentOr(value.released, isDay) &&
-  absentOr(value.work, isCount);
+  absentOr(value.work, isCount) &&
+  absentOr(value.store, isChartCountry);
 
 /** The file's content; null when any part of it is not as described here. */
 export function parseCharts(text: string): Charts | null {
@@ -96,12 +105,12 @@ export function parseCharts(text: string): Charts | null {
   } catch {
     return null;
   }
-  if (!isObject(json) || json.format !== CHARTS_FORMAT || !isChartCountry(json.country))
-    return null;
+  if (!isObject(json) || json.format !== CHARTS_FORMAT || !isChartRegion(json.country)) return null;
   const { books, charts, climbing, known } = json;
   if (!isDay(json.updated) || typeof known !== 'number' || !Number.isInteger(known) || known < 0)
     return null;
   if (!Array.isArray(books) || !books.every(isChartBook)) return null;
+  if (json.country === WORLD && books.some(({ store }) => store === undefined)) return null;
   const isPlaces = (value: unknown): value is number[] =>
     Array.isArray(value) &&
     value.every((at) => Number.isInteger(at) && at >= 0 && at < books.length) &&

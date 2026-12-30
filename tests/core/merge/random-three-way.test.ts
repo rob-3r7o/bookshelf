@@ -4,12 +4,15 @@
 import { expect, it } from 'vitest';
 import { mergeBook, showVersion, withoutVersion } from '../../../src/core/helpers/merge/merge-book';
 import { sortReadings, TAG_SEPARATOR, type Book } from '../../../src/model/book';
+import { sortedGenres } from '../../../src/model/book-genre';
 import type { OtherVersion } from '../../../src/model/other-version';
 import type { Reading } from '../../../src/model/reading';
 import type { ProgressEntry } from '../../../src/model/progress-entry';
 import { book, day, hasEach, progress, quote, random, readings, type Random } from './books';
 
 const READ = ['1-', '1-5', '1-6', '3-', '3-3', '-5'];
+/** Two of them are the same genre. */
+const GENRES = ['g:fantasy', 'c:Epic', 'c:epic'] as const;
 const NOTES = [null, 'x', 'y', 'z', 'w'];
 
 /** One thing a reader does. */
@@ -50,6 +53,8 @@ function step(r: Random, b: Book, onlyReads: boolean): Book {
             ],
           }),
         () => b.copyWith({ quotes: without(b.quotes) }),
+        () => b.copyWith({ genres: sortedGenres([...b.genres, r.pick(GENRES)]) }),
+        () => b.copyWith({ genres: without(b.genres) }),
         read,
         () => b.copyWith({ progress: without(b.progress) }),
       ])();

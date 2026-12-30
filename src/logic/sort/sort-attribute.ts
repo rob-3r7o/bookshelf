@@ -28,14 +28,11 @@ export function sortAttribute(book: Book, sortType: SortType): SortAttribute | n
   switch (sortType) {
     case SortType.byPages:
       return book.pages !== null ? { kind: 'pages', value: book.pages } : null;
-    case SortType.byStartDate: {
-      const value = getLatestStartDate(book);
-      return value !== null ? { kind: 'startDate', value } : null;
-    }
-    case SortType.byFinishDate: {
-      const value = getLatestFinishDate(book);
-      return value !== null ? { kind: 'finishDate', value } : null;
-    }
+    // Without the one date the book is sorted by the other, and that is the one shown.
+    case SortType.byStartDate:
+      return started(book) ?? finished(book);
+    case SortType.byFinishDate:
+      return finished(book) ?? started(book);
     case SortType.byDateAdded:
       return { kind: 'dateAdded', value: book.dateAdded };
     case SortType.byDateModified:
@@ -47,6 +44,15 @@ export function sortAttribute(book: Book, sortType: SortType): SortAttribute | n
     default:
       return null;
   }
+}
+
+function started(book: Book): SortAttribute | null {
+  const value = getLatestStartDate(book);
+  return value && { kind: 'startDate', value };
+}
+function finished(book: Book): SortAttribute | null {
+  const value = getLatestFinishDate(book);
+  return value && { kind: 'finishDate', value };
 }
 
 /** The card's own list decides: a book's status picks the sort state of its list (`:42-67`). */

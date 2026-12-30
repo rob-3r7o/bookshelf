@@ -28,14 +28,19 @@ const FORMATS: [BookFormat, StringKey][] = [
   [BookFormat.audiobook, 'book_format_audiobook'],
 ];
 
+export function HiddenNote({ hidden }: { hidden: number }) {
+  if (hidden <= 0) return null;
+  return (
+    <Alert severity="info" sx={{ mb: 2 }} data-testid="bulk-hidden-note">
+      {t('bookshelf_bulk_hidden_note', [hidden])}
+    </Alert>
+  );
+}
+
 function Notes({ hidden, note }: Pick<DialogProps, 'hidden' | 'note'>) {
   return (
     <>
-      {hidden > 0 && (
-        <Alert severity="info" sx={{ mb: 2 }} data-testid="bulk-hidden-note">
-          {t('bookshelf_bulk_hidden_note', [hidden])}
-        </Alert>
-      )}
+      <HiddenNote hidden={hidden} />
       {note && (
         <Alert severity="warning" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
           {note}
@@ -45,7 +50,7 @@ function Notes({ hidden, note }: Pick<DialogProps, 'hidden' | 'note'>) {
   );
 }
 
-interface DialogProps {
+export interface DialogProps {
   open: boolean;
   onClose: () => void;
   onClosed: () => void;
@@ -208,7 +213,7 @@ export function BulkDeleteDialog({
       <DialogTitle id="bulk-delete-title">{t('delete_books_question')}</DialogTitle>
       {hidden > 0 ? (
         <DialogContent>
-          <Notes hidden={hidden} />
+          <HiddenNote hidden={hidden} />
         </DialogContent>
       ) : null}
       <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>

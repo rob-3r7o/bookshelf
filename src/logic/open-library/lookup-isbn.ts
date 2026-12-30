@@ -9,6 +9,7 @@ import {
   normalizeIsbn,
   workIdFromKey,
 } from '../../resources/open-library-ids';
+import { defaultGenres } from './default-genres';
 import { bookFromEdition } from './map-book';
 import { yearFromDateText } from './publish-year';
 import { resolveAuthorNames } from './resolve-authors';
@@ -50,6 +51,8 @@ export async function lookupIsbn(
   // has no year of its own (decision 9: then the work's first year is used).
   const needsYear = yearFromDateText(edition.value.publishDate) === null;
   let fallbackYear: number | null = null;
+  const { subjects, numberOfPages } = edition.value;
+  let genres = defaultGenres(subjects, numberOfPages);
   if (authorKeys.length === 0 || needsYear) {
     const workId = workIdFromKey(edition.value.works?.[0]?.key);
     if (workId !== null) {
@@ -57,6 +60,8 @@ export async function lookupIsbn(
       if (aborted()) return olFailure('aborted');
       if (work.ok) {
         if (authorKeys.length === 0) authorKeys.push(...(work.value.authorKeys ?? []));
+        const ofWork = await defaultGenres(work.value.subjects, numberOfPages);
+        if (ofWork.length > 0) genres = Promise.resolve(ofWork);
         if (needsYear) fallbackYear = workContextFrom(work.value, []).year;
       }
     }
@@ -69,6 +74,7 @@ export async function lookupIsbn(
     author: names.join(', '),
     fallbackIsbn: normalized,
     fallbackYear,
+    genres: await genres,
   });
   return { kind: 'found', prefill };
 }

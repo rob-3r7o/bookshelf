@@ -174,6 +174,10 @@ describe('undoing an import', () => {
     ['the author of several', (repo, id) => repo.bulkUpdateBookAuthor(new Set([id]), 'B')],
     ['the publisher of several', (repo, id) => repo.bulkUpdateBookPublisher(new Set([id]), 'P')],
     ['the series of several', (repo, id) => repo.bulkUpdateBookSeries(new Set([id]), 'S')],
+    [
+      'the genres of several',
+      (repo, id) => repo.bulkUpdateBookGenres(new Set([id]), ['g:fantasy'], 'add'),
+    ],
   ])('keeps a book that was changed: %s', async (_, change) => {
     const { lib, repo, ids } = await imported();
     await change(repo, ids[1]!);

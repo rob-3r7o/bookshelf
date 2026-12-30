@@ -17,6 +17,7 @@ const done = (coversMissing: number[]): JobReport => ({
     skipped: [],
     coversMissing,
     uuidsRegenerated: 0,
+    genresDamaged: 0,
     challenges: 'kept',
     settings: false,
     revision: 1,

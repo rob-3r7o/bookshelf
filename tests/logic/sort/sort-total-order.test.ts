@@ -146,9 +146,8 @@ function hasValue(b: Book, type: SortType): boolean {
     case SortType.byPublicationYear:
       return b.publicationYear !== null;
     case SortType.byStartDate:
-      return b.readings.some((r) => r.startDate !== null);
     case SortType.byFinishDate:
-      return b.readings.some((r) => r.finishDate !== null);
+      return b.readings.some((r) => r.startDate !== null || r.finishDate !== null);
     default:
       return true;
   }

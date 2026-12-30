@@ -9,8 +9,9 @@ import { createDefaultBookTagsCubit } from '../../../src/logic/cubit/default-boo
 import { createDefaultBooksFormatCubit } from '../../../src/logic/cubit/default-book-status-cubit';
 import { createDisplayCubit } from '../../../src/logic/cubit/display-cubit';
 import { createRatingTypeBloc } from '../../../src/logic/bloc/rating-type-bloc/rating-type-bloc';
+import { sortStateToJson } from '../../../src/logic/sort/sort-state';
 import { createSortBloc } from '../../../src/logic/bloc/sort-bloc/sort-bloc';
-import { prefKey, type PrefStorage } from '../../../src/logic/persist';
+import { prefKey, SettingsBackup, type PrefStorage } from '../../../src/logic/persist';
 
 class MemoryStorage implements PrefStorage {
   readonly data = new Map<string, string>();
@@ -192,6 +193,22 @@ describe('sort blocs (one per list, Dart store names)', () => {
     expect(storage.data.has(prefKey('SortForLaterBooksBloc'))).toBe(false);
     const again = createSortBloc(BookStatus.read, { storage, warn: quiet() }).getState().state;
     expect([again.sortType, again.isAsc]).toEqual([SortType.byTitle, true]);
+  });
+
+  it('from a backup come the order and the sections, no filter, also when opened again', () => {
+    const storage = new MemoryStorage();
+    const backup = new SettingsBackup();
+    const store = createSortBloc(BookStatus.read, { storage, backup });
+    const { state } = store.getState();
+    backup.replace({
+      SortFinishedBooksBloc: {
+        ...sortStateToJson({ ...state, isAsc: true, tags: 'sea', groupByGenre: true }),
+        bs_genres: ['c:Epic'],
+      },
+    });
+    const wanted = { isAsc: true, tags: null, genres: [], groupByGenre: true };
+    expect(store.getState().state).toMatchObject(wanted);
+    expect(createSortBloc(BookStatus.read, { storage }).getState().state).toMatchObject(wanted);
   });
 });
 

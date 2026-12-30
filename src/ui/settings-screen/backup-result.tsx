@@ -8,6 +8,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { tf } from '../../core/i18n/save-file';
 import type { RestoreReport } from '../../core/helpers/backup/backup-import';
 import { t, type StringKey } from '../../core/i18n/en';
+import { tg } from '../../core/i18n/genres';
 import type { JobReport, ReadyFile } from '../../logic/library-job-store';
 import { useAppLibrary } from '../app-shell/app-stores';
 import { isolate } from '../common/rtl';
@@ -213,6 +214,9 @@ export function RestoreDone({ report, onClose }: { report: RestoreReport; onClos
         )}
         {report.uuidsRegenerated > 0 && (
           <div>{t('bookshelf_restore_regenerated_ids', [report.uuidsRegenerated])}</div>
+        )}
+        {report.genresDamaged > 0 && (
+          <div>{tg('bookshelf_genres_damaged', [report.genresDamaged])}</div>
         )}
         <div>{t(GOALS[report.challenges])}</div>
         {report.settings && <div>{t('bookshelf_restore_settings_restored')}</div>}

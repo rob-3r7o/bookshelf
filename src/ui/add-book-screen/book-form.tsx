@@ -14,7 +14,8 @@
 //    they are saved or discarded.
 // Layout: one column on phones; from 900 px the cover is a sticky left column.
 // Deviations (see also the widgets): the screen title for a duplicate is "Duplicate book"; a tag
-// that was typed but not added is added when saving (Dart lost it); the Enter key never submits.
+// or a genre that was typed but not added is added when saving (Dart lost it); the Enter key never
+// submits.
 import {
   Alert,
   Box,
@@ -48,6 +49,7 @@ import type { EditBookState, SaveOptions, SaveResult } from '../../logic/cubit/e
 import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import { hasUnsaved } from '../../logic/unfinished/keep-form';
 import { seriesNames } from '../../logic/series';
+import type { BookGenre } from '../../model/book-genre';
 import { useLibrary } from '../app-shell/app-stores';
 import { focusAfter } from '../common/focus-after';
 import type { RatingInputHandle } from '../common/rating-input';
@@ -71,6 +73,7 @@ import { BookStatusRow } from './widgets/book-status-row';
 import { BookTextField } from './widgets/book-text-field';
 import { BookTypeDropdown } from './widgets/book-type-dropdown';
 import { CoverViewEdit } from './widgets/cover-view-edit';
+import { GenresField, type GenresFieldHandle } from './widgets/genres-field';
 import { ReadingRow } from './widgets/reading-row';
 import { TagsTextField } from './widgets/tags-text-field';
 
@@ -158,10 +161,16 @@ export function BookForm({
   const allBooks = useLibrary((s) => s.books);
   const allSeriesNames = useMemo(() => seriesNames(allBooks), [allBooks]);
 
+  const libraryGenres = useMemo(
+    () => [...new Set<BookGenre>(allBooks.flatMap((book) => book.genres))],
+    [allBooks],
+  );
+
   const draft = useStore(store, (s) => s.draft);
   const saving = useStore(store, (s) => s.saving);
   const unsaved = useStore(store, hasUnsaved);
   const texts = useStore(store, (s) => s.texts);
+  const genresFrom = useStore(store, (s) => s.genresFrom);
   const actions = store.getState();
   const { formToken, flushDraft, endDraft, onceKept } = useKeptForm({
     store,
@@ -224,7 +233,7 @@ export function BookForm({
     });
   };
 
-  // Text typed in the tag field and not added yet is an unsaved change too.
+  // Text typed in the fields for tags or genres and not added yet is an unsaved change too.
   // A running save or reload counts too: even a clean form (e.g. a duplicate saved unchanged)
   // must not be left while its write is under way.
   const guard = useUnsavedChangesGuard(unsaved || coverPreparing || locked);
@@ -256,6 +265,8 @@ export function BookForm({
   /** A rating typed wrong stops a save; its field then says why and takes the focus. */
   const ratingIsWrong = () => ratingRef.current?.settle() === undefined && !!ratingRef.current;
 
+  const genresRef = useRef<GenresFieldHandle>(null);
+
   const unfinishedBook = useUnfinishedBook({
     inForm: true,
     onDiscarded: (event) => event && focusAfter(event, titleRef.current),
@@ -277,6 +288,8 @@ export function BookForm({
   async function run(kind: 'save' | 'overwrite', opts: SaveOptions = {}) {
     if (store.getState().saving || running.current || reloadingRef.current) return;
     if (ratingIsWrong()) return;
+    // Likewise a genre; one that was typed and not added (Enter) is added now.
+    if (genresRef.current?.settle() === false) return;
     running.current = true;
     try {
       await runGuarded(kind, opts);
@@ -659,6 +672,17 @@ export function BookForm({
                 testId="field-olid"
               />
             </Box>
+            <GenresField
+              ref={genresRef}
+              genres={draft.genres}
+              libraryGenres={libraryGenres}
+              text={texts.genre}
+              suggestedBy={genresFrom}
+              onTextChange={(genre) => actions.setTexts({ genre })}
+              onAdd={(genre) => actions.addGenre(genre)}
+              onRemove={(genre) => actions.removeGenre(genre)}
+              readOnly={locked}
+            />
             <TagsTextField
               tags={draft.tags}
               allTags={allTags}

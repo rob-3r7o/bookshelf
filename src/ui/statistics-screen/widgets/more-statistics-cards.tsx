@@ -2,21 +2,24 @@
 import { Box, Card, CardContent, Link as MuiLink, Typography } from '@mui/material';
 import { useMemo, type ReactNode } from 'react';
 import { Link } from 'react-router';
-import { t, type StringKey } from '../../../core/i18n/en';
+import { t } from '../../../core/i18n/en';
+import { tg } from '../../../core/i18n/genres';
 import {
   moreStatistics,
   type Ranked,
   type ReadingIndex,
   type Streak,
 } from '../../../logic/statistics/more-statistics';
+import type { BookGenre } from '../../../model/book-genre';
 import { paths } from '../../app-shell/routes';
+import { genreName } from '../../common/genre-name';
 
-function MoreCard({ label, children }: { label: StringKey; children: ReactNode }) {
+function MoreCard({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Card variant="outlined">
       <CardContent>
         <Typography component="h2" variant="h6">
-          {t(label)}
+          {label}
         </Typography>
         {children}
       </CardContent>
@@ -28,10 +31,13 @@ function RankingCard({
   label,
   kind,
   entries,
+  shown = (name) => name,
 }: {
-  label: StringKey;
-  kind: 'author' | 'tag';
+  label: string;
+  kind: 'author' | 'genre' | 'tag';
   entries: readonly Ranked[];
+  /** What is written for an entry. */
+  shown?: (name: string) => string;
 }) {
   if (entries.length === 0) return null;
   return (
@@ -56,7 +62,7 @@ function RankingCard({
               underline="hover"
               sx={{ minWidth: 0, overflowWrap: 'anywhere' }}
             >
-              <bdi>{name}</bdi>
+              <bdi>{shown(name)}</bdi>
             </MuiLink>
             <span>{count}</span>
           </Box>
@@ -72,7 +78,7 @@ function StreakCard({
   current,
   testId,
 }: {
-  label: StringKey;
+  label: string;
   streak: Streak;
   /** Whether the period goes up to today. */
   current: boolean;
@@ -106,7 +112,7 @@ export function MoreStatisticsCards({
   return (
     <>
       {more.pagesPerDay !== null ? (
-        <MoreCard label="bookshelf_stats_pages_per_day">
+        <MoreCard label={t('bookshelf_stats_pages_per_day')}>
           <Typography variant="h5" component="p" data-testid="pages-per-day">
             {more.pagesPerDay}
           </Typography>
@@ -116,19 +122,29 @@ export function MoreStatisticsCards({
         </MoreCard>
       ) : null}
       <StreakCard
-        label="bookshelf_stats_months_in_a_row"
+        label={t('bookshelf_stats_months_in_a_row')}
         streak={more.monthsInARow}
         current={current}
         testId="months-in-a-row"
       />
       <StreakCard
-        label="bookshelf_stats_days_in_a_row"
+        label={t('bookshelf_stats_days_in_a_row')}
         streak={more.daysInARow}
         current={current}
         testId="days-in-a-row"
       />
-      <RankingCard label="bookshelf_stats_top_authors" kind="author" entries={more.topAuthors} />
-      <RankingCard label="bookshelf_stats_top_tags" kind="tag" entries={more.topTags} />
+      <RankingCard
+        label={t('bookshelf_stats_top_authors')}
+        kind="author"
+        entries={more.topAuthors}
+      />
+      <RankingCard
+        label={tg('bookshelf_genres_most_read')}
+        kind="genre"
+        entries={more.topGenres}
+        shown={(genre) => genreName(genre as BookGenre)}
+      />
+      <RankingCard label={t('bookshelf_stats_top_tags')} kind="tag" entries={more.topTags} />
     </>
   );
 }

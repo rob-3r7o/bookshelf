@@ -1,7 +1,12 @@
 // What a suggested book is about, for its page and its form: Open Library's description of the work,
 // and Apple's of the book in the chart, as plain text (plans/phase-10.md contract 9). No Dart
 // counterpart.
-import { chartCountryFor, isChartCountry, type ChartCountry } from '../../model/discover/countries';
+import {
+  chartCountryFor,
+  isChartCountry,
+  type ChartCountry,
+  type ChartRegion,
+} from '../../model/discover/countries';
 import { fetchDescription, type DescriptionResult } from '../open-library/fetch-description';
 import {
   olFailure,
@@ -107,14 +112,15 @@ async function fromApple(
  * the page's.
  */
 export async function describeSuggestion(
-  book: Pick<DiscoverBook, 'work'> & { chart: Pick<ChartFacts, 'id'> | null },
-  country: ChartCountry,
+  book: Pick<DiscoverBook, 'work'> & { chart: Pick<ChartFacts, 'id' | 'store'> | null },
+  region: ChartRegion,
   deps?: OlDeps & { language?: string },
 ): Promise<SuggestionDescription> {
   const sources: (() => Promise<SuggestionDescription>)[] = [];
   const { work, chart } = book;
   if (work !== null) sources.push(() => fromOpenLibrary(work, deps));
   if (chart !== null && /^\d{1,20}$/.test(chart.id)) {
+    const country = chart.store ?? (isChartCountry(region) ? region : 'us');
     const apple = () => fromApple(chart.id, country, deps);
     const language = (deps?.language ?? pageLanguage()).split('-')[0]!.toLowerCase();
     if (STORE_LANGUAGES[country].split(' ').includes(language)) sources.unshift(apple);
@@ -138,12 +144,17 @@ export async function describeSuggestion(
  * country is the one chosen for Discover, or the browser's.
  */
 export async function formDescription(
-  suggestion: { work: string | null; apple: string | null; country: string | null },
+  suggestion: {
+    work: string | null;
+    apple: string | null;
+    country: string | null;
+    store?: ChartCountry | null;
+  },
   deps?: OlDeps & { language?: string },
 ): Promise<DescriptionResult> {
-  const { work, apple, country } = suggestion;
+  const { work, apple, country, store } = suggestion;
   const result = await describeSuggestion(
-    { work, chart: apple === null ? null : { id: apple } },
+    { work, chart: apple === null ? null : { id: apple, store: store ?? undefined } },
     isChartCountry(country) ? country : chartCountryFor(navigator.languages),
     deps,
   );

@@ -13,8 +13,11 @@ import {
   changeSortType,
   changeTags,
   changeYears,
+  clearFilters,
+  NO_GENRE,
   defaultSortState,
   sortStateFromJson,
+  sortStateFromJsonStrict,
   sortStateToJson,
   toggleOrder,
   type SortState,
@@ -44,6 +47,8 @@ describe('defaults (sort_*_books_bloc.dart:10)', () => {
       bookType: null,
       filterOutTags: false,
       ignoreArticles: false,
+      genres: [],
+      groupByGenre: false,
     });
   });
 
@@ -69,6 +74,8 @@ describe('JSON (sort_state.dart toJson/fromJson)', () => {
     bookType: BookFormat.audiobook,
     filterOutTags: false,
     ignoreArticles: true,
+    genres: [],
+    groupByGenre: false,
   };
 
   it('uses the Dart keys, in Dart order, with the sort type as an index and the format by name', () => {
@@ -95,6 +102,19 @@ describe('JSON (sort_state.dart toJson/fromJson)', () => {
       filter_out_tags: false,
       ignore_articles: true,
     });
+  });
+
+  it('keeps genres and sections under names of our own, only when used, damaged ones left out', () => {
+    const state: SortState = { ...full, genres: ['g:fantasy', NO_GENRE], groupByGenre: true };
+    const json = sortStateToJson(state);
+    expect(json).toMatchObject({ bs_genres: ['g:fantasy', ''], bs_group_by_genre: true });
+    expect(sortStateFromJsonStrict(json, BookStatus.read)).toEqual(state);
+    const damaged = { ...json, bs_genres: ['g:fantasy', 'x', 3], bs_group_by_genre: 'yes' };
+    expect(sortStateFromJsonStrict(damaged, BookStatus.read)).toEqual({
+      ...full,
+      genres: ['g:fantasy'],
+    });
+    expect(clearFilters(state)).toMatchObject({ genres: [], tags: null, groupByGenre: true });
   });
 
   it('round-trips every list default and a full state through real JSON text', () => {

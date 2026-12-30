@@ -228,21 +228,22 @@ describe('createOpenLibraryDownloader', () => {
   it('passes the per-job signal to both jobs', async () => {
     const { service, calls } = routedService({
       [BY_ID]: () => image(2000),
-      'https://openlibrary.org/works/OL1W.json': () => json('{"description":"A story"}'),
+      'https://openlibrary.org/works/OL1W.json': () =>
+        json('{"description":"A story","subjects":["Fantasy"]}'),
     });
     const downloader = createOpenLibraryDownloader({ service, decode: ok });
     const controller = new AbortController();
     expect(await downloader.downloadCover({ coverId: 15152634 }, controller.signal)).toMatchObject({
       kind: 'found',
     });
-    expect(await downloader.fetchDescription('OL1W', controller.signal)).toEqual({
-      kind: 'found',
-      description: 'A story',
+    expect(await downloader.fetchWorkDetails('OL1W', controller.signal)).toEqual({
+      description: { kind: 'found', description: 'A story' },
+      subjects: ['Fantasy'],
     });
     controller.abort();
-    expect(await downloader.fetchDescription('OL1W', controller.signal)).toMatchObject({
-      kind: 'error',
-      reason: 'aborted',
+    expect(await downloader.fetchWorkDetails('OL1W', controller.signal)).toMatchObject({
+      description: { kind: 'error', reason: 'aborted' },
+      subjects: [],
     });
     expect(calls).toHaveLength(2);
   });

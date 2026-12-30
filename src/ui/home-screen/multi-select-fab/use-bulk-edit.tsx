@@ -7,8 +7,10 @@
 import { Suspense, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { BookFormat } from '../../../core/constants/enums/book-format';
+import { tg } from '../../../core/i18n/genres';
 import { openEditor } from '../../../logic/open-editors';
 import { normalizeSeries, type Book } from '../../../model/book';
+import { MAX_GENRES, TooManyGenresError } from '../../../model/book-genre';
 import type { BulkCheck } from '../../../resources/repository';
 import type { BulkField } from '../../../resources/still-as-shown';
 import { useAppStores } from '../../app-shell/app-stores';
@@ -17,8 +19,9 @@ import { useSnackbar } from '../../app-shell/snackbar-context';
 import { useRepository } from '../../app-shell/use-repository';
 import { useOpenEditor } from '../../common/use-open-editor';
 import { BulkDeleteDialog, BulkFormatDialog, BulkTextDialog } from './bulk-dialogs-lazy';
+import { BulkGenresDialog } from './bulk-genres-lazy';
 
-export type BulkAction = 'format' | 'publisher' | 'author' | 'series' | 'delete';
+export type BulkAction = 'format' | 'publisher' | 'author' | 'series' | 'genres' | 'delete';
 
 interface OpenDialog {
   action: BulkAction;
@@ -98,6 +101,10 @@ export function useBulkEdit({
       notify(t('update_successful_message'));
       close();
     } catch (error) {
+      if (error instanceof TooManyGenresError) {
+        notify(tg('bookshelf_genres_too_many', [MAX_GENRES]));
+        return;
+      }
       console.error('Bulk edit failed', error);
       notify(t('bulk_update_unsuccessful_message'));
     } finally {
@@ -143,6 +150,14 @@ export function useBulkEdit({
               dialog.action as BulkField,
             )
           }
+        />
+      ) : null}
+      {dialog.action === 'genres' ? (
+        <BulkGenresDialog
+          key={dialog.serial}
+          open={dialog.open}
+          {...common}
+          onSubmit={(genres, how) => void run((ids) => repo.bulkUpdateBookGenres(ids, genres, how))}
         />
       ) : null}
       {dialog.action === 'delete' ? (

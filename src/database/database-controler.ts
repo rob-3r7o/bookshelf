@@ -2,6 +2,15 @@
 //
 // This is the unlocked layer: it runs SQL and nothing else. `Repository` wraps every write in
 // the library lock; code that already holds the lock (restore, imports) may call this directly.
+import {
+  genreKey,
+  genresToString,
+  parseGenres,
+  type BookGenre,
+  countGenres,
+  MAX_GENRES,
+  TooManyGenresError,
+} from '../model/book-genre';
 import type { AsyncDb } from '../core/helpers/backup/backup-general';
 import { bookFormatToBookType, type BookFormat } from '../core/constants/enums/book-format';
 import { normalizeForSearch } from '../core/helpers/helpers';
@@ -246,6 +255,45 @@ export class DatabaseController {
         })),
       )
     ).changes;
+  }
+
+  /**
+   * Bookshelf addition: adds these genres to every book, or takes them away, in one transaction; the
+   * others each book has stay. All or nothing, also when a book would have too many. Gives the ids of the books that changed.
+   */
+  async bulkUpdateBookGenres(
+    ids: Set<number>,
+    genres: readonly BookGenre[],
+    how: 'add' | 'remove',
+  ): Promise<number[]> {
+    const keys = new Set(genres.map(genreKey));
+    const changes: { id: number; genres: string | null }[] = [];
+    for (const row of await this.select(
+      'SELECT id, bs_genres FROM booksTable WHERE id IN (SELECT value FROM json_each(?))',
+      [JSON.stringify([...ids])],
+    )) {
+      const before = parseGenres(row.bs_genres);
+      const others = before.filter((genre) => !keys.has(genreKey(genre)));
+      // A genre the book has already keeps its spelling.
+      const has = new Set(before.map(genreKey));
+      const after =
+        how === 'remove'
+          ? others
+          : [...before, ...genres.filter((genre) => !has.has(genreKey(genre)))];
+      // Two libraries together may have given it more: only adding to them is refused.
+      if (after.length > before.length && countGenres(after) > MAX_GENRES)
+        throw new TooManyGenresError();
+      if (after.length !== before.length)
+        changes.push({ id: Number(row.id), genres: genresToString(after) });
+    }
+    if (changes.length > 0)
+      await this.db.batch(
+        changes.map(({ id, genres }) => ({
+          sql: 'UPDATE booksTable SET bs_genres = ? WHERE id = ?',
+          bind: [genres, id],
+        })),
+      );
+    return changes.map(({ id }) => id);
   }
 
   /** Bookshelf addition: soft delete / restore (Dart: `copyWith(deleted:)` + update per book). */

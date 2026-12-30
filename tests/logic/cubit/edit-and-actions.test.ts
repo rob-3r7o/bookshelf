@@ -331,13 +331,13 @@ describe('current book store', () => {
 });
 
 describe('selected books', () => {
-  it('toggle, range, clear, reconcile after events', () => {
+  it('toggle, several at once, clear, reconcile after events', () => {
     const sel = createSelectedBooksStore();
     sel.getState().toggle(1);
     sel.getState().toggle(2);
     sel.getState().toggle(1);
     expect([...sel.getState().ids]).toEqual([2]);
-    sel.getState().selectRange([5, 6, 7, 8], 6, 8);
+    sel.getState().selectAll([6, 7, 8]);
     expect([...sel.getState().ids].sort()).toEqual([2, 6, 7, 8]);
     sel.getState().reconcile(new Set([2, 7]));
     expect([...sel.getState().ids].sort()).toEqual([2, 7]);

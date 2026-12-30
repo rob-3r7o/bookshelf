@@ -96,7 +96,9 @@ describe('OLEditionResult physical_format', () => {
 describe('OLEditionResult malformed input', () => {
   it('an empty object parses with everything null', () => {
     const e = OLEditionResult.fromJSON({});
-    for (const [k, v] of Object.entries(e)) expect([k, v]).toEqual([k, null]);
+    const { subjects, ...fields } = e;
+    expect(subjects).toEqual([]);
+    for (const [k, v] of Object.entries(fields)) expect([k, v]).toEqual([k, null]);
   });
 
   it('rejects non-object roots and invalid JSON text', () => {
@@ -168,5 +170,15 @@ describe('OLEditionResult malformed input', () => {
     expect(e.created).toMatchObject({ type: null, value: null });
     expect(e.identifiers).toMatchObject({ goodreads: null, librarything: null });
     expect(e.type?.key).toBeNull();
+  });
+});
+
+describe('OLEditionResult subjects (a Bookshelf addition)', () => {
+  it('leaves out damaged entries and does without', () => {
+    expect(OLEditionResult.fromJSON({ subjects: ['Cooking', 3, null] }).subjects).toEqual([
+      'Cooking',
+    ]);
+    expect(OLEditionResult.fromJSON({ subjects: 'Cooking' }).subjects).toEqual([]);
+    expect(OLEditionResult.fromJSON({}).subjects).toEqual([]);
   });
 });

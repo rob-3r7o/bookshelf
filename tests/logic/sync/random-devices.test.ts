@@ -3,6 +3,7 @@
 import { afterEach, expect, test, vi } from 'vitest';
 import { openEditor } from '../../../src/logic/open-editors';
 import { readSyncState } from '../../../src/logic/sync/sync-state';
+import { genresToString } from '../../../src/model/book-genre';
 import type { Book } from '../../../src/model/book';
 import { uuid } from '../../core/merge/books';
 import { forget, newDevice, type Device } from './device';
@@ -105,6 +106,12 @@ async function play(seed: number) {
       if (mine.notes !== null) forgetWords([mine.notes]);
       await one.set(n, 'notes', notes);
       typed.add(notes);
+    } else if (random(2) === 0) {
+      const genre = (['g:fantasy', 'c:Epic', 'c:epic'] as const)[random(3)]!;
+      const has = mine.genres.includes(genre);
+      log.push(`${d} ${has ? 'without' : 'with'} ${genre} ${n}`);
+      const genres = has ? mine.genres.filter((each) => each !== genre) : [...mine.genres, genre];
+      await one.set(n, 'bs_genres', genresToString(genres));
     } else {
       log.push(`${d} pages ${n}`);
       await one.set(n, 'pages', 100 + step);

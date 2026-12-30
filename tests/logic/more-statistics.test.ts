@@ -6,6 +6,7 @@ import {
   streakOf,
 } from '../../src/logic/statistics/more-statistics';
 import type { Book, BookInit } from '../../src/model/book';
+import type { BookGenre } from '../../src/model/book-genre';
 import { DartDateTime } from '../../src/model/dart-date-time';
 import { parseProgress } from '../../src/model/progress-entry';
 import { Reading } from '../../src/model/reading';
@@ -59,6 +60,21 @@ describe('authors and tags', () => {
     const { topAuthors, topTags } = moreStatistics(books, 2026, today);
     expect(topAuthors).toEqual([{ name: 'Bo', count: 2 }]);
     expect(topTags).toEqual([{ name: 'old', count: 2 }]);
+  });
+
+  it('ranks genres like tags: each once a book, two spellings as one', () => {
+    const read = (genres: BookGenre[]) => book({ genres });
+    const books = [
+      read(['g:fantasy', 'c:Epic']),
+      read(['c:epic', 'c:Epic', 'g:horror']),
+      read(['g:fantasy']),
+      read(['g:fantasy']),
+    ];
+    const { topGenres } = moreStatistics(books, 'all', today);
+    expect(topGenres).toEqual([
+      { name: 'g:fantasy', count: 3 },
+      { name: 'c:Epic', count: 2 },
+    ]);
   });
 
   it('stops at five', () => {

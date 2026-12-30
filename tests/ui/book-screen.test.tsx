@@ -511,6 +511,23 @@ describe('details', () => {
     );
   });
 
+  it('links the genres, by name, to the books of each; without any there is no row', async () => {
+    await setup([{ genres: ['c:A/B & C?', 'g:scifi', 'g:crime'] }]);
+    const chips = await screen.findAllByTestId('genre-chip');
+    expect(chips.map((chip) => [chip.textContent, chip.getAttribute('href')])).toEqual([
+      ['A/B & C?', '/similar/genre/c%3AA%2FB%20%26%20C%3F'],
+      ['Crime and thrillers', '/similar/genre/g%3Acrime'],
+      ['Science fiction', '/similar/genre/g%3Ascifi'],
+    ]);
+    expect(within(screen.getByRole('list', { name: 'Genres' })).getAllByRole('link')).toEqual(
+      chips,
+    );
+    cleanup();
+    await setup([{ tags: 'one' }]);
+    await screen.findByTestId('tag-chip');
+    expect(screen.queryByRole('list', { name: 'Genres' })).toBeNull();
+  });
+
   it('shows optional details only when present and "Modified on" with padded minutes', async () => {
     await setup([
       {

@@ -26,7 +26,16 @@ const share = (part: number, whole: number) =>
   whole === 0 ? 'none' : `${((part / whole) * 100).toFixed(0)}%`;
 
 /** Markdown for GitHub's page of the run. No titles: whatever is in them would be formatted. */
-function describe({ today, renewed, kept, charts, trending, notes, problems }: Report): string {
+function describe({
+  today,
+  renewed,
+  kept,
+  charts,
+  world,
+  trending,
+  notes,
+  problems,
+}: Report): string {
   const books = charts.flatMap((file) => file.books);
   const having = (key: 'cover' | 'isbn' | 'work') =>
     share(books.filter((book) => book[key] !== undefined).length, books.length);
@@ -38,6 +47,7 @@ function describe({ today, renewed, kept, charts, trending, notes, problems }: R
     `- Countries: ${renewed.length} of ${CHART_COUNTRIES.length}\n` +
     `- Books: ${books.length}, with cover ${having('cover')}, ISBN ${having('isbn')}, ` +
     `in the catalogue ${having('work')}\n` +
+    `- All the world: ${world.books.length} books, ${world.climbing.length} climbing\n` +
     `- Climbing: ${charts.reduce((sum, file) => sum + file.climbing.length, 0)} books, ` +
     `compared with ${Math.min(...known)} to ${Math.max(...known)} days ago\n` +
     `- Trending: ${trending === null ? 'none' : `${trending.works.length} works of ${trending.updated}`}\n` +

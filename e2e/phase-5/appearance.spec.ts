@@ -446,7 +446,8 @@ test.describe('fonts offline, production build', () => {
         return urls.some((url) => /font-loader-[\w-]+v2\.js/.test(url));
       });
     await expect.poll(installed).toBe(true);
-    await page.reload();
+    // Firefox now and then breaks off a reload right after the new worker has taken over.
+    await expect(() => page.reload()).toPass({ intervals: [500], timeout: 30_000 });
     const renamed = before.map((path) => path.replace('.woff2', 'v2.woff2')).sort();
     await expect.poll(() => cachedFonts(page)).toEqual(renamed);
 

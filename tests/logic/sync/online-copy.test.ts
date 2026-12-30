@@ -9,6 +9,7 @@ import {
   MAX_UNPACKED_BYTES,
   packCopy,
   readCopy,
+  schemaFor,
   type LibraryContent,
 } from '../../../src/logic/sync/online-copy';
 import { TAG_SEPARATOR } from '../../../src/model/book';
@@ -148,6 +149,16 @@ describe('a copy that cannot be used is refused whole', () => {
     ['format 0', (copy) => Object.assign(copy, { format: 0 })],
     ['notes missing', (copy) => delete first(copy).notes],
     ['quotes that cannot be read', (copy) => Object.assign(first(copy), { bs_quotes: '[{' })],
+    [
+      'genres in a copy of a schema without them',
+      (copy) =>
+        Object.assign(copy, { schema: 9 }) &&
+        Object.assign(first(copy), { bs_genres: '["g:crime"]' }),
+    ],
+    [
+      'genres in another order',
+      (copy) => Object.assign(first(copy), { bs_genres: '["g:crime","c:A"]' }),
+    ],
     ['half a quote', (copy) => Object.assign(first(copy), { bs_quotes: '[{"text":1}]' })],
     ['a version of nothing', (copy) => Object.assign(first(copy), { bs_versions: '[{}]' })],
     ['progress cut off', (copy) => Object.assign(first(copy), { bs_progress: '2026-01-01|' })],
@@ -198,4 +209,19 @@ describe('a copy that cannot be used is refused whole', () => {
     const long = Array.from({ length: 90 }, noise).join('');
     await expect(packCopy(library, long)).rejects.toThrow('too-big');
   });
+});
+
+test('without a genre it is written as before there were any, for devices with an older app', async () => {
+  const plain = content({ books: [full()] });
+  expect(schemaFor(plain, 0)).toBe(9);
+  expect(await canonicalText(plain, 9)).not.toContain('genres');
+  const genres = content({ books: [full().copyWith({ genres: ['c:Epic', 'g:fantasy'] })] });
+  expect(schemaFor(genres, 9)).toBe(10);
+  // And never back: the server would refuse it.
+  expect(schemaFor(plain, 10)).toBe(10);
+  const read = await readCopy(
+    (await packCopy(genres, await canonicalText(genres))) as Uint8Array<ArrayBuffer>,
+  );
+  expect(read.books[0]!.genres).toEqual(['c:Epic', 'g:fantasy']);
+  await expect(packCopy(genres, await canonicalText(genres, 9))).rejects.toThrow('damaged');
 });

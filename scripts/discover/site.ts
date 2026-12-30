@@ -15,7 +15,7 @@ import { dirname, join, sep } from 'node:path';
 import { gzipSync } from 'node:zlib';
 import { parseCatalogue } from '../../src/model/discover/catalogue.ts';
 import { isDay, parseCharts } from '../../src/model/discover/charts.ts';
-import { CHART_COUNTRIES, isChartCountry } from '../../src/model/discover/countries.ts';
+import { CHART_COUNTRIES, isChartRegion } from '../../src/model/discover/countries.ts';
 import { parseTrending } from '../../src/model/discover/trending.ts';
 import { parseHistory } from './history.ts';
 import type { Clock, Polite } from './http.ts';
@@ -104,7 +104,7 @@ export async function readBack(site: Polite, folder: string): Promise<boolean> {
   for (const [path, hash] of Object.entries(list.files)) {
     // A country that the app does not offer any more.
     const country = /^v1\/charts\/(\w+)\.json$/.exec(path)?.[1];
-    if (country !== undefined && !isChartCountry(country)) continue;
+    if (country !== undefined && !isChartRegion(country)) continue;
     const bytes = await site.bytes(`${SITE}/${path}`);
     if (bytes === null) throw new Error(`The site has lost ${path}`);
     if (hashOf(bytes) !== hash) throw new Error(`The site's ${path} is not what was published`);

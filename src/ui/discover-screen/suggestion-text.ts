@@ -3,6 +3,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { formatDate } from '../../core/i18n/dates';
 import { td, type DiscoverKey } from '../../core/i18n/discover';
 import { t, type StringKey } from '../../core/i18n/en';
+import { listedName } from '../../core/i18n/genres';
 import type {
   ChartFacts,
   DataDates,
@@ -12,37 +13,13 @@ import type {
   ShelfId,
 } from '../../logic/discover/contract';
 import { activeKinds, type ActiveFilter } from '../../logic/discover/filter-params';
-import type { ChartCountry } from '../../model/discover/countries';
-import type { Genre } from '../../model/discover/genres';
+import { WORLD, type ChartRegion } from '../../model/discover/countries';
 import { DartDateTime } from '../../model/dart-date-time';
 
 export const APPLE_BOOKS = 'Apple Books';
 export const OPEN_LIBRARY = 'Open Library';
 
-const GENRE_TEXT: Readonly<Record<Genre, DiscoverKey>> = {
-  fantasy: 'bookshelf_discover_genre_fantasy',
-  scifi: 'bookshelf_discover_genre_scifi',
-  crime: 'bookshelf_discover_genre_crime',
-  romance: 'bookshelf_discover_genre_romance',
-  horror: 'bookshelf_discover_genre_horror',
-  historical: 'bookshelf_discover_genre_historical',
-  fiction: 'bookshelf_discover_genre_fiction',
-  classics: 'bookshelf_discover_genre_classics',
-  youngadult: 'bookshelf_discover_genre_youngadult',
-  children: 'bookshelf_discover_genre_children',
-  comics: 'bookshelf_discover_genre_comics',
-  poetry: 'bookshelf_discover_genre_poetry',
-  humour: 'bookshelf_discover_genre_humour',
-  biography: 'bookshelf_discover_genre_biography',
-  history: 'bookshelf_discover_genre_history',
-  science: 'bookshelf_discover_genre_science',
-  mind: 'bookshelf_discover_genre_mind',
-  business: 'bookshelf_discover_genre_business',
-  society: 'bookshelf_discover_genre_society',
-  philosophy: 'bookshelf_discover_genre_philosophy',
-  leisure: 'bookshelf_discover_genre_leisure',
-};
-export const genreName = (genre: Genre): string => td(GENRE_TEXT[genre]);
+export const genreName = listedName;
 
 const SHELF_TEXT: Readonly<Record<ShelfId, DiscoverKey>> = {
   foryou: 'bookshelf_discover_shelf_foryou',
@@ -74,8 +51,9 @@ const FROM_TEXT: Readonly<Partial<Record<ShelfId, DiscoverKey>>> = {
   popular: 'bookshelf_discover_from_popular',
 };
 
-/** A country in the app's language; its two letters where the browser has no name for it. */
-export function countryName(country: ChartCountry, language: string): string {
+/** All the world, or a country in the app's language; its two letters where the browser has no name for it. */
+export function countryName(country: ChartRegion, language: string): string {
+  if (country === WORLD) return td('bookshelf_discover_world');
   const code = country.toUpperCase();
   try {
     return new Intl.DisplayNames([language], { type: 'region' }).of(code) ?? code;
@@ -93,7 +71,7 @@ export const isChart = (shelf: ShelfId | 'similar'): boolean =>
 /** Where a shelf comes from; the parts are shown with a point between them. */
 export function shelfSource(
   id: ShelfId,
-  country: ChartCountry,
+  country: ChartRegion,
   dates: DataDates,
   language: string,
 ): string[] {
@@ -146,7 +124,7 @@ export function placeText({ rank, was, days }: ChartFacts): string | null {
 /** "No. 2 in the Apple Books chart: Italy, December 25, 2026". */
 export function chartPlaceText(
   { rank }: ChartFacts,
-  country: ChartCountry,
+  country: ChartRegion,
   day: string | null,
   language: string,
 ): string | null {
@@ -236,9 +214,11 @@ export function filterName(filter: ActiveFilter): string {
     case 'genre':
       return genreName(filter.value);
     case 'length':
-      return td(LENGTH_TEXT[filter.value]);
+      return typeof filter.value === 'number'
+        ? `${filter.value} ${t('pages_lowercase')}`
+        : td(LENGTH_TEXT[filter.value]);
     case 'years':
-      return td(YEARS_TEXT[filter.value]);
+      return typeof filter.value === 'number' ? String(filter.value) : td(YEARS_TEXT[filter.value]);
     case 'authors':
       return td('bookshelf_discover_new_authors');
   }

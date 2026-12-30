@@ -6,7 +6,8 @@
 // Each route owns a draft (edit-book-cubit.ts) created when it opens: edits live in the draft
 // until saved, and the draft remembers the revision it started from so a stale save is caught
 // (contract 3). /book/new also opens prefilled from Open Library (P3-7): the mapped fields are in
-// the URL, the cover and the description download after the form opens (contract 4).
+// the URL, the cover and the description download after the form opens (contract 4). The genres come
+// with the description, or are in the address (plans/genres.md).
 // A form that was open when the app was closed goes on at the same addresses (plans/phase-11.md
 // decision 8): the entry in the history then names it, and nothing is read again for it.
 import { Box, Button, CircularProgress, Typography } from '@mui/material';
@@ -18,6 +19,8 @@ import { createEditBookDraft, type PendingDownloads } from '../../logic/cubit/ed
 import { readSuggestionParams } from '../../logic/discover/suggestion-prefill';
 import { createOpenLibraryDownloader } from '../../logic/open-library/downloader';
 import { fromPrefillParams } from '../../logic/open-library/prefill-params';
+import { listedGenre } from '../../model/book-genre';
+import type { ChartCountry } from '../../model/discover/countries';
 import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import { useAppStores } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
@@ -36,7 +39,12 @@ import { useBookSnapshot, type BookSnapshot } from './use-book-snapshot';
  * plain text); its code is loaded when a form needs it.
  */
 const suggestedDescription =
-  (suggestion: { work: string | null; apple: string | null; country: string | null }) =>
+  (suggestion: {
+    work: string | null;
+    apple: string | null;
+    country: string | null;
+    store: ChartCountry | null;
+  }) =>
   (signal: AbortSignal) =>
     import('../../logic/discover/describe-suggestion').then(
       (m) => m.formDescription(suggestion, { signal }),
@@ -114,7 +122,7 @@ function NewBookSession({ search }: { search: string }) {
         ? { coverId: parsed.coverId, work: parsed.work }
         : undefined;
     if (suggestion) {
-      const { series, seriesNumber, cover, apple } = suggestion;
+      const { series, seriesNumber, cover, apple, store: shop } = suggestion;
       book = book.copyWith({ series, seriesNumber });
       const describe =
         apple !== null || parsed.work !== null
@@ -122,9 +130,14 @@ function NewBookSession({ search }: { search: string }) {
               work: parsed.work,
               apple,
               country: stores.discoverPrefs.getState().country,
+              store: shop,
             })
           : undefined;
       pending = { ...pending, appleCover: cover, describe };
+    }
+    if (parsed.genres.length > 0) {
+      const genresFrom = suggestion ? 'discover' : 'openlibrary';
+      pending = { ...pending, genres: parsed.genres.map(listedGenre), genresFrom };
     }
     return createEditBookDraft(
       { kind: 'new', book, pending },

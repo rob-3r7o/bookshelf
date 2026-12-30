@@ -11,6 +11,7 @@
 // - the scanned ISBN is kept when the edition record lists none (`fallbackIsbn`).
 import { Book, TAG_SEPARATOR } from '../../model/book';
 import { DartDateTime } from '../../model/dart-date-time';
+import type { Genre } from '../../model/discover/genres';
 import type { OLEditionResult } from '../../model/ol-edition-result';
 import type { OLSearchResultDoc } from '../../model/ol-search-result';
 import { workIdFromKey } from '../../resources/open-library-ids';
@@ -74,6 +75,10 @@ export interface EditionMappingOptions {
   fallbackYear?: number | null;
   /** Used when the edition lists no ISBN (the ISBN that was looked up). */
   fallbackIsbn?: string | null;
+  /** Used when the edition does not say which work it is of (the one whose editions are listed). */
+  fallbackWork?: string | null;
+  /** From the edition's own subjects: for when those of the work say nothing. */
+  genres?: readonly Genre[];
 }
 
 /** Paths B and C: an edition record. */
@@ -96,6 +101,7 @@ export function bookFromEdition(
   return {
     book,
     coverId: firstUsableCoverId(edition.covers),
-    work: workIdFromKey(edition.works?.[0]?.key),
+    work: workIdFromKey(edition.works?.[0]?.key) ?? options.fallbackWork ?? null,
+    genres: options.genres,
   };
 }

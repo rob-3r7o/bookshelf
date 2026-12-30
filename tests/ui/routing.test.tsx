@@ -34,6 +34,7 @@ describe('route table', () => {
     ['/similar/tag/x', 'route-similar-tag'],
     ['/similar/author/x', 'route-similar-author'],
     ['/similar/publisher/x', 'route-similar-publisher'],
+    ['/similar/genre/g%3Afantasy', 'route-similar-genre'],
     ['/nope/at/all', 'route-not-found'],
   ];
   it.each(cases)('renders %s', async (path, marker) => {

@@ -68,6 +68,7 @@ export const mergeTexts = {
   bookshelf_version_subtitle: 'Subtitle',
   bookshelf_version_status: 'Status',
   bookshelf_version_readings: 'Readings',
+  bookshelf_version_genres: 'Genres',
   bookshelf_version_favourite: 'Favourite',
   bookshelf_version_cover: 'Cover',
 } as const;

@@ -21,6 +21,7 @@ import { useEffect, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { visibleEditions } from '../../logic/cubit/ol-editions-store';
+import { defaultGenres } from '../../logic/open-library/default-genres';
 import { bookFromEdition } from '../../logic/open-library/map-book';
 import { toPrefillParams } from '../../logic/open-library/prefill-params';
 import type { OLEditionResult } from '../../model/ol-edition-result';
@@ -193,13 +194,15 @@ export function SearchOlEditionsScreen() {
   const choose = (edition: OLEditionResult) => {
     if (choosing.current) return;
     choosing.current = true;
-    void resolve()
-      .then((context) => {
+    void Promise.all([resolve(), defaultGenres(edition.subjects, edition.numberOfPages)])
+      .then(([context, genres]) => {
         if (!alive.current) return;
         const prefill = bookFromEdition(edition, newBookDefaults(stores, statusParam), {
           author: context.author,
           fallbackTitle: context.title,
           fallbackYear: context.year,
+          fallbackWork: work,
+          genres,
         });
         void navigate(bookNewPath(toPrefillParams(prefill)));
       })

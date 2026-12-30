@@ -4,6 +4,7 @@
 // more of them. With `base`, the version both came from, each side's additions, changes and removals
 // count, entry by entry: a side that is as in `base` takes the other side's list exactly.
 // The entries do not depend on which side is `mine`; the order of a list without one (tags) does.
+import { genreKey, type BookGenre } from '../../../model/book-genre';
 import type { DartDateTime } from '../../../model/dart-date-time';
 import type { ProgressEntry } from '../../../model/progress-entry';
 import type { Quote } from '../../../model/quote';
@@ -21,6 +22,8 @@ export interface Kind<T> {
   readonly about: (entry: T) => readonly string[];
   /** One entry that says what both say, when they can be the same thing; the same both ways. */
   readonly unite: (a: T, b: T) => T | null;
+  /** Entries of one identity differ in spelling only: no change that outlives a removal. */
+  readonly spelling?: true;
 }
 
 /** The earlier date; '' is not known. */
@@ -38,6 +41,15 @@ export const TAGS: Kind<string> = {
   identity: itself,
   about: (tag) => [tag],
   unite: (a, b) => (a === b ? a : null),
+};
+
+/** Two spellings of a typed genre are one genre; always the same one of them stays. */
+export const GENRES: Kind<BookGenre> = {
+  key: itself,
+  identity: genreKey,
+  about: (genre) => [genreKey(genre)],
+  unite: (a, b) => (genreKey(a) === genreKey(b) ? (a <= b ? a : b) : null),
+  spelling: true,
 };
 
 /** The same passage added on two devices is one quote; its page can be missing on one side. */
@@ -421,6 +433,8 @@ export function joinLists<T>(
   old.forEach((before, n) => {
     const [i, j] = [inMine.get(n), inTheirs.get(n)];
     const same = (entry: T) => kind.key(entry) === kind.key(before);
+    const unchanged = (entry: T) =>
+      same(entry) || (kind.spelling === true && kind.identity(entry) === kind.identity(before));
     const a = i === undefined ? null : { entry: mine[i]!, at: i };
     const b = j === undefined ? null : { entry: theirs[j]!, at: i ?? mine.length + j };
     if (a && b) {
@@ -437,8 +451,8 @@ export function joinLists<T>(
       }
     }
     // Removed on one side: gone, unless the other side has changed it meanwhile.
-    else if (a && !same(a.entry)) own.push(a);
-    else if (b && !same(b.entry)) others.push(b);
+    else if (a && !unchanged(a.entry)) own.push(a);
+    else if (b && !unchanged(b.entry)) others.push(b);
   });
   const known = (pairs: Map<number, number>) => new Set(pairs.values());
   const [oldMine, oldTheirs] = [known(inMine), known(inTheirs)];

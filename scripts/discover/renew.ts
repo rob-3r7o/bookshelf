@@ -5,6 +5,7 @@ import { parseCharts, type Charts } from '../../src/model/discover/charts.ts';
 import {
   CHART_COUNTRIES,
   GENRE_CHART_COUNTRIES,
+  WORLD,
   type ChartCountry,
 } from '../../src/model/discover/countries.ts';
 import { finderOf } from '../../src/model/discover/finder.ts';
@@ -29,6 +30,7 @@ import {
 import type { Polite } from './http.ts';
 import { CATALOGUE, chartsOf, HISTORY, readText, TRENDING, writeFile } from './site.ts';
 import { fetchTrending } from './trending.ts';
+import { buildWorld, type CountryFile } from './world.ts';
 
 /** With fewer countries than this nothing is published: yesterday's data is better. */
 export const LEAST_COUNTRIES = 30;
@@ -106,6 +108,8 @@ export interface Report {
   kept: { country: ChartCountry; updated: string | null; reason: string }[];
   /** The files of the renewed countries. */
   charts: Charts[];
+  /** All of them as one. */
+  world: Charts;
   trending: Trending | null;
   /** Good to know. */
   notes: string[];
@@ -160,6 +164,21 @@ export async function renew(folder: string, today: string, sources: Sources): Pr
   }
   writeFile(folder, HISTORY, JSON.stringify(history));
 
+  // A country that could not be renewed counts with its last chart, or a bad day would move the others.
+  const world = buildWorld(
+    today,
+    CHART_COUNTRIES.flatMap((country): CountryFile[] => {
+      const last =
+        files.get(country)?.charts ?? parseCharts(readText(folder, chartsOf(country)) ?? '');
+      return last === null || daysFrom(last.updated, today) >= TOO_OLD
+        ? []
+        : [{ charts: { ...last, country }, days: history.charts[country] ?? {} }];
+    }),
+  );
+  const worldText = JSON.stringify(world);
+  if (parseCharts(worldText) === null) problems.push('The app would refuse the chart of the world');
+  else writeFile(folder, chartsOf(WORLD), worldText);
+
   const kept = [...failed].map(([country, reason]) => {
     const text = readText(folder, chartsOf(country));
     return {
@@ -179,9 +198,10 @@ export async function renew(folder: string, today: string, sources: Sources): Pr
   lookAtBooks(charts, [...feeds.values()], notes, problems);
   return {
     today,
-    renewed: charts.map(({ country }) => country),
+    renewed: CHART_COUNTRIES.filter((country) => files.has(country)),
     kept,
     charts,
+    world,
     trending,
     notes,
     problems,
@@ -250,7 +270,9 @@ function lookAtBooks(
       `Genres of Apple's that apple-genres.ts does not have: ${list}`,
     );
 
-  const withGenres = charts.filter(({ country }) => GENRE_CHART_COUNTRIES.includes(country));
+  const withGenres = charts.filter(({ country }) =>
+    GENRE_CHART_COUNTRIES.some((each) => each === country),
+  );
   const missing = GENRES.filter((genre) => withGenres.every(({ charts }) => !charts[genre]));
   if (withGenres.length > 0 && missing.length > 0)
     problems.push(`No country has a chart for ${missing.join(', ')}`);

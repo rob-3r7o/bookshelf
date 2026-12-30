@@ -9,11 +9,14 @@ import {
   changeBookType,
   changeFilterOutTags,
   changeFilterTagsAsAnd,
+  changeGenres,
+  changeGroupByGenre,
   changeIgnoreArticles,
   changeOnlyFavourite,
   changeSortType,
   changeTags,
   changeYears,
+  clearFilters,
   defaultSortState,
   sortStateFromJsonStrict,
   sortStateToJson,
@@ -41,6 +44,9 @@ export interface SortBlocState {
   changeTags(tags: string | null): void;
   changeFilterTagsAsAnd(value: boolean): void;
   changeFilterOutTags(value: boolean): void;
+  changeGenres(genres: SortState['genres']): void;
+  changeGroupByGenre(value: boolean): void;
+  clearFilters(): void;
 }
 
 export function createSortBloc(listKind: ListKind, opts?: PrefOptions): StoreApi<SortBlocState> {
@@ -70,14 +76,18 @@ export function createSortBloc(listKind: ListKind, opts?: PrefOptions): StoreApi
       changeTags: (t) => apply((s) => changeTags(s, t)),
       changeFilterTagsAsAnd: (v) => apply((s) => changeFilterTagsAsAnd(s, v)),
       changeFilterOutTags: (v) => apply((s) => changeFilterOutTags(s, v)),
+      changeGenres: (v) => apply((s) => changeGenres(s, v)),
+      changeGroupByGenre: (v) => apply((s) => changeGroupByGenre(s, v)),
+      clearFilters: () => apply(clearFilters),
     };
   });
-  // The order only: a restored filter would hide books of the restored library.
-  const orderOf = ({ sortType, isAsc, ignoreArticles }: SortState): SortState => ({
+  // The order and the sections only: a restored filter would hide books of the restored library.
+  const orderOf = ({ sortType, isAsc, ignoreArticles, groupByGenre }: SortState): SortState => ({
     ...defaultSortState(listKind),
     sortType,
     isAsc,
     ignoreArticles,
+    groupByGenre,
   });
   persist.backUp(
     () => orderOf(store.getState().state),

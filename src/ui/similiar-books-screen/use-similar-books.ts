@@ -3,10 +3,12 @@
 // shows up here. The matching rules live in the repository (database_controler.dart:223-267):
 // tags compare exactly (case and accents matter), authors and publishers after
 // `normalizeForSearch`, ordered by `publication_year ASC`, with no home sort or filter. A series
-// (Bookshelf only) is in reading order.
+// (Bookshelf only) is in reading order; a genre (likewise) is found in any spelling that is the same
+// genre.
 import { useEffect, useState } from 'react';
 import { booksOfSeries } from '../../logic/series';
 import type { Book } from '../../model/book';
+import { genreKey, storedGenre } from '../../model/book-genre';
 import { Repository } from '../../resources/repository';
 import { useAppLibrary } from '../app-shell/app-stores';
 import type { SimilarKind } from '../app-shell/routes';
@@ -29,6 +31,17 @@ export function uniqueById(books: readonly Book[]): Book[] {
   });
 }
 
+/** `value` is a genre as it is stored; the oldest books come first, as in the other lists. */
+export function booksOfGenre(books: readonly Book[], value: string): Book[] {
+  const genre = storedGenre(value);
+  if (genre === null) return [];
+  const key = genreKey(genre);
+  const year = (book: Book) => book.publicationYear ?? -Infinity;
+  return books
+    .filter((book) => book.genres.some((each) => genreKey(each) === key))
+    .sort((a, b) => (year(a) === year(b) ? 0 : year(a) - year(b)));
+}
+
 export function useSimilarBooks(kind: SimilarKind, value: string): SimilarState {
   const lib = useAppLibrary();
   const [state, setState] = useState<SimilarState>({ status: 'loading', books: [] });
@@ -44,7 +57,9 @@ export function useSimilarBooks(kind: SimilarKind, value: string): SimilarState 
           ? repo.getBooksWithSameAuthor(value)
           : kind === 'publisher'
             ? repo.getBooksWithSamePublisher(value)
-            : repo.getAllNotDeletedBooks().then((books) => booksOfSeries(books, value));
+            : repo
+                .getAllNotDeletedBooks()
+                .then((books) => (kind === 'series' ? booksOfSeries : booksOfGenre)(books, value));
     const load = async () => {
       const token = ++latest;
       try {

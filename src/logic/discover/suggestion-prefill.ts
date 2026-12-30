@@ -3,7 +3,9 @@
 // that the app's first script does not carry it. No Dart counterpart.
 import { BookFormat } from '../../core/constants/enums/book-format';
 import type { BookStatus } from '../../core/constants/enums/book-status';
+import { listedGenre } from '../../model/book-genre';
 import { isCoverPath } from '../../model/discover/charts';
+import { isChartCountry, type ChartCountry } from '../../model/discover/countries';
 import { normalizeSeries, seriesNumberOrNull, type Book } from '../../model/book';
 import { newBookDraftSource } from '../actions/book-actions';
 import { clipText, FORM_LIMITS, isValidText } from '../open-library/form-limits';
@@ -19,6 +21,8 @@ export interface SuggestionParams {
   cover: string | null;
   /** Apple's number of the book, to ask for its description. */
   apple: string | null;
+  /** The country of Apple's shop, when it is not the one chosen for Discover. */
+  store: ChartCountry | null;
 }
 
 const APPLE_ID = /^\d{1,20}$/;
@@ -48,11 +52,12 @@ export function suggestionPrefill(
   status: BookStatus,
   defaults: NewBookDefaults,
 ): URLSearchParams {
-  const { cover, series, work, chart } = book;
+  const { cover, series, work, chart, genres } = book;
   const params = toPrefillParams({
     book: libraryBook(book, status, defaults),
     coverId: cover?.from === 'openlibrary' ? cover.id : null,
     work,
+    genres,
   });
   // Tells the form to take the description from where the book's page took it.
   params.set('from', 'discover');
@@ -63,7 +68,10 @@ export function suggestionPrefill(
     if (number !== null) params.set('number', String(number));
   }
   if (cover?.from === 'apple' && isCoverPath(cover.path)) params.set('image', cover.path);
-  if (chart !== null && APPLE_ID.test(chart.id)) params.set('apple', chart.id);
+  if (chart !== null && APPLE_ID.test(chart.id)) {
+    params.set('apple', chart.id);
+    if (chart.store !== undefined) params.set('store', chart.store);
+  }
   return params;
 }
 
@@ -80,6 +88,7 @@ export function readSuggestionParams(input: URLSearchParams | string): Suggestio
   const numberRaw = params.get('number');
   const cover = params.get('image');
   const apple = params.get('apple');
+  const store = params.get('store');
   return {
     series,
     seriesNumber:
@@ -88,6 +97,7 @@ export function readSuggestionParams(input: URLSearchParams | string): Suggestio
         : null,
     cover: isCoverPath(cover) ? cover : null,
     apple: apple !== null && APPLE_ID.test(apple) ? apple : null,
+    store: isChartCountry(store) ? store : null,
   };
 }
 
@@ -100,5 +110,6 @@ export function suggestedBook(
   // Through the address and back: limits and cleaning are the same as for the filled form.
   const params = suggestionPrefill(book, status, defaults);
   const { series, seriesNumber } = readSuggestionParams(params)!;
-  return fromPrefillParams(params, defaults).book.copyWith({ series, seriesNumber });
+  const { book: prefilled, genres } = fromPrefillParams(params, defaults);
+  return prefilled.copyWith({ series, seriesNumber, genres: genres.map(listedGenre) });
 }

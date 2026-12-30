@@ -3,6 +3,12 @@
 // auto-sync.ts. No Dart counterpart.
 import { readRecord } from '../persist';
 
+/**
+ * Not released yet: only in builds made to try it. Without it nobody can agree to it, and nothing runs
+ * by itself. The texts of the privacy page and of the start change with it.
+ */
+export const AUTO_SYNC_READY = import.meta.env.VITE_AUTO_SYNC === '1';
+
 export interface AutoSync {
   /** The start of syncing that the reader agreed to; another one inherits nothing. */
   readonly link: string;
@@ -11,6 +17,8 @@ export interface AutoSync {
   readonly off?: boolean | undefined;
   /** What the last exchange asked: nothing runs by itself until the reader has seen to it. */
   readonly attention?: string | undefined;
+  /** With 'newer': the schema of the app that was too old. A later one tries again. */
+  readonly schema?: number | undefined;
   /** No attempt before this time (ms). */
   readonly next?: number | undefined;
   /** Attempts in a row that did not get through. */
@@ -33,6 +41,7 @@ const listeners = new Set<() => void>();
  * written, above all that it is switched off, always counts.
  */
 export function readAutoSync(): AutoSync | null {
+  if (!AUTO_SYNC_READY) return null;
   const kept = readRecord(AUTO_SYNC_KEY);
   return kept?.link && kept.account ? (kept as unknown as AutoSync) : null;
 }
@@ -42,6 +51,7 @@ export function readAutoSync(): AutoSync | null {
  * blanks behind it: how an attempt ended finds room where its beginning did, also in a full storage.
  */
 export function keepAutoSync(auto: AutoSync | null): boolean {
+  if (auto && !AUTO_SYNC_READY) return false;
   try {
     if (auto) localStorage.setItem(AUTO_SYNC_KEY, JSON.stringify(auto).padEnd(400));
     else localStorage.removeItem(AUTO_SYNC_KEY);
