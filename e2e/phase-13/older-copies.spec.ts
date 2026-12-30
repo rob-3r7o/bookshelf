@@ -128,7 +128,7 @@ test('without a connection it says so, and goes on when there is one', async ({
   site.wire = () => 'lost';
   await copies(page).click();
   await expect(dialog(page).getByRole('note')).toContainText('cannot be reached right now');
-  await expect(copies(page)).toBeFocused();
+  await expect(dialog(page).getByRole('note')).toBeFocused();
   site.wire = () => 'ok';
   await copies(page).click();
   await dialog(page).getByRole('checkbox', { name: 'Select all' }).check();
@@ -171,6 +171,42 @@ test('nothing could be added: that is in view and has the focus, also below a lo
   await expect(note).toBeInViewport({ ratio: 0.9 });
   await expect(add).toBeVisible();
   expect((await books(page)).map(({ title }) => title)).toEqual(['Book 1']);
+});
+
+test('a copy far down the list cannot be opened: that is in view and has the focus', async ({
+  site,
+  context,
+}) => {
+  const page = await device(site, context, [spec(1, 'Alpha')]);
+  await start(page);
+  // More than these are not kept on one day: a small screen and large text make the list long.
+  for (let n = 0; n < 2; n++) {
+    await page.evaluate(
+      (notes) =>
+        window.__bookshelf!.db.batch([{ sql: 'UPDATE booksTable SET notes = ?', bind: [notes] }]),
+      `note ${n}`,
+    );
+    await sync(page);
+  }
+  await page.setViewportSize({ width: 360, height: 500 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  await opener(page).click();
+  await expect(copies(page)).toHaveCount(2);
+  site.wire = () => 'lost';
+  await copies(page).last().focus();
+  await expect(dialog(page).getByText(/^While you sync/)).not.toBeInViewport();
+  await page.keyboard.press('Enter');
+  const note = dialog(page).getByRole('note');
+  await expect(note).toContainText('cannot be reached right now');
+  await expect(note).toBeFocused();
+  // Such large text fills the screen: where it begins.
+  await expect(note.locator('svg').first()).toBeInViewport({ ratio: 0.9 });
+  // Again: the copies are still there.
+  site.wire = () => 'ok';
+  await tabTo(page, copies(page).last());
+  await page.keyboard.press('Enter');
+  await expect(dialog(page)).toContainText('Books in it that are not here: 0');
+  await expect(note).toHaveCount(0);
 });
 
 for (const [name, viewport, scheme, font, language] of [

@@ -212,8 +212,9 @@ it.each([
   await show();
   await openFirst();
   expect(screen.getByRole('note').textContent).toMatch(text);
-  await waitFor(() => expect(said()).toMatch(text));
-  expect(document.activeElement).toBe(copies()[0]);
+  // It stands above the list, which can be long: the focus brings it into view, and reads it.
+  expect(document.activeElement).toBe(screen.getByRole('note'));
+  expect(copies()).toHaveLength(2);
   played.open.mockResolvedValue({ kind: 'ok', missing: [missing(1)] });
   await openFirst();
   expect(screen.queryByRole('note')).toBeNull();
@@ -226,7 +227,21 @@ it('a copy that is gone meanwhile: the list is read again, and says so', async (
   await openFirst();
   await waitFor(() => expect(copies()).toHaveLength(1));
   expect(screen.getByRole('note').textContent).toMatch(/not online any more/);
-  expect(document.activeElement).not.toBe(document.body);
+  expect(document.activeElement).toBe(screen.getByRole('note'));
+  // Nor can the list be read again: another message, and a new element, so that it is read out.
+  let end!: (answer: { kind: 'unavailable' }) => void;
+  played.list.mockReturnValue(new Promise((resolve) => (end = resolve)));
+  await openFirst();
+  const first = await screen.findByText(/not online any more/);
+  await act(async () => {
+    end({ kind: 'unavailable' });
+    await Promise.resolve();
+  });
+  const second = screen.getByRole('note');
+  expect(second.textContent).toMatch(/cannot be reached right now/);
+  expect(second.contains(first)).toBe(false);
+  expect(document.activeElement).toBe(second);
+  expect(copies()).toHaveLength(1);
 });
 
 it('the list was not read: again, or signing in again', async () => {

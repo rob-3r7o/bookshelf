@@ -123,15 +123,12 @@ export function SyncSection({
     }
   }
   const asks = outcome !== null && QUESTIONS.includes(outcome.kind) ? outcome : null;
-  /** Both sides were brought together, and nothing about it waits for the reader (older-copies.ts). */
+  /** Which books count is still to be decided: here, or in the one of `synced.mode`. */
+  const asksForBooks =
+    (asks && asks.kind !== 'ask-goals') || (outcome?.kind === 'damaged' && outcome.question);
+  /** Both sides were brought together. Whatever else keeps them from syncing, the dialog says itself. */
   const hasCopies =
-    synced?.mode === 'ok' &&
-    !others &&
-    accountId !== null &&
-    sync.lastAt !== null &&
-    !asks &&
-    outcome?.kind !== 'damaged' &&
-    !sync.attention;
+    synced?.mode === 'ok' && !others && accountId !== null && sync.lastAt !== null && !asksForBooks;
 
   return (
     <Box

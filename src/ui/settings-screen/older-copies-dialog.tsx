@@ -165,11 +165,15 @@ export function OlderCopiesDialog({
   useEffect(() => {
     if (list) top.current?.focus();
   }, [view, list]);
-  // Nothing was added: that stands above a list that can be long, and "Add" is below it.
-  const isRefused = problem !== null && view.at === 'copy';
+  // It stands above a list that can be long, and what was pressed is in it or below. After the effect
+  // above: a list that was read again because of the problem does not take the focus from it.
+  const isRefused = problem !== null && list !== null;
   useEffect(() => {
-    if (isRefused) problemBox.current?.focus();
-  }, [isRefused]);
+    if (!isRefused) return;
+    problemBox.current?.focus({ preventScroll: true });
+    // Its beginning, also where all of it does not fit.
+    problemBox.current?.scrollIntoView?.({ block: 'start' });
+  }, [isRefused, problem, list]);
   // What came of it would be said nowhere, and which books were added not known any more.
   useNavigationGuard(() => busy === 'add');
 
@@ -226,6 +230,7 @@ export function OlderCopiesDialog({
         {problem && (
           // Not an alert of its own: the announcer reads it.
           <Alert
+            key={problem} // Another one is read out too.
             ref={problemBox}
             role="note"
             tabIndex={-1}

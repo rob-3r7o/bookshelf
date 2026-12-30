@@ -700,7 +700,9 @@ describe('books from earlier copies', () => {
   it.each<[string, Outcome]>([
     ['a restore', { kind: 'after-restore', question: QUESTION }],
     ['joining', JOINING],
-    ['damaged', { kind: 'damaged', question: null }],
+    ['replaced elsewhere', { kind: 'ask-generation', question: QUESTION, unsent: true }],
+    ['many that would leave', { kind: 'ask-leaving', books: [] }],
+    ['the copy online is damaged', { kind: 'damaged', question: QUESTION }],
   ])('are not offered while something is to be settled: %s', async (_, outcome) => {
     await synced();
     await show();
@@ -711,6 +713,30 @@ describe('books from earlier copies', () => {
     await press('Sync now');
     await waitFor(() => expect(offered()).toBeNull());
   });
+
+  it.each<Outcome['kind']>(['newer', 'signed-out', 'too-big', 'damaged', 'ask-goals'])(
+    'stay when something else keeps the library from syncing: %s',
+    async (kind) => {
+      await synced();
+      await show();
+      await press('Sync now');
+      await screen.findByTestId('sync-result');
+      const { link } = (await readSyncState(lib.db))!;
+      act(() => void keepAutoSync({ link, account: 'a1', attention: kind }));
+      const outcome = { kind, question: null, questions: [] } as unknown as Outcome;
+      played.exchange.mockResolvedValue(outcome);
+      await press('Sync now');
+      await waitFor(() => expect(stores.jobs.getState().job).toBeNull());
+      await waitFor(() => expect(button('Sync now').getAttribute('aria-disabled')).toBeNull());
+      expect(screen.getByTestId('syncing').textContent).not.toContain('Done.');
+      expect(offered()).not.toBeNull();
+      // Also when the page is opened anew, and only the note about it is left.
+      cleanup();
+      await show();
+      expect(readAutoSync()).toMatchObject({ attention: kind });
+      await waitFor(() => expect(offered()).not.toBeNull());
+    },
+  );
 
   it.each<SyncMode>(['joining', 'after-restore', 'ask-generation', 'replacing'])(
     'are not offered in the state %s',

@@ -51,7 +51,10 @@ export type OlderProblem =
   | 'damaged'
   | 'newer'
   | 'too-big'
-  /** What is kept here of the copy online cannot be read, and with it how much has to be sent. */
+  /**
+   * What is kept here of the last sync cannot be read: how much has to be sent is not known, and the
+   * next exchange begins with joining anew (`readState` says what that can do).
+   */
   | 'unknown-size'
   /** Something in the library here cannot be sent, whatever is added. */
   | 'unsendable'
@@ -126,7 +129,10 @@ export class OlderCopies {
       const problem = await sizeProblem(here, added, state);
       if (problem) return { kind: problem };
       const end = await withLibraryLock(async () => {
-        if (!(await this.readState())) return OUTDATED;
+        const now = await this.readState();
+        if (!now) return OUTDATED;
+        // Another copy or save is kept by now, which has to be read too.
+        if (now.rev !== state.rev) return null;
         // None of the books has come here meanwhile, and nothing else that would need the room.
         if ((await contentRevision(this.lib.db)) !== here.revision) return null;
         let ids: (number | undefined)[];
@@ -240,14 +246,16 @@ const titleAndAuthor = ({ title, author }: Book) =>
 async function sizeProblem(
   here: ReadLibrary,
   added: readonly Book[],
-  { base }: SyncState,
+  { base, pending }: SyncState,
 ): Promise<'too-big' | 'unknown-size' | 'unsendable' | null> {
   const books = [...here.books, ...added];
   const gone = new Map<string, number>();
-  const online = base && (await readCopy(base).catch(nullIfUnreadable));
+  // A save whose answer is not known can be what is online by now.
+  const kept = [base, pending?.bytes].filter((bytes) => bytes != null);
+  const read = await Promise.all(kept.map((bytes) => readCopy(bytes).catch(nullIfUnreadable)));
   // What was deleted here since becomes a marker too.
-  for (const { uuid } of online?.books ?? []) gone.set(uuid!, Date.now());
-  for (const [uuid, at] of online?.gone ?? []) gone.set(uuid, at);
+  for (const copy of read) for (const { uuid } of copy?.books ?? []) gone.set(uuid!, Date.now());
+  for (const copy of read) for (const [uuid, at] of copy?.gone ?? []) gone.set(uuid, at);
   for (const { uuid } of books) gone.delete(uuid!.toLowerCase());
   const content = { books, goals: here.goals, gone };
   try {
@@ -256,7 +264,7 @@ async function sizeProblem(
     if (!(error instanceof CopyError)) throw error;
     return error.kind === 'too-big' ? 'too-big' : 'unsendable';
   }
-  return base && !online ? 'unknown-size' : null;
+  return read.includes(null) ? 'unknown-size' : null;
 }
 function nullIfUnreadable(error: unknown): null {
   if (error instanceof CopyError) return null;

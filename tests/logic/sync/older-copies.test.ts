@@ -360,6 +360,68 @@ test('what is kept of the copy online is damaged: nothing is written, and it say
   expect(await allTitles(a)).toEqual(['B1']);
 });
 
+/** Broken in the middle, which its length and its end do not tell. */
+const broken = (bytes: Uint8Array) => {
+  const copy = new Uint8Array(bytes);
+  copy.fill(255, 10, copy.length - 8);
+  return copy;
+};
+/** The save that is under way gets broken where it is kept. */
+async function breakPending({ lib }: Device) {
+  const state = (await readSyncState(lib.db))!;
+  const pending = { ...state.pending!, bytes: broken(state.pending!.bytes) };
+  await lib.db.batch([writeSyncStateStatement({ ...state, pending })]);
+}
+
+test('a save that was not answered is damaged here: no book comes back that another device deletes', async () => {
+  const [a, b] = [await device(), await device()];
+  await a.add(1);
+  await a.add(2, { isbn: isbn(2) });
+  await a.sync();
+  await b.sync();
+  // Deleted on both; neither has told the server.
+  await b.delete(2);
+  await a.delete(2);
+  site.wire = (_path, method) => (method === 'PUT' ? 'lost' : 'ok');
+  expect(await a.sync()).toMatchObject({ kind: 'unavailable' });
+  await breakPending(a);
+  site.wire = () => 'ok';
+  const { older, books } = await lost(a);
+  expect(titles(books)).toEqual(['B2']);
+  expect(await older.add(books)).toEqual({ kind: 'unknown-size' });
+  expect(await allTitles(a)).toEqual(['B1']);
+
+  // As the text says: syncing first. It begins with joining, which gives books their old uuids.
+  const asked = await a.sync();
+  if (asked.kind !== 'joining') throw new Error(asked.kind);
+  expect(await older.add(books)).toEqual({ kind: 'outdated' });
+  const prepared = await prepareJoin(a.lib, asked);
+  await confirmJoin(a.lib, prepared, {
+    answers: prepared.merge.matches.suggested,
+    goals: 'mine',
+  });
+  for (const one of [a, b, a]) await one.sync();
+  for (const one of [a, b]) expect(await allTitles(one)).toEqual(['B1']);
+  const again = await lost(a);
+  expect(await again.older.add(again.books)).toMatchObject({ books: [{ title: 'B2' }] });
+  for (const one of [a, b, a, b]) await one.sync();
+  for (const one of [a, b]) expect(await allTitles(one)).toEqual(['B1', 'B2']);
+});
+
+test('a save that is whole does not keep books from coming back; one that breaks meanwhile does', async () => {
+  const a = await device();
+  await withLost(a, 3);
+  const { older, books } = await lost(a);
+  await a.add(4);
+  site.wire = (_path, method) => (method === 'PUT' ? 'lost' : 'ok');
+  await a.sync();
+  expect(await older.add([books[0]!])).toMatchObject({ books: [{ title: 'B2' }] });
+  // After it was looked at, right before the transaction.
+  justBefore(() => breakPending(a));
+  expect(await older.add([books[1]!])).toEqual({ kind: 'unknown-size' });
+  expect(await allTitles(a)).toEqual(['B1', 'B2', 'B4']);
+});
+
 test('something here that cannot be sent at all: nothing is written', async () => {
   const a = await device();
   await withLost(a);
