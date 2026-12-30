@@ -1,6 +1,7 @@
 // "Back" as in an app: from a section to Books, from Books out of the app.
 import { expect, test, type Page } from '../fixtures';
 import { restoreLibrary } from '../helpers/library';
+import { startSelecting } from '../helpers/select';
 
 const LIBRARY = Array.from({ length: 40 }, (_, i) => ({
   id: i + 1,
@@ -121,4 +122,50 @@ test('opened with Discover, that is the bottom; elsewhere, Books take its place'
   await go(page, 'Books');
   await at(page, '/');
   await expect(cards(page).first()).toBeVisible();
+});
+
+test('opened at Settings, Books come to lie under the next section', async ({ page }) => {
+  await restoreLibrary(page, LIBRARY);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/settings');
+  await go(page, 'Statistics');
+  await at(page, '/statistics');
+  await expect.poll(() => entry(page)).toBe(1);
+  await page.goBack();
+  await at(page, '/');
+  await expect(cards(page).first()).toBeVisible();
+});
+
+test('a browser that lost the pages before still goes there, and nothing comes after', async ({
+  page,
+}) => {
+  await restoreLibrary(page, LIBRARY);
+  await page.goto('/');
+  await go(page, 'Discover');
+  await at(page, '/discover');
+  // As after a restored session: the entry says there are others, and there are none.
+  await page.evaluate(() => {
+    history.go = () => undefined;
+  });
+  await go(page, 'Books');
+  await at(page, '/');
+  await expect(cards(page).first()).toBeVisible();
+  await page.getByRole('link', { name: 'Search in your books' }).click();
+  await at(page, '/search');
+  await page.waitForTimeout(1200);
+  await at(page, '/search');
+});
+
+test('from choosing books to a section, and Back: Books, with nothing chosen', async ({ page }) => {
+  await restoreLibrary(page, LIBRARY);
+  await page.goto('/');
+  await startSelecting(page);
+  await cards(page).first().click();
+  await go(page, 'Statistics');
+  await at(page, '/statistics');
+  await expect.poll(() => entry(page)).toBe(1);
+  await page.goBack();
+  await at(page, '/');
+  await expect(cards(page).first()).toBeVisible();
+  await expect(page.getByTestId('selection-count')).toHaveCount(0);
 });

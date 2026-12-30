@@ -182,7 +182,8 @@ for (const vp of VIEWPORTS) {
       await back(page).click();
       await expect(root(page)).toBeVisible();
       await back(page).click();
-      await expect(page).toHaveURL(/\/statistics$/);
+      // From the menu of Statistics back to it; as a section of its own, to Books.
+      await expect.poll(() => path(page)).toBe(vp.width < 600 ? '/statistics' : '/');
     });
 
     test('the default format applies to manual, search and scanned books', async ({ page }) => {

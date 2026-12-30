@@ -4,13 +4,7 @@
 // before. Back goes to the bottom, and from there out of the app. No Dart counterpart: there the
 // sections are no routes at all.
 import { useCallback, useContext, useLayoutEffect, type MouseEvent } from 'react';
-import {
-  UNSAFE_DataRouterContext,
-  useLocation,
-  useNavigate,
-  type DataRouter,
-  type To,
-} from 'react-router';
+import { UNSAFE_DataRouterContext, useLocation, useNavigate, type DataRouter } from 'react-router';
 import { paths } from './routes';
 
 const BOTTOM_KEY = 'bookshelf:bottom';
@@ -43,44 +37,68 @@ export function useBottomOfHistory(): void {
   }, [pathname]);
 }
 
-export type SectionStep =
-  | { kind: 'push' | 'replace' }
-  /** Back by so many; then, unless that is the page itself, it takes that one's place. */
-  | { kind: 'back'; by: number; thenReplace: boolean };
+/** So many entries back, or on to a page. */
+export type Move = { back: number } | { to: string; replace: boolean };
 
 /** How to get to the section at `path` from the entry `index` of a history that begins with `first`. */
-export function stepToSection(path: string, index: number, first: string | null): SectionStep {
-  const back = (by: number, thenReplace: boolean): SectionStep =>
-    by > 0 ? { kind: 'back', by, thenReplace } : { kind: 'replace' };
-  if (path === first) return back(index, false);
+export function movesToSection(path: string, index: number, first: string | null): Move[] {
+  const backTo = (entry: number): Move[] => (index > entry ? [{ back: index - entry }] : []);
+  if (path === first) return index > 0 ? backTo(0) : [{ to: path, replace: true }];
   // Whatever else the app was opened at (a book, the return from Google) gives way to Books.
-  if (path === paths.home && first !== paths.discover) return back(index, true);
-  return index === 0 ? { kind: 'push' } : back(index - 1, true);
+  if (first !== paths.home && first !== paths.discover) {
+    const books = [...backTo(0), { to: paths.home, replace: true }];
+    return path === paths.home ? books : [...books, { to: path, replace: false }];
+  }
+  return [...backTo(1), { to: path, replace: index > 0 }];
 }
 
-/** Goes back, and there on to `to`; not when a form with unsaved changes keeps the reader. */
-function backThenReplace(router: DataRouter, by: number, to: To) {
-  const from = router.state.location;
+/** A browser that has lost the entries before this one (a session it restored) does not move at all. */
+const NO_POP_MS = 1000;
+/** Set until the moves are made: a second press meanwhile would go back twice, out of the app. */
+let stopMoving: (() => void) | null = null;
+
+/** One after the other; the rest is dropped when a form with unsaved changes keeps the reader. */
+function make(router: DataRouter, moves: readonly Move[], path: string) {
+  const [move, ...rest] = moves;
+  if (!move) return;
+  if ('to' in move && rest.length === 0) {
+    // Nothing waits for it: where its code is still loading, another section can be pressed.
+    void router.navigate(move.to, { replace: move.replace });
+    return;
+  }
+  let from = router.state.location;
   let wasBlocked = false;
-  const stop = router.subscribe((state) => {
+  const popped = () => clearTimeout(timer);
+  const stop = () => {
+    stopMoving = null;
+    unsubscribe();
+    clearTimeout(timer);
+    window.removeEventListener('popstate', popped);
+  };
+  const unsubscribe = router.subscribe((state) => {
     if (state.location !== from) {
+      from = state.location;
       stop();
       // After the other listeners have seen the page in between.
-      queueMicrotask(() => void router.navigate(to, { replace: true }));
+      if (rest.length > 0) queueMicrotask(() => make(router, rest, path));
       return;
     }
     const isBlocked = [...state.blockers.values()].some((b) => b.state !== 'unblocked');
     if (wasBlocked && !isBlocked) stop();
     wasBlocked = isBlocked;
   });
-  void router.navigate(-by);
-}
-
-/** Set while the browser is on its way back: a second press then would go back twice, out of the app. */
-let backSince = -Infinity;
-function noteBack() {
-  backSince = performance.now();
-  window.addEventListener('popstate', () => (backSince = -Infinity), { once: true });
+  const timer = setTimeout(() => {
+    if (!('back' in move)) return;
+    stop();
+    void router.navigate(path, { replace: true });
+  }, NO_POP_MS);
+  window.addEventListener('popstate', popped);
+  stopMoving = stop;
+  if ('to' in move) {
+    void router.navigate(move.to, { replace: move.replace });
+    return;
+  }
+  void router.navigate(-move.back);
 }
 
 /** Goes to a section (one of the navigation's paths). */
@@ -89,13 +107,8 @@ export function useGoToSection(): (path: string) => void {
   const router = useContext(UNSAFE_DataRouterContext)?.router;
   return useCallback(
     (path: string) => {
-      if (performance.now() - backSince < 500) return;
-      const step = stepToSection(path, indexNow(), readBottom());
-      if (step.kind === 'back' && (router || !step.thenReplace)) noteBack();
-      if (step.kind !== 'back') void navigate(path, { replace: step.kind === 'replace' });
-      else if (!step.thenReplace) void navigate(-step.by);
-      else if (router) backThenReplace(router, step.by, path);
-      else void navigate(path);
+      if (!router) void navigate(path);
+      else if (!stopMoving) make(router, movesToSection(path, indexNow(), readBottom()), path);
     },
     [navigate, router],
   );

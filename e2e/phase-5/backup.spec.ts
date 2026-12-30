@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { strToU8, unzipSync, zipSync } from 'fflate';
 import { expect, test, type Page } from '../fixtures';
+import { backupFromHome } from '../helpers/backup-page';
 import { backupOf, restoreLibrary, type BookSpec } from '../helpers/library';
 
 const VIEWPORTS = [
@@ -65,12 +66,6 @@ async function openBackup(page: Page) {
   await page.waitForFunction(() => window.__bookshelf !== undefined);
 }
 
-/** Back from Home, in the app: a reload would forget the report. */
-async function returnToBackup(page: Page) {
-  await page.goBack();
-  await expect(page.getByTestId('route-settings-backup')).toBeVisible();
-}
-
 async function download(page: Page, button = 'Download') {
   const waiting = page.waitForEvent('download');
   await page.getByRole('button', { name: button, exact: true }).click();
@@ -88,12 +83,14 @@ async function pick(page: Page, name: string, bytes: Buffer) {
 const confirm = (page: Page) =>
   dialog(page).getByRole('button', { name: 'Restore backup' }).click();
 
-/** Restores a file and comes back to the screen from Home. */
-async function restoreFile(page: Page, name: string, bytes: Buffer) {
+/** Restores a file and comes back to the screen from Home; with `asks`, through the notice there. */
+async function restoreFile(page: Page, name: string, bytes: Buffer, asks = false) {
   await pick(page, name, bytes);
   await confirm(page);
   await expect.poll(() => path(page)).toBe('/');
-  await returnToBackup(page);
+  if (!asks) return backupFromHome(page);
+  await page.getByTestId('restore-notice').getByRole('button', { name: 'Show details' }).click();
+  await expect(page.getByTestId('route-settings-backup')).toBeVisible();
 }
 
 /** When the reminder believes the last backup was made. */
@@ -150,7 +147,7 @@ for (const vp of VIEWPORTS) {
       expect(await snapshot(page)).toEqual(original);
 
       // The report stays; the safety copy holds what was there before.
-      await returnToBackup(page);
+      await backupFromHome(page);
       await expect(page.getByTestId('restore-report')).toContainText('Books: 4');
       await expect(page.getByTestId('restore-report')).toContainText(
         'Reading goals: restored from the backup.',
@@ -177,7 +174,7 @@ for (const vp of VIEWPORTS) {
         await confirm(page);
         await expect.poll(() => path(page)).toBe('/');
         expect(await snapshot(page)).toEqual(expected);
-        await returnToBackup(page);
+        await backupFromHome(page);
       }
     });
 
@@ -324,6 +321,7 @@ test('problem files are reported and leave the library as it was', async ({ page
     page,
     'missing.backup',
     zipOf([entry(1, { has_cover: 1 }), entry(2, { uuid: 'no' })]),
+    true,
   );
   await expect(page.getByTestId('restore-report')).toContainText(
     'Covers missing from the file: Entry 1',
@@ -374,7 +372,7 @@ test('a failing safety copy stops the restore until the user goes on without one
   await dialog(page).getByRole('button', { name: 'Restore without a copy' }).click();
   await expect.poll(() => path(page)).toBe('/');
   expect((await snapshot(page)).books.map((b) => b.title)).toEqual(['Entry 7']);
-  await returnToBackup(page);
+  await backupFromHome(page);
   await expect(page.getByTestId('safety-copy')).toHaveText(earlierCopy!);
 });
 
