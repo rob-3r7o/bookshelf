@@ -11,6 +11,8 @@ import {
   startMissingGenres,
   type GenreProposal,
   type MissingGenresDeps,
+  LAST_REQUEST_KEY,
+  turnAmongTabs,
 } from '../../src/logic/missing-genres';
 import { createMissingGenres } from '../../src/logic/missing-genres-store';
 import { Book } from '../../src/model/book';
@@ -257,10 +259,62 @@ describe('a run', () => {
     expect(mock.asked).toEqual(['/books/OL2M.json', '/works/OL2W.json', '/works/OL2W.json']);
   });
 
+  it.each([500, new Error('no connection')])(
+    'takes what the edition says when the work cannot be had: %s',
+    async (answer) => {
+      const { lib } = await setup([book('Edition', { olid: 'OL2M' })]);
+      const edition = { ...inWork('OL2W'), subjects: ['Fantasy fiction', 'Dragons'] };
+      const { service } = openLibrary({ '/books/OL2M.json': edition, '/works/OL2W.json': answer });
+      const { result, proposals } = await find(lib, service);
+      expect(result).toMatchObject({ found: 1, failed: 0 });
+      expect(proposals[0]!.genres).toEqual(['g:fantasy']);
+    },
+  );
+
   it('counts a server error as failed', async () => {
     const { lib } = await setup([book('Broken', { olid: 'OL1W' }), book('Fine', { olid: 'OL2W' })]);
     const { service } = openLibrary({ '/works/OL1W.json': 500, '/works/OL2W.json': FANTASY });
     expect((await find(lib, service)).result).toMatchObject({ failed: 1, found: 1 });
+  });
+});
+
+describe('the turns of several tabs', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('are a second apart together, and end with the run that waits', async () => {
+    const kept = new Map<string, string>();
+    vi.stubGlobal('localStorage', {
+      getItem: (key: string) => kept.get(key) ?? null,
+      setItem: (key: string, value: string) => void kept.set(key, value),
+    });
+    let queue: Promise<unknown> = Promise.resolve();
+    vi.stubGlobal('navigator', {
+      locks: {
+        request: (_name: string, _options: unknown, work: () => Promise<void>) =>
+          (queue = queue.then(work)),
+      },
+    });
+    vi.useFakeTimers();
+    const start = Date.now();
+    const { signal } = new AbortController();
+    const at: number[] = [];
+    const turn = () => turnAmongTabs(1_000, signal).then(() => at.push(Date.now() - start));
+    void Promise.all([turn(), turn(), turn()]);
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(at).toEqual([0, 1_000, 2_000]);
+
+    // The clock was a day ahead when the last one was noted.
+    kept.set(LAST_REQUEST_KEY, String(Date.now() + 86_400_000));
+    void turn();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(at).toHaveLength(4);
+
+    const run = new AbortController();
+    let isOver = false;
+    void turnAmongTabs(60_000, run.signal).then(() => (isOver = true));
+    run.abort();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(isOver).toBe(true);
   });
 });
 

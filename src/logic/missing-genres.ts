@@ -141,6 +141,8 @@ export interface MissingGenresDeps extends Pick<
   answers: GenreAnswers;
   onFound(proposal: GenreProposal): void;
   gapMs?: number;
+  /** Waits until another request may be made; without it only this run's requests are counted. */
+  turn?: (gapMs: number, signal: AbortSignal) => Promise<void>;
 }
 
 const pause = (ms: number, signal: AbortSignal) =>
@@ -155,13 +157,46 @@ const pause = (ms: number, signal: AbortSignal) =>
     if (signal.aborted) done();
   });
 
+/** Waits until `gapMs` after the last request; `last` is when that was, and is told of this one. */
+async function waitForTurn(
+  gapMs: number,
+  signal: AbortSignal,
+  last: { at: () => number; is: (at: number) => void },
+) {
+  // A clock that was put back must not make it wait for longer than that.
+  const wait = Math.min(last.at() + gapMs - Date.now(), gapMs);
+  if (wait > 0) await pause(wait, signal);
+  if (!signal.aborted) last.is(Date.now());
+}
+
+export const LAST_REQUEST_KEY = 'bookshelf:openlibrary-asked:v1';
+
+/** The turns of all the app's tabs together, as Open Library counts them. */
+export async function turnAmongTabs(gapMs: number, signal: AbortSignal): Promise<void> {
+  const inTurn = () =>
+    waitForTurn(gapMs, signal, {
+      at: () => Number(localStorage.getItem(LAST_REQUEST_KEY)) || 0,
+      is: (at) => localStorage.setItem(LAST_REQUEST_KEY, String(at)),
+    });
+  try {
+    await navigator.locks.request(LAST_REQUEST_KEY, { signal }, inTurn);
+  } catch (error) {
+    if (signal.aborted) return;
+    // Without the storage or the lock of the browser each request simply takes its time.
+    console.warn('Requests of other tabs are not known', error);
+    await pause(gapMs, signal);
+  }
+}
+
 /** One run over the books without a genre; what it finds goes to `onFound`. */
 export function startMissingGenres(
   deps: MissingGenresDeps,
   opts: LookupRunOptions = {},
 ): LookupRun {
   const { service, answers, gapMs = REQUEST_GAP_MS } = deps;
-  let nextAt = 0;
+  let lastAt = 0;
+  const own = { at: () => lastAt, is: (at: number) => (lastAt = at) };
+  const turn = deps.turn ?? ((gap, signal) => waitForTurn(gap, signal, own));
   const once = async (
     key: string,
     signal: AbortSignal,
@@ -169,10 +204,8 @@ export function startMissingGenres(
   ): Promise<Answer> => {
     const kept = answers.get(key);
     if (kept) return kept;
-    const wait = nextAt - Date.now();
-    if (wait > 0) await pause(Math.min(wait, gapMs), signal);
+    await turn(gapMs, signal);
     if (signal.aborted) return { ok: false, reason: 'aborted' };
-    nextAt = Date.now() + gapMs;
     const answer = await request();
     if (answer.ok || answer.reason === 'not-found') answers.set(key, answer);
     return answer;
@@ -218,7 +251,10 @@ export function startMissingGenres(
         const failed = [work, edition].find(
           (each) => each !== null && !each.ok && !isUnknown(each),
         );
-        if (failed && !failed.ok) return failedAttempt(failed.reason);
+        // Told to slow down or without a connection, it is asked for again later. Any other failure
+        // does not matter if what has come says enough.
+        const failure = failed && !failed.ok ? failedAttempt(failed.reason) : null;
+        if (failure === 'throttled' || (failure && !deps.connectivity.isOnline)) return failure;
 
         const pages = book.pages ?? (edition?.ok ? edition.value.pages : null);
         // Those of the work first, as in the form.
@@ -230,7 +266,7 @@ export function startMissingGenres(
           deps.onFound({ book, genres: genres.map(listedGenre) });
           return 'found';
         }
-        return 'notFound';
+        return failure ?? 'notFound';
       },
     },
     opts,
@@ -249,5 +285,6 @@ export async function browserMissingGenresDeps(
     connectivity: new ConnectivityService(),
     list: (ids) => listGenreless(lib, ids),
     service: serviceOf(undefined),
+    turn: turnAmongTabs,
   };
 }

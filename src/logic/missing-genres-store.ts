@@ -56,6 +56,7 @@ export function createMissingGenres(
     saved: null,
     start() {
       if (get().saving || isActive(run.getState())) return;
+      // `leftOut` stays: what the reader does not want is not suggested as wanted again.
       set({ proposals: [], saved: null });
       run.getState().start();
     },
