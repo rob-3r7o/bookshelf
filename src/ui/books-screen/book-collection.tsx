@@ -439,6 +439,8 @@ export function BookCollection({
                   transform: `translateY(${row.start - virtualizer.options.scrollMargin}px)`,
                   display: cells ? 'grid' : 'block',
                   gridTemplateColumns: cells ? `repeat(${columns}, minmax(0, 1fr))` : undefined,
+                  // As high as the row and no higher: a tall cover would stretch it over the next one.
+                  gridTemplateRows: cells ? 'minmax(0, 1fr)' : undefined,
                   gap: cells ? `${GRID_GAP}px` : undefined,
                   height: cells ? rowHeight - GRID_GAP : undefined,
                   pb: cells ? 0 : `${ROW_GAP}px`,

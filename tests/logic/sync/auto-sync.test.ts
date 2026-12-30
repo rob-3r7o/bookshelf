@@ -27,8 +27,13 @@ import {
   readSyncState,
   writeSyncStateStatement,
 } from '../../../src/logic/sync/sync-state';
-import { createSyncStore, type SyncStoreState } from '../../../src/logic/sync/sync-store';
+import {
+  createSyncStore,
+  SYNC_LOCK_NAME,
+  type SyncStoreState,
+} from '../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../helpers/library';
+import { webLocks } from '../../helpers/web-locks';
 import { Device, forget, newDevice } from './device';
 import { testSite, type TestSite } from './site';
 
@@ -734,6 +739,24 @@ describe('when', () => {
       await pass(30_000, [a]);
     }
     expect(site.now - first).toBe(10 * MINUTE);
+  });
+
+  it('while another page is at it, every five minutes, until it can', async () => {
+    const [a] = await pair();
+    const locks = webLocks();
+    vi.stubGlobal('navigator', { locks });
+    let free = () => undefined as void;
+    void locks.request(SYNC_LOCK_NAME, () => new Promise<void>((resolve) => (free = resolve)));
+    await a.type('typed');
+    await pass(12 * MINUTE, [a]);
+    expect(site.requests).toEqual([]);
+    // The other one has failed: nothing else happens here that would be a reason.
+    await a.use(() => free());
+    await pass(5 * MINUTE, [a]);
+    expect(saves()).toBe(1);
+    site.requests = [];
+    await pass(DAY, [a]);
+    expect(saves()).toBe(0);
   });
 
   it('when the app is opened, seen again or online again, five minutes apart in all', async () => {
