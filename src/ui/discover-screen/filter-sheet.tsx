@@ -1,11 +1,26 @@
 // The filters of Discover, in a sheet that stays open: each acts at once on the page behind it. They
 // live in the address, only the country of the charts is stored. No Dart counterpart.
-import { Box, Button, Chip, FormControlLabel, Stack, Switch, Typography } from '@mui/material';
-import { useId, type ReactNode } from 'react';
+import {
+  Box,
+  Button,
+  Chip,
+  FormControlLabel,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from '@mui/material';
+import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { td } from '../../core/i18n/discover';
 import { t } from '../../core/i18n/en';
 import type { DiscoverFilters } from '../../logic/discover/contract';
-import { activeFilters, LENGTHS, NO_FILTERS, YEARS } from '../../logic/discover/filter-params';
+import {
+  activeFilters,
+  exactNumber,
+  LENGTHS,
+  NO_FILTERS,
+  YEARS,
+} from '../../logic/discover/filter-params';
 import { GENRES, type Genre } from '../../model/discover/genres';
 import { ResponsiveSheet } from '../app-shell/responsive-sheet';
 import { useLayout } from '../app-shell/use-layout';
@@ -34,7 +49,15 @@ function Choice({ label, isOn, onClick }: { label: string; isOn: boolean; onClic
   );
 }
 
-function Choices({ label, children }: { label: string; children: ReactNode }) {
+function Choices({
+  label,
+  children,
+  exact,
+}: {
+  label: string;
+  children: ReactNode;
+  exact?: ReactNode;
+}) {
   const id = useId();
   return (
     <Box component="section" aria-labelledby={id}>
@@ -44,7 +67,73 @@ function Choices({ label, children }: { label: string; children: ReactNode }) {
       <Box role="group" aria-labelledby={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
         {children}
       </Box>
+      {exact}
     </Box>
+  );
+}
+
+/** So long nothing was typed: half a year is none to look for. */
+const TYPED_MS = 700;
+
+/** An exact number beside the ranges. It counts a moment after the last digit, or with Enter. */
+function Exact({
+  label,
+  chosen,
+  onChange,
+}: {
+  label: string;
+  /** This number, a range beside it, or nothing. */
+  chosen: number | string | null;
+  onChange: (value: number | null) => void;
+}) {
+  const shown = typeof chosen === 'number' ? String(chosen) : '';
+  const [text, setText] = useState(shown);
+  const [typedAt, setTypedAt] = useState(0);
+  /** What this field has said last: it comes back as `chosen`, while more may have been typed. */
+  const [said, setSaid] = useState(chosen);
+  const [seen, setSeen] = useState(chosen);
+  if (seen !== chosen) {
+    setSeen(chosen);
+    // Chosen or taken away elsewhere: a range, "Clear filters", the browser's way back. That counts,
+    // and not what was being typed.
+    if (said !== chosen) {
+      setSaid(chosen);
+      setText(shown);
+      setTypedAt(0);
+    }
+  }
+  const apply = useRef(() => {});
+  useEffect(() => {
+    apply.current = () => {
+      const typed = exactNumber(text);
+      // An empty field beside a range says nothing.
+      if (typed === (typeof chosen === 'number' ? chosen : null)) return;
+      setSaid(typed);
+      onChange(typed);
+    };
+  });
+  useEffect(() => {
+    if (typedAt === 0) return undefined;
+    const timer = setTimeout(() => apply.current(), TYPED_MS);
+    return () => clearTimeout(timer);
+  }, [typedAt]);
+  return (
+    <TextField
+      size="small"
+      label={label}
+      value={text}
+      onChange={(event) => {
+        setText(event.target.value.replace(/\D/g, '').slice(0, 4));
+        setTypedAt((count) => count + 1);
+      }}
+      onBlur={() => apply.current()}
+      onKeyDown={(event) => {
+        // Escape closes the sheet: what is typed is meant all the same.
+        if (event.key === 'Enter' || event.key === 'Escape') apply.current();
+      }}
+      slotProps={{ htmlInput: { inputMode: 'numeric', autoComplete: 'off' } }}
+      sx={{ mt: 1.5, width: '16rem', maxWidth: '100%' }}
+    />
   );
 }
 
@@ -97,7 +186,16 @@ export function FilterSheet({
             />
           ))}
         </Choices>
-        <Choices label={td('bookshelf_discover_length')}>
+        <Choices
+          label={td('bookshelf_discover_length')}
+          exact={
+            <Exact
+              label={td('bookshelf_discover_length_exact')}
+              chosen={filters.length}
+              onChange={(length) => onChange({ ...filters, length })}
+            />
+          }
+        >
           {LENGTHS.map((value) => (
             <Choice
               key={value}
@@ -109,7 +207,16 @@ export function FilterSheet({
             />
           ))}
         </Choices>
-        <Choices label={td('bookshelf_discover_years')}>
+        <Choices
+          label={td('bookshelf_discover_years')}
+          exact={
+            <Exact
+              label={td('bookshelf_discover_years_exact')}
+              chosen={filters.years}
+              onChange={(years) => onChange({ ...filters, years })}
+            />
+          }
+        >
           {YEARS.map((value) => (
             <Choice
               key={value}

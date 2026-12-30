@@ -1,11 +1,17 @@
 // The filters of Discover in the address of its pages (plans/phase-10.md contract 7):
-// `?genre=fantasy,crime&length=short&years=new&authors=new`. An address may be old, cut off or typed
+// `?genre=fantasy,crime&length=short&years=new&authors=new`, or `length=320&years=1984`. An address may be old, cut off or typed
 // by hand, so whatever is not understood is left out. No Dart counterpart.
 import { GENRES, type Genre } from '../../model/discover/genres';
 import type { DiscoverFilters, LengthFilter, YearsFilter } from './contract';
 
-export const LENGTHS: readonly LengthFilter[] = ['short', 'medium', 'long'];
-export const YEARS: readonly YearsFilter[] = ['new', 'recent', 'modern', 'old'];
+export const LENGTHS: readonly Exclude<LengthFilter, number>[] = ['short', 'medium', 'long'];
+export const YEARS: readonly Exclude<YearsFilter, number>[] = ['new', 'recent', 'modern', 'old'];
+
+/** Four digits at most, and not 0: an exact year, or an exact number of pages. */
+export const exactNumber = (text: string): number | null =>
+  /^\d{1,4}$/.test(text) && Number(text) > 0 ? Number(text) : null;
+const firstNumber = (words: readonly string[]) =>
+  words.map(exactNumber).find((number) => number !== null) ?? null;
 
 export const NO_FILTERS: DiscoverFilters = {
   genres: [],
@@ -22,8 +28,8 @@ export function parseFilters(params: URLSearchParams): DiscoverFilters {
   const years = words('years');
   return {
     genres: GENRES.filter((genre) => genres.has(genre)),
-    length: LENGTHS.find((length) => lengths.includes(length)) ?? null,
-    years: YEARS.find((year) => years.includes(year)) ?? null,
+    length: LENGTHS.find((length) => lengths.includes(length)) ?? firstNumber(lengths),
+    years: YEARS.find((year) => years.includes(year)) ?? firstNumber(years),
     newAuthors: words('authors').includes('new'),
   };
 }

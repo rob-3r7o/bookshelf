@@ -35,6 +35,7 @@ describe('the files of a day', () => {
     expect([...filesOf(folder).keys()]).toEqual([
       'state/history.json',
       ...[...CHART_COUNTRIES].sort().map((country) => `v1/charts/${country}.json`),
+      'v1/charts/world.json',
       'v1/trending.json',
     ]);
     for (const country of CHART_COUNTRIES) {
@@ -44,6 +45,10 @@ describe('the files of a day', () => {
       const genres = GENRE_CHART_COUNTRIES.includes(country) ? GENRES : [];
       expect(Object.keys(charts), country).toEqual(['all', ...genres]);
     }
+    const world = chartsIn(folder, 'world');
+    expect(Object.keys(world.charts)).toEqual(['all', ...GENRES]);
+    // The usual feeds have the same titles by the same author everywhere.
+    expect(world.charts.all).toHaveLength(40);
     // The charts of all books come first, and nothing is asked for twice.
     expect(web.asked.slice(0, 39).every((url) => url.endsWith('/limit=100/json'))).toBe(true);
     expect(web.asked).toHaveLength(39 + GENRE_CHART_COUNTRIES.length * NEEDED_CHARTS.length + 1);

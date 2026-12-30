@@ -38,7 +38,8 @@ export function createDiscoverPrefs(opts?: PrefOptions): StoreApi<DiscoverPrefsS
         const { country, hidden } = json;
         return {
           startPage: json.startPage === true,
-          country: typeof country === 'string' && /^[a-z]{2}$/.test(country) ? country : null,
+          country:
+            typeof country === 'string' && /^(?:[a-z]{2}|world)$/.test(country) ? country : null,
           hidden: hidden
             .filter(isHidden)
             .map(({ key, title, author }) => ({ key, title, author }))

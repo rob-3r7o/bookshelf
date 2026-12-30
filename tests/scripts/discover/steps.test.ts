@@ -95,7 +95,7 @@ describe('the daily job', () => {
       '**Needs a look**\n\n- fr: there is no chart yet\n',
       '- fr (never): https://itunes.apple.com/fr/rss/toppaidebooks/limit=100/json: 0 books only',
       '- Trending: 30 works of 2026-12-25',
-      '- All 40: ',
+      '- All 41: ',
     ])
       expect(summary).toContain(line);
   });
@@ -134,7 +134,7 @@ describe('plain Node', () => {
     expect(usage.status).toBe(1);
     const files = filesOf(folder);
     const check = node('check', folder);
-    expect(check.stdout + check.stderr).toContain('- All 41: ');
+    expect(check.stdout + check.stderr).toContain('- All 42: ');
     expect(check.status).toBe(0);
     expect(filesOf(folder)).toEqual(files);
   });

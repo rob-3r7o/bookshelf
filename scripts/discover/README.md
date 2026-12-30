@@ -9,6 +9,7 @@ repository. Their formats, and the parsers that the app and these scripts share,
 | File                       | What it is                                                                             | Source                                                                        |
 | -------------------------- | -------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
 | `v1/charts/<country>.json` | The charts of a country, by genre in the larger ones, and what climbs                  | [Apple Books](https://www.apple.com/apple-books/), the public feeds of iTunes |
+| `v1/charts/world.json`     | One chart made from those of all countries, each counting the same (`world.ts`)        | the above                                                                     |
 | `v1/books.json`            | The books the app knows, and what their readers like too: [CATALOGUE.md](CATALOGUE.md) | goodbooks-10k, Open Library, Wikidata                                         |
 | `v1/trending.json`         | What readers look at most this week                                                    | [Open Library](https://openlibrary.org/trending)                              |
 | `state/history.json`       | The chart of all books of the last 21 days, only for the job                           | The runs before                                                               |

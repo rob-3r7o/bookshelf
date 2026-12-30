@@ -12,7 +12,7 @@ import type {
   ShelfId,
 } from '../../logic/discover/contract';
 import { activeKinds, type ActiveFilter } from '../../logic/discover/filter-params';
-import type { ChartCountry } from '../../model/discover/countries';
+import { WORLD, type ChartRegion } from '../../model/discover/countries';
 import type { Genre } from '../../model/discover/genres';
 import { DartDateTime } from '../../model/dart-date-time';
 
@@ -74,8 +74,9 @@ const FROM_TEXT: Readonly<Partial<Record<ShelfId, DiscoverKey>>> = {
   popular: 'bookshelf_discover_from_popular',
 };
 
-/** A country in the app's language; its two letters where the browser has no name for it. */
-export function countryName(country: ChartCountry, language: string): string {
+/** All the world, or a country in the app's language; its two letters where the browser has no name for it. */
+export function countryName(country: ChartRegion, language: string): string {
+  if (country === WORLD) return td('bookshelf_discover_world');
   const code = country.toUpperCase();
   try {
     return new Intl.DisplayNames([language], { type: 'region' }).of(code) ?? code;
@@ -93,7 +94,7 @@ export const isChart = (shelf: ShelfId | 'similar'): boolean =>
 /** Where a shelf comes from; the parts are shown with a point between them. */
 export function shelfSource(
   id: ShelfId,
-  country: ChartCountry,
+  country: ChartRegion,
   dates: DataDates,
   language: string,
 ): string[] {
@@ -146,7 +147,7 @@ export function placeText({ rank, was, days }: ChartFacts): string | null {
 /** "No. 2 in the Apple Books chart: Italy, December 25, 2026". */
 export function chartPlaceText(
   { rank }: ChartFacts,
-  country: ChartCountry,
+  country: ChartRegion,
   day: string | null,
   language: string,
 ): string | null {
@@ -236,9 +237,11 @@ export function filterName(filter: ActiveFilter): string {
     case 'genre':
       return genreName(filter.value);
     case 'length':
-      return td(LENGTH_TEXT[filter.value]);
+      return typeof filter.value === 'number'
+        ? `${filter.value} ${t('pages_lowercase')}`
+        : td(LENGTH_TEXT[filter.value]);
     case 'years':
-      return td(YEARS_TEXT[filter.value]);
+      return typeof filter.value === 'number' ? String(filter.value) : td(YEARS_TEXT[filter.value]);
     case 'authors':
       return td('bookshelf_discover_new_authors');
   }

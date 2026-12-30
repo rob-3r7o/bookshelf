@@ -18,6 +18,7 @@ import { createEditBookDraft, type PendingDownloads } from '../../logic/cubit/ed
 import { readSuggestionParams } from '../../logic/discover/suggestion-prefill';
 import { createOpenLibraryDownloader } from '../../logic/open-library/downloader';
 import { fromPrefillParams } from '../../logic/open-library/prefill-params';
+import type { ChartCountry } from '../../model/discover/countries';
 import type { FormMode, UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import { useAppStores } from '../app-shell/app-stores';
 import { paths } from '../app-shell/routes';
@@ -36,7 +37,12 @@ import { useBookSnapshot, type BookSnapshot } from './use-book-snapshot';
  * plain text); its code is loaded when a form needs it.
  */
 const suggestedDescription =
-  (suggestion: { work: string | null; apple: string | null; country: string | null }) =>
+  (suggestion: {
+    work: string | null;
+    apple: string | null;
+    country: string | null;
+    store: ChartCountry | null;
+  }) =>
   (signal: AbortSignal) =>
     import('../../logic/discover/describe-suggestion').then(
       (m) => m.formDescription(suggestion, { signal }),
@@ -114,7 +120,7 @@ function NewBookSession({ search }: { search: string }) {
         ? { coverId: parsed.coverId, work: parsed.work }
         : undefined;
     if (suggestion) {
-      const { series, seriesNumber, cover, apple } = suggestion;
+      const { series, seriesNumber, cover, apple, store: shop } = suggestion;
       book = book.copyWith({ series, seriesNumber });
       const describe =
         apple !== null || parsed.work !== null
@@ -122,6 +128,7 @@ function NewBookSession({ search }: { search: string }) {
               work: parsed.work,
               apple,
               country: stores.discoverPrefs.getState().country,
+              store: shop,
             })
           : undefined;
       pending = { ...pending, appleCover: cover, describe };

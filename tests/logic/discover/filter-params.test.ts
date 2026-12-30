@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { DiscoverFilters } from '../../../src/logic/discover/contract';
+import { fitsLength, fitsYears } from '../../../src/logic/discover/engine/filters';
 import {
   activeFilters,
   activeKinds,
@@ -31,6 +32,12 @@ describe('the filters of Discover in the address', () => {
       expect(read(filterSearch({ ...NO_FILTERS, years }))).toEqual({ ...NO_FILTERS, years });
   });
 
+  it('can be an exact year and an exact length', () => {
+    const exact = { ...NO_FILTERS, length: 320, years: 1984 };
+    expect(filterSearch(exact)).toBe('?length=320&years=1984');
+    expect(activeKinds(exact)).toEqual(['length', 'years']);
+  });
+
   it('are the same text in whatever order they were chosen', () => {
     expect(filterSearch({ ...ALL, genres: ['crime', 'fantasy'] })).toBe(filterSearch(ALL));
     expect(read('authors=new&genre=crime,fantasy&years=new&length=short')).toEqual(ALL);
@@ -38,7 +45,10 @@ describe('the filters of Discover in the address', () => {
 
   it.each([
     ['genre=', NO_FILTERS],
-    ['genre=cooking&length=tiny&years=2020&authors=all', NO_FILTERS],
+    ['genre=cooking&length=tiny&years=soon&authors=all', NO_FILTERS],
+    ['length=0&years=20201', NO_FILTERS],
+    ['length=-3&years=1e3', NO_FILTERS],
+    ['length=320&years=1984', { ...NO_FILTERS, length: 320, years: 1984 }],
     ['genre=crime,cooking,,crime', { ...NO_FILTERS, genres: ['crime'] }],
     ['genre=CRIME%2C%20Fantasy', { ...NO_FILTERS, genres: ['fantasy', 'crime'] }],
     ['genre=crime&genre=fantasy', { ...NO_FILTERS, genres: ['fantasy', 'crime'] }],
@@ -67,5 +77,16 @@ describe('the filters of Discover in the address', () => {
     expect(withoutKind(ALL, 'length')).toEqual({ ...ALL, length: null });
     expect(withoutKind(ALL, 'years')).toEqual({ ...ALL, years: null });
     expect(withoutKind(ALL, 'authors')).toEqual({ ...ALL, newAuthors: false });
+  });
+});
+
+describe('an exact filter', () => {
+  it('lets only that year and that length pass, and nothing whose own is not known', () => {
+    expect([1983, 1984, 0].map((year) => fitsYears(1984, year, '2026-12-30'))).toEqual([
+      false,
+      true,
+      false,
+    ]);
+    expect([319, 320, 0].map((pages) => fitsLength(320, pages))).toEqual([false, true, false]);
   });
 });

@@ -8,7 +8,7 @@ import {
   testCharts,
   testTrending,
 } from '../../tests/helpers/discover-data';
-import type { ChartCountry } from '../../src/model/discover/countries';
+import type { ChartRegion } from '../../src/model/discover/countries';
 import { paths } from '../../src/ui/app-shell/routes';
 import { expect, test, type Locator, type Page } from '../fixtures';
 import { fontIsThere, useFont } from '../helpers/font';
@@ -30,7 +30,7 @@ test.beforeEach(async ({ context, page, baseURL }) => {
     async (route: Route) => {
       const url = new URL(route.request().url());
       const name = url.hostname.endsWith('pages.dev') ? url.pathname.replace('/v1/', '') : '';
-      const country = /^charts\/(\w\w)\.json$/.exec(name)?.[1] as ChartCountry | undefined;
+      const country = /^charts\/(\w+)\.json$/.exec(name)?.[1] as ChartRegion | undefined;
       const file =
         name === 'books.json'
           ? testCatalogue()

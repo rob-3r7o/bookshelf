@@ -3,7 +3,7 @@
 // with the pages, so nothing of it is in the app's first script. No Dart counterpart.
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../core/helpers/backup/backup-general';
-import { chartCountryFor, isChartCountry, type ChartCountry } from '../../model/discover/countries';
+import { chartCountryFor, isChartRegion, type ChartRegion } from '../../model/discover/countries';
 import { trashedBooks } from '../../resources/trashed-books';
 import type { LibraryState } from '../cubit/book-cubit';
 import type { LanguageState } from '../language-store';
@@ -100,9 +100,9 @@ export function createDiscoverStore({
   browserLanguages = () => globalThis.navigator?.languages ?? [],
   onReturn = returnsOfPage,
 }: DiscoverDeps): StoreApi<DiscoverState> {
-  const countryNow = (): ChartCountry => {
+  const countryNow = (): ChartRegion => {
     const chosen = prefs.getState().country;
-    return isChartCountry(chosen) ? chosen : chartCountryFor(browserLanguages());
+    return isChartRegion(chosen) ? chosen : chartCountryFor(browserLanguages());
   };
 
   return createStore<DiscoverState>((set, get) => {
