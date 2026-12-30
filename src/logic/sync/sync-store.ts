@@ -10,7 +10,7 @@ import {
 } from '../../core/helpers/backup/backup-general';
 import type { MergeReport } from '../../core/helpers/backup/backup-merge';
 import type { MergeChoices } from '../../core/helpers/merge/merge-library';
-import { ACCOUNT_KEY, readKept } from '../account/account-device';
+import { ACCOUNT_KEY, readKept, watchAccount } from '../account/account-device';
 import type { LibraryJobState } from '../library-job-store';
 import { editorsClosed, isEditing, watchEditors } from '../open-editors';
 import { isRecord } from '../persist';
@@ -119,16 +119,20 @@ export interface SyncStoreState {
 export const SYNC_LOCK_NAME = 'bookshelf:sync';
 export const SYNCED_KEY = 'bookshelf:synced:v1';
 
-/** `link`: another start of syncing, or another library, knows nothing of this date. */
-function readLastAt(link: string): number | null {
+/** When both sides last said the same (ms), and at which revision of the library here. */
+type Same = NonNullable<SyncStoreState['same']>;
+
+/** `link`: another start of syncing, or another library, knows nothing of this. */
+function readSame(link: string): Same | null {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(SYNCED_KEY) ?? 'null');
-    return isRecord(kept) && kept.link === link && typeof kept.at === 'number' ? kept.at : null;
+    if (!isRecord(kept) || kept.link !== link || typeof kept.at !== 'number') return null;
+    return { at: kept.at, revision: typeof kept.revision === 'number' ? kept.revision : null };
   } catch {
     return null;
   }
 }
-function keepLastAt(kept: { link: string; at: number } | null) {
+function keepSame(kept: (Same & { link: string }) | null) {
   try {
     if (kept) localStorage.setItem(SYNCED_KEY, JSON.stringify(kept));
     else localStorage.removeItem(SYNCED_KEY);
@@ -205,13 +209,14 @@ export function createSyncStore(
       if (mine !== reading) return;
       const synced = state && { link: state.link, account: state.account, mode: state.state };
       const last = get();
-      set({
-        synced,
-        // In storage that refuses, the date is known only here.
-        lastAt:
-          synced &&
-          (readLastAt(synced.link) ?? (last.synced?.link === synced.link ? last.lastAt : null)),
-      });
+      // In storage that refuses, it is known only here.
+      const known = synced && last.synced?.link === synced.link ? last.same : null;
+      const kept = synced && readSame(synced.link);
+      const same = kept === null || kept.at === known?.at ? known : kept;
+      set({ synced, same, lastAt: same?.at ?? null });
+      // What was agreed for another start of syncing is over, and so is what it asked.
+      const auto = current ? null : readAutoSync();
+      if (auto && auto.link !== synced?.link) keepAutoSync(null);
     }
 
     const mayRun = (task: SyncTask | null) =>
@@ -224,13 +229,18 @@ export function createSyncStore(
     function noteAttention(outcome: SyncOutcome | null | undefined) {
       const auto = readAutoSync();
       if (!outcome || !auto || auto.link !== get().synced?.link) return;
-      const { link, account: who, joined, attention, fails } = auto;
+      const { attention, fails } = auto;
       if (NEEDS_READER.includes(outcome.kind)) {
         if (attention !== outcome.kind)
           keepAutoSync({ ...auto, attention: outcome.kind, schema: WEB_SCHEMA_VERSION });
       } else if (outcome.kind === 'done' && (attention || fails))
         // It works again: what was waited for is over.
-        keepAutoSync({ link, account: who, ...(joined !== undefined && { joined }) });
+        keepAutoSync({
+          ...auto,
+          attention: undefined,
+          fails: undefined,
+          ...(fails && { next: undefined }),
+        });
     }
 
     /**
@@ -248,11 +258,15 @@ export function createSyncStore(
       const controller = new AbortController();
       const { signal } = controller;
       const forWhom = account;
-      // Another tab signs out, or somebody else in.
-      const changed = ({ key }: StorageEvent) => {
-        if ((key === ACCOUNT_KEY || key === null) && readKept()?.accountId !== forWhom)
-          controller.abort();
+      // Somebody signs out, or somebody else in: also when the account page is not there any more to
+      // say so (`follow`), and in another tab.
+      const isStill = (kept: { accountId: string } | null) => {
+        if (kept?.accountId !== forWhom) controller.abort();
       };
+      const changed = ({ key }: StorageEvent) => {
+        if (key === ACCOUNT_KEY || key === null) isStill(readKept());
+      };
+      const unwatch = watchAccount(isStill);
       const target = globalThis as Partial<
         Pick<Window, 'addEventListener' | 'removeEventListener'>
       >;
@@ -267,6 +281,7 @@ export function createSyncStore(
           end = { outcome: { kind: 'failed', error } };
         } finally {
           target.removeEventListener?.('storage', changed);
+          unwatch();
         }
         await refresh().catch(() => undefined);
         return end;
@@ -283,9 +298,12 @@ export function createSyncStore(
       }
       noteAttention(end.outcome);
       if (task) set({ running: null, ...end });
-      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind))
-        set({ outcome: end.outcome, askedAgain: false });
-      else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
+      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind)) {
+        const { outcome } = end;
+        // With nothing online there is nothing to choose from: the account page says what to press.
+        if (outcome.kind !== 'after-restore' || outcome.question.number > 0)
+          set({ outcome, askedAgain: false });
+      } else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
       return end;
     }
     const pressed = async (...what: Parameters<typeof run>) => (await run(...what)) !== null;
@@ -313,8 +331,9 @@ export function createSyncStore(
       answers = {};
       const link = (await readSyncState(lib.db))?.link;
       const at = lib.now?.() ?? Date.now();
-      if (link !== undefined && !signal.aborted) keepLastAt({ link, at });
-      return { outcome, lastAt: at, same: { revision: outcome.revision, at } };
+      const same = { revision: outcome.revision, at };
+      if (link !== undefined && !signal.aborted) keepSame({ link, ...same });
+      return { outcome, lastAt: at, same };
     }
 
     async function look(...what: Parameters<typeof lookOnce>): Promise<Change> {
@@ -396,7 +415,8 @@ export function createSyncStore(
               const started = newSyncState(accountId);
               await lib.db.batch([writeSyncStateStatement(started)]);
               // The text above the button says so.
-              keepAutoSync({ link: started.link, account: accountId });
+              const auto = { link: started.link, account: accountId };
+              if (!keepAutoSync(auto)) keepAutoSync(null);
             });
             return look(signal, accountId);
           },
@@ -437,7 +457,7 @@ export function createSyncStore(
             return true;
           });
           if (!isStopped) return {};
-          keepLastAt(null);
+          keepSame(null);
           return { lastAt: null, same: null, outcome: { kind: 'stopped' } };
         });
       },

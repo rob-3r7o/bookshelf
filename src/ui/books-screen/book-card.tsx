@@ -273,6 +273,8 @@ function BookCardImpl(props: BookCardProps) {
                   fontSize: compact ? '0.875rem' : '0.9375rem',
                   fontWeight: 'bold',
                   overflowWrap: 'anywhere',
+                  // The checkbox lies on the cover, or else where the title begins.
+                  textIndent: selectionActive && !book.hasCover ? '1.25rem' : undefined,
                 }}
               >
                 <bdi>{book.title}</bdi>

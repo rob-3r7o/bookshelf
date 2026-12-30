@@ -241,6 +241,8 @@ async function step(session: Session): Promise<Outcome | null> {
   if (mode === 'after-restore') {
     if (choice === 'mine' && head.number > 0)
       return replaceOnline(session, caller, state, head, revision);
+    // Restored books go online only when the reader has pressed something, also where nothing is yet.
+    if (options.itself) return { kind: mode, question };
     // With nothing online there is nothing to choose from: the library goes there as it is.
     if (choice === 'add' || head.number === 0) {
       // If it cannot be read, this library may have to replace it: what it knows of deleted books

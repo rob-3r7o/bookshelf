@@ -6,6 +6,8 @@ import { device, openAccount, test } from '../helpers/devices';
 import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
 
+// Not released yet: for a build made with VITE_AUTO_SYNC=1 (logic/sync/auto-pref.ts).
+test.skip(process.env.VITE_AUTO_SYNC !== '1', 'Syncing by itself is not released');
 test.describe.configure({ timeout: 90_000 });
 
 const WAITS = 'Syncing is waiting for you';
@@ -83,6 +85,7 @@ test('what is noted on one device is on the other when it is seen again, but not
     }).toPass();
   };
 
+  await minutes(laptop, 6);
   await openBook(laptop);
   // Opened: it looks by itself.
   let heads = count('GET head');

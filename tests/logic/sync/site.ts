@@ -16,6 +16,8 @@ export interface TestSite {
   before: (path: string, method: string) => Promise<void> | void;
   now: number;
   requests: string[];
+  /** Every call of one of the two objects: these are what the free plan counts. */
+  objects: number;
 }
 
 export async function testSite(): Promise<TestSite> {
@@ -25,12 +27,22 @@ export async function testSite(): Promise<TestSite> {
     before: () => undefined,
     now: Date.UTC(2026, 11, 29),
     requests: [],
+    objects: 0,
   };
   const directory = new DirectoryCore(nodeSql().sql, () => site.now);
   const library = new LibraryCore(nodeSql().sql, () => site.now);
+  const counted = <T extends object>(object: T) =>
+    new Proxy(object, {
+      get(target, name) {
+        const value: unknown = Reflect.get(target, name);
+        if (typeof value !== 'function') return value;
+        site.objects++;
+        return (value as (...args: unknown[]) => unknown).bind(target);
+      },
+    });
   const env: Env = {
-    DIRECTORY: { getByName: () => directory },
-    LIBRARY: { getByName: () => library },
+    DIRECTORY: { getByName: () => counted(directory) },
+    LIBRARY: { getByName: () => counted(library) },
     SITE_ORIGIN: SITE,
     GOOGLE_CLIENT_ID: 'client',
     GOOGLE_CLIENT_SECRET: 'secret',
