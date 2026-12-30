@@ -46,6 +46,7 @@ interface Asked {
 async function outside(page: Page, { data = true } = {}): Promise<Asked> {
   const asked: Asked = { searches: [], apple: [], data: 0 };
   const known = [
+    { title: 'Letters', author: 'J. Tolkein' },
     ...BOOKS.map(([title, who]) => ({ title, author: CATALOGUE.authors[who]! })),
     { title: 'Il pendolo di Foucault', author: 'Umberto Eco' },
   ];
@@ -110,12 +111,12 @@ for (const [name, viewport] of [
       await page.goto('/add/search');
       await field(page).fill('Brave ne world');
       await page.getByTestId('ol-search-button').click();
-      await expect(note(page)).toContainText('Results for Brave New world');
+      await expect(note(page)).toContainText('Results for Brave New World');
       await expect(results(page).first()).toContainText('Brave New World');
       await expect(page.locator('[data-result-index="0"]')).toBeFocused();
       await expect(field(page)).toHaveValue('Brave ne world');
       expect(asked).toMatchObject({
-        searches: ['q=Brave ne world', 'q=Brave New world'],
+        searches: ['q=Brave ne world', 'q=Brave New World'],
         apple: [],
       });
       expect(query(page, 'q')).toBe('Brave ne world');
@@ -125,7 +126,7 @@ for (const [name, viewport] of [
       expect(width).toBe(0);
 
       await page.reload();
-      await expect(note(page)).toContainText('Results for Brave New world');
+      await expect(note(page)).toContainText('Results for Brave New World');
       await note(page).getByRole('button', { name: 'Search for Brave ne world instead' }).click();
       await expect(results(page)).toContainText(['The Conspirators Hierarchy']);
       await expect(note(page)).toHaveCount(0);
@@ -202,7 +203,8 @@ test('one word is only offered; other scopes and an ISBN', async ({ page }) => {
   await page.goto('/add/search');
   await field(page).fill('tolkein');
   await page.getByTestId('ol-search-button').click();
-  await expect(results(page)).toContainText(['The Conspirators Hierarchy']);
+  // Somebody else has made the same mistake.
+  await expect(results(page)).toContainText(['Letters']);
   await note(page).getByRole('button', { name: 'Did you mean tolkien?' }).click();
   await expect(results(page).first()).toContainText('Tolkien');
   await expect(field(page)).toHaveValue('tolkien');

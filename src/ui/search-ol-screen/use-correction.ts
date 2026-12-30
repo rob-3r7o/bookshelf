@@ -8,6 +8,8 @@ import type { Names } from '../../logic/search-names/names-client';
 
 /** The results wait so long for the list on the device; it answers in a moment once it is loaded. */
 const WAIT_MS = 1500;
+/** Fewer results may be those of others with the same mistake ("Tolkein"): the known name is offered. */
+const FEW = 100;
 
 export interface UsedCorrection {
   /** The results do not fit, and it is not known yet what else was meant. */
@@ -33,8 +35,10 @@ export function useCorrection({
   const scope = entry && scopeOf(entry.type);
   const isDone = entry?.status === 'loaded' || entry?.status === 'empty';
   const text = entry?.query ?? '';
-  const isOff = isDone && scope !== null && isSpellable(text) && isPoor(entry.docs, text, scope);
-  const key = isOff ? `${entry.type} ${text}` : null;
+  const isName = isDone && scope !== null && isSpellable(text);
+  const isOff = isName && isPoor(entry.docs, text, scope);
+  const isRare = isName && !isOff && (entry.numFound ?? FEW) < FEW;
+  const key = isOff || isRare ? `${entry.type} ${text}` : null;
   const [state, setState] = useState<{ key: string; offer: string | null } | null>(null);
   const sure = useEffectEvent(onSure);
   const appleAllowed = useEffectEvent(mayAskApple);
@@ -52,9 +56,9 @@ export function useCorrection({
       clearTimeout(timer);
       if (signal.aborted) return;
       // Late, the results are there to be read already: they are not taken away.
-      if (known?.isSure && !isLate) sure(known.text);
+      if (isOff && known?.isSure && !isLate) sure(known.text);
       else say(known?.text ?? null);
-      if (known || !appleAllowed()) return;
+      if (known || !isOff || !appleAllowed()) return;
       const apple = await appleSpelling(text, scope, coverCountry(country), { signal });
       if (apple) say(apple.text);
     })();
@@ -63,10 +67,10 @@ export function useCorrection({
       clearTimeout(timer);
       clearTimeout(lateTimer);
     };
-  }, [key, text, scope, names, country]);
+  }, [key, text, scope, names, country, isOff]);
 
   return {
-    isChecking: key !== null && state?.key !== key,
+    isChecking: isOff && state?.key !== key,
     offer: key !== null && state?.key === key ? state.offer : null,
   };
 }

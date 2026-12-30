@@ -120,10 +120,11 @@ export function corrected(text: string, { changes }: Alignment, name: string): s
       const first = at;
       at += words.length;
       const mine = changes.filter((change) => change.at >= first && change.at < at);
-      if (mine.length === 0) return [part];
+      // A right word only takes the name's capitals: "Brave ne world" is "Brave New World".
+      if (mine.length === 0) return [isLower ? part : (written.get(plainText(part)) ?? part)];
       return words.map((word, i) => {
         const to = mine.find((change) => change.at === first + i)?.to;
-        return to === undefined ? word : asTyped(written.get(to) ?? to);
+        return asTyped(written.get(to ?? word) ?? to ?? word);
       });
     })
     .join(' ');

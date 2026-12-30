@@ -90,7 +90,7 @@ describe('suggest', () => {
 describe('correct', () => {
   it.each([
     ['brave ne world', 'brave new world', true],
-    ['Brave Ne World', 'Brave New World', true],
+    ['Brave ne world', 'Brave New World', true],
     ['brave ne world huxley', 'brave new world huxley', true],
     ['lord of the rngs', 'lord of the rings', true],
     ['il nome dela rosa', 'il nome della rosa', true],
