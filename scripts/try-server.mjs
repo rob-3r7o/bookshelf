@@ -1,5 +1,5 @@
 // Tries the server part in Cloudflare's own runtime, with the Google of scripts/fake-google.mjs:
-// node scripts/try-server.mjs. It starts and stops everything it needs, on ports 8790, 8798, 8799,
+// node scripts/try-server.mjs. It starts and stops everything it needs, on ports 8790, 8798, 8759,
 // and keeps its databases in build/try-server. Needs a build of the app in dist/.
 /* global fetch, crypto */
 import { spawn } from 'node:child_process';
@@ -7,6 +7,7 @@ import { rmSync } from 'node:fs';
 import { setTimeout as wait } from 'node:timers/promises';
 import process from 'node:process';
 import console from 'node:console';
+import { digestOf, readBundle, writeBundle } from '../server/cover-bundle.ts';
 
 const SITE = 'http://localhost:8798';
 const STATE = 'build/try-server';
@@ -15,7 +16,7 @@ const env = { ...process.env, CI: '1', WRANGLER_SEND_METRICS: 'false' };
 let log = '';
 const started = [
   ['node', 'scripts/fake-google.mjs', '8790'],
-  ['npx', 'wrangler', 'dev', '-c', 'sync-worker/wrangler.jsonc', '--port', '8799'].concat([
+  ['npx', 'wrangler', 'dev', '-c', 'sync-worker/wrangler.jsonc', '--port', '8759'].concat([
     '--inspector-port',
     '9331',
     '--persist-to',
@@ -89,7 +90,7 @@ async function signIn() {
 }
 
 try {
-  await Promise.all([up('http://localhost:8790/keys'), up('http://localhost:8799'), up(SITE)]);
+  await Promise.all([up('http://localhost:8790/keys'), up('http://localhost:8759'), up(SITE)]);
   await wait(1500);
   const accountId = await signIn();
   check('signed in', typeof accountId === 'string', accountId);
@@ -124,9 +125,72 @@ try {
   const got = new Uint8Array(await read.arrayBuffer());
   check('read back the same', got.length === copy.length && got.every((b, i) => b === copy[i]));
   const { copies } = await (await ask('GET', '/api/sync/copies', me)).json();
-  check('the newest three are kept', copies.map((c) => c.number).join() === '6,5,4', copies);
+  check('kept is what there is room for', copies.map((c) => c.number).join() === '6,5', copies);
   const big = await ask('PUT', '/api/sync/copy', save(6), new Uint8Array(copy.length + 1));
   check('more than 5 MB is refused', big.status === 413, big.status);
+
+  // 800 covers of 70 KB, as many as may be sent in a day: the last forty after a deleting.
+  const uuid = (n) => `00000000-0000-4000-8000-${String(n).padStart(12, '0')}`;
+  const cover = async (n) => {
+    const bytes = copy.slice(n * 7, n * 7 + 70_000);
+    return { uuid: uuid(n), rev: 0, digest: await digestOf(bytes), bytes };
+  };
+  const about = (epoch, more = {}) => ({ ...me, 'X-Bookshelf-Covers-Epoch': epoch, ...more });
+  const send = (epoch, listRev, bundle) =>
+    ask(
+      'PUT',
+      '/api/sync/covers',
+      about(epoch, {
+        'Content-Type': 'application/octet-stream',
+        'X-Bookshelf-Covers-Rev': String(listRev),
+      }),
+      bundle,
+    );
+  const list = async (epoch) => (await ask('GET', '/api/sync/covers', about(epoch))).json();
+  /** How many of forty covers were taken. */
+  const sendForty = async (epoch, listRev, n) => {
+    const covers = await Promise.all(Array.from({ length: 40 }, (_, i) => cover(n + i)));
+    const answer = await (await send(epoch, listRev, writeBundle(covers))).json();
+    return answer.covers?.filter(({ result }) => result === 'taken').length ?? 0;
+  };
+  const from = Date.now();
+  let taken = 0;
+  for (let n = 0; n < 760; n += 40) taken += await sendForty('1', 0, n);
+  check(`760 covers sent in ${Date.now() - from} ms`, taken === 760, taken);
+  const { covers, room } = await list('1');
+  check('all are in the list', covers.length === 760 && room.count === 760, room);
+  const wanted = [uuid(759), uuid(3)];
+  const fetched = await ask(
+    'POST',
+    '/api/sync/covers/fetch',
+    about('1'),
+    JSON.stringify({ uuids: wanted }),
+  );
+  const pictures = readBundle(new Uint8Array(await fetched.arrayBuffer()));
+  const originals = [await cover(759), await cover(3)];
+  const same = originals.every(
+    ({ digest }, i) => pictures[i].digest === digest && pictures[i].uuid === wanted[i],
+  );
+  check(
+    'covers read back the same',
+    same && (await digestOf(pictures[0].bytes)) === originals[0].digest,
+  );
+  const damaged = writeBundle([await cover(900)]);
+  damaged[damaged.length - 1] ^= 1;
+  const bad = await send('1', 760, damaged);
+  check('a damaged picture is refused', bad.status === 400, await bad.text());
+  const clear = () =>
+    ask('POST', '/api/sync/covers/clear', about('1', { 'X-Bookshelf-Op': 'operation-clear' }));
+  check('all covers deleted', (await (await clear()).json()).epoch === 2);
+  check('asked again: the same answer', (await (await clear()).json()).epoch === 2);
+  check('a late request is refused', (await list('1')).error === 'old-epoch');
+  const head = await (await ask('GET', '/api/sync/head', me)).json();
+  check('head says so', head.covers === true && head.epoch === 2 && head.coversRev === 761, head);
+  const none = await list('2');
+  check('nothing is there', none.covers.length === 0 && none.room.bytes === 0, none.room);
+  check('new ones can be sent', (await sendForty('2', 761, 0)) === 40);
+  const last = await (await send('2', 761, writeBundle([await cover(1)]))).text();
+  check('today no more covers can be sent', last.includes('covers-limit'), last);
 
   const gone = await ask('POST', '/api/auth/delete-account', {}, JSON.stringify({ accountId }));
   check('account deleted', gone.status === 200, await gone.text());
@@ -136,6 +200,7 @@ try {
   const empty = await ask('GET', '/api/sync/head', { ...me, 'X-Bookshelf-Account': next });
   check('without a copy', (await empty.json()).number === 0);
   // The deleted library itself, asked directly in the Worker's runtime, is looked at in the tests.
+  check('its library was emptied, covers too', !log.includes('could not be emptied'));
   if (/\[ERROR\]|ERROR/.test(log)) check('no errors in the log', false, log.match(/.*ERROR.*/g));
 } catch (error) {
   failed++;
