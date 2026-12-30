@@ -68,8 +68,11 @@ export type Outcome =
   | { kind: 'after-restore'; question: Question }
   /** Without `unsent` only the safety copy here is at stake, whose place another would take. */
   | { kind: 'ask-generation'; question: Question; unsent: boolean }
-  /** Both libraries have books: the reader looks at what belongs together (joining.ts). */
-  | { kind: 'joining'; link: string; rev: number; online: OnlineCopy }
+  /**
+   * Here are books, there is a library online, and nothing says what both come from: the reader looks at
+   * what belongs together (joining.ts) before anything is sent. `noBooks`: in the one online.
+   */
+  | { kind: 'joining'; link: string; rev: number; online: OnlineCopy; noBooks: boolean }
   /** So many books would leave the shelves here: nothing is written until the reader agrees. */
   | { kind: 'ask-leaving'; books: readonly Leaving[] }
   | { kind: 'ask-goals'; questions: readonly GoalQuestion[] }
@@ -264,16 +267,20 @@ async function step(session: Session): Promise<Outcome | null> {
     return null;
   }
 
-  const newest = await newestCopy(caller, state, head);
-  if (newest.kind !== 'ok') return newest;
-  const online = newest.bytes;
   const last = await readKept(state.base);
   const sent = await readKept(state.pending?.bytes ?? null);
-  if (last === null || sent === null) {
-    // What this device kept is broken, not what is online: they are brought together anew.
+  const broken = last === null || sent === null;
+  // What this device kept is broken, not what is online: they are brought together anew. Not when the
+  // reader is asked which library it shall be: who takes the one online sends nothing. Who adds to it
+  // compares first, also when the copy that both come from is missing (a broken row, sync-state.ts):
+  // everything here would count as changed.
+  if (choice === 'add' ? broken || !state.base : broken && (mode === 'ok' || mode === 'joining')) {
     await write(session, state, ANEW);
     return null;
   }
+  const newest = await newestCopy(caller, last ? state : { ...state, number: -1 }, head);
+  if (newest.kind !== 'ok') return newest;
+  const online = newest.bytes;
   const theirs = online === state.base ? last : await readKept(online);
   // Numbers only grow within a generation: a smaller one is no answer to build on.
   if (theirs === null || (head.generation === state.generation && head.number < state.number))
@@ -287,14 +294,17 @@ async function step(session: Session): Promise<Outcome | null> {
   }
   const mine = await readLibrary(lib);
   if (mine.revision !== revision) throw new Changed();
-  const common = mode === 'joining' ? EMPTY : last;
-  const base = state.pending ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
-  if (mode === 'joining' && hasContent(mine) && hasContent(theirs))
+  const common = mode === 'joining' || broken ? EMPTY : last;
+  const base =
+    state.pending && !broken ? await runInSlices(likelyBase(common, sent, theirs, mine)) : common;
+  // Also when the one online is empty: it can have been emptied, or replaced, for a reason.
+  if (mode === 'joining' && number > 0 && hasContent(mine))
     return {
       kind: 'joining',
       link: state.link,
       rev: state.rev,
       online: { number, generation, bytes: online! },
+      noBooks: theirs.books.length === 0,
     };
   const now = lib.now?.() ?? Date.now();
   let merged: MergedCopies;

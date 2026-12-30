@@ -1080,6 +1080,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_not_now: 'Non ora',
   bookshelf_sync_continue: 'Continua',
   bookshelf_sync_join_question: 'Ci sono libri sia qui sia online',
+  bookshelf_sync_join_question_no_books: 'Online non ci sono libri',
   bookshelf_sync_join_how:
     'Prima confrontali: vedrai quali corrispondono e che cosa viene aggiunto. Non cambia nulla finché non dai il consenso.',
   bookshelf_sync_compare: 'Confronta i libri qui e online',

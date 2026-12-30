@@ -351,6 +351,35 @@ test('a second tab cannot sync the same library; the first goes on', async ({ si
   await start(page);
 });
 
+test('everything was deleted online: what is here goes there only after the preview', async ({
+  site,
+  context,
+  other,
+}) => {
+  const phone = await device(site, context, [spec(1, 'Alpha')]);
+  await start(phone);
+  await phone.evaluate(() =>
+    window.__bookshelf!.db.batch([{ sql: 'DELETE FROM booksTable', bind: [] }]),
+  );
+  await sync(phone);
+
+  const laptop = await device(site, other, [spec(1, 'Alpha'), spec(2, 'Beta')]);
+  const saves = () => site.requests.filter((request) => request.startsWith('PUT')).length;
+  const before = saves();
+  await button(laptop, 'Start syncing').click();
+  await expect(question(laptop)).toContainText('The library online has no books');
+  await button(laptop, 'Compare the two libraries').click();
+  await expect(preview(laptop)).toContainText('has nothing that is not here already');
+  await expect(preview(laptop)).toContainText('which go to the trash here: 1');
+  await expect(preview(laptop)).toContainText('What is only in this library goes online too.');
+  expect(saves()).toBe(before);
+  await preview(laptop).getByRole('button', { name: 'Bring together' }).click();
+  await expect(part(laptop).getByTestId('merge-report')).toBeVisible();
+  expect(saves()).toBe(before + 1);
+  await sync(phone);
+  for (const page of [phone, laptop]) expect(await titles(page)).toEqual(['(Alpha)', 'Beta']);
+});
+
 test('another account: nothing goes on by itself', async ({ site, context }) => {
   const page = await device(site, context, [spec(1, 'Alpha')]);
   await start(page);
