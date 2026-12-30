@@ -56,7 +56,7 @@ export const account = {
     'Nothing was deleted: your last sign-in is more than 10 minutes old. Sign in again, then delete the account.',
   bookshelf_account_sign_in_again: 'Sign in again',
 
-  bookshelf_privacy_updated: 'Last updated: 29 December 2026',
+  bookshelf_privacy_updated: 'Last updated: 30 December 2026',
   bookshelf_privacy_intro:
     'Bookshelf has no ads and no analytics. This page says where your data goes.',
   bookshelf_privacy_device_title: 'What stays on your device',
@@ -84,7 +84,7 @@ export const account = {
     'Signing in uses only cookies that it needs: one for the sign-in under way (a few minutes), one that hands your email address to the app (5 minutes) and one that keeps you signed in (up to 400 days). The app keeps your email address on this device until you sign out, to show it to you.',
   bookshelf_privacy_sync_title: 'If you sync your library',
   bookshelf_privacy_sync_what:
-    'Each time you start syncing or press “Sync now”, a complete copy of your library is sent if anything has changed: all your books, also those in the trash, with ratings, notes, reviews, quotes, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
+    'Each time you start syncing or press “Sync now”, a complete copy of your library is sent if anything has changed: all your books, also those in the trash, with ratings, notes, reviews, quotes, genres, tags, reading dates, progress and the other versions kept with a book; your reading goals; and the random numbers of deleted books, with the date. Covers and the app’s settings are not sent.',
   bookshelf_privacy_sync_kept:
     'The server keeps up to three of the newest copies and the last one of each of the last seven days, 18 MB in all: when that is full, the oldest go first. Older ones are deleted when a new one is saved. It also keeps a random name for each device that syncs, when it was last seen, and how often was synced that day.',
   bookshelf_privacy_sync_read:

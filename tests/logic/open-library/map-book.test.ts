@@ -215,3 +215,12 @@ describe('yearFromDateText', () => {
     for (const [text, year] of cases) expect(yearFromDateText(text), String(text)).toBe(year);
   });
 });
+
+describe('the work and the genres of an edition', () => {
+  it('without a work of its own it is of the one whose editions were listed', () => {
+    const options = { author: '', fallbackWork: 'OL9W', genres: ['leisure'] as const };
+    const of = (json: object) => bookFromEdition(OLEditionResult.fromJSON(json), defaults, options);
+    expect(of({ title: 'T' })).toMatchObject({ work: 'OL9W', genres: ['leisure'] });
+    expect(of({ works: [{ key: '/works/OL1W' }] }).work).toBe('OL1W');
+  });
+});

@@ -1,11 +1,14 @@
 import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
+import { GENRES } from '../../src/model/discover/genres';
 import { formatDate, formatDateTime, formatTime } from '../../src/core/i18n/dates';
 import { account } from '../../src/core/i18n/account';
 import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-search';
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
+import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { genreTexts } from '../../src/core/i18n/genres';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
 import { shareCover } from '../../src/core/i18n/share-cover';
@@ -45,9 +48,11 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
+      ...Object.keys(genreTexts),
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
+      ...Object.keys(progressTexts),
       ...Object.keys(account),
     ])
       if (k.startsWith('bookshelf_')) expect(k in up, k).toBe(false);
@@ -161,7 +166,7 @@ describe('t', () => {
   });
 
   it('counts the Bookshelf-only keys', () => {
-    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(470);
+    expect(Object.keys(en).filter((k) => k.startsWith('bookshelf_'))).toHaveLength(471);
   });
 
   // Keys that come from Openreads stay, used or not; our own do not.
@@ -171,16 +176,22 @@ describe('t', () => {
       .filter((f) => /\.tsx?$/.test(f) && !f.startsWith(path.join('core', 'i18n')))
       .map((f) => readFileSync(path.join('src', f), 'utf8'))
       .join('\n');
-    const named = new Set(source.match(/bookshelf_\w+/g));
+    const named = new Set([
+      ...(source.match(/bookshelf_\w+/g) ?? []),
+      // Put together from the genre in `listedName`.
+      ...GENRES.map((genre) => `bookshelf_discover_genre_${genre}`),
+    ]);
     const ours = [
       ...Object.keys(en),
       ...Object.keys(discover),
       ...Object.keys(coverSearch),
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
+      ...Object.keys(genreTexts),
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
+      ...Object.keys(progressTexts),
       ...Object.keys(account),
     ];
     expect(ours.filter((k) => k.startsWith('bookshelf_') && !named.has(k))).toEqual([]);

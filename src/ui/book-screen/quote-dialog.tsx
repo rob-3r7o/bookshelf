@@ -8,6 +8,7 @@ import { QUOTE_MAX_LENGTH, type Quote } from '../../model/quote';
 import { ResponsiveSheet } from '../app-shell/responsive-sheet';
 import { UnsavedChangesDialog } from '../app-shell/unsaved-changes-dialog';
 import { useUnsavedChangesGuard } from '../app-shell/use-unsaved-changes';
+import { useOpenEditor } from '../common/use-open-editor';
 
 export function QuoteDialog({
   quote,
@@ -22,6 +23,7 @@ export function QuoteDialog({
   onDelete?: ((event: MouseEvent) => Promise<void>) | undefined;
 }) {
   const before = { text: quote?.text ?? '', page: quote?.page == null ? '' : String(quote.page) };
+  useOpenEditor();
   const [text, setText] = useState(before.text);
   const [page, setPage] = useState(before.page);
   const [empty, setEmpty] = useState(false);

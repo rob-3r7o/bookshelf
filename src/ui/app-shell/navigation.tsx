@@ -1,6 +1,7 @@
 // Navigation chrome: bottom bar (phones), rail (tablets), permanent drawer (desktop). All three
 // are plain links inside a labelled <nav>, so Tab/Enter, middle click and "open in new tab" work.
 import {
+  Badge,
   BottomNavigation,
   BottomNavigationAction,
   Box,
@@ -17,6 +18,7 @@ import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { BOTTOM_NAV_ITEMS, NAV_ITEMS } from './nav-items';
 import type { Section } from './routes';
+import { useSyncAttention, withAttention } from './use-auto-sync';
 
 /** Grows with the browser's font size, so the labels are not cut. */
 export const BOTTOM_NAV_HEIGHT = 'max(56px, 3.5rem)';
@@ -92,6 +94,7 @@ export function BottomNav({ section }: { section: Section }) {
 
 /** Rail (icon above label) from 600 px, permanent drawer (icon beside label) from 1200 px. */
 export function SideNav({ section, wide }: { section: Section; wide: boolean }) {
+  const attention = useSyncAttention() ? 'settings' : null;
   // With a wide font the rail is a little wider, so that "Discover" and "Statistics" stay whole.
   const rail = useIsWideFont() ? RAIL_WIDTH + 8 : RAIL_WIDTH;
   // In large text it grows with the letters, up to a share of the screen: else most names would be
@@ -115,6 +118,7 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
                 component={Link}
                 to={path}
                 selected={s === section}
+                aria-label={s === attention ? withAttention(t(label), true) : undefined}
                 aria-current={s === section ? 'page' : undefined}
                 sx={{
                   borderRadius: 8,
@@ -126,7 +130,9 @@ export function SideNav({ section, wide }: { section: Section; wide: boolean }) 
                 }}
               >
                 <ListItemIcon sx={{ minWidth: wide ? 40 : 0, justifyContent: 'center' }}>
-                  <Icon />
+                  <Badge color="error" variant="dot" invisible={s !== attention}>
+                    <Icon />
+                  </Badge>
                 </ListItemIcon>
                 <ListItemText
                   primary={t(label)}

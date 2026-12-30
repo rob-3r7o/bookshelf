@@ -331,13 +331,13 @@ describe('current book store', () => {
 });
 
 describe('selected books', () => {
-  it('toggle, range, clear, reconcile after events', () => {
+  it('toggle, several at once, clear, reconcile after events', () => {
     const sel = createSelectedBooksStore();
     sel.getState().toggle(1);
     sel.getState().toggle(2);
     sel.getState().toggle(1);
     expect([...sel.getState().ids]).toEqual([2]);
-    sel.getState().selectRange([5, 6, 7, 8], 6, 8);
+    sel.getState().selectAll([6, 7, 8]);
     expect([...sel.getState().ids].sort()).toEqual([2, 6, 7, 8]);
     sel.getState().reconcile(new Set([2, 7]));
     expect([...sel.getState().ids].sort()).toEqual([2, 7]);
@@ -369,7 +369,7 @@ describe('P2-2c review fixes', () => {
     const edit = createEditBookDraft({ kind: 'edit', snapshot: (await repo.getBookSnapshot(id))! });
     const quote = { text: 'Kept', page: 3, added: '2026-12-15T10:00:00.000Z' };
     await addQuote(repo, id, quote);
-    await noteProgress(repo, id, { unit: 'page', value: 12 }, clock);
+    await noteProgress(repo, id, { unit: 'page', value: 12 }, clock, []);
     const noted = { quotes: [quote], progress: [{ day: '2026-12-15', unit: 'page', value: 12 }] };
     edit.getState().setNotes('mine');
     expect((await edit.getState().save(repo, clock)).kind).toBe('conflict');

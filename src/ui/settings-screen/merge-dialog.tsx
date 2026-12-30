@@ -35,6 +35,7 @@ import type { Book } from '../../model/book';
 import { fieldName, FORMAT_TEXT, STATUS_TEXT } from '../common/field-text';
 import { formatRating } from '../common/rating-text';
 import { isolate } from '../common/rtl';
+import { useOpenEditor } from '../common/use-open-editor';
 import { Announcer } from './announcer';
 import { JobProgress, Lines } from './backup-result';
 import { goalText, nameOf } from './merge-text';
@@ -97,6 +98,7 @@ export function MergeDialog({
   onClosed,
   ...rest
 }: Props) {
+  useOpenEditor(open);
   const titleId = useId();
   return (
     <Words.Provider value={words}>

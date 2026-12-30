@@ -566,6 +566,8 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_progress_page_label: 'Página actual',
   bookshelf_progress_percent_label: 'Porcentaje leído',
   bookshelf_progress_range: 'Introduce un número entero entre 0 y {}.',
+  bookshelf_progress_meanwhile:
+    'Mientras tanto, tu progreso ha cambiado: {}. Pulsa Guardar otra vez para anotar el tuyo.',
   // Series. A numbered book: series name, number in it.
   bookshelf_series: 'Serie',
   bookshelf_series_all: 'Series',
@@ -817,6 +819,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_rating_previous: 'Valoración anterior: {}. Si la omites, se mantiene.',
   // The account and the privacy page (account.ts); the two first are the tiles that lead there.
   bookshelf_account: 'Cuenta',
+  bookshelf_sync_attention: 'La sincronización te espera',
   bookshelf_privacy: 'Privacidad',
   bookshelf_account_optional:
     'La cuenta es opcional: Bookshelf funciona sin ella. Con una cuenta puedes sincronizar tus libros entre tus dispositivos.',
@@ -871,7 +874,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_account_delete_recent:
     'No se ha eliminado nada: tu último inicio de sesión tiene más de 10 minutos. Vuelve a iniciar sesión y luego elimina la cuenta.',
   bookshelf_account_sign_in_again: 'Volver a iniciar sesión',
-  bookshelf_privacy_updated: 'Última actualización: 29 de diciembre de 2026',
+  bookshelf_privacy_updated: 'Última actualización: 30 de diciembre de 2026',
   bookshelf_privacy_intro:
     'Bookshelf no tiene anuncios ni analítica. Esta página explica adónde van tus datos.',
   bookshelf_privacy_device_title: 'Lo que se queda en tu dispositivo',
@@ -899,7 +902,7 @@ export const bookshelfEs: BookshelfTexts = {
     'El inicio de sesión usa solo las cookies que necesita: una para el inicio en curso (unos minutos), una que pasa tu dirección de correo a la aplicación (5 minutos) y una que mantiene tu sesión (hasta 400 días). La aplicación guarda tu dirección de correo en este dispositivo hasta que cierras sesión, para mostrártela.',
   bookshelf_privacy_sync_title: 'Si sincronizas tu biblioteca',
   bookshelf_privacy_sync_what:
-    'Cada vez que empiezas a sincronizar o pulsas «Sincronizar ahora», si algo ha cambiado se envía una copia completa de tu biblioteca: todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
+    'Cada vez que empiezas a sincronizar o pulsas «Sincronizar ahora», si algo ha cambiado se envía una copia completa de tu biblioteca: todos tus libros, también los de la papelera, con valoraciones, notas, reseñas, citas, géneros, etiquetas, fechas y progreso de lectura, y las otras versiones guardadas con un libro; tus objetivos de lectura; y los números aleatorios de los libros eliminados, con la fecha. Las portadas y los ajustes de la aplicación no se envían.',
   bookshelf_privacy_sync_kept:
     'El servidor guarda hasta tres de las copias más recientes y la última de cada uno de los últimos siete días, 18 MB en total: cuando no hay sitio, las más antiguas se eliminan primero. Las copias superadas se eliminan cuando se guarda una nueva. También guarda un nombre aleatorio para cada dispositivo que sincroniza, cuándo se vio por última vez y cuántas veces se sincronizó ese día.',
   bookshelf_privacy_sync_read:
@@ -996,6 +999,28 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_version_subtitle: 'Subtítulo',
   bookshelf_version_status: 'Estado',
   bookshelf_version_readings: 'Lecturas',
+  bookshelf_version_genres: 'Géneros',
+  bookshelf_genres_one: 'Género',
+  bookshelf_genres_add: 'Añadir género',
+  bookshelf_genres_enter: 'Introduce los géneros',
+  bookshelf_genres_typed: 'Añadir «{}»',
+  bookshelf_genres_chosen: 'Géneros del libro',
+  bookshelf_genres_remove_one: 'Quitar género: {}',
+  bookshelf_genres_suggested: 'Sugeridos por Open Library. Puedes cambiarlos.',
+  bookshelf_genres_from_discover: 'Sugeridos por «Descubrir». Puedes cambiarlos.',
+  bookshelf_genres_too_many: 'Un libro puede tener {} géneros como máximo.',
+  bookshelf_genres_invalid: 'Esto no puede ser el nombre de un género.',
+  bookshelf_genres_too_long: 'El nombre de un género puede tener {} caracteres como máximo.',
+  bookshelf_genres_none: 'Sin género',
+  bookshelf_genres_group: 'Agrupar por género',
+  bookshelf_genres_group_hint: 'Un libro con varios géneros aparece una vez en cada uno.',
+  bookshelf_genres_bulk: 'Cambiar los géneros',
+  bookshelf_genres_choose: 'Elige al menos un género.',
+  bookshelf_genres_bulk_add: 'Añadir géneros',
+  bookshelf_genres_bulk_remove: 'Quitar géneros',
+  bookshelf_genres_damaged: 'Libros con un género ilegible: {}',
+  bookshelf_genres_search: 'Buscar géneros',
+  bookshelf_genres_most_read: 'Géneros más leídos',
   bookshelf_version_favourite: 'Favorito',
   bookshelf_version_cover: 'Portada',
   // Syncing (sync.ts).
@@ -1008,6 +1033,12 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_sync_start: 'Empezar a sincronizar',
   bookshelf_sync_by_hand:
     'Todavía nada se sincroniza solo: pulsa «Sincronizar ahora» en cada dispositivo.',
+  bookshelf_sync_auto: 'Sincronizar automáticamente',
+  bookshelf_sync_auto_how:
+    'Después de los cambios y cuando abres la aplicación o vuelves a ella. Si está desactivado, este dispositivo solo sincroniza cuando pulsas «Sincronizar ahora», y lo que está en línea se queda allí.',
+  bookshelf_sync_hint_attention:
+    'Ahora mismo nada se sincroniza automáticamente, porque hace falta que intervengas. Pulsa «Sincronizar ahora» para ver qué hay que decidir.',
+  bookshelf_sync_open: 'Abrir',
   bookshelf_sync_last: 'Última sincronización: {}',
   bookshelf_sync_never: 'Aún sin sincronizar',
   bookshelf_sync_now: 'Sincronizar ahora',

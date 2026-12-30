@@ -11,6 +11,7 @@ import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import { Book } from '../../model/book';
 import { contentRevision } from '../../resources/content-revision';
 import { collectCoverGarbageQuietly } from '../../resources/covers';
+import { editorsClosed, isEditing } from '../open-editors';
 import {
   newSafetyCopyName,
   openSafetyCopy,
@@ -30,7 +31,14 @@ import {
   type GoalQuestion,
   type MergedCopies,
 } from './merge-copies';
-import { canonicalText, CopyError, packCopy, readCopy, type LibraryContent } from './online-copy';
+import {
+  canonicalText,
+  CopyError,
+  packCopy,
+  readCopy,
+  schemaFor,
+  type LibraryContent,
+} from './online-copy';
 import {
   fetchCopy,
   join,
@@ -49,8 +57,11 @@ import {
 } from './sync-state';
 
 export type Outcome =
-  /** Both sides say the same. `received`: something was written here; `sent`: online. */
-  | { kind: 'done'; received: boolean; sent: boolean }
+  /**
+   * Both sides say the same. `received`: something was written here; `sent`: online. `revision`: of
+   * the library here that is online; what was typed since is above it. Null: not known.
+   */
+  | { kind: 'done'; received: boolean; sent: boolean; revision: number | null }
   /** This library is not synced. */
   | { kind: 'off' }
   /** The reader has to say something first (sync-state.ts). */
@@ -106,6 +117,11 @@ export interface ExchangeOptions {
   choice?: { question: Question; take: Choice };
   /** Whose goal is taken where both sides changed it, and the questions that this answers. */
   goals?: { prefer: 'mine' | 'theirs'; questions: readonly GoalQuestion[] };
+  /**
+   * Nobody has pressed anything (auto-sync.ts). Only for the start of syncing (`link`) that the
+   * reader has agreed to; `mayJoin` is asked before the server is asked for a new device name.
+   */
+  itself?: { link: string; mayJoin: () => boolean };
 }
 
 /**
@@ -126,6 +142,8 @@ const EMPTY: LibraryContent = { books: [], goals: [], gone: new Map() };
 class Changed extends Error {}
 /** Signed out, stopped or closed meanwhile: nothing more is written. */
 class Stopped extends Error {}
+/** The reader has opened a form or a dialog: nothing changes under it. */
+class Editing extends Error {}
 
 interface Session {
   lib: Library;
@@ -135,6 +153,8 @@ interface Session {
   sent: boolean;
   /** The save that this exchange has prepared itself. */
   prepared: string | null;
+  /** The revision of the library that this save holds. */
+  preparedFrom: number | null;
 }
 
 /** One at a time for each library: the caller sees to that. */
@@ -146,11 +166,12 @@ export async function exchange(
   const { signal } = options;
   const session: Session = {
     lib,
-    caller: { accountId, ...(signal && { signal }) },
+    caller: { accountId, ...(signal && { signal }), ...(options.itself && { auto: true }) },
     options,
     received: false,
     sent: false,
     prepared: null,
+    preparedFrom: null,
   };
   let restarts = 0;
   for (;;) {
@@ -172,12 +193,14 @@ export async function exchange(
 /** Does the next thing there is to do; null: look again. */
 async function step(session: Session): Promise<Outcome | null> {
   const { lib, options } = session;
+  const { itself } = options;
   const state = await readSyncState(lib.db);
-  if (!state) return { kind: 'off' };
+  if (!state || (itself && state.link !== itself.link)) return { kind: 'off' };
   if (state.account !== session.caller.accountId) return { kind: 'another-account' };
   if (options.signal?.aborted) throw new Stopped();
 
   if (state.device === null) {
+    if (itself && !itself.mayJoin()) return { kind: 'too-many' };
     const joined = await join(session.caller);
     if (joined.kind !== 'ok') return joined;
     // What was sent under the old name is taken or never will be: which, only the copy can tell.
@@ -218,6 +241,8 @@ async function step(session: Session): Promise<Outcome | null> {
   if (mode === 'after-restore') {
     if (choice === 'mine' && head.number > 0)
       return replaceOnline(session, caller, state, head, revision);
+    // Restored books go online only when the reader has pressed something, also where nothing is yet.
+    if (options.itself) return { kind: mode, question };
     // With nothing online there is nothing to choose from: the library goes there as it is.
     if (choice === 'add' || head.number === 0) {
       // If it cannot be read, this library may have to replace it: what it knows of deleted books
@@ -306,8 +331,9 @@ async function step(session: Session): Promise<Outcome | null> {
     if (!isSubset(books.map(leavingText), new Set(agreed))) return { kind: 'ask-leaving', books };
   }
 
-  const text = await canonicalText(merged.content);
-  const nothingToSend = head.number > 0 && text === (await canonicalText(theirs));
+  const schema = schemaFor(merged.content, head.schema);
+  const text = await canonicalText(merged.content, schema);
+  const nothingToSend = head.number > 0 && text === (await canonicalText(theirs, schema));
   const nothingAtAll = head.number === 0 && (await isEmpty(merged.content));
   let pending: PendingSave | null = null;
   let tooBig = false;
@@ -319,7 +345,7 @@ async function step(session: Session): Promise<Outcome | null> {
         kind: 'save',
         number: head.number,
         generation: head.generation,
-        schema: WEB_SCHEMA_VERSION,
+        schema,
         bytes: (await packCopy(merged.content, text)) as Uint8Array<ArrayBuffer>,
       };
     } catch (error) {
@@ -328,8 +354,10 @@ async function step(session: Session): Promise<Outcome | null> {
       tooBig = true;
     }
   const received = isReceived(mine, merged);
+  /** Of the library as it is brought together with the one online. */
+  let same: number | null = revision;
   if (received || pending || state.pending || mode !== 'ok' || head.number !== state.number) {
-    await write(
+    const written = await write(
       session,
       state,
       {
@@ -349,11 +377,16 @@ async function step(session: Session): Promise<Outcome | null> {
           }
         : { revision, merged: null },
     );
-    if (received) session.received = true;
+    if (received) {
+      session.received = true;
+      same = written;
+    }
     session.prepared = pending?.op ?? null;
+    session.preparedFrom = same;
   }
   if (tooBig) return { kind: 'too-big' };
-  return pending ? null : { kind: 'done', received: session.received, sent: session.sent };
+  if (pending) return null;
+  return { kind: 'done', received: session.received, sent: session.sent, revision: same };
 }
 
 const isSame = (answered: Question | undefined, now: Question) =>
@@ -422,14 +455,18 @@ async function replaceOnline(
   const gone = new Map(before?.gone);
   for (const { uuid } of mine.books) gone.delete(uuid!.toLowerCase());
   const content = { books: mine.books, goals: mine.goals, gone };
+  const schema = schemaFor(content, head.schema);
   const pending = {
     op: crypto.randomUUID(),
     seq: state.seq + 1,
     kind: 'replace' as const,
     number: head.number,
     generation: head.generation,
-    schema: WEB_SCHEMA_VERSION,
-    bytes: (await packCopy(content, await canonicalText(content))) as Uint8Array<ArrayBuffer>,
+    schema,
+    bytes: (await packCopy(
+      content,
+      await canonicalText(content, schema),
+    )) as Uint8Array<ArrayBuffer>,
     from: state.state,
   };
   await write(
@@ -439,6 +476,7 @@ async function replaceOnline(
     { revision, merged: null },
   );
   session.prepared = pending.op;
+  session.preparedFrom = revision;
   return null;
 }
 
@@ -475,7 +513,12 @@ async function settle(
       // After a restore meanwhile the reader is asked.
       return pending.op === session.prepared &&
         (state.state === 'ok' || state.state === 'replacing')
-        ? { kind: 'done', received: session.received, sent: true }
+        ? {
+            kind: 'done',
+            received: session.received,
+            sent: true,
+            revision: session.preparedFrom,
+          }
         : null;
     case 'moved':
       await write(session, state, notTaken);
@@ -538,20 +581,38 @@ type LibraryWrite =
   | { revision: number; merged: null }
   | { revision: number; merged: MergedCopies; mine: ReadLibrary; safetyCopy: boolean };
 
-/** All in one transaction, or `Changed` when it is no longer about what was read. */
-async function write(
+/**
+ * All in one transaction, or `Changed` when it is no longer about what was read. Books change only
+ * when the reader has no form or dialog open: "Sync now" waits for that, outside the lock, which
+ * saving what was typed needs. Gives the revision of the library afterwards, when books changed.
+ */
+async function write(...what: Parameters<typeof writeOnce>): Promise<number | null> {
+  const [{ options }, , , library] = what;
+  for (;;) {
+    if (library?.merged && !options.itself) await editorsClosed(options.signal);
+    try {
+      return await writeOnce(...what);
+    } catch (error) {
+      if (!(error instanceof Editing)) throw error;
+      if (options.itself) throw new Stopped();
+    }
+  }
+}
+
+async function writeOnce(
   { lib, options: { signal } }: Session,
   before: SyncState,
   change: Partial<Omit<SyncState, 'link' | 'rev' | 'account'>>,
   library?: LibraryWrite,
-): Promise<void> {
+): Promise<number | null> {
   const writes = library?.merged ? library : null;
   const merged = writes?.merged ?? null;
   const goals = writes !== null && goalsDiffer(writes.mine, writes.merged);
   const mayGoOn = () => {
     if (signal?.aborted) throw new Stopped();
+    if (merged && isEditing()) throw new Editing();
   };
-  await withLibraryLock(async () => {
+  const revision = await withLibraryLock(async () => {
     mayGoOn();
     const now = await readSyncState(lib.db);
     // Every write of the row, also a restore's, makes `rev` larger.
@@ -594,8 +655,11 @@ async function write(
       await removeOldSafetyCopies(lib).catch((error: unknown) =>
         console.warn('Safety copy cleanup failed; will retry at startup', error),
       );
+    // It is written: not to know the number only means to look once more.
+    return merged && (await contentRevision(lib.db).catch(() => null));
   });
   if (merged && merged.added.length + merged.changed.length + merged.removed.length > 0)
     lib.events.emit({ kind: 'books' });
   if (goals) lib.events.emit({ kind: 'challenges' });
+  return revision;
 }

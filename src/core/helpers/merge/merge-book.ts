@@ -13,12 +13,14 @@
 // the same, and which of two values of the same moment is shown: there `mine` stays.
 import { canonicalIsbn } from '../../../resources/open-library-ids';
 import { Book, sortReadings, TAG_SEPARATOR, type BookInit } from '../../../model/book';
+import { sortedGenres } from '../../../model/book-genre';
 import type { DartDateTime } from '../../../model/dart-date-time';
 import type { OtherVersion, VersionValues } from '../../../model/other-version';
 import type { Quote } from '../../../model/quote';
 import type { Reading } from '../../../model/reading';
 import {
   coversAll,
+  GENRES,
   hasProgress,
   joinLists,
   joinProgress,
@@ -60,6 +62,7 @@ const CONTENT: readonly string[] = [
   'bs_progress',
   'bs_quotes',
   'bs_versions',
+  'bs_genres',
   'favourite',
   'deleted',
 ];
@@ -71,6 +74,7 @@ export type MergedField =
   | 'bs_progress'
   | 'bs_quotes'
   | 'bs_versions'
+  | 'bs_genres'
   | 'favourite'
   | 'deleted'
   | 'date_added'
@@ -198,7 +202,7 @@ export function mergeBook(mine: Book, theirs: Book, base?: Book): MergedBook | n
 
   /** The joined list, or null when that of `mine` stays. */
   function join<T>(
-    column: 'tags' | 'readings' | 'bs_quotes',
+    column: 'tags' | 'readings' | 'bs_quotes' | 'bs_genres',
     kind: Kind<T>,
     lists: (book: Book) => readonly T[],
     sorted: (list: readonly T[]) => readonly T[] = (list) => list,
@@ -234,6 +238,9 @@ export function mergeBook(mine: Book, theirs: Book, base?: Book): MergedBook | n
   // In the order they were added, as always.
   const quotes = join('bs_quotes', QUOTES, (book) => book.quotes, inOrderAdded);
   if (quotes) lists.quotes = quotes;
+
+  const genres = join('bs_genres', GENRES, (book) => book.genres, sortedGenres);
+  if (genres) lists.genres = genres;
 
   const favourite = threeWay(mine.favourite, theirs.favourite, base?.favourite, true);
   if (favourite !== mine.favourite) {

@@ -64,6 +64,7 @@ describe('suggestionPrefill', () => {
       format: 'paperback',
       coverId: '101',
       work: 'OL1W',
+      genres: 'fantasy',
       from: 'discover',
       series: 'The Salt Crown',
       number: '1.5',
@@ -184,6 +185,14 @@ describe('readSuggestionParams', () => {
 });
 
 describe('suggestedBook', () => {
+  it('has the genres that Discover knows, at once', () => {
+    const genres = ['crime', 'horror'] as const;
+    expect(suggestedBook({ ...work, genres }, BookStatus.forLater, defaults).genres).toEqual([
+      'g:crime',
+      'g:horror',
+    ]);
+  });
+
   it('is the book as the filled form would show it, with its series', () => {
     const book = suggestedBook(work, BookStatus.forLater, defaults);
     expect(book).toMatchObject({

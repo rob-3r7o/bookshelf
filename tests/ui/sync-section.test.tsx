@@ -9,6 +9,7 @@ import { BackupError } from '../../src/core/helpers/backup/backup-general';
 import type { MergeReport } from '../../src/core/helpers/backup/backup-merge';
 import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
 import { ACCOUNT_KEY } from '../../src/logic/account/account-device';
+import { keepAutoSync, readAutoSync } from '../../src/logic/sync/auto-pref';
 import type { ExchangeOptions, Outcome, Question } from '../../src/logic/sync/exchange';
 import type { PreparedJoin } from '../../src/logic/sync/joining';
 import {
@@ -25,6 +26,7 @@ import {
   createAppStores,
   type AppStores,
 } from '../../src/ui/app-shell/app-stores';
+import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { SettingsAccountScreen } from '../../src/ui/settings-screen/settings-account-screen';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
 import { bookEntry, makeBackup } from '../helpers/synthetic-backup';
@@ -44,7 +46,7 @@ vi.mock('../../src/logic/sync/joining', async (original) => ({
   confirmJoin: played.confirmJoin,
 }));
 
-const DONE: Outcome = { kind: 'done', received: false, sent: true };
+const DONE: Outcome = { kind: 'done', received: false, sent: true, revision: 1 };
 const QUESTION: Question = { link: 'l', rev: 3, revision: 7, generation: 2, number: 4 };
 const JOINING: Outcome = {
   kind: 'joining',
@@ -84,11 +86,13 @@ const synced = (state: SyncMode = 'ok', account = 'a1') =>
 async function show() {
   render(
     <MemoryRouter>
-      <AppLibraryContext.Provider value={lib}>
-        <AppStoresContext.Provider value={stores}>
-          <SettingsAccountScreen go={() => undefined} />
-        </AppStoresContext.Provider>
-      </AppLibraryContext.Provider>
+      <SnackbarProvider>
+        <AppLibraryContext.Provider value={lib}>
+          <AppStoresContext.Provider value={stores}>
+            <SettingsAccountScreen go={() => undefined} />
+          </AppStoresContext.Provider>
+        </AppLibraryContext.Provider>
+      </SnackbarProvider>
     </MemoryRouter>,
   );
   return screen.findByTestId('syncing');
@@ -122,6 +126,8 @@ describe('syncing', () => {
   it('sends nothing before the first press, and says who could read it', async () => {
     const section = await show();
     expect(section.textContent).toContain('Cloudflare could technically read it');
+    expect(section.textContent).toContain('Cloudflare could technically read it.');
+    expect(screen.queryByRole('switch')).toBeNull();
     expect(
       within(section)
         .getByRole('link', { name: /What is sent/ })
@@ -156,11 +162,68 @@ describe('syncing', () => {
     await press('Sync now');
     expect(played.exchange).toHaveBeenCalledTimes(1);
     await act(async () => {
-      end({ kind: 'done', received: true, sent: false });
+      end({ kind: 'done', received: true, sent: false, revision: 1 });
       await Promise.resolve();
     });
     await shown(/The changes from your other devices are here now/);
     expect(document.activeElement).toBe(button('Sync now'));
+  });
+
+  it('starting switches on that it syncs by itself; the switch counts at once', async () => {
+    await show();
+    await press('Start syncing');
+    const auto = await screen.findByRole<HTMLInputElement>('switch', {
+      name: 'Sync automatically',
+    });
+    await waitFor(() => expect(auto.checked).toBe(true));
+    const { link } = (await readSyncState(lib.db))!;
+    expect(readAutoSync()).toEqual({ link, account: 'a1' });
+    act(() => void keepAutoSync({ link, account: 'a1', next: 5, attention: 'ask-goals' }));
+    fireEvent.click(auto);
+    expect(auto.checked).toBe(false);
+    expect(readAutoSync()).toMatchObject({ off: true });
+    expect(screen.getByTestId('syncing').textContent).not.toContain('you are needed');
+    fireEvent.click(auto);
+    expect(auto.checked).toBe(true);
+    // What waits, and the limits, are not forgotten with it.
+    expect(readAutoSync()).toEqual({ link, account: 'a1', next: 5, attention: 'ask-goals' });
+    await press('Stop syncing on this device');
+    await waitFor(() => expect(readAutoSync()).toBeNull());
+  });
+
+  it('says so when the browser does not keep the switch', async () => {
+    await synced();
+    await show();
+    const auto = screen.getByRole<HTMLInputElement>('switch');
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    fireEvent.click(auto);
+    expect(await screen.findByText('Could not save the change. Please try again.')).toBeTruthy();
+    expect(auto.checked).toBe(false);
+    expect(readAutoSync()).toBeNull();
+    refused.mockRestore();
+    fireEvent.click(auto);
+    expect(auto.checked).toBe(true);
+  });
+
+  it('is off for who started before, or for another start of syncing', async () => {
+    await synced();
+    keepAutoSync({ link: 'older', account: 'a1', attention: 'damaged' });
+    const section = await show();
+    expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(false);
+    expect(section.textContent).not.toContain('you are needed');
+  });
+
+  it('says that it waits for the reader, until "Sync now" shows the question', async () => {
+    await synced();
+    keepAutoSync({ link: 'l', account: 'a1', attention: 'ask-leaving' });
+    const section = await show();
+    expect(section.textContent).toContain('Press “Sync now” to see what has to be decided');
+    await press('Sync now');
+    await shown('Done. Your changes are online now.');
+    expect(section.textContent).not.toContain('you are needed');
+    expect(readAutoSync()).toEqual({ link: 'l', account: 'a1' });
   });
 
   it('stops here, and says what stays', async () => {
@@ -211,11 +274,13 @@ describe('another account', () => {
     session = null;
     render(
       <MemoryRouter>
-        <AppLibraryContext.Provider value={lib}>
-          <AppStoresContext.Provider value={stores}>
-            <SettingsAccountScreen go={() => undefined} />
-          </AppStoresContext.Provider>
-        </AppLibraryContext.Provider>
+        <SnackbarProvider>
+          <AppLibraryContext.Provider value={lib}>
+            <AppStoresContext.Provider value={stores}>
+              <SettingsAccountScreen go={() => undefined} />
+            </AppStoresContext.Provider>
+          </AppLibraryContext.Provider>
+        </SnackbarProvider>
       </MemoryRouter>,
     );
     await screen.findByText(/Syncing rests until you sign in to it again/);

@@ -1,6 +1,7 @@
 // Who calls the syncing, and what the account page shows of it (plans/sync/screens.md): one thing at
 // a time, over all tabs, and the reader's answers exactly for what was asked. Loaded with the
-// account page. Nothing starts by itself. No Dart counterpart.
+// account page, or for who syncs automatically (auto-sync.ts). No Dart counterpart.
+import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import {
   BackupError,
@@ -9,9 +10,11 @@ import {
 } from '../../core/helpers/backup/backup-general';
 import type { MergeReport } from '../../core/helpers/backup/backup-merge';
 import type { MergeChoices } from '../../core/helpers/merge/merge-library';
-import { ACCOUNT_KEY, readKept } from '../account/account-device';
+import { ACCOUNT_KEY, readKept, watchAccount } from '../account/account-device';
 import type { LibraryJobState } from '../library-job-store';
+import { editorsClosed, isEditing, watchEditors } from '../open-editors';
 import { isRecord } from '../persist';
+import { keepAutoSync, readAutoSync } from './auto-pref';
 import type { ExchangeOptions, Outcome } from './exchange';
 import type { PreparedJoin } from './joining';
 import {
@@ -36,6 +39,20 @@ export type SyncTask = 'start' | 'sync' | 'compare' | 'join' | 'stop';
 /** What the reader says to a question, with the question as it was shown. */
 export type SyncAnswer = Pick<ExchangeOptions, 'mayLeave' | 'choice' | 'goals'>;
 
+/** Here the reader has to decide, or to do something. */
+const NEEDS_READER: readonly SyncOutcome['kind'][] = [
+  'joining',
+  'after-restore',
+  'ask-generation',
+  'ask-leaving',
+  'ask-goals',
+  'damaged',
+  'newer',
+  'too-big',
+  'signed-out',
+  'another-account',
+];
+
 /** The two libraries side by side, before they become one. */
 export interface JoinPreview {
   readonly asked: Extract<Outcome, { kind: 'joining' }>;
@@ -50,9 +67,12 @@ export interface SyncStoreState {
   /** Undefined: not read yet. Null: this library is not synced. */
   synced:
     { readonly link: string; readonly account: string; readonly mode: SyncMode } | null | undefined;
+  /** What the reader has started. What runs by itself shows only its end, if that. */
   running: SyncTask | null;
   /** When both sides last said the same (ms); known only on this device. */
   lastAt: number | null;
+  /** The revision of the library here that is online too, as the last exchange found (`at`). */
+  same: { readonly revision: number | null; readonly at: number } | null;
   /** What came of the last exchange, until something else is started. */
   outcome: SyncOutcome | null;
   /** The reader has answered, but what was asked about had changed: it is asked anew. */
@@ -82,6 +102,15 @@ export interface SyncStoreState {
   readonly withoutCopy: () => void;
   /** As the preview says, and the exchange after it. */
   readonly join: () => Promise<boolean>;
+  /**
+   * Nobody has pressed anything (auto-sync.ts): shows nothing but `lastAt`, or what the reader has to
+   * decide. Null when it was ended; undefined when it did not start.
+   */
+  readonly syncItself: (
+    itself: NonNullable<ExchangeOptions['itself']>,
+  ) => Promise<SyncOutcome | null> | undefined;
+  /** Ends what runs by itself, and nothing else. */
+  readonly stopItself: () => void;
   readonly dismissReport: () => void;
   /** "Not now": the question comes again with the next exchange. */
   readonly dismissOutcome: () => void;
@@ -90,16 +119,20 @@ export interface SyncStoreState {
 export const SYNC_LOCK_NAME = 'bookshelf:sync';
 export const SYNCED_KEY = 'bookshelf:synced:v1';
 
-/** `link`: another start of syncing, or another library, knows nothing of this date. */
-function readLastAt(link: string): number | null {
+/** When both sides last said the same (ms), and at which revision of the library here. */
+type Same = NonNullable<SyncStoreState['same']>;
+
+/** `link`: another start of syncing, or another library, knows nothing of this. */
+function readSame(link: string): Same | null {
   try {
     const kept: unknown = JSON.parse(localStorage.getItem(SYNCED_KEY) ?? 'null');
-    return isRecord(kept) && kept.link === link && typeof kept.at === 'number' ? kept.at : null;
+    if (!isRecord(kept) || kept.link !== link || typeof kept.at !== 'number') return null;
+    return { at: kept.at, revision: typeof kept.revision === 'number' ? kept.revision : null };
   } catch {
     return null;
   }
 }
-function keepLastAt(kept: { link: string; at: number } | null) {
+function keepSame(kept: (Same & { link: string }) | null) {
   try {
     if (kept) localStorage.setItem(SYNCED_KEY, JSON.stringify(kept));
     else localStorage.removeItem(SYNCED_KEY);
@@ -119,6 +152,25 @@ function holdingSyncLock<T>(work: () => Promise<T>): Promise<T | 'elsewhere'> {
     : work();
 }
 
+/** Waits until no form or dialog is open, and begins again when one is opened before it has written. */
+async function notWhileEditing<T>(
+  signal: AbortSignal,
+  work: (signal: AbortSignal) => Promise<T>,
+): Promise<T> {
+  for (;;) {
+    await editorsClosed(signal);
+    const opened = new AbortController();
+    const stop = watchEditors(() => isEditing() && opened.abort());
+    try {
+      return await work(AbortSignal.any([signal, opened.signal]));
+    } catch (error) {
+      if (signal.aborted || !opened.signal.aborted) throw error;
+    } finally {
+      stop();
+    }
+  }
+}
+
 // With the code that reads and writes backups: only for who syncs, not with the page.
 const loadExchange = () => import('./exchange');
 const loadJoining = async () => ({
@@ -132,7 +184,7 @@ const suggestedChoices = ({ merge }: PreparedJoin): MergeChoices => ({
 });
 
 type Change = Partial<
-  Pick<SyncStoreState, 'outcome' | 'askedAgain' | 'preview' | 'report' | 'lastAt'>
+  Pick<SyncStoreState, 'outcome' | 'askedAgain' | 'preview' | 'report' | 'lastAt' | 'same'>
 >;
 
 export function createSyncStore(
@@ -141,7 +193,11 @@ export function createSyncStore(
 ): StoreApi<SyncStoreState> {
   let account: string | null = null;
   /** What runs; `done` settles when nothing of it is left. */
-  let current: { controller: AbortController; done: Promise<unknown> } | null = null;
+  let current: {
+    itself: boolean;
+    controller: AbortController;
+    done: Promise<unknown>;
+  } | null = null;
   /** The answers so far to the questions of one exchange: one can lead to the next. */
   let answers: SyncAnswer = {};
   let reading = 0;
@@ -153,57 +209,104 @@ export function createSyncStore(
       if (mine !== reading) return;
       const synced = state && { link: state.link, account: state.account, mode: state.state };
       const last = get();
-      set({
-        synced,
-        // In storage that refuses, the date is known only here.
-        lastAt:
-          synced &&
-          (readLastAt(synced.link) ?? (last.synced?.link === synced.link ? last.lastAt : null)),
-      });
+      // In storage that refuses, it is known only here.
+      const known = synced && last.synced?.link === synced.link ? last.same : null;
+      const kept = synced && readSame(synced.link);
+      const same = kept === null || kept.at === known?.at ? known : kept;
+      set({ synced, same, lastAt: same?.at ?? null });
+      // What was agreed for another start of syncing is over, and so is what it asked.
+      const auto = current ? null : readAutoSync();
+      if (auto && auto.link !== synced?.link) keepAutoSync(null);
     }
 
-    /** `work` gives what to show; whoever stops it shows something else. */
+    const mayRun = (task: SyncTask | null) =>
+      // What runs by itself gives way to the reader.
+      (current === null || (current.itself && task !== null)) &&
+      // A restore, a merge or an import first. Stopping only waits for its turn.
+      (task === 'stop' || jobs.getState().job === null);
+
+    /** What an exchange asked holds back what would run by itself, until one has ended well. */
+    function noteAttention(outcome: SyncOutcome | null | undefined) {
+      const auto = readAutoSync();
+      if (!outcome || !auto || auto.link !== get().synced?.link) return;
+      const { attention, fails } = auto;
+      if (NEEDS_READER.includes(outcome.kind)) {
+        if (attention !== outcome.kind)
+          keepAutoSync({ ...auto, attention: outcome.kind, schema: WEB_SCHEMA_VERSION });
+      } else if (outcome.kind === 'done' && (attention || fails))
+        // It works again: what was waited for is over.
+        keepAutoSync({
+          ...auto,
+          attention: undefined,
+          fails: undefined,
+          ...(fails && { next: undefined }),
+        });
+    }
+
+    /**
+     * `work` gives what to show; whoever stops it shows something else. Null: it did not start, or
+     * was stopped. `task` null: it runs by itself.
+     */
     async function run(
-      task: SyncTask,
+      task: SyncTask | null,
       work: (signal: AbortSignal) => Promise<Change>,
       before: Change = {},
-    ): Promise<boolean> {
-      // A restore, a merge or an import first. Stopping only waits for its turn.
-      if (current !== null || (task !== 'stop' && jobs.getState().job !== null)) return false;
+    ): Promise<Change | null> {
+      if (!mayRun(task)) return null;
+      const earlier = current;
+      earlier?.controller.abort();
       const controller = new AbortController();
       const { signal } = controller;
       const forWhom = account;
-      // Another tab signs out, or somebody else in.
-      const changed = ({ key }: StorageEvent) => {
-        if ((key === ACCOUNT_KEY || key === null) && readKept()?.accountId !== forWhom)
-          controller.abort();
+      // Somebody signs out, or somebody else in: also when the account page is not there any more to
+      // say so (`follow`), and in another tab.
+      const isStill = (kept: { accountId: string } | null) => {
+        if (kept?.accountId !== forWhom) controller.abort();
       };
+      const changed = ({ key }: StorageEvent) => {
+        if (key === ACCOUNT_KEY || key === null) isStill(readKept());
+      };
+      const unwatch = watchAccount(isStill);
       const target = globalThis as Partial<
         Pick<Window, 'addEventListener' | 'removeEventListener'>
       >;
       const doWork = async () => {
+        await earlier?.done;
         target.addEventListener?.('storage', changed);
         let end: Change;
         try {
           end = await work(signal);
         } catch (error) {
-          if (!signal.aborted) console.warn(`Syncing failed: ${task}`, error);
+          if (!signal.aborted) console.warn(`Syncing failed: ${task ?? 'itself'}`, error);
           end = { outcome: { kind: 'failed', error } };
         } finally {
           target.removeEventListener?.('storage', changed);
+          unwatch();
         }
         await refresh().catch(() => undefined);
         return end;
       };
-      set({ running: task, outcome: null, askedAgain: false, report: null, ...before });
+      if (task) set({ running: task, outcome: null, askedAgain: false, report: null, ...before });
       const done = doWork();
-      const mine = (current = { controller, done });
+      const mine = (current = { itself: task === null, controller, done });
       const end = await done;
-      if (current !== mine) return false;
+      if (current !== mine) return null;
       current = null;
-      set({ running: null, ...(signal.aborted ? {} : end) });
-      return !signal.aborted;
+      if (signal.aborted) {
+        if (task) set({ running: null });
+        return null;
+      }
+      noteAttention(end.outcome);
+      if (task) set({ running: null, ...end });
+      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind)) {
+        const { outcome } = end;
+        // With nothing online there is nothing to choose from: the account page says what to press.
+        if (outcome.kind !== 'after-restore' || outcome.question.number > 0)
+          set({ outcome, askedAgain: false });
+      } else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
+      return end;
     }
+    const pressed = async (...what: Parameters<typeof run>) => (await run(...what)) !== null;
 
     /** Stops what runs, and waits until it writes nothing more. */
     async function interrupt() {
@@ -214,19 +317,27 @@ export function createSyncStore(
       if (current === running) current = null;
     }
 
-    async function lookOnce(signal: AbortSignal, accountId: string): Promise<Change> {
+    async function lookOnce(
+      signal: AbortSignal,
+      accountId: string,
+      itself?: ExchangeOptions['itself'],
+    ): Promise<Change> {
       const { exchange } = await loadExchange();
-      const outcome = await exchange(lib, accountId, { ...answers, signal });
+      const outcome = await exchange(lib, accountId, {
+        ...(itself ? { itself } : answers),
+        signal,
+      });
       if (outcome.kind !== 'done') return { outcome };
       answers = {};
       const link = (await readSyncState(lib.db))?.link;
       const at = lib.now?.() ?? Date.now();
-      if (link !== undefined && !signal.aborted) keepLastAt({ link, at });
-      return { outcome, lastAt: at };
+      const same = { revision: outcome.revision, at };
+      if (link !== undefined && !signal.aborted) keepSame({ link, ...same });
+      return { outcome, lastAt: at, same };
     }
 
-    async function look(signal: AbortSignal, accountId: string): Promise<Change> {
-      const change = await holdingSyncLock(() => lookOnce(signal, accountId));
+    async function look(...what: Parameters<typeof lookOnce>): Promise<Change> {
+      const change = await holdingSyncLock(() => lookOnce(...what));
       return change === 'elsewhere' ? { outcome: { kind: 'elsewhere' } } : change;
     }
 
@@ -259,6 +370,7 @@ export function createSyncStore(
       synced: undefined,
       running: null,
       lastAt: null,
+      same: null,
       outcome: null,
       askedAgain: false,
       preview: null,
@@ -294,21 +406,29 @@ export function createSyncStore(
         const accountId = account;
         if (accountId === null) return Promise.resolve(false);
         answers = {};
-        return run('start', async (signal) => {
-          await withLibraryLock(async () => {
-            const state = await readSyncState(lib.db);
-            if (signal.aborted || (state && state.link !== insteadOf)) return;
-            await lib.db.batch([writeSyncStateStatement(newSyncState(accountId))]);
-          });
-          return look(signal, accountId);
-        });
+        return pressed(
+          'start',
+          async (signal) => {
+            await withLibraryLock(async () => {
+              const state = await readSyncState(lib.db);
+              if (signal.aborted || (state && state.link !== insteadOf)) return;
+              const started = newSyncState(accountId);
+              await lib.db.batch([writeSyncStateStatement(started)]);
+              // The text above the button says so.
+              const auto = { link: started.link, account: accountId };
+              if (!keepAutoSync(auto)) keepAutoSync(null);
+            });
+            return look(signal, accountId);
+          },
+          { same: null },
+        );
       },
 
       syncNow(answer) {
         const accountId = account;
         if (accountId === null) return Promise.resolve(false);
         const asked = get().outcome?.kind;
-        return run('sync', async (signal) => {
+        return pressed('sync', async (signal) => {
           answers = answer ? { ...answers, ...answer } : {};
           const change = await look(signal, accountId);
           return answer && change.outcome?.kind === asked
@@ -320,9 +440,13 @@ export function createSyncStore(
       async stop(deleted) {
         if (get().running === 'stop') return false;
         const shown = get().synced?.link;
+        // At once: whatever becomes of the rest, nothing runs by itself any more.
+        const auto = readAutoSync();
+        if (auto && (deleted === undefined ? auto.link === shown : auto.account === deleted))
+          keepAutoSync(null);
         set({ running: 'stop', outcome: null, askedAgain: false, preview: null, report: null });
         await interrupt();
-        return run('stop', async () => {
+        return pressed('stop', async () => {
           answers = {};
           const isStopped = await withLibraryLock(async () => {
             const state = await readSyncState(lib.db);
@@ -333,15 +457,15 @@ export function createSyncStore(
             return true;
           });
           if (!isStopped) return {};
-          keepLastAt(null);
-          return { lastAt: null, outcome: { kind: 'stopped' } };
+          keepSame(null);
+          return { lastAt: null, same: null, outcome: { kind: 'stopped' } };
         });
       },
 
       compare() {
         const { outcome } = get();
         if (outcome?.kind !== 'joining') return Promise.resolve(false);
-        return run('compare', () => makePreview(outcome, false), { outcome });
+        return pressed('compare', () => makePreview(outcome, false), { outcome });
       },
 
       choose: (choices) =>
@@ -366,7 +490,9 @@ export function createSyncStore(
           const { confirmJoin, JoinOutdatedError } = await loadJoining();
           let report: MergeReport;
           try {
-            report = await confirmJoin(lib, prepared, choices, { skipSafetyCopy, signal });
+            report = await notWhileEditing(signal, (until) =>
+              confirmJoin(lib, prepared, choices, { skipSafetyCopy, signal: until }),
+            );
           } catch (error) {
             // Something was typed here meanwhile: the same copy online, compared once more.
             if (error instanceof BackupError && error.code === 'library-changed')
@@ -379,7 +505,7 @@ export function createSyncStore(
           }
           return { report, ...(await lookOnce(signal, accountId)) };
         };
-        return run(
+        return pressed(
           'join',
           async (signal) => {
             const change = await holdingSyncLock(() => work(signal));
@@ -387,6 +513,17 @@ export function createSyncStore(
           },
           { preview: null },
         );
+      },
+
+      syncItself(itself) {
+        const accountId = account;
+        if (accountId === null || !mayRun(null)) return undefined;
+        return run(null, (signal) => look(signal, accountId, itself)).then(
+          (end) => end?.outcome ?? null,
+        );
+      },
+      stopItself() {
+        if (current?.itself) current.controller.abort();
       },
 
       dismissReport: () => set({ report: null }),

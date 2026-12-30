@@ -7,6 +7,7 @@ import { DisplayType } from '../../src/core/constants/enums/display-type';
 import { SortType } from '../../src/core/constants/enums/sort-type';
 import { deriveAuthors, deriveFinishedYears, deriveTags } from '../../src/logic/cubit/book-cubit';
 import type { Book } from '../../src/model/book';
+import type { BookGenre } from '../../src/model/book-genre';
 import { renderRoutes } from './helpers/app-harness';
 import { DartDateTime, Reading, makeBook } from './helpers/books';
 import { setViewportWidth } from './helpers/viewport';
@@ -234,6 +235,101 @@ describe('sort/filter sheet', () => {
     const dialog = await openSheet();
     expect(within(dialog).queryByTestId('tag-chips')).toBeNull();
     expect(within(dialog).queryByRole('switch', { name: 'Filter out selected tags' })).toBeNull();
+  });
+
+  describe('genres', () => {
+    const genres: Partial<Record<number, BookGenre[]>> = {
+      1: ['g:fantasy', 'c:Epic'],
+      2: ['g:fantasy'],
+    };
+    const withGenres = async () => {
+      const h = await setup();
+      const { lists } = h.stores.library.getState();
+      const read = lists[BookStatus.read].map((b) => b.copyWith({ genres: genres[b.id!] ?? [] }));
+      act(() =>
+        h.stores.library.setState({
+          books: [...read, ...lists[BookStatus.inProgress]],
+          lists: { ...lists, [BookStatus.read]: read },
+        }),
+      );
+      return h;
+    };
+    const headings = () => screen.queryAllByTestId('section-heading').map((h) => h.textContent);
+
+    it('are offered once a book has one; the list is filtered by any of them', async () => {
+      await setup();
+      expect(within(await openSheet()).queryByTestId('genre-chips')).toBeNull();
+      cleanup();
+      const { stores } = await withGenres();
+      const dialog = await openSheet();
+      const chips = await within(dialog).findByTestId('genre-chips');
+      expect(chipNames(chips)).toEqual(['Epic', 'Fantasy', 'No genre']);
+      fireEvent.click(within(chips).getByRole('button', { name: 'Epic' }));
+      expect(titles()).toEqual(['Alpha']);
+      fireEvent.click(within(chips).getByRole('button', { name: 'No genre' }));
+      expect(titles()).toEqual(['Alpha', 'Gamma']);
+      expect(within(chips).getByRole('button', { name: 'Epic' }).ariaPressed).toBe('true');
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Clear filters' }));
+      expect(titles()).toEqual(['Alpha', 'Beta', 'Gamma']);
+      expect(stores.sort[BookStatus.read].getState().state.genres).toEqual([]);
+    });
+
+    it('say so when chosen books are in a closed section', async () => {
+      const { stores } = await withGenres();
+      act(() => stores.sort[BookStatus.read].getState().changeGroupByGenre(true));
+      act(() => stores.selected.getState().selectAll([1, 2, 3]));
+      expect(screen.getByTestId('selection-count').textContent).toBe('3 selected');
+      // Beta is only there; Alpha is under Epic too.
+      fireEvent.click(screen.getByRole('button', { name: /^Fantasy/ }));
+      expect(screen.getByTestId('selection-count').parentElement!.textContent).toContain('1');
+      fireEvent.click(screen.getByTestId('bulk-delete'));
+      expect(await screen.findByTestId('bulk-hidden-note')).toBeTruthy();
+      cleanup();
+      // It is remembered while the app is open: open again for the next test.
+      await withGenres().then(({ stores: again }) =>
+        act(() => again.sort[BookStatus.read].getState().changeGroupByGenre(true)),
+      );
+      fireEvent.click(screen.getByRole('button', { name: /^Fantasy/ }));
+    });
+
+    it('can be looked for when there are many', async () => {
+      const { stores } = await withGenres();
+      const many = Array.from({ length: 20 }, (_, i) => `c:Kind ${i}` as BookGenre);
+      act(() =>
+        stores.library.setState((s) => ({
+          books: [...s.books, makeBook(9, { genres: many })],
+        })),
+      );
+      const dialog = await openSheet();
+      const chips = within(dialog).getByTestId('genre-chips');
+      fireEvent.click(within(chips).getByRole('button', { name: 'Epic' }));
+      fireEvent.change(within(dialog).getByRole('searchbox', { name: 'Search genres' }), {
+        target: { value: 'fánt' },
+      });
+      // What is chosen stays.
+      expect(chipNames(chips)).toEqual(['Epic', 'Fantasy']);
+    });
+
+    it('group the list: a book under each of its genres, those without one last', async () => {
+      const { stores } = await withGenres();
+      const dialog = await openSheet();
+      fireEvent.click(await within(dialog).findByRole('switch', { name: 'Group by genre' }));
+      await waitFor(() => expect(headings()).toEqual(['Epic1', 'Fantasy2', 'No genre1']));
+      expect(titles()).toEqual(['Alpha', 'Alpha', 'Beta', 'Gamma']);
+      // Its sections are its own; no filter is on.
+      expect(stores.sort[BookStatus.inProgress].getState().state.groupByGenre).toBe(false);
+      expect(screen.queryByTestId('filters-active')).toBeNull();
+
+      fireEvent.click(screen.getAllByTestId('section-heading')[1]!);
+      expect(titles()).toEqual(['Alpha', 'Gamma']);
+      fireEvent.click(screen.getAllByTestId('section-heading')[1]!);
+
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Fantasy' }));
+      expect(headings()).toEqual(['Fantasy2']);
+      // Clearing the filters keeps the sections.
+      fireEvent.click(within(dialog).getByRole('button', { name: 'Clear filters' }));
+      expect(headings()).toHaveLength(3);
+    });
   });
 
   it('shows an indicator while filters are active and clears them', async () => {

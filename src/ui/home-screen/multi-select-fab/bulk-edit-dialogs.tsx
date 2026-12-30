@@ -28,7 +28,7 @@ const FORMATS: [BookFormat, StringKey][] = [
   [BookFormat.audiobook, 'book_format_audiobook'],
 ];
 
-function HiddenNote({ hidden }: { hidden: number }) {
+export function HiddenNote({ hidden }: { hidden: number }) {
   if (hidden <= 0) return null;
   return (
     <Alert severity="info" sx={{ mb: 2 }} data-testid="bulk-hidden-note">
@@ -37,7 +37,7 @@ function HiddenNote({ hidden }: { hidden: number }) {
   );
 }
 
-interface DialogProps {
+export interface DialogProps {
   open: boolean;
   onClose: () => void;
   onClosed: () => void;

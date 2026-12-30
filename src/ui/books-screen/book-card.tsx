@@ -34,15 +34,19 @@ import { seriesText } from '../common/series-text';
 
 export interface BookCardHandlers {
   /** Click on the card's link; the collection decides between opening and selecting. */
-  onLinkClick(event: MouseEvent<HTMLAnchorElement>, book: Book): void;
-  onLinkKeyDown(event: KeyboardEvent<HTMLAnchorElement>, book: Book): void;
+  onLinkClick(event: MouseEvent<HTMLAnchorElement>, book: Book, place: string): void;
+  onLinkKeyDown(event: KeyboardEvent<HTMLElement>, place: string, book: Book): void;
   /** The checkbox; `range` is true with Shift held. */
-  onToggle(book: Book, range: boolean): void;
-  onFocusCard(id: number): void;
+  onToggle(book: Book, place: string, range: boolean): void;
+  onFocusCard(place: string): void;
 }
 
 export interface BookCardProps extends BookCardHandlers {
   book: Book;
+  /** Which card of the collection this is: a book can have one in several sections. */
+  place: string;
+  /** The section it is in. */
+  section?: string;
   variant: DisplayType;
   display: DisplaySettings;
   ratingType: RatingType;
@@ -180,7 +184,7 @@ const clamp = (lines: number) => ({
 });
 
 function BookCardImpl(props: BookCardProps) {
-  const { book, variant, display, selected, selectionActive } = props;
+  const { book, place, variant, display, selected, selectionActive } = props;
   const isGrid = variant === DisplayType.grid || variant === DisplayType.detailedGrid;
   const id = book.id!;
 
@@ -189,11 +193,13 @@ function BookCardImpl(props: BookCardProps) {
       component={Link}
       to={paths.book(id)}
       aria-label={book.title}
+      aria-description={props.section}
       tabIndex={props.tabStop ? 0 : -1}
       data-book-link={id}
-      onClick={(e: MouseEvent<HTMLAnchorElement>) => props.onLinkClick(e, book)}
-      onKeyDown={(e: KeyboardEvent<HTMLAnchorElement>) => props.onLinkKeyDown(e, book)}
-      onFocus={() => props.onFocusCard(id)}
+      data-place={place}
+      onClick={(e: MouseEvent<HTMLAnchorElement>) => props.onLinkClick(e, book, place)}
+      onKeyDown={(e: KeyboardEvent<HTMLAnchorElement>) => props.onLinkKeyDown(e, place, book)}
+      onFocus={() => props.onFocusCard(place)}
       sx={{
         position: 'absolute',
         inset: 0,
@@ -210,10 +216,15 @@ function BookCardImpl(props: BookCardProps) {
       size="small"
       checked={selected}
       tabIndex={-1}
-      slotProps={{ input: { 'aria-label': t('bookshelf_select_book', [book.title]) } }}
+      slotProps={{
+        input: {
+          'aria-label': t('bookshelf_select_book', [book.title]),
+          'aria-description': props.section,
+        },
+      }}
       onClick={(e) => {
         e.stopPropagation();
-        props.onToggle(book, e.shiftKey);
+        props.onToggle(book, place, e.shiftKey);
       }}
       onChange={() => undefined}
       sx={{
@@ -262,6 +273,8 @@ function BookCardImpl(props: BookCardProps) {
                   fontSize: compact ? '0.875rem' : '0.9375rem',
                   fontWeight: 'bold',
                   overflowWrap: 'anywhere',
+                  // The checkbox lies on the cover, or else where the title begins.
+                  textIndent: selectionActive && !book.hasCover ? '1.25rem' : undefined,
                 }}
               >
                 <bdi>{book.title}</bdi>

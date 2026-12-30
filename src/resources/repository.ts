@@ -7,6 +7,7 @@
 import { splitByPresence, type PresenceKey } from '../core/helpers/backup/already-present';
 import { runInSlices } from '../core/helpers/in-slices';
 import { withLibraryLock, type Library } from '../core/helpers/backup/backup-general';
+import type { BookGenre } from '../model/book-genre';
 import type { BookFormat } from '../core/constants/enums/book-format';
 import {
   DatabaseController,
@@ -178,6 +179,17 @@ export class Repository {
     return this.write(
       (c) => c.bulkUpdateBookSeries(s, series),
       () => touched,
+    );
+  };
+  bulkUpdateBookGenres = (
+    ids: Set<number>,
+    genres: readonly BookGenre[],
+    how: 'add' | 'remove',
+  ) => {
+    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
+    return this.write(
+      (c) => c.bulkUpdateBookGenres(s, genres, how),
+      (changed) => changed,
     );
   };
   bulkSetDeleted = (ids: Set<number>, deleted: boolean) => {
@@ -375,12 +387,14 @@ export class Repository {
    * The conflict dialog's explicit "Overwrite": save without the revision check, returning the
    * revision this write produced — read under the same lock, so it can't belong to a later write —
    * and the book as it was saved: progress, quotes and other versions stay as stored, since the form
-   * does not show them and its user cannot know that they changed.
+   * does not show them and its user cannot know that they changed. So do the genres, unless they
+   * were changed in the form (`genresChosen`).
    */
   overwriteBook = async (
     input: Book,
     cover: CoverAction,
     formToken?: string,
+    { genresChosen = false } = {},
   ): Promise<{ kind: 'saved'; rev: number; book: Book } | { kind: 'missing' }> => {
     const draft = input.copyWith({});
     if (draft.id === null) throw new Error('overwriteBook needs a book id');
@@ -394,6 +408,7 @@ export class Repository {
         progress: stored.progress,
         quotes: stored.quotes,
         versions: stored.versions,
+        ...(!genresChosen && { genres: stored.genres }),
       });
       await this.lib.db.batch([
         updateBookStatement(book, keepsHash(cover)),

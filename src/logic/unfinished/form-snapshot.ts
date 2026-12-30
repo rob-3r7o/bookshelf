@@ -24,6 +24,7 @@ export interface UnfinishedForm {
   baseRev: number | null;
   book: Book;
   texts: FormTexts;
+  genresChosen?: boolean;
   coverAction: CoverAction;
   /** The edited book was deleted meanwhile, so this has become a new one. */
   wasDeleted?: boolean;
@@ -69,8 +70,10 @@ export function readSnapshot(
     const isEdit = mode === 'edit';
     if (mode === 'new' ? bookId !== null : !isWhole(bookId) || bookId < 1) return null;
     if (isEdit ? !isWhole(baseRev) : baseRev !== null) return null;
-    const { tag, pages, year, seriesNumber } = texts;
-    if ([tag, pages, year, seriesNumber].some((text) => typeof text !== 'string')) return null;
+    // Forms had no field for genres before January 2027.
+    const { tag, genre = '', pages, year, seriesNumber } = texts as Partial<FormTexts> & FormTexts;
+    if ([tag, genre, pages, year, seriesNumber].some((text) => typeof text !== 'string'))
+      return null;
 
     const book = draftFrom(record.book as unknown as Record<string, unknown>);
     if (record.book.status !== book.status) return null;
@@ -87,7 +90,8 @@ export function readSnapshot(
         bookId,
         baseRev,
         book,
-        texts: { tag, pages, year, seriesNumber },
+        texts: { tag, genre, pages, year, seriesNumber },
+        genresChosen: record.genresChosen === true,
         coverAction,
       },
       savedAt,

@@ -7,6 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BookFormat } from '../../src/core/constants/enums/book-format';
 import type { Book, BookInit } from '../../src/model/book';
 import { ReadingTime } from '../../src/model/reading-time';
+import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -159,6 +160,9 @@ describe('new book', () => {
     expect(screen.getByRole('button', { name: 'Remove tag Fantasy' })).toBeTruthy();
     // The title field has the focus (Dart autofocus for a new book).
     expect(document.activeElement).toBe(field('Enter the title'));
+    expect(isEditing()).toBe(true);
+    cleanup();
+    expect(isEditing()).toBe(false);
   });
 
   it('saves, stores empty strings as null, and opens the new book', async () => {
@@ -573,6 +577,17 @@ describe('tags', () => {
     save();
     await screen.findByTestId('book-page');
     expect((await stored(repo)).tags).toBe('ab');
+  });
+
+  it('Ctrl+Enter on a tag saves the book with it', async () => {
+    const { repo } = await setup([{ title: 'T', tags: 'Old' }], { path: '/book/1/edit' });
+    await form();
+    fireEvent.change(field('Enter the title'), { target: { value: 'Changed' } });
+    const chip = screen.getByRole('button', { name: 'Remove tag Old' });
+    chip.focus();
+    fireEvent.keyDown(chip, { key: 'Enter', ctrlKey: true });
+    await screen.findByTestId('book-page');
+    expect(await stored(repo)).toMatchObject({ title: 'Changed', tags: 'Old' });
   });
 
   it('adds a tag that was typed but not entered when saving, and the Add button adds one', async () => {

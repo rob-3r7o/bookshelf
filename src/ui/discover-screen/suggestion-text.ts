@@ -3,6 +3,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { formatDate } from '../../core/i18n/dates';
 import { td, type DiscoverKey } from '../../core/i18n/discover';
 import { t, type StringKey } from '../../core/i18n/en';
+import { listedName } from '../../core/i18n/genres';
 import type {
   ChartFacts,
   DataDates,
@@ -13,36 +14,12 @@ import type {
 } from '../../logic/discover/contract';
 import { activeKinds, type ActiveFilter } from '../../logic/discover/filter-params';
 import { WORLD, type ChartRegion } from '../../model/discover/countries';
-import type { Genre } from '../../model/discover/genres';
 import { DartDateTime } from '../../model/dart-date-time';
 
 export const APPLE_BOOKS = 'Apple Books';
 export const OPEN_LIBRARY = 'Open Library';
 
-const GENRE_TEXT: Readonly<Record<Genre, DiscoverKey>> = {
-  fantasy: 'bookshelf_discover_genre_fantasy',
-  scifi: 'bookshelf_discover_genre_scifi',
-  crime: 'bookshelf_discover_genre_crime',
-  romance: 'bookshelf_discover_genre_romance',
-  horror: 'bookshelf_discover_genre_horror',
-  historical: 'bookshelf_discover_genre_historical',
-  fiction: 'bookshelf_discover_genre_fiction',
-  classics: 'bookshelf_discover_genre_classics',
-  youngadult: 'bookshelf_discover_genre_youngadult',
-  children: 'bookshelf_discover_genre_children',
-  comics: 'bookshelf_discover_genre_comics',
-  poetry: 'bookshelf_discover_genre_poetry',
-  humour: 'bookshelf_discover_genre_humour',
-  biography: 'bookshelf_discover_genre_biography',
-  history: 'bookshelf_discover_genre_history',
-  science: 'bookshelf_discover_genre_science',
-  mind: 'bookshelf_discover_genre_mind',
-  business: 'bookshelf_discover_genre_business',
-  society: 'bookshelf_discover_genre_society',
-  philosophy: 'bookshelf_discover_genre_philosophy',
-  leisure: 'bookshelf_discover_genre_leisure',
-};
-export const genreName = (genre: Genre): string => td(GENRE_TEXT[genre]);
+export const genreName = listedName;
 
 const SHELF_TEXT: Readonly<Record<ShelfId, DiscoverKey>> = {
   foryou: 'bookshelf_discover_shelf_foryou',

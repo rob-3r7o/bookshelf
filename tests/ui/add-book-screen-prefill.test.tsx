@@ -60,7 +60,13 @@ vi.mock('../../src/logic/open-library/download-cover', async (importOriginal) =>
   ...download,
 }));
 const description = vi.hoisted(() => ({ fetchDescription: vi.fn() }));
-vi.mock('../../src/logic/open-library/fetch-description', () => description);
+vi.mock('../../src/logic/open-library/fetch-description', () => ({
+  ...description,
+  fetchWorkDetails: async (...of: unknown[]) => ({
+    description: (await description.fetchDescription(...of)) as unknown,
+    subjects: [],
+  }),
+}));
 // The stored form of a downloaded cover needs a canvas; the double keeps the bytes.
 vi.mock('../../src/logic/open-library/prepare-cover', () => ({
   prepareDownloadedCover: (cover: { bytes: Uint8Array }) =>

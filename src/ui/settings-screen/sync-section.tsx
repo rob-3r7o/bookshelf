@@ -1,5 +1,6 @@
 // The part "Syncing" of the account page (plans/sync/screens.md): start, sync now, stop, what the last
-// exchange did and what it asks. Nothing is sent before the first press. No Dart equivalent.
+// exchange did and what it asks. Nothing is sent before the first press, and by itself only while the
+// switch is on. No Dart equivalent.
 import {
   Alert,
   Box,
@@ -9,8 +10,10 @@ import {
   DialogContent,
   DialogContentText,
   DialogTitle,
+  FormControlLabel,
   LinearProgress,
   Link,
+  Switch,
   Typography,
 } from '@mui/material';
 import { useEffect, useId, useRef, useState } from 'react';
@@ -18,6 +21,7 @@ import { Link as RouterLink } from 'react-router';
 import { ta } from '../../core/i18n/account';
 import { t } from '../../core/i18n/en';
 import { ts, type SyncKey } from '../../core/i18n/sync';
+import { AUTO_SYNC_READY } from '../../logic/sync/auto-pref';
 import type { Question } from '../../logic/sync/exchange';
 import type { SyncOutcome } from '../../logic/sync/sync-store';
 import type { SyncMode } from '../../logic/sync/sync-state';
@@ -66,6 +70,7 @@ export function SyncSection({
   const [replaceOpen, setReplaceOpen] = useState(false);
   const dialogTitle = useId();
   const dialogText = useId();
+  const autoText = useId();
   const waiting = running !== null || job !== null || busy;
 
   /** What had the focus is gone: a button that was pressed, or a question that was answered. */
@@ -91,6 +96,8 @@ export function SyncSection({
   }, [synced, running, outcome, report]);
 
   if (synced === undefined && !outcome) return null; // Not read yet: a moment.
+  const hint =
+    synced && (HINTS[synced.mode] ?? (sync.attention && 'bookshelf_sync_hint_attention'));
   const others = synced && synced.account !== accountId ? synced : null;
   const press = (action: () => unknown) => () => {
     if (!waiting) void action();
@@ -134,11 +141,30 @@ export function SyncSection({
               ? ts('bookshelf_sync_never')
               : ts('bookshelf_sync_last', [dateText(sync.lastAt)])}
           </Typography>
-          <Typography variant="body2" sx={{ mt: 1 }}>
-            {ts('bookshelf_sync_by_hand')}
-          </Typography>
-          {!outcome && !running && HINTS[synced.mode] && (
-            <Typography sx={{ mt: 1, fontWeight: 'bold' }}>{ts(HINTS[synced.mode]!)}</Typography>
+          {AUTO_SYNC_READY ? (
+            <>
+              <FormControlLabel
+                control={
+                  <Switch
+                    checked={sync.isAuto}
+                    onChange={(_, on) => sync.setAuto(on)}
+                    slotProps={{ input: { 'aria-describedby': autoText } }}
+                  />
+                }
+                label={ts('bookshelf_sync_auto')}
+                sx={{ mt: 1, minHeight: 44 }}
+              />
+              <Typography id={autoText} variant="body2" color="text.secondary">
+                {ts('bookshelf_sync_auto_how')}
+              </Typography>
+            </>
+          ) : (
+            <Typography variant="body2" sx={{ mt: 1 }}>
+              {ts('bookshelf_sync_by_hand')}
+            </Typography>
+          )}
+          {!outcome && !running && hint && (
+            <Typography sx={{ mt: 1, fontWeight: 'bold' }}>{ts(hint)}</Typography>
           )}
           <Box sx={rowSx}>
             <Button variant="contained" {...waits} onClick={press(() => sync.syncNow())}>

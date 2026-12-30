@@ -10,7 +10,7 @@ import { FORM_FORMAT, type FormMode, type UnfinishedForm } from './form-snapshot
 
 /** Whether leaving the form would lose something; a prefill alone is not the reader's work. */
 export const hasUnsaved = ({ dirty, texts }: Pick<EditBookState, 'dirty' | 'texts'>): boolean =>
-  dirty || texts.tag.trim() !== '';
+  dirty || texts.tag.trim() !== '' || texts.genre.trim() !== '';
 
 export interface KeptForm extends Pick<FormSaver, 'flush' | 'end' | 'onceKept'> {
   /** For the save: `SaveOptions.formToken`. */
@@ -58,7 +58,7 @@ export function keepForm({
       if (mode === 'edit' && name !== (await openedIn)) return null;
       const state = store.getState();
       if (!hasUnsaved(state)) return null;
-      const { draft, texts, coverAction, baseRev } = state;
+      const { draft, texts, genresChosen, coverAction, baseRev } = state;
       const cover = coverAction.kind === 'set' ? coverAction.bytes : null;
       if (cover === null) coverKey = null;
       else if (cover !== coverKey?.bytes) coverKey = { bytes: cover, key: crypto.randomUUID() };
@@ -73,6 +73,7 @@ export function keepForm({
           baseRev,
           book: draft.toJSON(),
           texts,
+          genresChosen,
           cover: { kind: coverAction.kind, key: coverKey?.key ?? null },
         },
         cover,

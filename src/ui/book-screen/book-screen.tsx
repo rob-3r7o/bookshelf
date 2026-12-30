@@ -193,7 +193,8 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
   async function run(action: () => Promise<unknown>, onFailure?: () => void): Promise<boolean> {
     setBusy(true);
     try {
-      await action();
+      // The actions say so when the book is no longer one that they are about.
+      if ((await action()) === false) throw new Error('The book has changed');
       return true;
     } catch (error) {
       console.error('Book action failed', error);
@@ -232,7 +233,7 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
   const finish = (stars: number | null) => {
     setRating(false);
     refocusStatus.current = true;
-    void run(() => finishReading(repo, id, stars, Date.now));
+    return run(() => finishReading(repo, id, stars, Date.now));
   };
 
   const confirmed = (action: 'delete' | 'restore' | 'delete-permanently') => {
@@ -298,7 +299,11 @@ function BookView({ book, onLeaving }: { book: Book; onLeaving: (book: Book | nu
             <ReadingProgress
               book={book}
               busy={busy}
-              onSave={(now) => run(() => noteProgress(repo, id, now, Date.now))}
+              onSave={async (now, seen) => {
+                let answer: boolean | Book = false;
+                await run(async () => (answer = await noteProgress(repo, id, now, Date.now, seen)));
+                return answer;
+              }}
               // At the end of the book the next question is the one of the Finish button.
               onEnd={askRating}
             />

@@ -13,6 +13,7 @@ import {
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { td } from '../../core/i18n/discover';
 import { t } from '../../core/i18n/en';
+import { tg } from '../../core/i18n/genres';
 import type { DiscoverFilters } from '../../logic/discover/contract';
 import {
   activeFilters,
@@ -176,7 +177,7 @@ export function FilterSheet({
         ) : null}
       </Box>
       <Stack spacing={2.5} sx={{ pt: 1, pb: 1 }}>
-        <Choices label={td('bookshelf_discover_genres')}>
+        <Choices label={tg('bookshelf_discover_genres')}>
           {GENRES.map((genre) => (
             <Choice
               key={genre}

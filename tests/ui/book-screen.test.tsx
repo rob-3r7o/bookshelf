@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Book, BookInit } from '../../src/model/book';
 import { RatingType } from '../../src/core/constants/enums/rating-type';
+import { isEditing } from '../../src/logic/open-editors';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -228,6 +229,23 @@ describe('start and finish', () => {
     await finished(repo);
     expect((await book(repo)).rating).toBe(37);
     expect(await screen.findByRole('img', { name: '3.7 out of 5' })).toBeTruthy();
+  });
+
+  it('counts as open until the rating is saved, though it closes at once', async () => {
+    const { lib, repo, press } = await finishing(null);
+    expect(isEditing()).toBe(true);
+    let goOn: () => void = () => undefined;
+    const batch = lib.db.batch.bind(lib.db);
+    vi.spyOn(lib.db, 'batch').mockImplementationOnce(async (statements) => {
+      await new Promise<void>((resolve) => (goOn = resolve));
+      return batch(statements);
+    });
+    press('Skip');
+    await waitFor(() => expect(screen.queryByRole('dialog')).toBeNull());
+    expect(isEditing()).toBe(true);
+    goOn();
+    await finished(repo);
+    await waitFor(() => expect(isEditing()).toBe(false));
   });
 
   it('Reset takes back the choice made here, not the rating of the book', async () => {
@@ -491,6 +509,23 @@ describe('details', () => {
     expect(screen.getByRole('link', { name: 'a b' }).getAttribute('href')).toBe(
       '/similar/tag/a%20b',
     );
+  });
+
+  it('links the genres, by name, to the books of each; without any there is no row', async () => {
+    await setup([{ genres: ['c:A/B & C?', 'g:scifi', 'g:crime'] }]);
+    const chips = await screen.findAllByTestId('genre-chip');
+    expect(chips.map((chip) => [chip.textContent, chip.getAttribute('href')])).toEqual([
+      ['A/B & C?', '/similar/genre/c%3AA%2FB%20%26%20C%3F'],
+      ['Crime and thrillers', '/similar/genre/g%3Acrime'],
+      ['Science fiction', '/similar/genre/g%3Ascifi'],
+    ]);
+    expect(within(screen.getByRole('list', { name: 'Genres' })).getAllByRole('link')).toEqual(
+      chips,
+    );
+    cleanup();
+    await setup([{ tags: 'one' }]);
+    await screen.findByTestId('tag-chip');
+    expect(screen.queryByRole('list', { name: 'Genres' })).toBeNull();
   });
 
   it('shows optional details only when present and "Modified on" with padded minutes', async () => {

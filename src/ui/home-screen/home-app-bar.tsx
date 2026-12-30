@@ -10,6 +10,7 @@ import { Link } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { paths } from '../app-shell/routes';
+import { useSyncAttention, withAttention } from '../app-shell/use-auto-sync';
 import { useLayout } from '../app-shell/use-layout';
 
 export function HomeAppBar({
@@ -23,6 +24,8 @@ export function HomeAppBar({
   filtersActive: boolean;
 }) {
   const layout = useLayout();
+  // From 600 px the navigation beside the page shows it.
+  const waits = useSyncAttention() && layout === 'phone';
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const menuId = useId();
   const close = () => setAnchor(null);
@@ -38,7 +41,9 @@ export function HomeAppBar({
     { to: paths.quotes, label: t('bookshelf_quotes') },
     ...(layout === 'phone' ? [{ to: paths.trash, label: t('bookshelf_trash') }] : []),
     { to: paths.display, label: t('display') },
-    ...(layout === 'phone' ? [{ to: paths.settings, label: t('settings') }] : []),
+    ...(layout === 'phone'
+      ? [{ to: paths.settings, label: withAttention(t('settings'), waits) }]
+      : []),
   ];
   return (
     <ScreenAppBar
@@ -61,13 +66,17 @@ export function HomeAppBar({
           ) : null}
           <IconButton
             edge="end"
-            aria-label={t('bookshelf_more_actions')}
+            aria-label={withAttention(t('bookshelf_more_actions'), waits)}
             aria-haspopup="menu"
             aria-controls={anchor ? menuId : undefined}
             aria-expanded={anchor ? true : undefined}
             onClick={(event) => setAnchor(event.currentTarget)}
           >
-            <Badge color="primary" variant="dot" invisible={!filtersActive || layout !== 'phone'}>
+            <Badge
+              color={waits ? 'error' : 'primary'}
+              variant="dot"
+              invisible={!waits && (!filtersActive || layout !== 'phone')}
+            >
               <MoreVertIcon />
             </Badge>
           </IconButton>

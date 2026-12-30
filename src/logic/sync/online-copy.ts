@@ -15,10 +15,12 @@ export const MAX_COPY_BYTES = 5 * 1024 * 1024;
 export const MAX_UNPACKED_BYTES = 40 * 1024 * 1024;
 export const MAX_BOOKS = 50_000;
 export const MAX_GONE = 100_000;
-/** Tags, readings, progress, quotes and other versions of all books: each takes far more room when read. */
+/** Tags, readings, progress, quotes, genres and other versions of all books: each takes far more room when read. */
 export const MAX_ENTRIES = 300_000;
 /** The first schema that was ever sent. A later one must still read the copies from here on. */
 const FIRST_SCHEMA = 9;
+/** From here on books have genres. */
+const GENRES_SCHEMA = 10;
 
 export interface LibraryContent {
   /** Each with its own uuid. */
@@ -84,6 +86,14 @@ const NULLABLE_TEXTS = [
   'notes',
 ] as const;
 const NULLABLE_NUMBERS = ['rating', 'pages', 'publication_year'] as const;
+
+/**
+ * The schema that the copy of `content` needs. Devices with an older app go on with a copy as long as
+ * nothing is in it that they do not know: a library without genres is written as it always was. The
+ * server takes no older schema than that of the copy which is there (`online`; 0 without one).
+ */
+export const schemaFor = ({ books }: LibraryContent, online: number): number =>
+  Math.max(online, books.some(({ genres }) => genres.length > 0) ? GENRES_SCHEMA : FIRST_SCHEMA);
 
 /** One text for each book, which is the same for two books that say the same. */
 export const canonicalBook = (book: Book): string => JSON.stringify(copiedBook(book));
@@ -169,6 +179,8 @@ export async function readCopy(packed: Uint8Array<ArrayBuffer>): Promise<Library
   if (books.length > MAX_BOOKS || gone.length > MAX_GONE) throw new CopyError('too-big');
   try {
     const content = await runInSlices(contentSteps(books, goals, gone));
+    // An app of that schema would refuse it, and nothing would tell it that it is too old.
+    if (schemaFor(content, 0) > schema) throw new Error('schema');
     if ((await canonicalText(content, schema)) !== text) throw new Error('not as it is written');
     return content;
   } catch (error) {
@@ -226,16 +238,19 @@ function entriesIn({
   bs_progress,
   bs_quotes,
   bs_versions,
+  bs_genres,
 }: Record<string, unknown>) {
   let count = 0;
   // Between entries: there is one more than marks.
-  for (const list of [tags, readings, bs_progress]) if (typeof list === 'string' && list) count++;
+  for (const list of [tags, readings, bs_progress, bs_genres])
+    if (typeof list === 'string' && list) count++;
   for (const [list, mark] of [
     [tags, TAG_SEPARATOR],
     [readings, ';'],
     [bs_progress, ';'],
     [bs_quotes, '{'],
     [bs_versions, '{'],
+    [bs_genres, '","'],
   ] as const)
     if (typeof list === 'string')
       for (let at = list.indexOf(mark); at >= 0; at = list.indexOf(mark, at + mark.length)) count++;

@@ -6,7 +6,7 @@ import type { ShelfId } from '../../logic/discover/contract';
 import type { UnfinishedForm } from '../../logic/unfinished/form-snapshot';
 import type { CsvFormat } from '../settings-screen/csv-read';
 
-export type SimilarKind = 'tag' | 'author' | 'publisher' | 'series';
+export type SimilarKind = 'tag' | 'author' | 'publisher' | 'series' | 'genre';
 
 export const paths = {
   home: '/',
@@ -34,7 +34,10 @@ export const paths = {
   series: '/series',
   quotes: '/quotes',
   trash: '/trash',
-  /** `value` is any text (tag, author, publisher, series); it is encoded here, never by the caller. */
+  /**
+   * `value` is any text (tag, author, publisher, series, a genre as it is stored); it is encoded here,
+   * never by the caller.
+   */
   similar: (kind: SimilarKind, value: string) => `/similar/${kind}/${encodeURIComponent(value)}`,
   display: '/display',
   statistics: '/statistics',

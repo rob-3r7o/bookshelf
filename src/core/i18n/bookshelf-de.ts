@@ -589,6 +589,8 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_progress_page_label: 'Aktuelle Seite',
   bookshelf_progress_percent_label: 'Gelesen in Prozent',
   bookshelf_progress_range: 'Gib eine ganze Zahl von 0 bis {} ein.',
+  bookshelf_progress_meanwhile:
+    'Inzwischen hat sich dein Lesefortschritt geändert: {}. Drücke noch einmal „Speichern“, um deinen einzutragen.',
   // Series. A numbered book: series name, number in it.
   bookshelf_series: 'Reihe',
   bookshelf_series_all: 'Reihen',
@@ -841,6 +843,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_rating_previous: 'Bisherige Bewertung: {}. Beim Überspringen bleibt sie.',
   // The account and the privacy page (account.ts); the two first are the tiles that lead there.
   bookshelf_account: 'Konto',
+  bookshelf_sync_attention: 'Die Synchronisierung wartet auf dich',
   bookshelf_privacy: 'Datenschutz',
   bookshelf_account_optional:
     'Ein Konto ist freiwillig: Bookshelf funktioniert auch ohne. Mit einem Konto kannst du deine Bücher zwischen deinen Geräten synchronisieren.',
@@ -895,7 +898,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_account_delete_recent:
     'Nichts wurde gelöscht: Deine letzte Anmeldung ist älter als 10 Minuten. Melde dich erneut an und lösche dann das Konto.',
   bookshelf_account_sign_in_again: 'Erneut anmelden',
-  bookshelf_privacy_updated: 'Zuletzt geändert: 29. Dezember 2026',
+  bookshelf_privacy_updated: 'Zuletzt geändert: 30. Dezember 2026',
   bookshelf_privacy_intro:
     'Bookshelf hat keine Werbung und keine Nutzungsanalyse. Diese Seite erklärt, wohin deine Daten gehen.',
   bookshelf_privacy_device_title: 'Was auf deinem Gerät bleibt',
@@ -923,7 +926,7 @@ export const bookshelfDe: BookshelfTexts = {
     'Die Anmeldung nutzt nur Cookies, die sie braucht: eines für die laufende Anmeldung (wenige Minuten), eines, das deine E-Mail-Adresse an die App übergibt (5 Minuten), und eines, das dich angemeldet hält (bis zu 400 Tage). Die App speichert deine E-Mail-Adresse auf diesem Gerät, bis du dich abmeldest, um sie dir zu zeigen.',
   bookshelf_privacy_sync_title: 'Wenn du deine Bibliothek synchronisierst',
   bookshelf_privacy_sync_what:
-    'Jedes Mal, wenn du zu synchronisieren beginnst oder „Jetzt synchronisieren“ drückst, wird eine vollständige Kopie deiner Bibliothek geschickt, falls sich etwas geändert hat: alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Cover und die Einstellungen der App werden nicht geschickt.',
+    'Jedes Mal, wenn du zu synchronisieren beginnst oder „Jetzt synchronisieren“ drückst, wird eine vollständige Kopie deiner Bibliothek geschickt, falls sich etwas geändert hat: alle deine Bücher, auch die im Papierkorb, mit Bewertungen, Notizen, Rezensionen, Zitaten, Genres, Tags, Lesedaten, Lesefortschritt und den anderen Fassungen, die bei einem Buch aufbewahrt werden; deine Leseziele; und die zufälligen Nummern gelöschter Bücher mit dem Datum. Cover und die Einstellungen der App werden nicht geschickt.',
   bookshelf_privacy_sync_kept:
     'Der Server behält bis zu drei der neuesten Kopien und die letzte von jedem der letzten sieben Tage, zusammen 18 MB: Ist der Platz voll, gehen die ältesten zuerst. Ältere werden gelöscht, wenn eine neue gespeichert wird. Er behält auch einen zufälligen Namen für jedes Gerät, das synchronisiert, wann es zuletzt da war und wie oft an dem Tag synchronisiert wurde.',
   bookshelf_privacy_sync_read:
@@ -1022,6 +1025,28 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_version_subtitle: 'Untertitel',
   bookshelf_version_status: 'Lesestatus',
   bookshelf_version_readings: 'Lesevorgänge',
+  bookshelf_version_genres: 'Genres',
+  bookshelf_genres_one: 'Genre',
+  bookshelf_genres_add: 'Genre hinzufügen',
+  bookshelf_genres_enter: 'Genres eingeben',
+  bookshelf_genres_typed: '„{}“ hinzufügen',
+  bookshelf_genres_chosen: 'Genres des Buchs',
+  bookshelf_genres_remove_one: 'Genre entfernen: {}',
+  bookshelf_genres_suggested: 'Vorschlag von Open Library. Du kannst sie ändern.',
+  bookshelf_genres_from_discover: 'Vorschlag aus „Entdecken“. Du kannst sie ändern.',
+  bookshelf_genres_too_many: 'Ein Buch kann höchstens {} Genres haben.',
+  bookshelf_genres_invalid: 'Das kann kein Name für ein Genre sein.',
+  bookshelf_genres_too_long: 'Der Name eines Genres kann höchstens {} Zeichen haben.',
+  bookshelf_genres_none: 'Ohne Genre',
+  bookshelf_genres_group: 'Nach Genre gruppieren',
+  bookshelf_genres_group_hint: 'Ein Buch mit mehreren Genres steht unter jedem davon einmal.',
+  bookshelf_genres_bulk: 'Genres ändern',
+  bookshelf_genres_choose: 'Wähle mindestens ein Genre.',
+  bookshelf_genres_bulk_add: 'Genres hinzufügen',
+  bookshelf_genres_bulk_remove: 'Genres entfernen',
+  bookshelf_genres_damaged: 'Bücher mit einem unlesbaren Genre: {}',
+  bookshelf_genres_search: 'Genres durchsuchen',
+  bookshelf_genres_most_read: 'Meistgelesene Genres',
   bookshelf_version_favourite: 'Favorit',
   bookshelf_version_cover: 'Titelbild',
   // Syncing (sync.ts).
@@ -1034,6 +1059,12 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_sync_start: 'Synchronisieren beginnen',
   bookshelf_sync_by_hand:
     'Noch geschieht nichts von selbst: Drücke auf jedem Gerät „Jetzt synchronisieren“.',
+  bookshelf_sync_auto: 'Automatisch synchronisieren',
+  bookshelf_sync_auto_how:
+    'Nach Änderungen und wenn du die App öffnest oder zu ihr zurückkommst. Ausgeschaltet synchronisiert dieses Gerät nur, wenn du „Jetzt synchronisieren“ drückst, und was online ist, bleibt dort.',
+  bookshelf_sync_hint_attention:
+    'Im Moment wird nichts automatisch synchronisiert, weil du gebraucht wirst. Drücke „Jetzt synchronisieren“, um zu sehen, was zu entscheiden ist.',
+  bookshelf_sync_open: 'Öffnen',
   bookshelf_sync_last: 'Zuletzt synchronisiert: {}',
   bookshelf_sync_never: 'Noch nicht synchronisiert',
   bookshelf_sync_now: 'Jetzt synchronisieren',

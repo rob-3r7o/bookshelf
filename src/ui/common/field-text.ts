@@ -26,6 +26,7 @@ const NAMES: Readonly<Record<MergedField, StringKey | MergeKey>> = {
   bs_progress: 'bookshelf_progress_title',
   bs_quotes: 'bookshelf_quotes',
   bs_versions: 'bookshelf_version_title',
+  bs_genres: 'bookshelf_version_genres',
   favourite: 'bookshelf_version_favourite',
   deleted: 'bookshelf_trash',
   date_added: 'date_added',

@@ -1,6 +1,7 @@
 // What one device does with the copy online (plans/sync/protocol.md, "One exchange"): three sides,
 // `base` being the copy that this device and the one online both come from. Pure: no database, no
 // network. The books are found by uuid alone; matching strangers is for joining. No Dart counterpart.
+import { genreKey } from '../../model/book-genre';
 import { mergeBook } from '../../core/helpers/merge/merge-book';
 import { TAG_SEPARATOR, type Book } from '../../model/book';
 import type { ProgressEntry } from '../../model/progress-entry';
@@ -253,6 +254,7 @@ function withoutRemoved(base: Book, mine: Book): Book {
     readings: keptInOrder(base.readings, mine.readings, String),
     progress: keptProgress(base.progress, mine.progress),
     quotes: kept(base.quotes, mine.quotes, (entry) => JSON.stringify(entry)),
+    genres: kept(base.genres, mine.genres, genreKey),
     versions: kept(base.versions, mine.versions, (entry) => JSON.stringify(entry)),
   });
 }

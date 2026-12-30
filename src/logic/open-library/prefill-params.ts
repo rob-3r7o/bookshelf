@@ -9,6 +9,7 @@
 //   format   `paperback | hardcover | ebook | audiobook`
 //   coverId  positive integer: download `b/id/<id>-L.jpg` after the form opens
 //   work     `OL…W`: download the work's description after the form opens
+//   genres   listed genres (model/discover/genres.ts) by their keys: `fantasy,classics`
 //
 // `toPrefillParams` clips what it writes to the form's limits (an overlong author list loses its
 // last names, other text is cut), so what it produces always validates. `fromPrefillParams`
@@ -19,6 +20,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import { bookFormatToBookType, bookTypeToBookFormat } from '../../core/constants/enums/book-format';
 import { TAG_SEPARATOR, type Book } from '../../model/book';
+import { GENRES, MOST_DEFAULT_GENRES, type Genre } from '../../model/discover/genres';
 import { editionIdFromKey, workIdFromKey } from '../../resources/open-library-ids';
 import { listSlug, parseListParam } from '../../ui/app-shell/routes';
 import { newBookDraftSource } from '../actions/book-actions';
@@ -74,6 +76,7 @@ export function toPrefillParams(prefill: OlPrefill): URLSearchParams {
   if (prefill.work !== null && workIdFromKey(prefill.work) !== null) {
     params.set('work', prefill.work);
   }
+  if (prefill.genres?.length) params.set('genres', prefill.genres.join());
   return params;
 }
 
@@ -104,6 +107,7 @@ export function manualPrefillParams(
 }
 
 export interface ParsedPrefill extends OlPrefill {
+  genres: readonly Genre[];
   /** True when at least one field, `coverId` or `work` was present and valid (not just `status`). */
   prefilled: boolean;
 }
@@ -177,5 +181,8 @@ export function fromPrefillParams(
     publicationYear: year,
     tags: defaults.tags.length > 0 ? defaults.tags.join(TAG_SEPARATOR) : null,
   });
-  return { book, coverId, work, prefilled };
+  const named = params.get('genres')?.split(',') ?? [];
+  // An address may name them all.
+  const genres = GENRES.filter((g) => named.includes(g)).slice(0, MOST_DEFAULT_GENRES);
+  return { book, coverId, work, genres, prefilled };
 }

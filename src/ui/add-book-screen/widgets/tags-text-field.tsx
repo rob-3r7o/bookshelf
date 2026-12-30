@@ -126,6 +126,8 @@ export function TagsTextField({
           {chosen.map((tag) => (
             <Chip
               key={tag}
+              // A real button leaves Ctrl+Enter to the form; as a `div`, MUI takes it for Enter.
+              component="button"
               data-testid="tag-chip"
               color="secondary"
               label={tag}

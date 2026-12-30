@@ -46,7 +46,17 @@ export function readKept(): KeptAccount | null {
   return { accountId, email: typeof email === 'string' ? email : null };
 }
 
-export const keepAccount = (account: KeptAccount | null) => write(ACCOUNT_KEY, account);
+const listeners = new Set<(account: KeptAccount | null) => void>();
+/** Whenever this page signs somebody in or out; of other tabs the browser tells (`storage`). */
+export function watchAccount(listener: (account: KeptAccount | null) => void): () => void {
+  listeners.add(listener);
+  return () => void listeners.delete(listener);
+}
+
+export function keepAccount(account: KeptAccount | null) {
+  write(ACCOUNT_KEY, account);
+  listeners.forEach((listener) => listener(account));
+}
 
 export function readPending(now = Date.now()): PendingSignIn | null {
   const { mark, at } = read(PENDING_KEY) ?? {};

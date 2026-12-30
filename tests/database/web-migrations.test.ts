@@ -125,3 +125,29 @@ describe('web migration 8: other versions', () => {
     );
   });
 });
+
+describe('web migration 10: genres', () => {
+  it('adds the column to a library of schema 9, which counts and guards it like the others', async () => {
+    const db = await memoryDb();
+    open(db);
+    for (const { name } of db.select("SELECT name FROM sqlite_master WHERE type = 'trigger'"))
+      if (/book/i.test(String(name))) db.exec(`DROP TRIGGER ${String(name)}`);
+    db.exec('ALTER TABLE booksTable DROP COLUMN bs_genres');
+    db.exec("INSERT INTO booksTable (id, title, bs_versions) VALUES (1, 'kept', '[]')");
+    db.exec("UPDATE web_meta SET value = '9' WHERE key = 'web_schema_version'");
+    open(db);
+    expect(getWebSchemaVersion(db)).toBe(WEB_SCHEMA_VERSION);
+    expect(db.select('SELECT title, bs_versions, bs_genres FROM booksTable')).toEqual([
+      { title: 'kept', bs_versions: '[]', bs_genres: null },
+    ]);
+    const revision = () =>
+      Number(db.select("SELECT value FROM web_meta WHERE key = 'content_revision'")[0]!.value);
+    const before = revision();
+    db.exec(`UPDATE booksTable SET bs_genres = '["g:fantasy"]' WHERE id = 1`);
+    expect(revision()).toBe(before + 1);
+    for (const column of ['bs_versions', 'bs_genres'])
+      expect(() => db.exec(`UPDATE booksTable SET ${column} = 'a@@@@@b' WHERE id = 1`)).toThrow(
+        /@@@@@/,
+      );
+  });
+});

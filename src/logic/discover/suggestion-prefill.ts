@@ -3,6 +3,7 @@
 // that the app's first script does not carry it. No Dart counterpart.
 import { BookFormat } from '../../core/constants/enums/book-format';
 import type { BookStatus } from '../../core/constants/enums/book-status';
+import { listedGenre } from '../../model/book-genre';
 import { isCoverPath } from '../../model/discover/charts';
 import { isChartCountry, type ChartCountry } from '../../model/discover/countries';
 import { normalizeSeries, seriesNumberOrNull, type Book } from '../../model/book';
@@ -51,11 +52,12 @@ export function suggestionPrefill(
   status: BookStatus,
   defaults: NewBookDefaults,
 ): URLSearchParams {
-  const { cover, series, work, chart } = book;
+  const { cover, series, work, chart, genres } = book;
   const params = toPrefillParams({
     book: libraryBook(book, status, defaults),
     coverId: cover?.from === 'openlibrary' ? cover.id : null,
     work,
+    genres,
   });
   // Tells the form to take the description from where the book's page took it.
   params.set('from', 'discover');
@@ -108,5 +110,6 @@ export function suggestedBook(
   // Through the address and back: limits and cleaning are the same as for the filled form.
   const params = suggestionPrefill(book, status, defaults);
   const { series, seriesNumber } = readSuggestionParams(params)!;
-  return fromPrefillParams(params, defaults).book.copyWith({ series, seriesNumber });
+  const { book: prefilled, genres } = fromPrefillParams(params, defaults);
+  return prefilled.copyWith({ series, seriesNumber, genres: genres.map(listedGenre) });
 }

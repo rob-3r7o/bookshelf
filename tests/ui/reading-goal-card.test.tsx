@@ -2,6 +2,7 @@ import { cleanup, fireEvent, screen, waitFor } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi, type MockInstance } from 'vitest';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
 import type { ChallengeStorage } from '../../src/logic/bloc/challenge-bloc/challenge-storage';
+import { isEditing } from '../../src/logic/open-editors';
 import {
   computeStatistics,
   statisticsForYear,
@@ -103,12 +104,14 @@ describe('goal editor', () => {
     const { write } = mount();
     write.mockRejectedValueOnce(new Error('disk'));
     const button = screen.getByRole('button', { name: 'Set goal' });
+    expect(isEditing()).toBe(false);
     fireEvent.click(button);
     fireEvent.change(screen.getByRole('textbox', { name: 'Finished books challenge' }), {
       target: { value: '2' },
     });
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(screen.getByText(/Could not save the goal/)).toBeTruthy());
+    expect(isEditing()).toBe(true);
     expect(screen.getByRole('textbox', { name: 'Finished books challenge' })).toHaveProperty(
       'value',
       '2',
@@ -122,6 +125,7 @@ describe('goal editor', () => {
     await waitFor(() =>
       expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Set goal' })),
     );
+    expect(isEditing()).toBe(false);
   });
 
   it('keeps the draft on No and writes only after Yes', async () => {

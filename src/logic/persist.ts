@@ -132,7 +132,8 @@ export function prefPersistence<T>(
           const value = codec.fromJson(json);
           if (value === null) return false;
           set(value);
-          save(value);
+          // What the store made of it: some leave a part out.
+          save(get());
           return true;
         },
       });

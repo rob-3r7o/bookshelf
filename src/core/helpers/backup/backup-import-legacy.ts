@@ -96,6 +96,7 @@ export async function parseBackupV3Files(
     skipped: [],
     coversMissing: [],
     uuidsRegenerated: 0,
+    genresDamaged: 0,
   };
   bookRows.forEach((row, index) => {
     try {

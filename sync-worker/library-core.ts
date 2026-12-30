@@ -4,6 +4,7 @@ import {
   MAX_DEVICES,
   MAX_JOINS_PER_DAY,
   MAX_LIBRARY_BYTES,
+  MAX_SAVES_BEFORE_AUTO_STOPS,
   MAX_SAVES_PER_DAY,
   NEWEST_KEPT,
   type CopyInfo,
@@ -110,7 +111,8 @@ export class LibraryCore {
     )
       return { result: 'moved', ...head };
     if (save.schema < head.schema) return { result: 'older-app', ...head };
-    if (!this.count('saves', MAX_SAVES_PER_DAY)) return { result: 'too-many' };
+    const most = save.auto ? MAX_SAVES_BEFORE_AUTO_STOPS : MAX_SAVES_PER_DAY;
+    if (!this.count('saves', most)) return { result: 'too-many' };
 
     const next: Head = {
       number: head.number + 1,

@@ -1,4 +1,5 @@
 // The merge rules for one book (plans/sync/merge.md).
+import { genreKey, type BookGenre } from '../../../src/model/book-genre';
 import { describe, expect, it } from 'vitest';
 import { BookFormat } from '../../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../../src/core/constants/enums/book-status';
@@ -251,6 +252,23 @@ describe('with the version both came from', () => {
     expect(merged.versions).toEqual([]);
     // Seen from the other side there is only the tag to add.
     expect(merge(theirs, mine, base).gained).toEqual(['tags']);
+  });
+
+  it('joins genres one by one, two spellings as one, and takes away what a side took away', () => {
+    const were = from({ genres: ['c:Epic', 'g:fantasy', 'g:horror'] });
+    const mine = were.copyWith({ genres: ['c:Epic', 'g:fantasy', 'g:romance'] });
+    const theirs = were.copyWith({ genres: ['c:epic', 'g:crime', 'g:horror'] });
+    const both = ['c:Epic', 'g:crime', 'g:romance'];
+    const one = merge(mine, theirs, were);
+    expect(one.gained).toEqual(['bs_genres']);
+    expect(merge(theirs, mine, were).book.genres).toEqual(one.book.genres);
+    expect(one.book.genres.map(genreKey)).toEqual(
+      both.map((genre) => genreKey(genre as BookGenre)),
+    );
+    // Without a common version nothing is dropped, and a second time changes nothing.
+    const all = merge(mine, theirs).book;
+    expect(all.genres).toHaveLength(5);
+    expect(mergeBook(all, theirs)).toBeNull();
   });
 
   it('what this side removed does not come back', () => {

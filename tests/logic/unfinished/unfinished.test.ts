@@ -237,6 +237,49 @@ describe('a form that was open when the app was closed', () => {
   });
 });
 
+describe('genres', () => {
+  it('survive with what is typed of one, which alone is a change too', async () => {
+    const typed = openNew();
+    typed.form().setTexts({ genre: 'Cli' });
+    await typed.kept.flush();
+    expect((await resumed(await start())).texts.genre).toBe('Cli');
+
+    typed.form().addGenre('g:fantasy');
+    typed.form().addGenre('c:Climate fiction');
+    await typed.kept.flush();
+    const next = await resumed(await start());
+    expect(next.book.genres).toEqual(['c:Climate fiction', 'g:fantasy']);
+    expect(open({ kind: 'unfinished', form: next }).form()).toMatchObject({
+      genresFrom: null,
+      genresChosen: true,
+    });
+  });
+
+  it('changed before the app was closed are kept when saving over another change', async () => {
+    await repo.insertBook(makeBook(0, { id: null, genres: ['g:crime'] }));
+    const { form, kept } = await openEdit();
+    form().removeGenre('g:crime');
+    form().addGenre('g:horror');
+    await kept.flush();
+    await repo.updateBook((await repo.getBook(1))!.copyWith({ genres: ['g:mind'] }));
+    const next = open({ kind: 'unfinished', form: await resumed(await start()) }, 'edit', 1);
+    expect((await next.form().save(repo, Date.now)).kind).toBe('conflict');
+    expect((await next.form().overwrite(repo, Date.now)).kind).toBe('saved');
+    expect((await repo.getBook(1))!.genres).toEqual(['g:horror']);
+  });
+
+  it('are not missed in a snapshot of before there was a field for them', async () => {
+    const { form, kept } = openNew();
+    form().setTitle('Old');
+    await kept.flush();
+    delete (storage.form!.texts as Partial<FormRecord['texts']>).genre;
+    delete storage.form!.genresChosen;
+    const next = await resumed(await start());
+    expect(next).toMatchObject({ texts: { genre: '' }, genresChosen: false });
+    expect(next.book).toMatchObject({ title: 'Old', genres: [] });
+  });
+});
+
 describe('what was stored', () => {
   async function snapshot(change: (form: Record<string, unknown>) => void) {
     const { form, kept } = openNew();
@@ -253,6 +296,7 @@ describe('what was stored', () => {
     ['an edit without a revision', (f) => (f.mode = 'edit')],
     ['no texts', (f) => delete f.texts],
     ['text that is none', (f) => (f.texts = { tag: 1, pages: '', year: '', seriesNumber: '' })],
+    ['a genre that is none', (f) => ((f.texts as { genre: unknown }).genre = 1)],
     ['no book', (f) => delete f.book],
     ['a title that is none', (f) => (book(f).title = 7)],
     ['a status of the future', (f) => (book(f).status = 9)],

@@ -109,3 +109,16 @@ describe('OLWorkResult authors', () => {
     expect(() => openLibraryWorkResultFromJson('nope')).toThrow(SyntaxError);
   });
 });
+
+describe('OLWorkResult subjects', () => {
+  it('are read, and what is damaged among them never costs the description', () => {
+    expect(openLibraryWorkResultFromJson(fixture('work-hobbit')).subjects).toContain('Fantasy');
+    const of = (subjects: unknown) => OLWorkResult.fromJSON({ description: 'Text', subjects });
+    expect(of(['Magic', 5, null, { key: '/subjects/x' }, 'Dragons'])).toMatchObject({
+      description: 'Text',
+      subjects: ['Magic', 'Dragons'],
+    });
+    for (const none of [undefined, null, 'Magic', 7, { 0: 'Magic' }])
+      expect(of(none)).toMatchObject({ description: 'Text', subjects: [] });
+  });
+});

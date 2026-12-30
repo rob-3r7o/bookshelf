@@ -10,13 +10,14 @@
 // Decided (P5A-9), as in Dart: text starting with `=`, `+`, `-` or `@` is written as it is, though
 // a spreadsheet may read such a cell as a formula.
 //
-// Series, progress and quotes, which Openreads does not have, are columns at the end, and only when
-// some book has one of them (plans/phase-9.md contract 3): it finds columns by name.
+// Series, progress, quotes and genres, which Openreads does not have, are columns at the end, and
+// only when some book has one of them (genres: only when some book has a genre) (plans/phase-9.md contract 3): it finds columns by name.
 //
 // File name: Dart uses `Openreads-<y>_<m>_<d>-<h>_<m>_<s>.csv` (local time, no zero padding);
 // ours uses the `Bookshelf-` prefix like backupFileName in backup-general.ts.
 import { BookFormat, BookStatus } from '../../constants/enums/enums';
 import type { Book } from '../../../model/book';
+import { genresToString } from '../../../model/book-genre';
 import { progressToString } from '../../../model/progress-entry';
 import { quotesToString } from '../../../model/quote';
 import type { Repository } from '../../../resources/repository';
@@ -45,7 +46,7 @@ export const CSV_EXPORT_HEADER = [
   'date_added',
   'date_modified',
 ] as const;
-/** Bookshelf only; `progress` and `quotes` as they are stored. */
+/** Bookshelf only; `progress`, `quotes` and `genres` as they are stored. */
 export const CSV_EXTRA_HEADER = ['series', 'series_number', 'progress', 'quotes'] as const;
 
 function extraCells(book: Book): string[] {
@@ -96,8 +97,16 @@ function formatName(format: BookFormat): string {
 /** The header row and one row per given book (the caller decides which books). */
 export function csvExportRows(books: readonly Book[]): string[][] {
   const extras = books.map(extraCells);
-  const withExtras = extras.some((cells) => cells.some((cell) => cell !== ''));
-  const rows: string[][] = [[...CSV_EXPORT_HEADER, ...(withExtras ? CSV_EXTRA_HEADER : [])]];
+  const genres = books.map((book) => genresToString(book.genres) ?? '');
+  const withGenres = genres.some((cell) => cell !== '');
+  const withExtras = withGenres || extras.some((cells) => cells.some((cell) => cell !== ''));
+  const rows: string[][] = [
+    [
+      ...CSV_EXPORT_HEADER,
+      ...(withExtras ? CSV_EXTRA_HEADER : []),
+      ...(withGenres ? ['genres'] : []),
+    ],
+  ];
   for (const [i, book] of books.entries()) {
     rows.push([
       book.title,
@@ -121,6 +130,7 @@ export function csvExportRows(books: readonly Book[]): string[][] {
       book.dateAdded.toIso8601String(),
       book.dateModified.toIso8601String(),
       ...(withExtras ? extras[i]! : []),
+      ...(withGenres ? [genres[i]!] : []),
     ]);
   }
   return rows;

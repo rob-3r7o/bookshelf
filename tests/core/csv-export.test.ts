@@ -259,3 +259,13 @@ describe('export then import (loss projection, not equality)', () => {
     expect(parsed.myReview).toBe('ends with space ');
   });
 });
+
+it('has a column for genres only when a book has one, and reads it back', () => {
+  const plain = Book.empty(BookStatus.read).copyWith({ title: 'A', author: 'B' });
+  expect(csvExportRows([plain])[0]).not.toContain('genres');
+  const genres = ['c:Sci-fi, "hard"', 'g:scifi'] as const;
+  const bytes = buildCsvExport([plain, plain.copyWith({ genres })]);
+  const { books, skipped } = parseOpenreadsCsv(bytes);
+  expect(skipped).toEqual([]);
+  expect(books.map((book) => book.genres)).toEqual([[], genres]);
+});

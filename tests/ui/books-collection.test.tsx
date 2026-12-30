@@ -1,5 +1,6 @@
 // P2-6: cards per display / sort / rating type, selection, keyboard and virtualization.
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { useState } from 'react';
 import { createMemoryRouter, RouterProvider, useLocation } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { DisplayType } from '../../src/core/constants/enums/display-type';
@@ -11,6 +12,7 @@ import {
   BookCollection,
   type BookCollectionProps,
 } from '../../src/ui/books-screen/book-collection';
+import type { Book } from '../../src/model/book';
 import { stubStores } from './helpers/app-harness';
 import {
   BookFormat,
@@ -60,6 +62,25 @@ function renderCollection(
     </ShortcutsProvider>,
   );
   return { stores, router };
+}
+
+/** With other props later on. */
+function renderChanging(first: BookCollectionProps) {
+  let change: (next: BookCollectionProps) => void = () => undefined;
+  function Changing() {
+    const [props, setProps] = useState(first);
+    change = setProps;
+    return <BookCollection {...props} />;
+  }
+  const router = createMemoryRouter([{ path: '*', element: <Changing /> }]);
+  render(
+    <ShortcutsProvider isMac={false}>
+      <AppStoresContext.Provider value={stubStores()}>
+        <RouterProvider router={router} />
+      </AppStoresContext.Provider>
+    </ShortcutsProvider>,
+  );
+  return { rerender: (next: BookCollectionProps) => act(() => change(next)) };
 }
 
 const cards = () => screen.getAllByTestId('book-card');
@@ -539,5 +560,150 @@ describe('Ctrl+A in selection with filtered lists', () => {
     const { stores } = renderCollection({ books: [makeBook(10), makeBook(12)], selectable: true });
     fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
     expect(selectedIds(stores)).toEqual([10, 12]);
+  });
+});
+
+describe('sections', () => {
+  const [one, two, three] = makeBooks(3) as [Book, Book, Book];
+  const sections = [
+    { key: 'g:fantasy', title: 'Fantasy', books: [one, two] },
+    { key: 'g:horror', title: 'Horror', books: [two, three] },
+  ];
+  const all = { books: [one, two, three], totalCount: 3, sections, selectable: true };
+  const heading = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+  const places = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-place]')].map((e) => e.dataset.place);
+
+  it('show a book under each heading, with its count, and count each book once in all', () => {
+    renderCollection(all);
+    expect(cards().map((c) => c.getAttribute('data-book-id'))).toEqual(['1', '2', '2', '3']);
+    expect(heading('Fantasy').textContent).toBe('Fantasy2');
+    expect(heading('Fantasy').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Horror 2' })).toBeTruthy();
+    expect(screen.getByTestId('number-of-books').textContent).toBe('3');
+    // Which of the two it is.
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Title 2' })
+        .map((l) => l.getAttribute('aria-description')),
+    ).toEqual(['Fantasy', 'Horror']);
+  });
+
+  it('are closed and opened by their heading; a closed one hides its cards only', () => {
+    const toggled: string[] = [];
+    renderCollection({
+      ...all,
+      closed: new Set(['g:fantasy']),
+      onToggleSection: (key) => toggled.push(key),
+    });
+    expect(heading('Fantasy').getAttribute('aria-expanded')).toBe('false');
+    expect(cards().map((c) => c.getAttribute('data-book-id'))).toEqual(['2', '3']);
+    fireEvent.click(heading('Fantasy'));
+    fireEvent.click(heading('Horror'));
+    expect(toggled).toEqual(['g:fantasy', 'g:horror']);
+  });
+
+  it('choosing a book chooses it wherever it stands; Ctrl+A also takes closed sections', () => {
+    const { stores } = renderCollection({ ...all, closed: new Set(['g:fantasy']) });
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    expect(selectedIds(stores)).toEqual([1, 2, 3]);
+    cleanup();
+    const again = renderCollection(all).stores;
+    fireEvent.click(screen.getAllByRole('link', { name: 'Title 2' })[1]!, { ctrlKey: true });
+    expect(selectedIds(again)).toEqual([2]);
+    expect(cards().map((c) => c.getAttribute('data-selected'))).toEqual([
+      'false',
+      'true',
+      'true',
+      'false',
+    ]);
+  });
+
+  it('a range goes from place to place, over headings', () => {
+    const { stores } = renderCollection(all);
+    fireEvent.click(screen.getAllByRole('link', { name: 'Title 2' })[1]!, { ctrlKey: true });
+    fireEvent.click(link('Title 3'), { shiftKey: true });
+    expect(selectedIds(stores)).toEqual([2, 3]);
+    fireEvent.click(link('Title 1'), { shiftKey: true });
+    expect(selectedIds(stores)).toEqual([1, 2, 3]);
+  });
+
+  it('arrows go through headings and both cards of a book; there is one tab stop', () => {
+    renderCollection(all);
+    const [first] = document.querySelectorAll<HTMLElement>('[data-place]');
+    act(() => first!.focus());
+    const seen = [document.activeElement as HTMLElement];
+    for (let i = 0; i < 5; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+      seen.push(document.activeElement as HTMLElement);
+    }
+    expect(seen.map((e) => e.dataset.place)).toEqual(places());
+    expect(document.querySelectorAll('[data-place][tabindex="0"]')).toHaveLength(1);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement).toBe(heading('Fantasy'));
+    // The button's own keys are left to the browser.
+    expect(fireEvent.keyDown(document.activeElement!, { key: ' ' })).toBe(true);
+  });
+
+  it('a section that is closed around the focus gives it to its heading', () => {
+    const { rerender } = renderChanging(all);
+    act(() => screen.getAllByRole('link', { name: 'Title 2' })[0]!.focus());
+    rerender({ ...all, closed: new Set(['g:fantasy']) });
+    expect(document.activeElement).toBe(heading('Fantasy'));
+  });
+
+  it('a card that is gone gives the focus to the nearest one in its section', () => {
+    const { rerender } = renderChanging(all);
+    act(() => screen.getAllByRole('link', { name: 'Title 2' })[0]!.focus());
+    rerender({
+      ...all,
+      books: [one, three],
+      sections: [
+        { ...sections[0]!, books: [one] },
+        { ...sections[1]!, books: [three] },
+      ],
+    });
+    expect(document.activeElement).toBe(link('Title 1'));
+  });
+
+  it('the checkboxes of a book say in which section they are', () => {
+    const { stores } = renderCollection(all);
+    act(() => stores.selected.getState().start());
+    expect(
+      screen
+        .getAllByRole('checkbox', { name: 'Select Title 2' })
+        .map((box) => box.getAttribute('aria-description')),
+    ).toEqual(['Fantasy', 'Horror']);
+  });
+});
+
+describe('focus and ranges when the collection changes', () => {
+  it('stays on the card when the number of columns changes', () => {
+    const books = makeBooks(12);
+    const stores = stubStores();
+    stores.display.getState().setDisplayType(DisplayType.grid);
+    setViewportWidth(390);
+    act(() => stores.display.getState().setGridSize(4));
+    renderCollection({ books }, undefined, stores);
+    act(() => link('Title 7').focus());
+    act(() => stores.display.getState().setGridSize(3));
+    expect(document.activeElement).toBe(link('Title 7'));
+  });
+
+  it('is not taken back by a card that goes after the reader has left it', () => {
+    const books = makeBooks(3);
+    const { rerender } = renderChanging({ books });
+    act(() => link('Title 2').focus());
+    act(() => link('Title 2').blur());
+    rerender({ books: [books[0]!, books[2]!] });
+    expect(document.activeElement).toBe(document.body);
+  });
+
+  it('a range does not begin where an earlier selection did', () => {
+    const { stores } = renderCollection({ books: makeBooks(6), selectable: true });
+    fireEvent.click(link('Title 2'), { ctrlKey: true });
+    act(() => stores.selected.getState().clear());
+    fireEvent.click(link('Title 6'), { shiftKey: true });
+    expect(selectedIds(stores)).toEqual([6]);
   });
 });

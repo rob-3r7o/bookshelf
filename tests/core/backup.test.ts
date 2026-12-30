@@ -202,6 +202,21 @@ describe('restoreBackup — synthetic', () => {
     );
   });
 
+  it('says how many books had a genre that cannot be read', () => {
+    const parsed = parseBackup(
+      makeBackup({
+        books: [
+          bookEntry(1, { bs_genres: '["g:fantasy","c:"]' }),
+          bookEntry(2, { bs_genres: '[' }),
+          bookEntry(3, { bs_genres: '["g:horror"]' }),
+          bookEntry(4),
+        ],
+      }),
+    );
+    expect(parsed.books.map((b) => b.genres)).toEqual([['g:fantasy'], [], ['g:horror'], []]);
+    expect(parsed.genresDamaged).toBe(2);
+  });
+
   it('regenerates duplicate or malformed uuids', () => {
     const u = '1b4e28ba-2fa1-41d2-883f-0016d3cca427';
     const parsed = parseBackup(
