@@ -1,9 +1,10 @@
 // The Worker behind the site: it only holds the Durable Objects and answers nobody else.
 import { DurableObject } from 'cloudflare:workers';
 import type { DirectoryApi, NewAttempt, Person } from '../server/protocol.ts';
-import type { LibraryApi, Save } from '../server/sync-protocol.ts';
+import type { CoversPut, LibraryApi, Save } from '../server/sync-protocol.ts';
 import { DirectoryCore } from './directory-core.ts';
 import { LibraryCore } from './library-core.ts';
+import { putCovers } from './put-covers.ts';
 
 interface WorkerEnv {
   DIRECTORY: DurableObjectNamespace<Directory>;
@@ -15,8 +16,10 @@ export class Directory extends DurableObject<WorkerEnv> implements DirectoryApi 
 
   constructor(state: DurableObjectState, env: WorkerEnv) {
     super(state, env);
-    this.core = new DirectoryCore((query, ...values) =>
-      state.storage.sql.exec(query, ...values).toArray(),
+    // Its beginning is one transaction: accounts from before get their numbers all or not at all.
+    this.core = state.storage.transactionSync(
+      () =>
+        new DirectoryCore((query, ...values) => state.storage.sql.exec(query, ...values).toArray()),
     );
   }
 
@@ -142,6 +145,22 @@ export class Library extends DurableObject implements LibraryApi {
 
   save(save: Save, bytes: ArrayBuffer) {
     return this.whole(() => this.core.save(save, bytes));
+  }
+
+  covers(epoch: number) {
+    return this.whole(() => this.core.covers(epoch));
+  }
+
+  fetchCovers(epoch: number, uuids: string[]) {
+    return this.whole(() => this.core.fetchCovers(epoch, uuids));
+  }
+
+  putCovers(put: CoversPut, bundle: ArrayBuffer) {
+    return putCovers(this.core, (work) => this.ctx.storage.transactionSync(work), put, bundle);
+  }
+
+  clearCovers(device: string, epoch: number, id: string) {
+    return this.whole(() => this.core.clearCovers(device, epoch, id));
   }
 
   close() {

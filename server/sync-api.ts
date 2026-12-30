@@ -10,9 +10,10 @@ import {
 
 type Json = (status: number, body: unknown) => Response;
 
-const NAME = /^[\w-]{8,64}$/;
-const header = (request: Request, name: string) => request.headers.get(`X-Bookshelf-${name}`) ?? '';
-const numberIn = (request: Request, name: string) => {
+export const NAME = /^[\w-]{8,64}$/;
+export const header = (request: Request, name: string) =>
+  request.headers.get(`X-Bookshelf-${name}`) ?? '';
+export const numberIn = (request: Request, name: string) => {
   const text = header(request, name);
   return /^\d{1,15}$/.test(text) ? Number(text) : null;
 };
@@ -24,6 +25,7 @@ export async function syncAnswer(
   site: {
     origin: string;
     accountId: string | null;
+    covers: boolean;
     libraryOf: (accountId: string) => LibraryApi;
     json: Json;
   },
@@ -49,7 +51,9 @@ export async function syncAnswer(
   switch (route) {
     case 'GET /api/sync/head': {
       const head = await library.head(device);
-      return head === 'closed' ? gone() : json(200, { ...plain(head), known: head.known });
+      if (head === 'closed') return gone();
+      const { known, epoch, coversRev } = head;
+      return json(200, { ...plain(head), known, covers: site.covers, epoch, coversRev });
     }
     case 'GET /api/sync/copies': {
       const copies = await library.copies();
@@ -82,7 +86,7 @@ export async function syncAnswer(
         return json(415, { error: 'type' });
       const save = saveOf(request, device);
       if (save === null) return json(400, { error: 'save' });
-      const bytes = await bytesOf(request);
+      const bytes = await bytesOf(request, MAX_COPY_BYTES);
       if (bytes === 'too-big') return json(413, { error: 'too-big' });
       if (bytes.byteLength === 0) return json(400, { error: 'empty' });
       const answer = await library.save(save, bytes);
@@ -118,14 +122,14 @@ function saveOf(request: Request, device: string): Save | null {
 }
 
 /** Read no further than allowed, whatever its length is said to be. */
-async function bytesOf(request: Request): Promise<ArrayBuffer | 'too-big'> {
-  if (Number(request.headers.get('Content-Length') ?? 0) > MAX_COPY_BYTES) return 'too-big';
+export async function bytesOf(request: Request, most: number): Promise<ArrayBuffer | 'too-big'> {
+  if (Number(request.headers.get('Content-Length') ?? 0) > most) return 'too-big';
   const parts: Uint8Array[] = [];
   let size = 0;
   const reader = (request.body as ReadableStream<Uint8Array> | null)?.getReader();
   for (let part = await reader?.read(); part?.value; part = await reader?.read()) {
     size += part.value.byteLength;
-    if (size > MAX_COPY_BYTES) {
+    if (size > most) {
       await reader?.cancel();
       return 'too-big';
     }

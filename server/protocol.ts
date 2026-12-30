@@ -69,7 +69,10 @@ export interface DirectoryApi {
     tokenHash: string,
     room: number,
   ): Promise<{ accountId: string } | 'full' | 'over'>;
-  session(tokenHash: string): Promise<{ accountId: string; renewed: boolean } | null>;
+  /** `covers`: whether the account may keep covers online. */
+  session(
+    tokenHash: string,
+  ): Promise<{ accountId: string; renewed: boolean; covers: boolean } | null>;
   signOut(tokenHash: string, accountId: string, everywhere: boolean): Promise<SignedOut>;
   /** Only soon after signing in: an open device alone is not enough to delete everything. */
   /** `accountId`: the one the reader was shown; another tab may have signed in somebody else. */

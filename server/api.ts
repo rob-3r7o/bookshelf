@@ -1,6 +1,7 @@
 // Everything under /api/. Without its settings (another branch, a copy of the project) and at any
 // other address than the site's own it does not exist: 404.
 import { ATTEMPT_MS, CODE_MS, MAX_ACCOUNTS, SESSION_MS, type DirectoryApi } from './protocol.ts';
+import { coversAnswer, coversQuestion, isAboutCovers } from './covers-api.ts';
 import { googleFor, personFrom } from './google.ts';
 import { messagePage } from './pages.ts';
 import { syncAnswer } from './sync-api.ts';
@@ -71,6 +72,12 @@ const cookieOf = (request: Request, name: string): string | null => {
   return null;
 };
 
+/** A session as `secret` makes them; anything else is none, and nobody is asked about it. */
+const sessionOf = (request: Request): string | null => {
+  const token = cookieOf(request, SESSION);
+  return token !== null && /^[\w-]{43}$/.test(token) ? token : null;
+};
+
 const base64url = (bytes: Uint8Array) =>
   btoa(String.fromCharCode(...bytes))
     .replace(/\+/g, '-')
@@ -120,14 +127,21 @@ export async function answer(
   try {
     if (route === `GET ${CALLBACK}`) return await callback(request, url, site);
     if (url.pathname.startsWith('/api/sync/')) {
-      const token = cookieOf(request, SESSION);
+      const asked = isAboutCovers(url) ? coversQuestion(request, url, SITE_ORIGIN) : undefined;
+      if (asked && 'error' in asked) return json(asked.status, { error: asked.error });
+      const token = sessionOf(request);
       const found = token === null ? null : await site.directory.session(await hash(token));
-      const response = await syncAnswer(request, url, {
+      const its = {
         origin: SITE_ORIGIN,
         accountId: found?.accountId ?? null,
-        libraryOf: (accountId) => LIBRARY.getByName(accountId) as LibraryApi,
+        // A Worker of before says nothing about it.
+        covers: found?.covers === true,
+        libraryOf: (accountId: string) => LIBRARY.getByName(accountId) as LibraryApi,
         json,
-      }).catch((error: unknown) => failed(url, error));
+      };
+      const response = await (
+        asked ? coversAnswer(request, asked, its) : syncAnswer(request, url, its)
+      ).catch((error: unknown) => failed(url, error));
       // The session was just given its 400 days anew: the browser has to know, whatever came of the rest.
       if (token !== null && found?.renewed)
         response.headers.append('Set-Cookie', cookie(SESSION, token, SESSION_MS));
@@ -318,7 +332,7 @@ async function confirm(request: Request, { directory, env }: Site, body: Record<
 }
 
 async function session(request: Request, { directory }: Site) {
-  const token = cookieOf(request, SESSION);
+  const token = sessionOf(request);
   const found = token === null ? null : await directory.session(await hash(token));
   if (!found || token === null) return json(200, { accountId: null });
   return json(
@@ -329,7 +343,7 @@ async function session(request: Request, { directory }: Site) {
 }
 
 async function signOut(request: Request, { directory }: Site, body: Record<string, unknown>) {
-  const token = cookieOf(request, SESSION);
+  const token = sessionOf(request);
   if (typeof body.accountId !== 'string') return json(400, { error: 'body' });
   const everywhere = body.everywhere === true;
   const answer =
@@ -345,7 +359,7 @@ async function signOut(request: Request, { directory }: Site, body: Record<strin
 
 async function deleteAccount(request: Request, { directory }: Site, body: Record<string, unknown>) {
   if (typeof body.accountId !== 'string') return json(400, { error: 'body' });
-  const token = cookieOf(request, SESSION);
+  const token = sessionOf(request);
   const answer =
     token === null
       ? 'signed-out'

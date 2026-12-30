@@ -19,6 +19,7 @@ import { restoredStatement } from '../../../src/database/sync-row';
 import { setCoverStatements } from '../../../src/resources/covers';
 import { memoryLibrary } from '../../helpers/library';
 import { isbn, uuid } from '../../core/merge/books';
+import { MAX_DEVICES } from '../../../server/sync-protocol';
 import { forget, newDevice, type Device } from './device';
 import { testSite, type TestSite } from './site';
 
@@ -263,6 +264,55 @@ describe('forgotten by the server, and the answer to the last save lost', () => 
     await b.sync();
     expect(await b.say()).toBe(await a.say());
   });
+});
+
+test('retired too early: it joins again, and neither books nor its open save are lost', async () => {
+  const DAY = 86_400_000;
+  const HOUR = DAY / 24;
+  const ask = async (method: string, path: string, id = 'none-yet') => {
+    const headers = { 'X-Bookshelf-Account': site.accountId, 'X-Bookshelf-Device': id };
+    const answer = await fetch(`/api/sync/${path}`, { method, headers });
+    return (await answer.json()) as { device: string; known: boolean };
+  };
+  const start = site.now;
+  const b = await device();
+  await b.add(1);
+  await b.sync();
+  const others: string[] = [];
+  for (let i = 0; others.length < MAX_DEVICES - 2; i++) {
+    site.now = start + Math.floor(i / 8) * DAY + HOUR;
+    others.push((await ask('POST', 'join')).device);
+  }
+  // Seen at one o'clock, which is all that is written down of it on this day.
+  site.now = start + 5 * DAY + HOUR;
+  const a = await device();
+  await a.sync();
+  site.now += 18 * HOUR;
+  await b.sync();
+  for (const other of others) expect((await ask('GET', 'head', other)).known).toBe(true);
+  site.now += HOUR;
+  await a.add(2);
+  await a.set(1, 'notes', 'typed');
+  site.wire = (_path, method) => (method === 'PUT' ? 'lost' : 'ok');
+  await a.sync();
+  site.wire = () => 'ok';
+  const before = (await readSyncState(a.lib.db))!;
+  expect(before.pending).not.toBeNull();
+
+  // One too many: the one that goes was here an hour ago.
+  site.now += HOUR;
+  await ask('POST', 'join');
+  expect((await ask('GET', 'head', before.device!)).known).toBe(false);
+  expect(await a.sync()).toEqual(DONE(false, true));
+  const after = (await readSyncState(a.lib.db))!;
+  expect(after.device).not.toBe(before.device);
+  expect(after.pending).toBeNull();
+  await b.sync();
+  expect((await b.books()).map((x) => [x.title, x.notes])).toEqual([
+    ['B1', 'typed'],
+    ['B2', null],
+  ]);
+  expect(await b.say()).toBe(await a.say());
 });
 
 test('stopped in the middle: nothing is written any more', async () => {

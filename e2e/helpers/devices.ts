@@ -6,7 +6,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { answer, type Env } from '../../server/api';
 import { DirectoryCore } from '../../sync-worker/directory-core';
-import { LibraryCore } from '../../sync-worker/library-core';
+import { NodeLibrary } from '../../tests/server/node-library';
 import { nodeSql } from '../../tests/server/node-sql';
 import { dismissWelcome, expect, stoppedByPolicy, test as base } from '../fixtures';
 import { restoreLibrary, type BookSpec } from './library';
@@ -25,12 +25,12 @@ export interface Site {
 
 export function startSite(): Site {
   const directory = new DirectoryCore(nodeSql().sql, Date.now);
-  const libraries = new Map<string, LibraryCore>();
+  const libraries = new Map<string, NodeLibrary>();
   const env: Env = {
     DIRECTORY: { getByName: () => directory },
     LIBRARY: {
       getByName(name) {
-        const library = libraries.get(name) ?? new LibraryCore(nodeSql().sql, Date.now);
+        const library = libraries.get(name) ?? new NodeLibrary(nodeSql().sql, Date.now);
         libraries.set(name, library);
         return library;
       },
@@ -44,7 +44,7 @@ export function startSite(): Site {
     wire: () => 'ok',
     requests: [],
     async serve(context, person = 'ann') {
-      const token = crypto.randomUUID();
+      const token = crypto.randomUUID().padEnd(43, '-');
       const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token));
       const signedIn = directory.signIn(person, Buffer.from(digest).toString('base64url'), 200);
       if (signedIn === 'full') throw new Error('full');
