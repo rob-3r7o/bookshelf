@@ -38,8 +38,6 @@ const COVERS_TABLE = `CREATE TABLE IF NOT EXISTS covers (
   uuid TEXT PRIMARY KEY, rev INTEGER NOT NULL, digest TEXT NOT NULL, size INTEGER NOT NULL,
   bytes BLOB NOT NULL) WITHOUT ROWID`;
 const DAY_MS = 86_400_000;
-/** How exactly it is known when a device was last seen: each time is a written row. */
-const SEEN_MS = 4 * 3_600_000;
 const headOf = (row: Record<string, unknown> | undefined): Head => ({
   number: Number(row?.number ?? 0),
   generation: Number(row?.generation ?? 0),
@@ -129,9 +127,9 @@ export class LibraryCore {
   head(device: string): (Head & CoversHead & { known: boolean }) | 'closed' {
     if (this.closed()) return 'closed';
     const row = this.sql('SELECT seen FROM devices WHERE id = ?', device)[0];
-    // Not each time, which spares most of the writing. A device that was retired too early joins
-    // again and has lost nothing.
-    if (row && Number(row.seen) < this.now() - SEEN_MS)
+    // Exact to the day, which spares most of the writing. A device that was retired too early joins
+    // again and has lost nothing (tests/logic/sync/exchange.test.ts).
+    if (row && Number(row.seen) < this.now() - DAY_MS)
       this.sql('UPDATE devices SET seen = ? WHERE id = ?', this.now(), device);
     return { ...this.current(), ...coversHead(this.coversState()), known: row !== undefined };
   }

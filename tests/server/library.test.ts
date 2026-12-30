@@ -309,16 +309,15 @@ describe('whose library', () => {
     expect(await known(quiet)).toBe(false);
   });
 
-  test('when a device was last seen is written every four hours at most', async () => {
+  test('when a device was last seen is written once a day', async () => {
     const a = await device('ann', 'laptop');
     const before = sent.length;
     const updates = () => sent.slice(before).filter((query) => query.startsWith('UPDATE devices'));
-    for (let hour = 0; hour < 24; hour++) {
+    for (let hour = 0; hour < 4 * 24; hour++) {
       now += DAY / 24;
       await a.ask('GET', 'head');
     }
-    expect(updates().length).toBeLessThanOrEqual(6);
-    expect(updates().length).toBeGreaterThan(3);
+    expect(updates()).toHaveLength(3);
   });
 
   test('joining without end stops for the day', async () => {
