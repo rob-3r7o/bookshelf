@@ -100,7 +100,7 @@ export const account = {
   bookshelf_privacy_outside_how:
     'Some things come straight from other services to your device. Each of them sees your network address and what it is asked for.',
   bookshelf_privacy_outside_ol:
-    'Open Library and the Internet Archive: searches for books (the words or ISBN you type or scan), editions, descriptions and covers',
+    'Open Library and the Internet Archive: searches for books (the words or ISBN you type or scan), editions, descriptions, covers and genres; for “Download missing covers” and “Find missing genres”, only when you start them, also the ISBNs and Open Library IDs of your books that lack them',
   bookshelf_privacy_outside_apple:
     'Apple: searches for covers online (ISBN, title and author, or your words), and the covers and descriptions shown in Discover',
   bookshelf_privacy_outside_shops:

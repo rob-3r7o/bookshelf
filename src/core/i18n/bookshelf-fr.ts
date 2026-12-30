@@ -929,7 +929,7 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_privacy_outside_how:
     "Certaines choses arrivent directement d'autres services sur votre appareil. Chacun d'eux voit votre adresse réseau et ce qu'on lui demande.",
   bookshelf_privacy_outside_ol:
-    "Open Library et Internet Archive : recherches de livres (les mots ou l'ISBN que vous saisissez ou scannez), éditions, descriptions et couvertures",
+    "Open Library et Internet Archive : recherches de livres (les mots ou l'ISBN que vous saisissez ou scannez), éditions, descriptions, couvertures et genres ; pour télécharger les couvertures manquantes et trouver les genres manquants, uniquement quand vous le lancez, aussi les ISBN et les identifiants Open Library de vos livres auxquels ils manquent",
   bookshelf_privacy_outside_apple:
     'Apple : recherches de couvertures en ligne (ISBN, titre et auteur, ou vos mots), ainsi que les couvertures et descriptions affichées dans Découvrir',
   bookshelf_privacy_outside_shops:
@@ -1037,6 +1037,28 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_genres_damaged: 'Livres dont un genre est illisible\u00a0: {}',
   bookshelf_genres_search: 'Rechercher un genre',
   bookshelf_genres_most_read: 'Genres les plus lus',
+  bookshelf_genres_find: 'Trouver les genres manquants',
+  bookshelf_find_genres_explanation:
+    "Bookshelf interroge Open Library sur vos livres sans genre, l'un après l'autre, par leur identifiant Open Library ou leur ISBN. Vous pouvez utiliser l'application pendant ce temps. Rien n'est enregistré avant que vous ayez vu les suggestions.",
+  bookshelf_find_genres_running: 'Recherche des genres…',
+  bookshelf_find_genres_waiting_online:
+    'Vous êtes hors ligne. La recherche reprendra à votre retour en ligne.',
+  bookshelf_find_genres_finished: 'La recherche est terminée.',
+  bookshelf_find_genres_stopped: 'La recherche a été arrêtée.',
+  bookshelf_find_genres_failed: "La recherche n'a pas fonctionné. Veuillez réessayer.",
+  bookshelf_find_genres_offline:
+    'Vous êtes hors ligne. Connectez-vous à Internet pour chercher des genres.',
+  bookshelf_find_genres_found: 'Livres avec une suggestion\u00a0: {}',
+  bookshelf_find_genres_not_found: 'Aucun genre trouvé\u00a0: {}',
+  bookshelf_find_genres_nothing:
+    "Aucun livre sans genre n'a d'ISBN ni d'identifiant Open Library permettant de le rechercher.",
+  bookshelf_find_genres_stop: 'Arrêter',
+  bookshelf_find_genres_suggestions: 'Genres suggérés',
+  bookshelf_find_genres_choose: 'Seuls les livres cochés reçoivent leurs genres.',
+  bookshelf_find_genres_save: 'Enregistrer pour les livres sélectionnés\u00a0: {}',
+  bookshelf_find_genres_saved: 'Livres qui ont maintenant des genres\u00a0: {}',
+  bookshelf_find_genres_changed: 'Laissés de côté, car ils ont changé entre-temps\u00a0: {}',
+  bookshelf_find_genres_save_failed: "Impossible d'enregistrer les genres. Veuillez réessayer.",
   bookshelf_version_favourite: 'Favori',
   bookshelf_version_cover: 'Couverture',
   // Syncing (sync.ts).
