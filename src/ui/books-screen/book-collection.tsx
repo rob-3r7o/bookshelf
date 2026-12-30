@@ -224,10 +224,18 @@ export function BookCollection({
   const hadFocus = useRef(false);
   const before = useRef<FocusedPlace | null>(null);
   useLayoutEffect(() => {
-    if (hadFocus.current && document.activeElement === document.body && before.current) {
+    const lost = hadFocus.current && document.activeElement === document.body;
+    // Or it has gone before it was drawn: the list comes back a moment before it is told that a book
+    // was deleted on its page.
+    const missed = pendingFocus.current !== null && !indexOf.has(pendingFocus.current);
+    if ((lost || missed) && before.current) {
       hadFocus.current = false;
       const next = survivor(before.current, rows);
-      if (next !== null) elementOf(next)?.focus({ preventScroll: true });
+      const element = next === null ? undefined : elementOf(next);
+      pendingFocus.current = element ? null : next;
+      if (element) element.focus({ preventScroll: true });
+      // Its row is drawn, and then it gets the focus (below).
+      else setFocused(next);
     }
     const index = focused === null ? undefined : indexOf.get(focused);
     before.current = index === undefined ? null : { places, index };
