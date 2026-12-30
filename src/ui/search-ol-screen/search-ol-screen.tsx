@@ -110,7 +110,7 @@ export function SearchOlScreen() {
   const typed = urlText.trim();
   const type = parseOlTypeParam(params.get(OL_TYPE_PARAM));
   const fixed = (params.get(FIX_PARAM) ?? '').slice(0, OL_SEARCH_MAX_LENGTH).trim();
-  const isExact = params.get(EXACT_PARAM) !== null;
+  const isExact = params.get(EXACT_PARAM) === '1';
   const isFixed = typed !== '' && fixed !== '' && !isExact && scopeOf(type) !== null;
   /** What the results are for. */
   const query = isFixed ? fixed : typed;
@@ -275,7 +275,7 @@ export function SearchOlScreen() {
   const pressed = useRef<string | null>(null);
 
   /** Writes the search into the URL and starts it (also what the Search button and Enter do). */
-  const submit = (raw: string, nextType: OlSearchTypeChoice, moveFocus: boolean) => {
+  const submit = (raw: string, nextType: OlSearchTypeChoice, moveFocus: boolean, exact = false) => {
     const q = raw.trim();
     if (q === '') return;
     if (nextType === OLSearchType.isbn && pendingIsbn.current === q) return;
@@ -284,7 +284,7 @@ export function SearchOlScreen() {
     pendingIsbn.current = nextType === OLSearchType.isbn ? q : null;
     setChip(nextType);
     pressed.current = q;
-    writeUrl(q, nextType);
+    writeUrl(q, nextType, { exact });
     wish.current = moveFocus ? { kind: 'first' } : null;
     if (nextType === OLSearchType.isbn) {
       startIsbnLookup(q);
@@ -515,7 +515,11 @@ export function SearchOlScreen() {
         >
           <SearchField
             value={text}
-            onChange={setText}
+            onChange={(next) => {
+              setText(next);
+              // Who writes the next search keeps the focus when the last one is done.
+              if (wish.current?.kind === 'first') wish.current = null;
+            }}
             onPick={onPick}
             scope={scopeOf(chip)}
             names={names}
@@ -546,7 +550,7 @@ export function SearchOlScreen() {
           {count}
         </Typography>
 
-        {view === 'results' || view === 'empty' ? (
+        {view === 'results' || view === 'empty' || (view === 'error' && isFixed) ? (
           <SpellingNote
             fixed={isFixed ? query : null}
             typed={typed}
@@ -557,7 +561,8 @@ export function SearchOlScreen() {
             }}
             onOffer={(better) => {
               setText(better);
-              submit(better, type, true);
+              // It is what was chosen: not to be corrected once more.
+              submit(better, type, true, true);
             }}
           />
         ) : null}

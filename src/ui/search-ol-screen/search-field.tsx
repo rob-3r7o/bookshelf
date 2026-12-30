@@ -42,7 +42,11 @@ export function SearchField({
   const input = useRef<HTMLInputElement>(null);
   const list = useRef<HTMLUListElement>(null);
   /** What they were asked for goes with them: with another chip they are not shown. */
-  const [found, setFound] = useState<{ items: Suggestion[]; scope: NameScope } | null>(null);
+  const [found, setFound] = useState<{
+    items: Suggestion[];
+    scope: NameScope;
+    text: string;
+  } | null>(null);
   const [active, setActive] = useState(-1);
   const [room, setRoom] = useState<number | null>(null);
   const asked = useRef(0);
@@ -68,7 +72,7 @@ export function SearchField({
         if (mine !== asked.current) return;
         // A single one that is there already says nothing.
         const isThere = next.length === 1 && nameOf(next[0]!) === text.trim();
-        setFound(isThere ? null : { items: next, scope });
+        setFound(isThere ? null : { items: next, scope, text });
       });
   };
 
@@ -109,6 +113,8 @@ export function SearchField({
     if (!isOpen || event.nativeEvent.isComposing) return;
     if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
       event.preventDefault();
+      // Those of the text before, for the moment until the new ones are there.
+      if (found?.text !== value) return;
       // One place more than there are: the field itself, with nothing chosen.
       const step = event.key === 'ArrowDown' ? 1 : -1;
       const next = ((active + 1 + step + items.length + 1) % (items.length + 1)) - 1;

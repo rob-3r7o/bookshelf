@@ -185,7 +185,8 @@ export function createNamesIndex(
       for (const name of forms) {
         const found = align(words, wordsOf(name));
         if (!found || found.changes.length === 0) continue;
-        if (isSure(words, found)) spellings.add(found.changes.map(({ to }) => to).join(' '));
+        if (isSure(words, found))
+          spellings.add(found.changes.map(({ at, to }) => `${at} ${to}`).join(' '));
         // Fewer mistakes, then a whole name, then the better known one.
         const rank = -1000 * stepsOf(found) + (found.isWhole ? 200 : 0) + readersOf(at);
         if (best === null || rank > best.rank) best = { found, name, rank };

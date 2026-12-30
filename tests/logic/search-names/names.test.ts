@@ -2,6 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import type { Catalogue } from '../../../src/model/discover/catalogue';
 import { OLSearchResultDoc } from '../../../src/model/ol-search-result';
 import { appleSpelling, isPoor, isSpellable } from '../../../src/logic/search-names/correction';
+import { createNames } from '../../../src/logic/search-names/names-client';
+import type { NamesRequest } from '../../../src/logic/search-names/names-messages';
 import { createNamesIndex } from '../../../src/logic/search-names/names-index';
 import { OpenLibraryService } from '../../../src/resources/open-library-service';
 import { distance } from '../../../src/logic/search-names/spelling';
@@ -121,6 +123,39 @@ describe('correct', () => {
     );
     expect(two.correct('silent stor', 'title')?.isSure).toBe(false);
     expect(two.correct('silent stora', 'title')).toEqual({ text: 'silent storm', isSure: false });
+  });
+  it('is not sure which of two words is the wrong one', () => {
+    const parks = { ...catalogue, title: ['Park Bark', 'Dark Park'], author: [0, 1], titles: {} };
+    const index = createNamesIndex({ ...parks, readers: [90, 10] }, 'en');
+    expect(index.correct('dark bark', 'title')?.isSure).toBe(false);
+  });
+});
+
+describe('the client', () => {
+  it('asks for the last text only of those typed meanwhile; a correction does not wait', async () => {
+    const sent: NamesRequest[] = [];
+    const worker = {
+      postMessage: (data: NamesRequest | object) => 'call' in data && sent.push(data),
+      terminate: () => undefined,
+    } as unknown as Worker;
+    const client = createNames({ language: 'en', mayDownload: false }, () => worker);
+    const answer = (at: number, result: unknown) =>
+      void worker.onmessage!({ data: { call: sent[at]!.call, result } } as MessageEvent);
+    const asked = ['br', 'bra', 'brav'].map((text) => client.suggest(text, 'all', 6));
+    const better = client.correct('brave ne world', 'all');
+    expect(sent.map(({ text }) => text)).toEqual(['br', 'brave ne world']);
+    answer(1, null);
+    expect(await better).toBeNull();
+    answer(0, []);
+    expect(await asked[1]).toEqual([]);
+    await vi.waitFor(() => expect(sent.at(-1)!.text).toBe('brav'));
+    const found = [{ kind: 'author', name: 'Somebody' }];
+    answer(2, found);
+    expect(await asked[2]).toEqual(found);
+    const last = client.suggest('x y', 'all', 6);
+    client.close();
+    expect(await last).toEqual([]);
+    expect(await client.suggest('later', 'all', 6)).toEqual([]);
   });
 });
 

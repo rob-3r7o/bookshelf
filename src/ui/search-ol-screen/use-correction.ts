@@ -42,6 +42,8 @@ export function useCorrection({
   const [state, setState] = useState<{ key: string; offer: string | null } | null>(null);
   const sure = useEffectEvent(onSure);
   const appleAllowed = useEffectEvent(mayAskApple);
+  /** They were on the screen before, and are again: they are not taken away. */
+  const wereShown = useEffectEvent((of: string) => state?.key === of);
 
   useEffect(() => {
     if (key === null || scope === null) return undefined;
@@ -49,7 +51,7 @@ export function useCorrection({
     const { signal } = stop;
     const say = (offer: string | null) => !signal.aborted && setState({ key, offer });
     const timer = setTimeout(() => say(null), WAIT_MS);
-    let isLate = false;
+    let isLate = wereShown(key);
     const lateTimer = setTimeout(() => (isLate = true), WAIT_MS);
     void (async () => {
       const known = await names().correct(text, scope);

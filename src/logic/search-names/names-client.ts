@@ -44,9 +44,31 @@ export function createNames(
       waiting.set(request.call, resolve);
       worker.postMessage(request);
     });
+  // One question for suggestions at a time, and of those that come meanwhile only the last: while the
+  // list is being loaded they would pile up before a correction.
+  let isAsking = false;
+  let next: (() => void) | null = null;
+  let dropNext: (() => void) | null = null;
+  const inTurn = async (request: NamesRequest) => {
+    if (isAsking) {
+      const isMine = await new Promise<boolean>((resolve) => {
+        dropNext?.();
+        next = () => resolve(true);
+        dropNext = () => resolve(false);
+      });
+      if (!isMine) return null;
+    }
+    isAsking = true;
+    const result = await ask(request);
+    isAsking = false;
+    const start = next;
+    next = dropNext = null;
+    start?.();
+    return result;
+  };
   return {
     suggest: async (text, scope, most) =>
-      ((await ask({ call: ++calls, method: 'suggest', text, scope, most })) as
+      ((await inTurn({ call: ++calls, method: 'suggest', text, scope, most })) as
         Suggestion[] | null) ?? [],
     correct: async (text, scope) =>
       (await ask({ call: ++calls, method: 'correct', text, scope })) as Correction | null,

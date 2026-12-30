@@ -43,7 +43,7 @@ interface Asked {
   data: number;
 }
 /** As the real one: every word literally; what it does not know gives other books. */
-async function outside(page: Page, { data = true } = {}): Promise<Asked> {
+async function outside(page: Page, { data = true, wait = 0 } = {}): Promise<Asked> {
   const asked: Asked = { searches: [], apple: [], data: 0 };
   const known = [
     { title: 'Letters', author: 'J. Tolkein' },
@@ -81,8 +81,9 @@ async function outside(page: Page, { data = true } = {}): Promise<Asked> {
     const results = [{ trackName: 'Il pendolo di Foucault', artistName: 'Umberto Eco' }];
     return route.fulfill({ headers: HEADERS, json: { results } });
   });
-  await context.route(/data\.bookshelf-1ep\.pages\.dev/, (route) => {
+  await context.route(/data\.bookshelf-1ep\.pages\.dev/, async (route) => {
     asked.data++;
+    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
     return data ? route.fulfill({ headers: HEADERS, json: CATALOGUE }) : route.abort();
   });
   return asked;
@@ -238,6 +239,43 @@ test('Apple is asked for a book that is not on the list, and only after a search
   await note(page).getByRole('button', { name: 'Did you mean il pendolo di foucault?' }).click();
   await expect(results(page).first()).toContainText('Il pendolo di Foucault');
   expect(asked.apple).toEqual(['il pendolo di foucalt']);
+});
+
+test.describe('with a finger', () => {
+  test.use({ hasTouch: true, viewport: { width: 360, height: 740 } });
+  test('a tap on a suggestion searches for it', async ({ page }) => {
+    const asked = await outside(page);
+    await page.goto('/add/search');
+    await field(page).tap();
+    await field(page).pressSequentially('silmar');
+    await options(page).first().tap();
+    await expect(field(page)).toHaveValue('The Silmarillion J.R.R. Tolkien');
+    await expect(results(page).first()).toContainText('The Silmarillion');
+    expect(asked.searches).toEqual(['q=The Silmarillion J.R.R. Tolkien']);
+  });
+});
+
+test('who writes the next search meanwhile keeps the focus', async ({ page }) => {
+  await outside(page, { wait: 1000 });
+  await page.goto('/add/search');
+  await field(page).fill('brave ne world');
+  await page.keyboard.press('Enter');
+  await field(page).fill('hob');
+  await expect(results(page).first()).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(field(page)).toBeFocused();
+  await expect(field(page)).toHaveValue('hob');
+});
+
+test('when the better search fails, what was typed can still be had', async ({ page }) => {
+  await outside(page);
+  await page.context().route(/openlibrary\.org\/search\.json.*new/i, (route) => route.abort());
+  await page.goto('/add/search');
+  await field(page).fill('brave ne world');
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('ol-error')).toBeVisible({ timeout: 20_000 });
+  await note(page).getByRole('button', { name: 'Search for brave ne world instead' }).click();
+  await expect(results(page)).toContainText(['The Conspirators Hierarchy']);
 });
 
 test('without the list the search works as before; what is in quotes is meant', async ({
