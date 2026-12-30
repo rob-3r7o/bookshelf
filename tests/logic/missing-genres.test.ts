@@ -337,9 +337,16 @@ describe('saving', () => {
 
   it('leaves out what has a genre by now, is gone, in the trash or another book', async () => {
     const { lib, repo, ids } = await setup(
-      ['Given one', 'Damaged', 'Deleted', 'Trash', 'Other ISBN', 'Other id', 'Same'].map((title) =>
-        book(title, { isbn: ISBN, olid: 'OL1W' }),
-      ),
+      [
+        'Given one',
+        'Damaged',
+        'Deleted',
+        'Trash',
+        'Other ISBN',
+        'Other id',
+        'Other length',
+        'Same',
+      ].map((title) => book(title, { isbn: ISBN, olid: 'OL1W', pages: 180 })),
     );
     const proposals = await proposalsFor(lib);
     // As another tab does it: nobody here is told.
@@ -349,10 +356,13 @@ describe('saving', () => {
     await repo.bulkSetDeleted(new Set([ids[3]!]), true);
     lib.sql.exec("UPDATE booksTable SET isbn = '9780441013593' WHERE id = ?", [ids[4]!]);
     lib.sql.exec("UPDATE booksTable SET olid = 'OL2W' WHERE id = ?", [ids[5]!]);
-    expect(await saveProposals(lib, proposals)).toEqual({ saved: 1, changed: 6 });
+    // Whether it is for children goes by the length too.
+    lib.sql.exec('UPDATE booksTable SET pages = 320 WHERE id = ?', [ids[6]!]);
+    expect(await saveProposals(lib, proposals)).toEqual({ saved: 1, changed: 7 });
     expect(ids.filter((_, i) => i !== 2).map((id) => genresOf(lib, id))).toEqual([
       '["c:Mine"]',
       '["g:cri',
+      null,
       null,
       null,
       null,
