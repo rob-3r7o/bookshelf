@@ -101,12 +101,14 @@ test('what is noted on one device is on the other when it is seen again, but not
     }).toPass();
   };
 
-  await minutes(laptop, 6);
-  await openBook(laptop);
-  // Opened: it looks by itself.
+  // An hour each time: the more a device has asked, the longer it waits.
+  // It looks for the first time when it may, and then has no reason to until the app is opened.
   let heads = count('GET head');
-  await minutes(laptop, 1);
+  await minutes(laptop, 60);
   await expect.poll(() => count('GET head')).toBe(heads + 1);
+  await minutes(laptop, 60);
+  await openBook(laptop);
+  await expect.poll(() => count('GET head')).toBe(heads + 2);
   await setVisible(laptop, false);
 
   await openBook(phone);
@@ -114,7 +116,7 @@ test('what is noted on one device is on the other when it is seen again, but not
   await note(phone, '120');
   await sent(phone, puts);
   await expect(line(laptop)).toHaveCount(0);
-  await minutes(laptop, 6);
+  await minutes(laptop, 60);
   await setVisible(laptop, true);
   await expect(line(laptop)).toHaveText('Page 120 of 300 · 40%');
 
@@ -123,7 +125,7 @@ test('what is noted on one device is on the other when it is seen again, but not
   puts = count('PUT copy');
   await note(phone, '150');
   await sent(phone, puts);
-  await minutes(laptop, 6);
+  await minutes(laptop, 60);
   await laptop.getByTestId('update-progress').click();
   await dialog(laptop).getByLabel('Current page').fill('130');
   heads = count('GET head');
