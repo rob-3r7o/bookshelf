@@ -16,8 +16,8 @@ import { movementOf, type ChartDays } from './history.ts';
 import { withoutAdvertising } from './shop-title.ts';
 
 /** Books kept of the chart of all books, and of each genre's. */
-const ALL_BOOKS = 100;
-const GENRE_BOOKS = 30;
+export const ALL_BOOKS = 100;
+export const GENRE_BOOKS = 30;
 
 export interface CountryFeeds {
   /** The chart of all books. */

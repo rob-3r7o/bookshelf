@@ -12,7 +12,7 @@ import type { BookPage, DiscoverBook, DiscoverState } from '../../logic/discover
 import { suggestionPrefill } from '../../logic/discover/suggestion-prefill';
 import type { Book } from '../../model/book';
 import { appleBookUrl } from '../../model/discover/charts';
-import type { ChartCountry } from '../../model/discover/countries';
+import { isChartCountry, type ChartRegion } from '../../model/discover/countries';
 import { useAppStores, useDiscoverPrefs, useRatingType } from '../app-shell/app-stores';
 import { bookNewPath, listSlug, openLibraryEditionsPath, paths } from '../app-shell/routes';
 import { ScreenAppBar } from '../app-shell/screen-app-bar';
@@ -53,7 +53,7 @@ import { usePlace, useVisit, useVisitKey, type Visit } from './visits';
 interface PageAnswer {
   /** Null when nothing knows the book. */
   page: BookPage | null;
-  country: ChartCountry;
+  country: ChartRegion;
   chartDay: string | null;
 }
 
@@ -416,7 +416,7 @@ function Elsewhere({
   hasCopy,
 }: {
   book: DiscoverBook;
-  country: ChartCountry;
+  country: ChartRegion;
   hasCopy: boolean;
 }) {
   if (work === null && chart === null) return null;
@@ -436,7 +436,9 @@ function Elsewhere({
         </OutsideLink>
       )}
       {chart === null ? null : (
-        <OutsideLink href={appleBookUrl(country, chart.id)}>
+        <OutsideLink
+          href={appleBookUrl(chart.store ?? (isChartCountry(country) ? country : 'us'), chart.id)}
+        >
           {td('bookshelf_discover_on_site', [APPLE_BOOKS])}
         </OutsideLink>
       )}

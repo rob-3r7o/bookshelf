@@ -2,7 +2,7 @@
 import { authorsOf } from '../../../model/discover/finder.ts';
 import { TITLE_LANGUAGES, type TitleLanguage } from '../../../model/discover/catalogue.ts';
 import type { ChartBook } from '../../../model/discover/charts.ts';
-import type { ChartCountry } from '../../../model/discover/countries.ts';
+import { isChartCountry, type ChartCountry } from '../../../model/discover/countries.ts';
 import { genresOf } from '../../../model/discover/genres.ts';
 import type { ChartFacts, DiscoverBook, OwnBook, SuggestionCover } from '../contract.ts';
 import { workNumber } from './books.ts';
@@ -58,6 +58,7 @@ const factsOf = (book: ChartBook, known: number): ChartFacts => ({
   isbn: book.isbn ?? null,
   publisher: book.publisher ?? null,
   released: book.released ?? null,
+  ...(book.store === undefined ? {} : { store: book.store }),
 });
 
 const coverOf = (number: number, chart: ChartBook | null): SuggestionCover | null => {
@@ -76,7 +77,8 @@ function titleOf({ books, library }: World, id: number, own: OwnBook | undefined
     ? data.titles[language as TitleLanguage]?.[id]
     : undefined;
   if (title !== undefined) return title;
-  const spoken = SPOKEN[books.charts?.country ?? 'us'] ?? [];
+  const country = chart?.store ?? books.charts?.country ?? 'us';
+  const spoken = isChartCountry(country) ? (SPOKEN[country] ?? []) : [];
   return chart !== null && spoken.includes(language) ? chart.title : data.title[id]!;
 }
 
