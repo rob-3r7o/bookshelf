@@ -9,6 +9,8 @@ export interface AutoSync {
   readonly account: string;
   /** What the last exchange asked: nothing runs by itself until the reader has seen to it. */
   readonly attention?: string | undefined;
+  /** With 'newer': the schema of the app that was too old. A later one tries again. */
+  readonly schema?: number | undefined;
   /** No attempt before this time (ms). */
   readonly next?: number;
   /** Attempts in a row that did not get through. */

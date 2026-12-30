@@ -1010,6 +1010,7 @@ export const bookshelfEs: BookshelfTexts = {
   bookshelf_genres_group_hint: 'Un libro con varios géneros aparece una vez en cada uno.',
   bookshelf_genres_bulk_add: 'Añadir géneros',
   bookshelf_genres_bulk_remove: 'Quitar géneros',
+  bookshelf_genres_damaged: 'Libros con un género ilegible: {}',
   bookshelf_genres_most_read: 'Géneros más leídos',
   bookshelf_version_favourite: 'Favorito',
   bookshelf_version_cover: 'Portada',

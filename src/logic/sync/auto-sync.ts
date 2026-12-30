@@ -1,6 +1,7 @@
 // When the library is synced by itself (plans/sync/automatic.md): in the foreground, after changes and
 // when the app is opened or seen again. One timer; how it is done is sync-store.ts, and what the
 // reader has agreed to auto-pref.ts. Loaded only for who has agreed. No Dart counterpart.
+import { WEB_SCHEMA_VERSION } from '../../database/web-migrations';
 import type { StoreApi } from 'zustand/vanilla';
 import type { Library } from '../../core/helpers/backup/backup-general';
 import { contentRevision } from '../../resources/content-revision';
@@ -76,6 +77,11 @@ export function startAutoSync({
   let touched: number | null = null;
   let stopped = false;
   let cancelTimer: (() => void) | undefined;
+
+  const before = readAutoSync();
+  // This app is newer than the one that could not read the online copy.
+  if (before?.attention === 'newer' && before.schema !== WEB_SCHEMA_VERSION)
+    keepAutoSync({ ...before, attention: undefined, schema: undefined });
 
   /** Runs, sets the timer, or waits for whatever is in the way: all of that calls this again. */
   function evaluate() {

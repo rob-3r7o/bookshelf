@@ -1,20 +1,25 @@
 import { describe, expect, it } from 'vitest';
 import {
   genreKey,
+  genresFromCell,
   genresToString,
+  hasDamagedGenres,
   listedOf,
   parseGenres,
   sortedGenres,
   typedGenre,
 } from '../../src/model/book-genre';
 import { Book } from '../../src/model/book';
+import { genreFromText } from '../../src/logic/genre-lookup';
 import { book } from '../core/merge/books';
 
 describe('genres of a book', () => {
   it('are stored in one order, each once, whatever was chosen first', () => {
     const text = '["c:Magical realism","g:fantasy"]';
     expect(genresToString(['g:fantasy', 'c:Magical realism'])).toBe(text);
-    expect(genresToString(['c:Magical realism', 'g:fantasy', 'c:magical-REALISM'])).toBe(text);
+    expect(
+      genresToString(sortedGenres(['c:Magical realism', 'g:fantasy', 'c:magical-REALISM'])),
+    ).toBe(text);
     expect(parseGenres(text)).toEqual(['c:Magical realism', 'g:fantasy']);
     expect(genresToString([])).toBeNull();
   });
@@ -50,6 +55,30 @@ describe('genres of a book', () => {
     expect(listedOf('g:western')).toBeNull();
     expect(listedOf('g:fantasy')).toBe('fantasy');
     expect(listedOf('g:constructor')).toBeNull();
+  });
+
+  it('read the same in browsers that know different editions of Unicode', () => {
+    // Whether a new sign counts as one decides whether these two are the same genre, and which of
+    // them comes first by their keys: neither may change what is stored.
+    const text = '["c:A","c:Ab","c:A\u{1FAEA}"]';
+    expect(genresToString(parseGenres(text))).toBe(text);
+    const twins = '["c:Epic","c:epic"]';
+    expect(genresToString(parseGenres(twins))).toBe(twins);
+  });
+
+  it('say when something was left out', () => {
+    for (const raw of [undefined, null, '', '[]', '["g:fantasy","c:x"]'])
+      expect(hasDamagedGenres(raw)).toBe(false);
+    for (const raw of ['["g:fantasy","c:"]', '[', '{}', 7])
+      expect(hasDamagedGenres(raw)).toBe(true);
+  });
+
+  it('can be plain names in a cell that was written by hand', () => {
+    const read = (cell: string) => genresFromCell(cell, (name) => genreFromText(name));
+    expect(read('["Fantasía","Space opera"]')).toEqual(['c:Space opera', 'g:fantasy']);
+    expect(read('Cucina, viaggi e hobby; Space opera')).toEqual(['c:Space opera', 'g:leisure']);
+    expect(read('["g:fantasy","c:x",3,""]')).toEqual(['c:x', 'g:fantasy']);
+    expect(read('')).toEqual([]);
   });
 
   it('go with the book into a row and a backup, and the last one can be taken away', () => {

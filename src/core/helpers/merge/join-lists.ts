@@ -22,6 +22,8 @@ export interface Kind<T> {
   readonly about: (entry: T) => readonly string[];
   /** One entry that says what both say, when they can be the same thing; the same both ways. */
   readonly unite: (a: T, b: T) => T | null;
+  /** Entries of one identity differ in spelling only: no change that outlives a removal. */
+  readonly spelling?: true;
 }
 
 /** The earlier date; '' is not known. */
@@ -47,6 +49,7 @@ export const GENRES: Kind<BookGenre> = {
   identity: genreKey,
   about: (genre) => [genreKey(genre)],
   unite: (a, b) => (genreKey(a) === genreKey(b) ? (a <= b ? a : b) : null),
+  spelling: true,
 };
 
 /** The same passage added on two devices is one quote; its page can be missing on one side. */
@@ -430,6 +433,8 @@ export function joinLists<T>(
   old.forEach((before, n) => {
     const [i, j] = [inMine.get(n), inTheirs.get(n)];
     const same = (entry: T) => kind.key(entry) === kind.key(before);
+    const unchanged = (entry: T) =>
+      same(entry) || (kind.spelling === true && kind.identity(entry) === kind.identity(before));
     const a = i === undefined ? null : { entry: mine[i]!, at: i };
     const b = j === undefined ? null : { entry: theirs[j]!, at: i ?? mine.length + j };
     if (a && b) {
@@ -446,8 +451,8 @@ export function joinLists<T>(
       }
     }
     // Removed on one side: gone, unless the other side has changed it meanwhile.
-    else if (a && !same(a.entry)) own.push(a);
-    else if (b && !same(b.entry)) others.push(b);
+    else if (a && !unchanged(a.entry)) own.push(a);
+    else if (b && !unchanged(b.entry)) others.push(b);
   });
   const known = (pairs: Map<number, number>) => new Set(pairs.values());
   const [oldMine, oldTheirs] = [known(inMine), known(inTheirs)];

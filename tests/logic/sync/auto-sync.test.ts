@@ -1,5 +1,6 @@
 // When the library is synced by itself (src/logic/sync/auto-sync.ts), with a clock of its own, the
 // real store and exchange, and the real server code behind them.
+import { WEB_SCHEMA_VERSION } from '../../../src/database/web-migrations';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { createBackup } from '../../../src/core/helpers/backup/backup-export';
@@ -593,6 +594,24 @@ it('ten devices all day long: 40 saves by themselves, and "Sync now" still works
   await pass(3 * DAY, all);
   expect(site.requests).toEqual([]);
 }, 120_000);
+
+describe('an online copy of a newer app', () => {
+  it('holds syncing back until this app is newer too, without the reader', async () => {
+    const [a] = await pair();
+    const wait = (schema?: number) =>
+      a.use(async () => {
+        keepAutoSync({ ...readAutoSync()!, attention: 'newer', schema });
+      });
+    await wait(WEB_SCHEMA_VERSION);
+    await a.open();
+    expect(await a.auto()).toMatchObject({ attention: 'newer' });
+    for (const before of [WEB_SCHEMA_VERSION - 1, undefined]) {
+      await wait(before);
+      await a.open();
+      expect((await a.auto())?.attention).toBeUndefined();
+    }
+  });
+});
 
 describe('what the reader has to decide', () => {
   async function restored() {

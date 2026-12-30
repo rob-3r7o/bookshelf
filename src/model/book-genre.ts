@@ -46,27 +46,57 @@ const isGenre = (value: unknown): value is BookGenre =>
 
 const byText = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
 
-/** Each once, always in the same order, whatever the language: the order of a list says nothing. */
+/**
+ * As they are stored: the same text once, always in the same order. Nothing here may depend on the
+ * browser's edition of Unicode, as `genreKey` does: an online copy has to read the same everywhere.
+ */
+const storedGenres = (genres: Iterable<BookGenre>): readonly BookGenre[] =>
+  [...new Set(genres)].sort(byText);
+
+/** Each genre once, in one spelling: for a book that is edited or merged. */
 export function sortedGenres(genres: Iterable<BookGenre>): readonly BookGenre[] {
   const byKey = new Map<string, BookGenre>();
   for (const genre of [...genres].sort(byText)) {
     const key = genreKey(genre);
     if (!byKey.has(key)) byKey.set(key, genre);
   }
-  return [...byKey].sort(([a], [b]) => byText(a, b)).map(([, genre]) => genre);
+  return storedGenres(byKey.values());
+}
+
+/** The entries of a stored list; null when it is none. */
+function entriesOf(raw: unknown): unknown[] | null {
+  if (raw === undefined || raw === null || raw === '') return [];
+  if (typeof raw !== 'string') return null;
+  try {
+    const list: unknown = JSON.parse(raw);
+    return Array.isArray(list) ? list : null;
+  } catch {
+    return null;
+  }
 }
 
 /** What is damaged is left out: it must not make a book unreadable. */
-export function parseGenres(raw: unknown): readonly BookGenre[] {
-  if (typeof raw !== 'string' || raw === '') return [];
-  let list: unknown;
-  try {
-    list = JSON.parse(raw);
-  } catch {
-    return [];
-  }
-  return Array.isArray(list) ? sortedGenres(list.filter(isGenre)) : [];
+export const parseGenres = (raw: unknown): readonly BookGenre[] =>
+  storedGenres((entriesOf(raw) ?? []).filter(isGenre));
+
+/** Whether `parseGenres` leaves something out. */
+export const hasDamagedGenres = (raw: unknown): boolean =>
+  !(entriesOf(raw)?.every(isGenre) ?? false);
+
+/** A cell that may have been written by hand: also plain names, which `named` tells the genre of. */
+export function genresFromCell(
+  cell: string,
+  named: (name: string) => BookGenre | null,
+): readonly BookGenre[] {
+  const list = entriesOf(cell) ?? cell.split(/[;|\n]/);
+  return sortedGenres(
+    list.flatMap((entry) => {
+      if (isGenre(entry)) return [entry];
+      const genre = typeof entry === 'string' ? named(entry) : null;
+      return genre === null ? [] : [genre];
+    }),
+  );
 }
 
 export const genresToString = (genres: readonly BookGenre[]): string | null =>
-  genres.length === 0 ? null : JSON.stringify(sortedGenres(genres));
+  genres.length === 0 ? null : JSON.stringify(storedGenres(genres));

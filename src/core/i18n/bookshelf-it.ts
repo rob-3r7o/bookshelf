@@ -1002,6 +1002,7 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_genres_group_hint: 'Un libro con più generi compare una volta sotto ciascuno.',
   bookshelf_genres_bulk_add: 'Aggiungi generi',
   bookshelf_genres_bulk_remove: 'Rimuovi generi',
+  bookshelf_genres_damaged: 'Libri con un genere illeggibile: {}',
   bookshelf_genres_most_read: 'Generi più letti',
   bookshelf_version_favourite: 'Preferito',
   bookshelf_version_cover: 'Copertina',

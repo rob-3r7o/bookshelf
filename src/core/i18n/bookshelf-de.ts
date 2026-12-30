@@ -1036,6 +1036,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_genres_group_hint: 'Ein Buch mit mehreren Genres steht unter jedem davon einmal.',
   bookshelf_genres_bulk_add: 'Genres hinzufügen',
   bookshelf_genres_bulk_remove: 'Genres entfernen',
+  bookshelf_genres_damaged: 'Bücher mit einem unlesbaren Genre: {}',
   bookshelf_genres_most_read: 'Meistgelesene Genres',
   bookshelf_version_favourite: 'Favorit',
   bookshelf_version_cover: 'Titelbild',

@@ -23,6 +23,7 @@ import {
 import { contentRevision } from '../../../resources/content-revision';
 import { clearRestoreMarker, markRestoreRunning } from '../../../resources/restore-marker';
 import type { SqlStatement } from '../../../database/sql-db';
+import { hasDamagedGenres } from '../../../model/book-genre';
 import { isRecord } from '../../../logic/persist';
 import { runAtOnce, runInSlices } from '../in-slices';
 import { createBackupUnlocked } from './backup-export';
@@ -69,6 +70,8 @@ export interface ParsedBackup {
   coversMissing: number[];
   /** Duplicate or malformed uuids dropped (the database generates new ones). */
   uuidsRegenerated: number;
+  /** Books that had a genre which could not be read, and is left out. */
+  genresDamaged: number;
 }
 
 export interface RestoreReport {
@@ -77,6 +80,8 @@ export interface RestoreReport {
   skipped: SkippedEntry[];
   coversMissing: number[];
   uuidsRegenerated: number;
+  /** Books that had a genre which could not be read, and is left out. */
+  genresDamaged: number;
   challenges: 'restored' | 'cleared' | 'kept';
   /** The backup's settings replaced the app's. */
   settings: boolean;
@@ -184,6 +189,7 @@ export function* parseBookEntries(
     skipped: [],
     coversMissing: [],
     uuidsRegenerated: 0,
+    genresDamaged: 0,
   };
   const ids = new Set<number>();
   const uuids = new Set<string>();
@@ -193,6 +199,7 @@ export function* parseBookEntries(
     index++;
     yield;
     let book: Book;
+    let raw: unknown;
     let cover: Uint8Array | null | 'missing';
     try {
       const json: unknown = JSON.parse(decoder.decode(entry));
@@ -200,6 +207,7 @@ export function* parseBookEntries(
         throw new Error('not a JSON object');
       }
       book = Book.fromJSON(json as Record<string, unknown>, clock);
+      raw = (json as Record<string, unknown>).bs_genres;
       cover = coverOf(book, json as Record<string, unknown>);
     } catch (e) {
       parsed.skipped.push(unreadableEntry(index, e));
@@ -228,6 +236,7 @@ export function* parseBookEntries(
     } else if (cover === 'missing' && book.id !== null) {
       parsed.coversMissing.push(book.id);
     }
+    if (hasDamagedGenres(raw)) parsed.genresDamaged++;
     parsed.books.push(book);
   }
   // Contract 7: validate everything first. A partly unreadable backup replaces nothing.
@@ -530,6 +539,7 @@ async function replaceLibrary(
     skipped: parsed.skipped,
     coversMissing: parsed.coversMissing,
     uuidsRegenerated: parsed.uuidsRegenerated,
+    genresDamaged: parsed.genresDamaged,
     challenges: parsed.keepChallenges
       ? 'kept'
       : parsed.challenges === null

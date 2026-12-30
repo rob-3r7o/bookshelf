@@ -103,6 +103,16 @@ describe('other versions (web schema 8)', () => {
     expect(duplicateDraftSource(saved, Date.now).versions).toEqual([]);
   });
 
+  it('genres stay as stored when the form is saved over them, unless it changed them', async () => {
+    const repo = new Repository(await memoryLibrary());
+    const id = await repo.insertBook(book({ genres: ['g:fantasy'] }));
+    const draft = (await repo.getBook(id))!.copyWith({ genres: ['g:horror'] });
+    await repo.overwriteBook(draft, { kind: 'keep' });
+    expect((await repo.getBook(id))!.genres).toEqual(['g:fantasy']);
+    await repo.overwriteBook(draft, { kind: 'keep' }, undefined, { genresChosen: true });
+    expect((await repo.getBook(id))!.genres).toEqual(['g:horror']);
+  });
+
   it('a damaged one is left out, the others stay', () => {
     const raw: unknown[] = [
       versions[0],

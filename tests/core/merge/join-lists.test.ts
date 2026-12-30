@@ -3,6 +3,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   coversAll,
+  GENRES,
   joinLists,
   joinProgress,
   type Kind,
@@ -10,6 +11,7 @@ import {
   READINGS,
   TAGS,
 } from '../../../src/core/helpers/merge/join-lists';
+import type { BookGenre } from '../../../src/model/book-genre';
 import { DartDateTime } from '../../../src/model/dart-date-time';
 import { Reading } from '../../../src/model/reading';
 import { ReadingTime } from '../../../src/model/reading-time';
@@ -26,6 +28,22 @@ function joinReadings(a: Reading[], b: Reading[], base?: Reading[]) {
   expect(texts(joinLists(READINGS, b, a, base))).toEqual(joined);
   return joined;
 }
+
+describe('genres', () => {
+  const joinGenres = (mine: BookGenre[], theirs: BookGenre[], base: BookGenre[]) =>
+    joinLists(GENRES, mine, theirs, base);
+
+  it('stay removed when the other side only spelled one differently', () => {
+    expect(joinGenres([], ['c:epic'], ['c:Epic'])).toEqual([]);
+    expect(joinGenres(['c:epic'], ['g:fantasy'], ['c:Epic'])).toEqual(['g:fantasy']);
+    // Both spelled it anew: one of them, the same both ways.
+    for (const [a, b] of [
+      ['c:epic', 'c:EPIC'],
+      ['c:EPIC', 'c:epic'],
+    ] as const)
+      expect(joinGenres([a], [b], ['c:Epic'])).toEqual(['c:EPIC']);
+  });
+});
 
 describe('equal entries', () => {
   it('without a base the larger number stays', () => {
