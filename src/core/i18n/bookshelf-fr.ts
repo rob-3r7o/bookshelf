@@ -1109,6 +1109,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_continue: 'Continuer',
   bookshelf_sync_join_question:
     'Cette bibliothèque et celle en ligne contiennent toutes deux des livres',
+  bookshelf_sync_join_question_only_goals:
+    "Il n'y a ici que des objectifs de lecture, et en ligne il y a des livres",
   bookshelf_sync_join_question_no_books: 'La bibliothèque en ligne ne contient aucun livre',
   bookshelf_sync_join_how:
     "Comparez-les d'abord\u00a0: vous verrez ce qui correspond et ce qui s'ajoute. Rien ne change avant votre accord.",
@@ -1159,6 +1161,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_replace: 'Remplacer',
   bookshelf_sync_replaced_title:
     'La bibliothèque en ligne a été remplacée sur un autre appareil, et il y a ici des modifications non envoyées',
+  bookshelf_sync_replaced_unknown:
+    "La bibliothèque en ligne a été remplacée sur un autre appareil, et l'application ne peut pas savoir ce qui a changé ici depuis la dernière synchronisation",
   bookshelf_sync_replaced_only: 'La bibliothèque en ligne a été remplacée sur un autre appareil',
   bookshelf_sync_replaced_only_how:
     "Elle prend la place de celle d'ici. Il n'y a ici aucune modification non envoyée.",

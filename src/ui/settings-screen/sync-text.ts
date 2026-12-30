@@ -34,11 +34,17 @@ function keyOf(outcome: Exclude<SyncOutcome, { kind: 'ask-goals' | 'ask-leaving'
         ? 'bookshelf_sync_restored_empty'
         : 'bookshelf_sync_restored_title';
     case 'ask-generation':
-      return outcome.unsent ? 'bookshelf_sync_replaced_title' : 'bookshelf_sync_replaced_only';
+      return outcome.unsent === 'unknown'
+        ? 'bookshelf_sync_replaced_unknown'
+        : outcome.unsent
+          ? 'bookshelf_sync_replaced_title'
+          : 'bookshelf_sync_replaced_only';
     case 'joining':
-      return outcome.noBooks
+      return outcome.noBooks === 'online'
         ? 'bookshelf_sync_join_question_no_books'
-        : 'bookshelf_sync_join_question';
+        : outcome.noBooks === 'here'
+          ? 'bookshelf_sync_join_question_only_goals'
+          : 'bookshelf_sync_join_question';
     case 'newer':
       return 'bookshelf_sync_newer';
     case 'too-big':

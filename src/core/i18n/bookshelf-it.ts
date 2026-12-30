@@ -1082,6 +1082,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_not_now: 'Non ora',
   bookshelf_sync_continue: 'Continua',
   bookshelf_sync_join_question: 'Ci sono libri sia qui sia online',
+  bookshelf_sync_join_question_only_goals:
+    'Qui ci sono solo obiettivi di lettura, online ci sono libri',
   bookshelf_sync_join_question_no_books: 'Online non ci sono libri',
   bookshelf_sync_join_how:
     'Prima confrontali: vedrai quali corrispondono e che cosa viene aggiunto. Non cambia nulla finché non dai il consenso.',
@@ -1130,6 +1132,8 @@ export const bookshelfIt: BookshelfTexts = {
   bookshelf_sync_replace: 'Sostituisci',
   bookshelf_sync_replaced_title:
     'I libri online sono stati sostituiti da un altro dispositivo, e qui ci sono modifiche non inviate',
+  bookshelf_sync_replaced_unknown:
+    "I libri online sono stati sostituiti da un altro dispositivo, e l'app non può sapere che cosa è cambiato qui dall'ultima sincronizzazione",
   bookshelf_sync_replaced_only: 'I libri online sono stati sostituiti da un altro dispositivo',
   bookshelf_sync_replaced_only_how:
     'Prendono il posto di quelli qui. Qui non ci sono modifiche da inviare.',

@@ -48,6 +48,8 @@ export const syncTexts = {
   bookshelf_sync_not_now: 'Not now',
   bookshelf_sync_continue: 'Continue',
   bookshelf_sync_join_question: 'Both this library and the one online have books',
+  bookshelf_sync_join_question_only_goals:
+    'Here are only reading goals, and online there are books',
   bookshelf_sync_join_question_no_books: 'The library online has no books',
   bookshelf_sync_join_how:
     'Compare them first: you see what belongs together and what is added. Nothing changes before you agree.',
@@ -94,6 +96,8 @@ export const syncTexts = {
   bookshelf_sync_replace: 'Replace',
   bookshelf_sync_replaced_title:
     'The library online was replaced on another device, and here are changes that were not sent',
+  bookshelf_sync_replaced_unknown:
+    'The library online was replaced on another device, and the app cannot tell what was changed here since the last sync',
   bookshelf_sync_replaced_only: 'The library online was replaced on another device',
   bookshelf_sync_replaced_only_how:
     'It takes the place of the library here, where nothing is waiting to be sent.',

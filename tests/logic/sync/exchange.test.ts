@@ -14,6 +14,7 @@ import {
   type SyncMode,
 } from '../../../src/logic/sync/sync-state';
 import type { Book } from '../../../src/model/book';
+import { parseChallenges } from '../../../src/logic/bloc/challenge-bloc/challenge-storage';
 import { restoredStatement } from '../../../src/database/sync-row';
 import { setCoverStatements } from '../../../src/resources/covers';
 import { memoryLibrary } from '../../helpers/library';
@@ -1077,7 +1078,7 @@ describe('what this device keeps is damaged', () => {
       const asked = await a.sync();
       if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
       const { question } = asked;
-      expect(asked.unsent).toBe(true);
+      expect(asked.unsent).toBe('unknown');
       expect(await titles(a)).toEqual(['B1', 'B2']);
       expect(await a.sync({ choice: { question, take: 'online' } })).toEqual(DONE(true, false));
       expect(site.requests).not.toContain('PUT copy');
@@ -1118,7 +1119,7 @@ describe('what this device keeps is damaged', () => {
   /** The reader compares, and nothing goes online before that is confirmed. */
   const comparesFirst = async (one: Device, asked: Outcome, isEmpty: boolean) => {
     if (asked.kind !== 'joining') throw new Error(asked.kind);
-    expect(asked.noBooks).toBe(isEmpty);
+    expect(asked.noBooks).toBe(isEmpty ? 'online' : null);
     expect(await one.sync()).toEqual(asked);
     expect(site.requests).not.toContain('PUT copy');
     await joinWith(one, asked);
@@ -1144,6 +1145,7 @@ describe('what this device keeps is damaged', () => {
       if (damage === breakBase) {
         // It knows the generation still.
         if (asked.kind !== 'ask-generation') throw new Error(asked.kind);
+        expect(asked.unsent).toBe('unknown');
         asked = await a.sync({ choice: { question: asked.question, take: 'add' } });
       }
       await comparesFirst(a, asked, isEmpty);
@@ -1183,6 +1185,40 @@ describe('what this device keeps is damaged', () => {
     site.wire = () => 'ok';
     await replaceBy(b, []);
     await comparesFirst(a, await a.sync(), true);
+  });
+
+  test('only reading goals, and no books on either side: merged as ever, without a comparison', async () => {
+    const [a, b] = [await device(), await device('joining')];
+    await a.add(1);
+    await a.lib.challenges.change(2026, 12, null);
+    await a.sync();
+    await a.delete(1);
+    await a.sync();
+    await b.lib.challenges.change(2026, 20, null);
+    await b.lib.challenges.change(2025, 5, null);
+    expect((await b.sync()).kind).toBe('ask-goals');
+    expect(await b.syncAndAnswer('mine')).toEqual(DONE(false, true));
+    await a.sync();
+    for (const one of [a, b]) {
+      const goals = parseChallenges(await one.lib.challenges.load());
+      expect(goals.map(({ year, books }) => [year, books]).sort()).toEqual([
+        [2025, 5],
+        [2026, 20],
+      ]);
+    }
+  });
+
+  test('only reading goals here, and books online: compared, and it says so', async () => {
+    const [a, b] = [await device(), await device('joining')];
+    await a.add(1);
+    await a.sync();
+    await b.lib.challenges.change(2026, 20, null);
+    const asked = await b.sync();
+    expect(asked).toMatchObject({ kind: 'joining', noBooks: 'here' });
+    await joinWith(b, asked as Extract<Outcome, { kind: 'joining' }>);
+    expect(await b.sync()).toEqual(DONE(false, true));
+    await a.sync();
+    expect(await a.say()).toBe(await b.say());
   });
 
   test('everything was deleted online, and this device starts: compared first', async () => {

@@ -64,7 +64,7 @@ const JOINING: Outcome = {
   link: 'l',
   rev: 1,
   online: { number: 1, generation: 0, bytes: new Uint8Array() },
-  noBooks: false,
+  noBooks: null,
 };
 
 let lib: TestLibrary;
@@ -450,6 +450,27 @@ describe('questions', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: /add my changes/ }).checked).toBe(
       true,
     );
+  });
+
+  it('replaced elsewhere, and it is not known what was changed here: nothing is claimed', async () => {
+    const panel = await asked({ kind: 'ask-generation', unsent: 'unknown', question: QUESTION });
+    expect(panel.textContent).toContain('the app cannot tell what was changed here');
+    expect(panel.textContent).not.toMatch(/not sent|my changes/);
+    expect(within(panel).getAllByRole('radio')).toHaveLength(2);
+    expect(within(panel).getByRole('radio', { name: /are compared and become one/ })).toBeTruthy();
+    choose(/^The library online/);
+    await press('Continue');
+    expect(answers()[1]).toEqual({ choice: { question: QUESTION, take: 'online' } });
+  });
+
+  it.each([
+    [null, 'Both this library and the one online have books'],
+    ['online', 'The library online has no books'],
+    ['here', 'Here are only reading goals, and online there are books'],
+  ] as const)('to compare, without books: %s', async (noBooks, text) => {
+    const panel = await asked({ ...JOINING, noBooks });
+    expect(within(panel).getByRole('heading').textContent).toBe(text);
+    await waitFor(() => expect(said()).toBe(text));
   });
 
   it('replaced elsewhere and nothing unsent: only the safety copy is at stake', async () => {
