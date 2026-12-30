@@ -136,6 +136,8 @@ beforeEach(() => {
   window.scrollTo = () => undefined;
   observers = [];
   lookupIsbnMock.mockReset();
+  // Apple, which is asked about results that do not fit: nothing leaves a test.
+  vi.stubGlobal('fetch', () => Promise.reject(new TypeError('offline')));
   vi.stubGlobal(
     'IntersectionObserver',
     class {

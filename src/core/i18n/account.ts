@@ -104,7 +104,7 @@ export const account = {
   bookshelf_privacy_outside_ol:
     'Open Library and the Internet Archive: searches for books (the words or ISBN you type or scan), editions, descriptions, covers and genres; for “Download missing covers” and “Find missing genres”, only when you start them, also the ISBNs and Open Library IDs of your books that lack them',
   bookshelf_privacy_outside_apple:
-    'Apple: searches for covers online (ISBN, title and author, or your words), and the covers and descriptions shown in Discover',
+    'Apple: searches for covers online (ISBN, title and author, or your words), and the covers and descriptions shown in Discover; and what you search for in Open Library when the results do not fit, to find typing mistakes',
   bookshelf_privacy_outside_shops:
     'Amazon, Penguin Random House and Casa del Libro: a cover by the book’s ISBN, when you search for a cover online or download missing covers with the bookshops switched on',
   bookshelf_privacy_outside_data:

@@ -157,6 +157,7 @@ describe("Bookshelf's own texts", () => {
       'discover_genres',
       'genres_one',
       'licence_name',
+      'ol_suggestions_label',
       'privacy_contact_title',
       'progress_page',
       'progress_unit_page',

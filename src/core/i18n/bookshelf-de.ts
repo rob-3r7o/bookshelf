@@ -142,6 +142,11 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_cover_preview: 'Vorschau des Titelbilds',
   bookshelf_cover_section: 'Titelbild',
   bookshelf_ol_search_label: 'Open Library durchsuchen',
+  bookshelf_ol_results_for: 'Ergebnisse für {}',
+  bookshelf_ol_search_instead: 'Stattdessen nach {} suchen',
+  bookshelf_ol_did_you_mean: 'Meintest du {}?',
+  bookshelf_ol_suggestions: 'Vorschläge: {}',
+  bookshelf_ol_suggestions_label: 'Vorschläge',
   bookshelf_ol_search_type: 'Suchen nach',
   bookshelf_ol_searching: 'Open Library wird durchsucht',
   bookshelf_ol_load_more: 'Mehr laden',
@@ -946,7 +951,7 @@ export const bookshelfDe: BookshelfTexts = {
   bookshelf_privacy_outside_ol:
     'Open Library und Internet Archive: Büchersuche (die Wörter oder die ISBN, die du tippst oder scannst), Ausgaben, Beschreibungen, Cover und Genres; beim Herunterladen fehlender Titelbilder und bei der Suche nach fehlenden Genres, nur wenn du sie startest, auch die ISBNs und Open-Library-IDs deiner Bücher, denen sie fehlen',
   bookshelf_privacy_outside_apple:
-    'Apple: Online-Suche nach Covern (ISBN, Titel und Autor oder deine Wörter) sowie die Cover und Beschreibungen unter „Entdecken“',
+    'Apple: Online-Suche nach Covern (ISBN, Titel und Autor oder deine Wörter) sowie die Cover und Beschreibungen unter „Entdecken“; und was du in der Open Library suchst, wenn die Ergebnisse nicht passen, um Tippfehler zu finden',
   bookshelf_privacy_outside_shops:
     'Amazon, Penguin Random House und Casa del Libro: ein Cover zur ISBN des Buchs, wenn du online nach einem Cover suchst oder fehlende Cover mit eingeschalteten Buchhandlungen lädst',
   bookshelf_privacy_outside_data:

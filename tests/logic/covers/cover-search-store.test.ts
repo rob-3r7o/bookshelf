@@ -225,7 +225,8 @@ describe('a search', () => {
     state().search('Dune');
     await answered();
     state().search('Dune Messiah');
-    expect(keys()).toEqual([`amazon:${DUNE}`, `casadellibro:${DUNE}`]);
+    // In the order they came, which differs on a busy machine.
+    expect(keys().sort()).toEqual([`amazon:${DUNE}`, `casadellibro:${DUNE}`]);
     await answered();
     expect(urls().filter((url) => url.startsWith(AMAZON))).toHaveLength(1);
     expect(keys()).toHaveLength(6);

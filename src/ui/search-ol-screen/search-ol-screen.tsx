@@ -18,20 +18,13 @@
 //  - the ISBN chip looks the book up and opens the form (as Dart) and shows "no results" for an
 //    unknown ISBN; it is never run automatically from the URL, so a reload does not jump away.
 import CameraAltIcon from '@mui/icons-material/CameraAlt';
-import {
-  Box,
-  Button,
-  CircularProgress,
-  Divider,
-  IconButton,
-  TextField,
-  Typography,
-} from '@mui/material';
+import { Box, Button, CircularProgress, Divider, IconButton, Typography } from '@mui/material';
 import {
   lazy,
   Suspense,
   useCallback,
   useEffect,
+  useEffectEvent,
   useRef,
   useState,
   type FormEvent,
@@ -39,6 +32,7 @@ import {
 } from 'react';
 import { useNavigate, useSearchParams } from 'react-router';
 import { useLocation } from 'react-router';
+import { useStore } from 'zustand';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import { t } from '../../core/i18n/en';
 import type { OlSearchEntry } from '../../logic/cubit/ol-search-store';
@@ -47,6 +41,8 @@ import { bookFromWorkDoc } from '../../logic/open-library/map-book';
 import { manualPrefillParams, toPrefillParams } from '../../logic/open-library/prefill-params';
 import type { OlFailure } from '../../logic/open-library/types';
 import type { OLSearchResultDoc } from '../../model/ol-search-result';
+import { isPoor, scopeOf } from '../../logic/search-names/correction';
+import type { Suggestion } from '../../logic/search-names/names-index';
 import { workIdFromKey } from '../../resources/open-library-ids';
 import { useAppStores, useOlSearch } from '../app-shell/app-stores';
 import {
@@ -62,12 +58,16 @@ import { ScreenAppBar } from '../app-shell/screen-app-bar';
 import { DialogLoadError, loadScreen } from '../app-shell/screen-load-error';
 import { InlineBanner } from '../common/inline-banner';
 import { olFailureKey } from '../common/ol-failure-text';
+import { isolate } from '../common/rtl';
 import { useOnline } from '../common/use-online';
 import { useStaleDialogHistory } from '../barcode-scanner-screen/use-dialog-history';
 import { BookCardOl } from './book-card-ol';
 import { newBookDefaults, resolveNewBookStatus } from './new-book-defaults';
 import { readIsbnSearchOutcome } from './isbn-search-outcome';
+import { SearchField } from './search-field';
 import { SearchTypeChips } from './search-type-chips';
+import { useCorrection } from './use-correction';
+import { useNames } from './use-names';
 
 // The scanner (camera + wasm decoder) loads when first opened, not with this page.
 const ScannerDialog = lazy(async () => ({
@@ -78,6 +78,9 @@ const ScannerDialog = lazy(async () => ({
 
 export const OL_SEARCH_MAX_LENGTH = 99;
 const WRITE_ID = 'bookshelfOlSearchWrite';
+/** What is searched for in place of `?q=`, which had a typing mistake; `?exact=1`: not in place of it. */
+const FIX_PARAM = 'fix';
+const EXACT_PARAM = 'exact';
 
 function writeIdOf(state: unknown): string | null {
   if (typeof state !== 'object' || state === null) return null;
@@ -104,8 +107,13 @@ export function SearchOlScreen() {
   const current = useOlSearch((s) => s.current);
 
   const urlText = (params.get('q') ?? '').slice(0, OL_SEARCH_MAX_LENGTH);
-  const query = urlText.trim();
+  const typed = urlText.trim();
   const type = parseOlTypeParam(params.get(OL_TYPE_PARAM));
+  const fixed = (params.get(FIX_PARAM) ?? '').slice(0, OL_SEARCH_MAX_LENGTH).trim();
+  const isExact = params.get(EXACT_PARAM) === '1';
+  const isFixed = typed !== '' && fixed !== '' && !isExact && scopeOf(type) !== null;
+  /** What the results are for. */
+  const query = isFixed ? fixed : typed;
   const statusParam = params.get('status');
 
   // The field and the chip are the user's latest input; the URL follows them (and the page
@@ -154,7 +162,11 @@ export function SearchOlScreen() {
     }
   }, [location.key, location.state, urlText, query, type]);
 
-  const writeUrl = (q: string, nextType: OlSearchTypeChoice) => {
+  const writeUrl = (
+    q: string,
+    nextType: OlSearchTypeChoice,
+    { fix, exact = false }: { fix?: string; exact?: boolean } = {},
+  ) => {
     const id = crypto.randomUUID();
     ownWrite.current = id;
     // Built from scratch: `status` is the only other parameter and never changes here.
@@ -163,6 +175,8 @@ export function SearchOlScreen() {
     if (q !== '') next.set('q', q);
     if (q !== '' || nextType !== OLSearchType.general)
       next.set(OL_TYPE_PARAM, olTypeSlug(nextType));
+    if (fix !== undefined) next.set(FIX_PARAM, fix);
+    if (exact) next.set(EXACT_PARAM, '1');
     setParams(next, { replace: true, state: { [WRITE_ID]: id } });
   };
 
@@ -257,8 +271,11 @@ export function SearchOlScreen() {
     return () => window.removeEventListener('online', resume);
   }, [type, query, isbnLookup, startIsbnLookup]);
 
+  /** The last text that was searched for here, not opened by an address. */
+  const pressed = useRef<string | null>(null);
+
   /** Writes the search into the URL and starts it (also what the Search button and Enter do). */
-  const submit = (raw: string, nextType: OlSearchTypeChoice, moveFocus: boolean) => {
+  const submit = (raw: string, nextType: OlSearchTypeChoice, moveFocus: boolean, exact = false) => {
     const q = raw.trim();
     if (q === '') return;
     if (nextType === OLSearchType.isbn && pendingIsbn.current === q) return;
@@ -266,7 +283,8 @@ export function SearchOlScreen() {
     isbnAbort.current?.abort();
     pendingIsbn.current = nextType === OLSearchType.isbn ? q : null;
     setChip(nextType);
-    writeUrl(q, nextType);
+    pressed.current = q;
+    writeUrl(q, nextType, { exact });
     wish.current = moveFocus ? { kind: 'first' } : null;
     if (nextType === OLSearchType.isbn) {
       startIsbnLookup(q);
@@ -296,6 +314,16 @@ export function SearchOlScreen() {
     setText(isbn);
     submit(isbn, OLSearchType.isbn, true);
     setScannerOpen(false);
+  };
+
+  const onPick = (item: Suggestion) => {
+    const isAuthor = item.kind === 'author';
+    const both = isAuthor ? item.name : `${item.title} ${item.author}`;
+    const isWhole =
+      isAuthor || (chip === OLSearchType.general && both.length <= OL_SEARCH_MAX_LENGTH);
+    const next = isWhole ? both : item.title.slice(0, OL_SEARCH_MAX_LENGTH);
+    setText(next);
+    submit(next, isAuthor ? OLSearchType.author : chip, true);
   };
 
   const addManually = () => {
@@ -328,6 +356,24 @@ export function SearchOlScreen() {
 
   // ---- what to show
   const entry: OlSearchEntry | null = matches ? current : null;
+  const names = useNames();
+  const { isChecking, offer } = useCorrection({
+    entry: isFixed || isExact ? null : entry,
+    names,
+    mayAskApple: () => online && pressed.current === typed,
+    country: useStore(stores.discoverPrefs, (s) => s.country),
+    onSure: (fix) => writeUrl(typed, type, { fix }),
+  });
+  // What was put in its place finds nothing that fits either: then what was typed counts.
+  const isNoBetter =
+    isFixed &&
+    (entry?.status === 'empty' ||
+      (entry?.status === 'loaded' && isPoor(entry.docs, query, scopeOf(type)!)));
+  const searchExactly = () => writeUrl(typed, type, { exact: true });
+  const dropFix = useEffectEvent(searchExactly);
+  useEffect(() => {
+    if (isNoBetter) dropFix();
+  }, [isNoBetter]);
   const isbnShown = isbnLookup !== null && isbnLookup.query === query ? isbnLookup : null;
   type View =
     | 'idle'
@@ -349,6 +395,7 @@ export function SearchOlScreen() {
     else view = isbnShown?.status === 'loading' ? 'isbn-loading' : 'isbn-ready';
   } else if (entry === null) view = online ? 'loading' : 'offline';
   else if (entry.status === 'loading') view = online ? 'loading' : 'offline';
+  else if (isChecking || isNoBetter) view = 'loading';
   else if (entry.status === 'error') view = 'error';
   else if (entry.status === 'empty') view = 'empty';
   else view = 'results';
@@ -464,25 +511,20 @@ export function SearchOlScreen() {
           role="search"
           noValidate
           onSubmit={onSubmit}
-          sx={{ display: 'flex', gap: 1, alignItems: 'flex-start' }}
+          sx={{ position: 'relative', display: 'flex', gap: 1, alignItems: 'flex-start' }}
         >
-          <TextField
-            fullWidth
-            autoFocus={urlText === ''}
+          <SearchField
             value={text}
-            onChange={(event) => setText(event.target.value.slice(0, OL_SEARCH_MAX_LENGTH))}
-            placeholder={t('bookshelf_ol_search_label')}
-            sx={{ flex: 1, minWidth: 0 }}
-            slotProps={{
-              htmlInput: {
-                'aria-label': t('bookshelf_ol_search_label'),
-                maxLength: OL_SEARCH_MAX_LENGTH,
-                dir: type === OLSearchType.isbn ? 'ltr' : undefined,
-                enterKeyHint: 'search',
-                autoComplete: 'off',
-                'data-testid': 'ol-search-input',
-              },
+            onChange={(next) => {
+              setText(next);
+              // Who writes the next search keeps the focus when the last one is done.
+              if (wish.current?.kind === 'first') wish.current = null;
             }}
+            onPick={onPick}
+            scope={scopeOf(chip)}
+            names={names}
+            maxLength={OL_SEARCH_MAX_LENGTH}
+            autoFocus={urlText === ''}
           />
           <Button
             type="submit"
@@ -507,6 +549,23 @@ export function SearchOlScreen() {
         >
           {count}
         </Typography>
+
+        {view === 'results' || view === 'empty' || (view === 'error' && isFixed) ? (
+          <SpellingNote
+            fixed={isFixed ? query : null}
+            typed={typed}
+            offer={offer}
+            onExact={() => {
+              wish.current = { kind: 'first' };
+              searchExactly();
+            }}
+            onOffer={(better) => {
+              setText(better);
+              // It is what was chosen: not to be corrected once more.
+              submit(better, type, true, true);
+            }}
+          />
+        ) : null}
 
         {view === 'isbn-ready' ? (
           <Box data-testid="ol-isbn-ready" sx={{ textAlign: 'center', py: 4 }}>
@@ -632,6 +691,47 @@ export function SearchOlScreen() {
         </Suspense>
       ) : null}
     </>
+  );
+}
+
+/** Above the results: what they are for when that is not what was typed, or what may have been meant. */
+function SpellingNote({
+  fixed,
+  typed,
+  offer,
+  onExact,
+  onOffer,
+}: {
+  fixed: string | null;
+  typed: string;
+  offer: string | null;
+  onExact: () => void;
+  onOffer: (text: string) => void;
+}) {
+  if (fixed === null && offer === null) return null;
+  const button = {
+    minHeight: 40,
+    textTransform: 'none',
+    textAlign: 'start',
+    overflowWrap: 'anywhere',
+  };
+  return (
+    <Box role="status" data-testid="ol-spelling" sx={{ pb: 1.5, overflowWrap: 'anywhere' }}>
+      {fixed !== null ? (
+        <>
+          <Typography sx={{ fontWeight: 'bold' }}>
+            {t('bookshelf_ol_results_for', [isolate(fixed)])}
+          </Typography>
+          <Button size="small" onClick={onExact} sx={{ ...button, px: 0 }}>
+            {t('bookshelf_ol_search_instead', [isolate(typed)])}
+          </Button>
+        </>
+      ) : (
+        <Button onClick={() => onOffer(offer!)} sx={{ ...button, px: 0 }}>
+          {t('bookshelf_ol_did_you_mean', [isolate(offer!)])}
+        </Button>
+      )}
+    </Box>
   );
 }
 

@@ -329,6 +329,11 @@ export const en = {
   bookshelf_cover_section: 'Cover',
   // P3-5 search
   bookshelf_ol_search_label: 'Search Open Library',
+  bookshelf_ol_results_for: 'Results for {}',
+  bookshelf_ol_search_instead: 'Search for {} instead',
+  bookshelf_ol_did_you_mean: 'Did you mean {}?',
+  bookshelf_ol_suggestions: 'Suggestions: {}',
+  bookshelf_ol_suggestions_label: 'Suggestions',
   bookshelf_ol_search_type: 'Search by',
   bookshelf_ol_searching: 'Searching Open Library',
   bookshelf_ol_load_more: 'Load more',
