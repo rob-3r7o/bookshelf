@@ -21,7 +21,11 @@ import {
   startAutoSync,
   type PageEvent,
 } from '../../../src/logic/sync/auto-sync';
-import { readSyncState } from '../../../src/logic/sync/sync-state';
+import {
+  newSyncState,
+  readSyncState,
+  writeSyncStateStatement,
+} from '../../../src/logic/sync/sync-state';
 import { createSyncStore, type SyncStoreState } from '../../../src/logic/sync/sync-store';
 import { memoryLibrary } from '../../helpers/library';
 import { Device, forget, newDevice } from './device';
@@ -289,6 +293,57 @@ describe('what the reader has agreed to', () => {
     expect(await b.auto()).not.toBeNull();
     await b.use(() => b.store.getState().stop(site.accountId));
     expect(await b.auto()).toBeNull();
+  });
+
+  describe.each([['instead of another account'], ['for the first time']])('starting %s', (how) => {
+    it.each(['before it is written', 'as it is written', 'join', 'head', 'copy'])(
+      'and stopped at once (%s): nothing is ever sent by itself',
+      async (when) => {
+        const a = await browser();
+        await a.device.add(1);
+        let before: string | undefined;
+        if (how !== 'for the first time') {
+          const old = newSyncState('somebody-else');
+          before = old.link;
+          await a.device.lib.db.batch([writeSyncStateStatement(old)]);
+          await a.use(() => keepAutoSync({ link: old.link, account: 'somebody-else' }));
+          await a.open();
+        }
+        site.requests = [];
+        let stopped: Promise<boolean> | undefined;
+        const stop = () => void (stopped ??= a.store.getState().stop());
+        site.before = (path) => {
+          if (path.endsWith(when)) stop();
+        };
+        const { db } = a.device.lib;
+        const batch = db.batch.bind(db);
+        db.batch = async (statements) => {
+          const isLink = statements.some(({ sql }) => sql.includes('INTO web_sync'));
+          if (isLink && when === 'before it is written') stop();
+          const result = await batch(statements);
+          if (isLink && when === 'as it is written') stop();
+          return result;
+        };
+        await a.use(async () => {
+          a.store.getState().follow(site.accountId);
+          await a.store.getState().start(before);
+          await stopped;
+        });
+        db.batch = batch;
+        expect(stopped).toBeDefined();
+        expect(a.stored).toBeNull();
+        expect(await readSyncState(db)).toBeNull();
+        expect(a.store.getState()).toMatchObject({ synced: null, running: null });
+        site.before = () => undefined;
+        site.requests = [];
+        await a.type('typed');
+        await pass(2 * DAY, [a]);
+        await a.open();
+        await a.show();
+        await pass(2 * DAY, [a]);
+        expect(site.requests).toEqual([]);
+      },
+    );
   });
 
   it('nothing while signed out, or signed in as somebody else; it goes on afterwards', async () => {

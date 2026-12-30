@@ -202,6 +202,8 @@ export function createSyncStore(
   } | null = null;
   /** The answers so far to the questions of one exchange: one can lead to the next. */
   let answers: SyncAnswer = {};
+  /** The last start from here: stopping ends it too, though it is not shown yet. */
+  let starting: { link: string; account: string; isStopped: boolean } | null = null;
   let reading = 0;
 
   return createStore<SyncStoreState>((set, get) => {
@@ -409,20 +411,24 @@ export function createSyncStore(
         const accountId = account;
         if (accountId === null) return Promise.resolve(false);
         answers = {};
+        const started = newSyncState(accountId);
+        const { link } = started;
         return pressed(
           'start',
           async (signal) => {
+            const mine = (starting = { link, account: accountId, isStopped: false });
             await withLibraryLock(async () => {
               const state = await readSyncState(lib.db);
               if (signal.aborted || (state && state.link !== insteadOf)) return;
-              const started = newSyncState(accountId);
               await lib.db.batch([writeSyncStateStatement(started)]);
+              if (mine.isStopped) return;
               // The text above the button says so.
-              const auto = { link: started.link, account: accountId };
-              if (keepAutoSync(auto)) return;
+              if (keepAutoSync({ link, account: accountId })) return;
               keepAutoSync(null);
-              if (AUTO_SYNC_READY) set({ autoRefused: started.link });
+              if (AUTO_SYNC_READY) set({ autoRefused: link });
             });
+            // Shown before it asks the server: it can be stopped, and switched off.
+            await refresh().catch(() => undefined);
             return look(signal, accountId);
           },
           { same: null },
@@ -445,10 +451,15 @@ export function createSyncStore(
       async stop(deleted) {
         if (get().running === 'stop') return false;
         const shown = get().synced?.link;
+        const made = starting;
+        const isMeant = (one: { link: string; account: string }) =>
+          deleted !== undefined
+            ? one.account === deleted
+            : one.link === shown || one.link === made?.link;
+        if (made && isMeant(made)) made.isStopped = true;
         // At once: whatever becomes of the rest, nothing runs by itself any more.
         const auto = readAutoSync();
-        if (auto && (deleted === undefined ? auto.link === shown : auto.account === deleted))
-          keepAutoSync(null);
+        if (auto && isMeant(auto)) keepAutoSync(null);
         set({ running: 'stop', outcome: null, askedAgain: false, preview: null, report: null });
         await interrupt();
         return pressed('stop', async () => {
@@ -456,8 +467,7 @@ export function createSyncStore(
           const isStopped = await withLibraryLock(async () => {
             const state = await readSyncState(lib.db);
             if (!state) return deleted === undefined;
-            if (deleted === undefined ? state.link !== shown : state.account !== deleted)
-              return false;
+            if (!isMeant(state)) return false;
             await lib.db.batch([stopSyncStatement]);
             return true;
           });
