@@ -53,7 +53,13 @@ export function ChipStrip({
             aria-pressed={chip.selected}
             color={chip.selected ? 'primary' : 'default'}
             variant={chip.selected ? 'filled' : 'outlined'}
-            sx={{ maxWidth: '100%' }}
+            // Two long names may differ only at the end.
+            sx={{
+              maxWidth: '100%',
+              height: 'auto',
+              minHeight: 32,
+              '& .MuiChip-label': { overflowWrap: 'anywhere', whiteSpace: 'normal', py: 0.5 },
+            }}
             onClick={() => onToggle(chip.value, !chip.selected)}
           />
         ))}

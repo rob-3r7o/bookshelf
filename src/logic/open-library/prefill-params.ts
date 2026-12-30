@@ -20,7 +20,7 @@ import { BookStatus } from '../../core/constants/enums/book-status';
 import { OLSearchType } from '../../core/constants/enums/ol-search-type';
 import { bookFormatToBookType, bookTypeToBookFormat } from '../../core/constants/enums/book-format';
 import { TAG_SEPARATOR, type Book } from '../../model/book';
-import { GENRES, type Genre } from '../../model/discover/genres';
+import { GENRES, MOST_DEFAULT_GENRES, type Genre } from '../../model/discover/genres';
 import { editionIdFromKey, workIdFromKey } from '../../resources/open-library-ids';
 import { listSlug, parseListParam } from '../../ui/app-shell/routes';
 import { newBookDraftSource } from '../actions/book-actions';
@@ -182,5 +182,7 @@ export function fromPrefillParams(
     tags: defaults.tags.length > 0 ? defaults.tags.join(TAG_SEPARATOR) : null,
   });
   const named = params.get('genres')?.split(',') ?? [];
-  return { book, coverId, work, genres: GENRES.filter((g) => named.includes(g)), prefilled };
+  // An address may name them all.
+  const genres = GENRES.filter((g) => named.includes(g)).slice(0, MOST_DEFAULT_GENRES);
+  return { book, coverId, work, genres, prefilled };
 }

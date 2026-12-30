@@ -7,7 +7,9 @@
 import { Suspense, useCallback, useState, type ReactNode } from 'react';
 import { t } from '../../../core/i18n/en';
 import type { BookFormat } from '../../../core/constants/enums/book-format';
+import { tg } from '../../../core/i18n/genres';
 import { normalizeSeries } from '../../../model/book';
+import { MAX_GENRES, TooManyGenresError } from '../../../model/book-genre';
 import { useAppStores } from '../../app-shell/app-stores';
 import { useShortcut } from '../../app-shell/shortcuts-context';
 import { useSnackbar } from '../../app-shell/snackbar-context';
@@ -65,6 +67,10 @@ export function useBulkEdit({
       notify(t('update_successful_message'));
       close();
     } catch (error) {
+      if (error instanceof TooManyGenresError) {
+        notify(tg('bookshelf_genres_too_many', [MAX_GENRES]));
+        return;
+      }
       console.error('Bulk edit failed', error);
       notify(t('bulk_update_unsuccessful_message'));
     } finally {

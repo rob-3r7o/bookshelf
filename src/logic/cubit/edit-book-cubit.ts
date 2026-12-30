@@ -7,6 +7,7 @@ import type { BookStatus } from '../../core/constants/enums/book-status';
 import { dartIntTryParse } from '../../core/helpers/csv/dart-number';
 import { seriesNumberOrNull, type Book } from '../../model/book';
 import {
+  countGenres,
   genreKey,
   listedGenre,
   MAX_GENRES,
@@ -422,12 +423,15 @@ export function createEditBookDraft(
       addGenre: (genre) => {
         const { genres } = get().draft;
         const key = genreKey(genre);
-        if (genres.length >= MAX_GENRES || genres.some((each) => genreKey(each) === key)) return;
+        if (countGenres(genres) >= MAX_GENRES || genres.some((each) => genreKey(each) === key))
+          return;
         editGenres([...genres, genre]);
       },
       removeGenre: (genre) => {
         const { genres } = get().draft;
-        if (genres.includes(genre)) editGenres(genres.filter((each) => each !== genre));
+        // With every spelling of it that two libraries together have given the book.
+        const others = genres.filter((each) => genreKey(each) !== genreKey(genre));
+        if (others.length < genres.length) editGenres(others);
       },
       addReading: () => readings((rs) => [...rs, new Reading()]),
       removeReading: (i) => readings((rs) => rs.filter((_, j) => j !== i)),

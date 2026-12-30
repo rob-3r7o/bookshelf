@@ -23,7 +23,7 @@ export const plainName = (genre: BookGenre): string => genre.slice(2);
 const isName = (name: string): boolean =>
   name !== '' &&
   name.length <= GENRE_MAX_LENGTH &&
-  !name.includes('@@@@@') &&
+  !/@@@@@|\|/.test(name) &&
   // eslint-disable-next-line no-control-regex
   !/[\u0000-\u001f\u007f\u2028\u2029]|\p{Surrogate}/u.test(name);
 
@@ -43,6 +43,15 @@ export const isGenre = (value: unknown): value is BookGenre =>
   typeof value === 'string' &&
   (/^g:[a-z]{1,30}$/.test(value) ||
     (value.startsWith('c:') && typedGenre(value.slice(2)) === value));
+
+/** How many genres these are: two spellings of a name are one. */
+export const countGenres = (genres: readonly BookGenre[]): number =>
+  new Set(genres.map(genreKey)).size;
+
+/** Adding genres would give a book more than it can have. Nothing was written. */
+export class TooManyGenresError extends Error {
+  override name = 'TooManyGenresError';
+}
 
 /** A genre in an address, where anything can stand. */
 export const storedGenre = (value: string): BookGenre | null => (isGenre(value) ? value : null);

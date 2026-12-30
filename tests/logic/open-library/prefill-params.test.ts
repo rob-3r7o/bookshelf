@@ -1,3 +1,4 @@
+import { GENRES } from '../../../src/model/discover/genres';
 import { describe, expect, it } from 'vitest';
 import { BookFormat } from '../../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../../src/core/constants/enums/book-status';
@@ -321,6 +322,7 @@ describe('genres', () => {
     expect(fromPrefillParams(params, defaults).genres).toEqual(['fantasy', 'crime']);
     for (const none of ['genres=', 'genres=c%3AMine,g%3Afantasy,Fantasy,%3Cb%3E', 'title=T'])
       expect(fromPrefillParams(none, defaults).genres, none).toEqual([]);
+    expect(fromPrefillParams(`genres=${GENRES.join()}`, defaults).genres).toHaveLength(4);
     expect(toPrefillParams({ ...prefill, genres: [] }).has('genres')).toBe(false);
   });
 });

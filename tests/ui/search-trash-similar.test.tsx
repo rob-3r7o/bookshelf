@@ -578,6 +578,18 @@ describe('the books of a genre', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Genre: Science fiction');
   });
 
+  it('are those of the very name, also with a "%2F" or a "/" in it', async () => {
+    const some: Partial<BookInit>[] = [
+      { title: 'Sign', genres: ['c:Art%2FFilm'] },
+      { title: 'Slash', genres: ['c:Art/Film'] },
+    ];
+    const { unmount } = await setup(some, paths.similar('genre', 'c:Art%2FFilm'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Sign']));
+    unmount();
+    await setup(some, paths.similar('genre', 'c:Art/Film'));
+    await waitFor(() => expect(cardTitles()).toEqual(['Slash']));
+  });
+
   it('are none for an address that names no genre', async () => {
     await setup(books, '/similar/genre/fantasy');
     expect(await screen.findByTestId('similar-empty')).toBeTruthy();

@@ -5,6 +5,7 @@ import { createMemoryRouter, RouterProvider } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { BookFormat } from '../../src/core/constants/enums/book-format';
 import { BookStatus } from '../../src/core/constants/enums/book-status';
+import type { BookGenre } from '../../src/model/book-genre';
 import { Repository } from '../../src/resources/repository';
 import {
   AppLibraryContext,
@@ -231,6 +232,25 @@ describe('bulk edit', () => {
         Beta: ['c:Zines'],
         Gamma: ['c:Zines', 'g:horror', 'g:poetry'],
       });
+    });
+
+    it('are not added when a book would have more than twenty', async () => {
+      const { repo, ids, stores } = await setup();
+      const many = Array.from({ length: 20 }, (_, i): BookGenre => `c:Kind ${i}`);
+      await act(() => repo.bulkUpdateBookGenres(new Set([ids[1]!]), many, 'add'));
+      const before = await genresOf(repo);
+      select('Alpha');
+      select('Beta');
+      const dialog = await open();
+      const input = within(dialog).getByRole('combobox');
+      fireEvent.change(input, { target: { value: 'Zines' } });
+      // Enter adds the word and does not save.
+      expect(fireEvent.keyDown(input, { key: 'Enter' })).toBe(false);
+      expect(within(dialog).getByTestId('genre-chip').textContent).toBe('Zines');
+      save(dialog);
+      expect(await screen.findByText('A book can have up to 20 genres.')).toBeTruthy();
+      expect(await genresOf(repo)).toEqual(before);
+      expect(stores.selected.getState().ids.size).toBe(2);
     });
 
     it('cannot be taken away when there are none', async () => {

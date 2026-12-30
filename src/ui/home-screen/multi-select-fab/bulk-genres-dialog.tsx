@@ -40,6 +40,8 @@ export function BulkGenresDialog({
     () => sortedByName(genresOfBooks(books.filter(({ id }) => selected.has(id!))), language),
     [books, selected, language],
   );
+  const has = (list: readonly BookGenre[], genre: BookGenre) =>
+    list.some((each) => genreKey(each) === genreKey(genre));
   // What `settle` adds is read at once, before the next drawing.
   const latest = useRef(genres);
   const change = (next: readonly BookGenre[]) => {
@@ -53,7 +55,11 @@ export function BulkGenresDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy || (how === 'add' && field.current?.settle() === false)) return;
-    const chosen = latest.current[how];
+    // Meanwhile another tab or device may have taken one away.
+    const chosen =
+      how === 'add'
+        ? latest.current.add
+        : inSelected.filter((genre) => has(latest.current.remove, genre));
     if (chosen.length === 0) setMissing(true);
     else onSubmit(chosen, how);
   };
@@ -128,7 +134,7 @@ export function BulkGenresDialog({
             chips={inSelected.map((genre) => ({
               value: genre,
               label: genreName(genre),
-              selected: genres.remove.includes(genre),
+              selected: has(genres.remove, genre),
             }))}
             onToggle={(value, chosen) => {
               const genre = value as BookGenre;

@@ -176,3 +176,15 @@ describe('the genres of the reader', () => {
     expect((await repo.getBook(1))!.genres).toEqual([]);
   });
 });
+
+describe('two spellings of one genre, which two libraries together can give', () => {
+  it('count once and go together', () => {
+    const others = Array.from({ length: MAX_GENRES - 2 }, (_, i) => `c:${i}` as const);
+    const book = makeBook(1, { genres: ['c:Epic', 'c:epic', ...others] });
+    const { form } = open({ kind: 'edit', snapshot: { book, rev: 1 } });
+    form().addGenre('c:Zines');
+    expect(form().draft.genres).toContain('c:Zines');
+    form().removeGenre('c:epic');
+    expect([...form().draft.genres].sort()).toEqual([...others, 'c:Zines'].sort());
+  });
+});

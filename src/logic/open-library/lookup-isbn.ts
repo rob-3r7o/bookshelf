@@ -52,7 +52,7 @@ export async function lookupIsbn(
   const needsYear = yearFromDateText(edition.value.publishDate) === null;
   let fallbackYear: number | null = null;
   const { subjects, numberOfPages } = edition.value;
-  const genres = defaultGenres(subjects, numberOfPages);
+  let genres = defaultGenres(subjects, numberOfPages);
   if (authorKeys.length === 0 || needsYear) {
     const workId = workIdFromKey(edition.value.works?.[0]?.key);
     if (workId !== null) {
@@ -60,6 +60,8 @@ export async function lookupIsbn(
       if (aborted()) return olFailure('aborted');
       if (work.ok) {
         if (authorKeys.length === 0) authorKeys.push(...(work.value.authorKeys ?? []));
+        const ofWork = await defaultGenres(work.value.subjects, numberOfPages);
+        if (ofWork.length > 0) genres = Promise.resolve(ofWork);
         if (needsYear) fallbackYear = workContextFrom(work.value, []).year;
       }
     }

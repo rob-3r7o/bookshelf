@@ -44,6 +44,10 @@ describe('adding a typed genre', () => {
     expect(genreToAdd('fantascienza', ['g:scifi'], [])).toBeNull();
     expect(genreToAdd('Épic', ['c:epic'], [])).toBeNull();
     expect(genreToAdd('a@@@@@b', [], [])).toEqual({ mistake: 'invalid' });
+    expect(genreToAdd('a|b', [], [])).toEqual({ mistake: 'invalid' });
+    // Not even around the name of a listed one.
+    expect(genreToAdd('Fantasy@@@@@', [], [])).toEqual({ mistake: 'invalid' });
+    expect(genreToAdd(`Horror${'!'.repeat(64)}`, [], [])).toEqual({ mistake: 'too-long' });
     expect(genreToAdd('x'.repeat(64), [], [])).toEqual({ genre: `c:${'x'.repeat(64)}` });
     expect(genreToAdd('x'.repeat(65), [], [])).toEqual({ mistake: 'too-long' });
     const full = Array.from({ length: MAX_GENRES }, (_, i): BookGenre => `c:${i}`);

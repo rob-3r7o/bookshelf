@@ -199,7 +199,7 @@ export function SearchPage() {
       <BookCollection
         books={results}
         displayType={DisplayType.list}
-        focusKey="search"
+        focusKey={`search:${normalizeForSearch(query)}`}
         empty={null}
       />
     </>

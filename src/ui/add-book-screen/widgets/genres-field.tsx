@@ -22,6 +22,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type KeyboardEvent,
   type Ref,
   type SyntheticEvent,
 } from 'react';
@@ -29,6 +30,7 @@ import { tg } from '../../../core/i18n/genres';
 import type { GenreSource } from '../../../logic/cubit/edit-book-cubit';
 import { genreToAdd, matchesGenre, type GenreMistake } from '../../../logic/genre-lookup';
 import {
+  countGenres,
   GENRE_MAX_LENGTH,
   genreKey,
   listedGenre,
@@ -96,7 +98,7 @@ export function GenresField({
     () => sortedByName(sortedGenres([...GENRES.map(listedGenre), ...libraryGenres]), language),
     [libraryGenres, language],
   );
-  const chosen = useMemo(() => sortedByName(genres, language), [genres, language]);
+  const chosen = useMemo(() => sortedByName(sortedGenres(genres), language), [genres, language]);
 
   const change = (next: string) => {
     setMistake(null);
@@ -114,7 +116,7 @@ export function GenresField({
     return true;
   };
   const pick = (genre: BookGenre) => {
-    if (genres.length >= MAX_GENRES) return setMistake('too-many');
+    if (countGenres(genres) >= MAX_GENRES) return setMistake('too-many');
     onAdd(genre);
     change('');
   };
@@ -222,6 +224,11 @@ export function GenresField({
               },
               htmlInput: {
                 ...params.slotProps.htmlInput,
+                // Enter adds what is typed; it does not send the form as well.
+                onKeyDown: (event: KeyboardEvent) => {
+                  if (event.key === 'Enter' && !event.ctrlKey && !event.metaKey)
+                    event.preventDefault();
+                },
                 'aria-describedby': message === null ? undefined : hintId,
               },
             }}

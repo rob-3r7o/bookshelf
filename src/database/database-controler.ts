@@ -2,7 +2,15 @@
 //
 // This is the unlocked layer: it runs SQL and nothing else. `Repository` wraps every write in
 // the library lock; code that already holds the lock (restore, imports) may call this directly.
-import { genreKey, genresToString, parseGenres, type BookGenre } from '../model/book-genre';
+import {
+  genreKey,
+  genresToString,
+  parseGenres,
+  type BookGenre,
+  countGenres,
+  MAX_GENRES,
+  TooManyGenresError,
+} from '../model/book-genre';
 import type { AsyncDb } from '../core/helpers/backup/backup-general';
 import { bookFormatToBookType, type BookFormat } from '../core/constants/enums/book-format';
 import { normalizeForSearch } from '../core/helpers/helpers';
@@ -251,7 +259,7 @@ export class DatabaseController {
 
   /**
    * Bookshelf addition: adds these genres to every book, or takes them away, in one transaction; the
-   * others each book has stay. Gives the ids of the books that changed.
+   * others each book has stay. All or nothing, also when a book would have too many. Gives the ids of the books that changed.
    */
   async bulkUpdateBookGenres(
     ids: Set<number>,
@@ -272,6 +280,9 @@ export class DatabaseController {
         how === 'remove'
           ? others
           : [...before, ...genres.filter((genre) => !has.has(genreKey(genre)))];
+      // Two libraries together may have given it more: only adding to them is refused.
+      if (after.length > before.length && countGenres(after) > MAX_GENRES)
+        throw new TooManyGenresError();
       if (after.length !== before.length)
         changes.push({ id: Number(row.id), genres: genresToString(after) });
     }

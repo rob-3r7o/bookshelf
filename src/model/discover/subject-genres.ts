@@ -1,7 +1,7 @@
 // Which of the 21 genres a work of Open Library belongs to, from its subjects: for the catalogue of
 // Discover (scripts/discover) and for the form of a new book. Written by hand after the most used
 // ones. No Dart counterpart.
-import { GENRES, genreMask, type Genre } from './genres.ts';
+import { GENRES, genreMask, MOST_DEFAULT_GENRES, type Genre } from './genres.ts';
 import { plainText } from './text-key.ts';
 
 /** What says a genre less surely counts so much. */
@@ -44,8 +44,6 @@ const SHARE: Partial<Record<Genre, number>> = {
   philosophy: 0.25,
 };
 const SHARE_ELSE = 0.22;
-/** At most so many genres a book: the strongest. */
-const MOST_GENRES = 4;
 
 export interface GenreResult {
   mask: number;
@@ -63,7 +61,7 @@ export function choose(scores: ReadonlyMap<Genre, number>, fiction: boolean | nu
   return genreMask(
     fitting
       .filter(([genre, score]) => score >= most * (SHARE[genre] ?? SHARE_ELSE))
-      .slice(0, MOST_GENRES)
+      .slice(0, MOST_DEFAULT_GENRES)
       .map(([genre]) => genre),
   );
 }

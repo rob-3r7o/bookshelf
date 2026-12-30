@@ -300,4 +300,25 @@ describe('genres of the edition', () => {
     expect(found(await lookupIsbn(ISBN13, defaults, { service })).genres).toEqual(['leisure']);
     expect(calls).toHaveLength(2);
   });
+
+  it('come from the work rather, when that is asked anyway', async () => {
+    const lookup = async (subjects: string[]) => {
+      const { service } = routedService({
+        ...hobbitRoutes,
+        [`${B}/isbn/${ISBN13}.json`]: () =>
+          json(
+            JSON.stringify({
+              title: 'Soups',
+              authors: [{ key: '/authors/OL26320A' }],
+              works: [{ key: '/works/OL9W' }],
+              subjects: ['Cooking', 'Cooking (Soups)'],
+            }),
+          ),
+        [`${B}/works/OL9W.json`]: () => json(JSON.stringify({ title: 'Soups', subjects })),
+      });
+      return found(await lookupIsbn(ISBN13, defaults, { service })).genres;
+    };
+    expect(await lookup(['Fantasy fiction', 'Dragons'])).toEqual(['fantasy']);
+    expect(await lookup([])).toEqual(['leisure']);
+  });
 });

@@ -3,6 +3,7 @@
 // is typed: what is stored is never taken for another genre later. No Dart counterpart.
 import { normalizeForSearch } from '../core/helpers/helpers';
 import {
+  countGenres,
   GENRE_MAX_LENGTH,
   genreKey,
   listedGenre,
@@ -59,10 +60,10 @@ const byName = new Map(
 
 /** `known`: the reader's own genres, whose spelling is kept. Null: this is no name for a genre. */
 export function genreFromText(text: string, known: Iterable<BookGenre> = []): BookGenre | null {
-  const listed = byName.get(normalizeForSearch(text));
-  if (listed !== undefined) return listedGenre(listed);
   const typed = typedGenre(text);
   if (typed === null) return null;
+  const listed = byName.get(normalizeForSearch(text));
+  if (listed !== undefined) return listedGenre(listed);
   const key = genreKey(typed);
   for (const genre of known) if (genreKey(genre) === key) return genre;
   return typed;
@@ -87,7 +88,7 @@ export function genreToAdd(
   }
   const key = genreKey(genre);
   if (chosen.some((each) => genreKey(each) === key)) return null;
-  return chosen.length >= MAX_GENRES ? { mistake: 'too-many' } : { genre };
+  return countGenres(chosen) >= MAX_GENRES ? { mistake: 'too-many' } : { genre };
 }
 
 /** Whether what is typed is part of the name shown, or begins another one of a listed genre. */

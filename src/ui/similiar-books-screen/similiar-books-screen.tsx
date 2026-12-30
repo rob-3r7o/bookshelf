@@ -4,7 +4,7 @@
 // Deviations: a book that lists the same tag twice is shown once (Dart: two cards); the tag in the
 // app bar is a plain pill (Dart: an inert FilterChip). Series and genres are Bookshelf's.
 import { Alert, Box, CircularProgress, Typography } from '@mui/material';
-import { useParams } from 'react-router';
+import { useLocation, useParams } from 'react-router';
 import { t } from '../../core/i18n/en';
 import { storedGenre } from '../../model/book-genre';
 import { tg } from '../../core/i18n/genres';
@@ -17,9 +17,22 @@ import { BookCollection } from '../books-screen/book-collection';
 import { sims } from './strings';
 import { useSimilarBooks } from './use-similar-books';
 
+/**
+ * The tag, author, publisher, series or genre as it was: React Router also makes "/" of a "%2F" that
+ * the text itself has.
+ */
+function decoded(pathname: string): string | null {
+  try {
+    return decodeURIComponent(pathname.split('/')[3] ?? '') || null;
+  } catch {
+    return null;
+  }
+}
+
 export function SimilarBooksScreen({ kind }: { kind: SimilarKind }) {
-  // React Router has already decoded the segment: this is the original tag/author/publisher text.
-  const { value = '' } = useParams();
+  const { value: param = '' } = useParams();
+  const { pathname } = useLocation();
+  const value = decoded(pathname) ?? param;
   return <SimilarBooks key={`${kind}:${value}`} kind={kind} value={value} />;
 }
 
