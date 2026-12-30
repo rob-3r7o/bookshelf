@@ -5,9 +5,10 @@ import { useId, useMemo, useRef, useState, type FormEvent } from 'react';
 import { t } from '../../../core/i18n/en';
 import { tg } from '../../../core/i18n/genres';
 import { genresOfBooks } from '../../../logic/genres';
+import type { Book } from '../../../model/book';
 import { genreKey, type BookGenre } from '../../../model/book-genre';
 import { GenresField, type GenresFieldHandle } from '../../add-book-screen/widgets/genres-field';
-import { useLibrary, useSelectedBooks } from '../../app-shell/app-stores';
+import { useLibrary } from '../../app-shell/app-stores';
 import { ResponsiveSheet } from '../../app-shell/responsive-sheet';
 import { genreName, sortedByName } from '../../common/genre-name';
 import { useLanguage } from '../../language-context';
@@ -23,8 +24,13 @@ export function BulkGenresDialog({
   hidden,
   note,
   busy,
+  selected,
   onSubmit,
-}: DialogProps & { onSubmit: (genres: readonly BookGenre[], how: How) => void }) {
+}: DialogProps & {
+  /** As they were when it was opened. */
+  selected: readonly Book[];
+  onSubmit: (genres: readonly BookGenre[], how: How) => void;
+}) {
   const [how, setHow] = useState<How>('add');
   const [genres, setGenres] = useState<Record<How, readonly BookGenre[]>>({ add: [], remove: [] });
   const [text, setText] = useState('');
@@ -32,15 +38,12 @@ export function BulkGenresDialog({
   const field = useRef<GenresFieldHandle>(null);
   const messageId = useId();
   const books = useLibrary((s) => s.books);
-  const selected = useSelectedBooks((s) => s.ids);
   const language = useLanguage((s) => s.active);
 
   const inLibrary = useMemo(() => genresOfBooks(books), [books]);
-  /** What can be taken away. */
-  const inSelected = useMemo(
-    () => sortedByName(genresOfBooks(books.filter(({ id }) => selected.has(id!))), language),
-    [books, selected, language],
-  );
+  /** What can be taken away. It stays: what has become of the books is found when it is saved. */
+  const [genresThen] = useState(() => genresOfBooks(selected));
+  const inSelected = useMemo(() => sortedByName(genresThen, language), [genresThen, language]);
   const has = (list: readonly BookGenre[], genre: BookGenre) =>
     list.some((each) => genreKey(each) === genreKey(genre));
   // What `settle` adds is read at once, before the next drawing.
@@ -56,11 +59,7 @@ export function BulkGenresDialog({
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy || (how === 'add' && field.current?.settle() === false)) return;
-    // Meanwhile another tab or device may have taken one away.
-    const chosen =
-      how === 'add'
-        ? latest.current.add
-        : inSelected.filter((genre) => has(latest.current.remove, genre));
+    const chosen = latest.current[how];
     if (chosen.length === 0) setMissing(true);
     else onSubmit(chosen, how);
   };

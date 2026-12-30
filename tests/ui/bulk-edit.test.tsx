@@ -302,6 +302,34 @@ describe('bulk edit', () => {
       },
     );
 
+    it.each([
+      ['one of two', ['Alpha', 'Beta'], /^Meanwhile 1 of these books/],
+      ['the only one', ['Alpha'], /^None of these books is in the library/],
+    ])('a genre to take away, and %s that has it is gone: named', async (_what, titles, text) => {
+      const app = await setup();
+      await act(() =>
+        app.repo.bulkUpdateBookGenres(new Set([app.ids[0]!]), ['g:horror', 'g:crime'], 'add'),
+      );
+      titles.forEach(select);
+      fireEvent.click(screen.getByRole('button', { name: 'Change genres' }));
+      const dialog = await screen.findByRole('dialog');
+      fireEvent.click(await within(dialog).findByRole('radio', { name: /Remove/ }));
+      const chip = () => within(dialog).getByRole('button', { name: 'Horror' });
+      fireEvent.click(chip());
+      await goes('Alpha', app);
+      expect(chip().getAttribute('aria-pressed')).toBe('true');
+      await save(dialog);
+      const note = await within(dialog).findByText(text);
+      expect(note.textContent).toContain('Alpha');
+      expect(within(dialog).queryByText('Choose at least one genre.')).toBeNull();
+      expect(chip().getAttribute('aria-pressed')).toBe('true');
+      if (titles.length === 1) return;
+      // The one that is left does not have it: so it shall be.
+      await save(dialog);
+      await screen.findByText('Updated successfully!');
+      expect((await stored(app.repo, 'Beta'))?.genres).toEqual([]);
+    });
+
     it('the only one is gone: said each time, and what was typed stays', async () => {
       const app = await setup();
       select('Alpha');

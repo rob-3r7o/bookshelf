@@ -161,6 +161,7 @@ export function useBulkEdit({
           key={dialog.serial}
           open={dialog.open}
           {...common}
+          selected={dialog.shown.filter(({ id }) => dialog.ids.has(id!))}
           onSubmit={(genres, how) =>
             void run((ids, check) => repo.bulkUpdateBookGenres(ids, genres, how, check), null)
           }
