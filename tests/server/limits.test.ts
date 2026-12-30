@@ -60,8 +60,10 @@ test('written rows: everything, of books, devices, accounts and covers', () => {
     (MAX_COVERS_SENT_PER_DAY +
       MAX_COVER_LISTS_PER_DAY +
       MAX_COVER_REQUESTS_PER_DAY +
-      MAX_COVER_CLEARS_PER_DAY * 3);
-  expect([books, sessions, deleted, covers]).toEqual([60_600, 229, 740, 28_200]);
+      MAX_COVER_CLEARS_PER_DAY * 3 +
+      // That bundles were refused.
+      1);
+  expect([books, sessions, deleted, covers]).toEqual([60_600, 229, 740, 28_240]);
   expect(books + sessions + deleted + covers).toBeLessThanOrEqual(FREE.written - 10_000);
 });
 

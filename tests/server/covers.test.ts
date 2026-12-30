@@ -320,7 +320,7 @@ describe('sending and fetching', () => {
     const kept = () => db.prepare('SELECT * FROM covers_state').get()!;
     const limit = { error: 'covers-limit', what: 'requests' };
     expect(await (await a.sendBytes(request, listRev)).json()).toEqual(limit);
-    expect(kept().rev).toBe(2);
+    expect(kept().rev).toBe(1);
     // Again, with an old epoch, with another list: refused without writing anything.
     const writes = () => db.prepare('SELECT total_changes() AS n').get()!.n;
     const before = writes();
@@ -328,9 +328,18 @@ describe('sending and fetching', () => {
     const newest = { 'X-Bookshelf-Covers-Rev': '2', 'X-Bookshelf-Covers-Epoch': '7' };
     expect(await (await a.sendBytes(request, newest)).json()).toEqual(limit);
     expect(writes()).toBe(before);
+    for (let list = 1; list < 50; list++) {
+      const next = { 'X-Bookshelf-Covers-Rev': String(list) };
+      expect(await (await a.sendBytes(request, next)).json()).toEqual(limit);
+    }
+    expect(writes()).toBe(before);
     now += DAY;
     const late = await a.sendBytes(request, listRev);
     expect(await late.json()).toEqual({ error: 'old-list', epoch: 1, coversRev: 2 });
+    // Once: the day after that nothing has changed.
+    now += DAY;
+    await a.list();
+    expect(a.listRev).toBe(2);
     expect(await a.fetch(1, 2)).toEqual(['one']);
   });
 

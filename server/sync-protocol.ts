@@ -42,11 +42,11 @@ export interface CopyInfo extends Head {
 /**
  * Sending covers, the rule: a bundle is compared only when `listRev` is exactly the `coversRev` of
  * now; else the answer is `old-list`, nothing has changed, and the device reads the list anew. Each
- * bundle that was compared raises `coversRev`, also when none of its covers was taken; and so does one
- * that would have been, had the requests of the day not been used up (`limit`).
+ * bundle that was compared raises `coversRev`, also when none of its covers was taken. Those that were
+ * refused because the requests of the day were used up (`limit`) raise it together, once, at midnight.
  *
- * So the same request never gets another answer than the first one, however late it comes again: with a lost answer the
- * device reads the list, and finds its digest there or not. And the `coversRev` of an answer `ok` is
+ * So a bundle that was refused, or whose answer got lost, never takes effect later: the device reads the
+ * list, and finds its digest there or not. And the `coversRev` of an answer `ok` is
  * one that the device has seen completely: the list it had, and what the answer says of its own
  * covers. It goes on with that number in the next bundle. The `coversRev` of `head`, `old-list` and
  * `fetch` is not: when it is another than the device's own, there is something to read.
