@@ -28,7 +28,22 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Reading progres
 /** The page keeps its own time from here on, which the tests can make pass. */
 const ownTime = (...contexts: BrowserContext[]) =>
   Promise.all(contexts.map((context) => context.clock.install()));
-const minutes = (page: Page, count: number) => page.clock.fastForward(count * 60_000);
+/** It is not in the middle of an attempt: each is written down when it begins and when it ends. */
+const quiet = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        (key) =>
+          (JSON.parse(localStorage.getItem(key) ?? 'null') as { open?: number } | null)?.open,
+        'bookshelf:autosync:v1',
+      ),
+    )
+    .toBeUndefined();
+/** Not while something is under way: the jump would end its time limit too, and it is sent again. */
+async function minutes(page: Page, count: number) {
+  await quiet(page);
+  await page.clock.fastForward(count * 60_000);
+}
 
 async function start(page: Page) {
   await button(page, 'Start syncing').click();
@@ -36,14 +51,16 @@ async function start(page: Page) {
 }
 
 /** The reader looks at something else, and comes back. */
-const setVisible = (page: Page, visible: boolean) =>
-  page.evaluate(
+async function setVisible(page: Page, visible: boolean) {
+  if (!visible) await quiet(page);
+  await page.evaluate(
     (state) => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
       document.dispatchEvent(new Event('visibilitychange'));
     },
     visible ? 'visible' : 'hidden',
   );
+}
 
 async function openBook(page: Page) {
   await page.goto('/book/1');
@@ -79,6 +96,7 @@ test('what is noted on one device is on the other when it is seen again, but not
   const sent = async (page: Page, before: number) => {
     await expect(async () => {
       await minutes(page, 6);
+      await quiet(page);
       expect(count('PUT copy')).toBe(before + 1);
     }).toPass();
   };
