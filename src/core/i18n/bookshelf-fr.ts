@@ -913,13 +913,13 @@ export const bookshelfFr: BookshelfTexts = {
     "La connexion n'utilise que les cookies nécessaires : un pour la connexion en cours (quelques minutes), un qui transmet votre adresse e-mail à l'application (5 minutes) et un qui vous garde connecté (jusqu'à 400 jours). L'application conserve votre adresse e-mail sur cet appareil jusqu'à votre déconnexion, pour vous l'afficher.",
   bookshelf_privacy_sync_title: 'Si vous synchronisez votre bibliothèque',
   bookshelf_privacy_sync_what:
-    "Chaque fois que vous commencez à synchroniser ou appuyez sur «\u00a0Synchroniser maintenant\u00a0», une copie complète de votre bibliothèque est envoyée si quelque chose a changé\u00a0: tous vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, genres, étiquettes, dates et progression de lecture, et les autres versions conservées avec un livre\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
+    "Une copie complète de votre bibliothèque est envoyée si quelque chose a changé\u00a0: quand vous commencez à synchroniser, quand vous appuyez sur «\u00a0Synchroniser maintenant\u00a0» et, tant que «\u00a0Synchroniser automatiquement\u00a0» est activé sur cet appareil, aussi toute seule après des modifications et quand vous ouvrez l'application ou y revenez. L'application demande alors aussi au serveur les modifications de vos autres appareils, sans rien envoyer. La copie contient tous vos livres, y compris ceux de la corbeille, avec notes, commentaires, critiques, citations, genres, étiquettes, dates et progression de lecture, et les autres versions conservées avec un livre\u00a0; vos objectifs de lecture\u00a0; et les numéros aléatoires des livres supprimés, avec la date. Les couvertures et les réglages de l'application ne sont pas envoyés.",
   bookshelf_privacy_sync_kept:
     "Le serveur conserve jusqu'à trois des copies les plus récentes et la dernière de chacun des sept derniers jours, 18\u00a0Mo en tout\u00a0: quand la place manque, les plus anciennes partent en premier. Les copies dépassées sont supprimées quand une nouvelle est enregistrée. Il conserve aussi un nom aléatoire pour chaque appareil qui synchronise, la date de son dernier passage et le nombre de synchronisations du jour.",
   bookshelf_privacy_sync_read:
     "Les copies ne sont pas chiffrées avec une clé que vous seul possédez\u00a0: techniquement, Cloudflare et la personne qui gère Bookshelf pourraient les lire. Elles ne servent qu'à synchroniser vos appareils.",
   bookshelf_privacy_sync_stop:
-    'Si vous arrêtez de synchroniser sur un appareil ou vous déconnectez, les copies restent en ligne. Elles sont supprimées avec le compte.',
+    'Si vous désactivez «\u00a0Synchroniser automatiquement\u00a0», arrêtez de synchroniser sur un appareil ou vous déconnectez, les copies restent en ligne. Elles sont supprimées avec le compte.',
   bookshelf_privacy_host_title: "L'hébergeur : Cloudflare",
   bookshelf_privacy_host:
     'Le site, son serveur et sa base de données fonctionnent chez Cloudflare. Comme tout hébergeur, il voit votre adresse réseau et ce qui est demandé, peut tenir ses propres journaux et pourrait techniquement lire le contenu de la base.',
@@ -1066,14 +1066,16 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_what:
     "La synchronisation garde votre bibliothèque identique sur vos appareils\u00a0: livres, commentaires, notes, citations et objectifs de lecture. Les couvertures ne sont pas encore synchronisées, et les réglages de l'application restent sur chaque appareil.",
   bookshelf_sync_consent:
-    'Quand vous commencez, une copie de votre bibliothèque est envoyée au serveur de Bookshelf chez Cloudflare. Techniquement, Cloudflare pourrait la lire.',
+    "Quand vous commencez, une copie de votre bibliothèque est envoyée au serveur de Bookshelf chez Cloudflare. Techniquement, Cloudflare pourrait la lire. Ensuite, cet appareil synchronise automatiquement, après des modifications et quand vous ouvrez l'application\u00a0; vous pouvez désactiver cela ici.",
   bookshelf_sync_privacy_link: "Ce qui est envoyé, et combien de temps c'est conservé",
   bookshelf_sync_start: 'Commencer à synchroniser',
-  bookshelf_sync_by_hand:
-    'Rien ne se synchronise encore tout seul\u00a0: appuyez sur «\u00a0Synchroniser maintenant\u00a0» sur chaque appareil.',
   bookshelf_sync_auto: 'Synchroniser automatiquement',
   bookshelf_sync_auto_how:
     "Après des modifications et quand vous ouvrez l'application ou y revenez. Si c'est désactivé, cet appareil ne synchronise que lorsque vous appuyez sur «\u00a0Synchroniser maintenant\u00a0», et ce qui est en ligne y reste.",
+  bookshelf_sync_auto_refused:
+    "Le navigateur n'a pas pu enregistrer le réglage «\u00a0Synchroniser automatiquement\u00a0», donc cet appareil ne synchronise pas tout seul. Appuyez sur «\u00a0Synchroniser maintenant\u00a0» après des modifications, ou réessayez avec l'interrupteur.",
+  bookshelf_sync_auto_missing:
+    "La synchronisation automatique n'a pas pu être chargée, donc rien ne se synchronise tout seul pour le moment. Rechargez la page quand vous êtes en ligne, ou appuyez sur «\u00a0Synchroniser maintenant\u00a0».",
   bookshelf_sync_hint_attention:
     "Rien ne se synchronise automatiquement pour le moment, car on a besoin de vous. Appuyez sur «\u00a0Synchroniser maintenant\u00a0» pour voir ce qu'il faut décider.",
   bookshelf_sync_open: 'Ouvrir',
@@ -1107,6 +1109,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_continue: 'Continuer',
   bookshelf_sync_join_question:
     'Cette bibliothèque et celle en ligne contiennent toutes deux des livres',
+  bookshelf_sync_join_question_only_goals:
+    "Il n'y a ici que des objectifs de lecture, et en ligne il y a des livres",
   bookshelf_sync_join_question_no_books: 'La bibliothèque en ligne ne contient aucun livre',
   bookshelf_sync_join_how:
     "Comparez-les d'abord\u00a0: vous verrez ce qui correspond et ce qui s'ajoute. Rien ne change avant votre accord.",
@@ -1133,6 +1137,15 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_join_without_copy: 'Fusionner sans copie',
   bookshelf_sync_restored_title:
     "La bibliothèque d'ici a été remplacée par une sauvegarde. Qu'est-ce qui doit compter\u00a0?",
+  bookshelf_sync_restored_empty:
+    "La bibliothèque d'ici a été remplacée par une sauvegarde, et rien n'est encore en ligne. Voulez-vous la mettre en ligne\u00a0?",
+  bookshelf_sync_restored_empty_how:
+    "Une copie de cette bibliothèque est envoyée au serveur de Bookshelf. Tant que vous n'acceptez pas, elle reste seulement sur cet appareil.",
+  bookshelf_sync_restored_send: 'Mettre en ligne',
+  bookshelf_bulk_meanwhile:
+    "Entre-temps, certains de ces livres ({}) ont été modifiés ou supprimés, donc rien n'a été enregistré\u00a0: {}. Appuyez de nouveau sur «\u00a0Sauvegarder\u00a0» pour les modifier quand même.",
+  bookshelf_bulk_none_left:
+    "Plus aucun de ces livres n'est dans votre bibliothèque, donc rien n'a été enregistré\u00a0: {}.",
   bookshelf_sync_take_add: 'Les deux ensemble',
   bookshelf_sync_take_add_how:
     "La bibliothèque d'ici et celle en ligne sont comparées et n'en font plus qu'une.",
@@ -1148,6 +1161,8 @@ export const bookshelfFr: BookshelfTexts = {
   bookshelf_sync_replace: 'Remplacer',
   bookshelf_sync_replaced_title:
     'La bibliothèque en ligne a été remplacée sur un autre appareil, et il y a ici des modifications non envoyées',
+  bookshelf_sync_replaced_unknown:
+    "La bibliothèque en ligne a été remplacée sur un autre appareil, et l'application ne peut pas savoir ce qui a changé ici depuis la dernière synchronisation",
   bookshelf_sync_replaced_only: 'La bibliothèque en ligne a été remplacée sur un autre appareil',
   bookshelf_sync_replaced_only_how:
     "Elle prend la place de celle d'ici. Il n'y a ici aucune modification non envoyée.",

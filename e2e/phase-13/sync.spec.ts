@@ -1,5 +1,6 @@
 // Syncing between two browsers, from the account page to the site's real server code
-// (plans/sync/screens.md). Its rules are in tests/logic/sync; here is what a reader does and sees.
+// (plans/sync/screens.md). Its rules are in tests/logic/sync; here is what a reader does and sees when
+// syncing by hand: the switch is off, so that nothing comes in between. automatic.spec.ts has the rest.
 import { expect, type Locator, type Page } from '../fixtures';
 import { device, openAccount, test } from '../helpers/devices';
 import { useLanguage } from '../helpers/language';
@@ -24,8 +25,10 @@ const preview = (page: Page) =>
   page.getByRole('dialog', { name: 'Bring the two libraries together' });
 
 const DONE = /^(Done\.|Everything is up to date\.)/;
+const byHand = (page: Page) => part(page).getByRole('switch').uncheck();
 async function start(page: Page) {
   await button(page, 'Start syncing').click();
+  await byHand(page);
   await expect(result(page)).toHaveText(DONE);
 }
 async function sync(page: Page) {
@@ -36,6 +39,7 @@ async function sync(page: Page) {
 /** What was brought together already, on both. */
 async function bringTogether(page: Page) {
   await button(page, 'Start syncing').click();
+  await byHand(page);
   await button(page, 'Compare the two libraries').click();
   await preview(page).getByRole('button', { name: 'Bring together' }).click();
   await expect(part(page).getByTestId('merge-report')).toBeVisible();
@@ -93,6 +97,7 @@ test('two devices with books of their own come together, and stay the same', asy
   ]);
   await button(laptop, 'Start syncing').click();
   await expect(question(laptop)).toContainText('Both this library and the one online have books');
+  await byHand(laptop);
   // By keyboard from here.
   await button(laptop, 'Compare the two libraries').focus();
   await laptop.keyboard.press('Enter');
@@ -219,6 +224,37 @@ test.describe('after a restore', () => {
   });
 });
 
+for (const [name, viewport, font] of [
+  ['small phone, text at 200 %', { width: 320, height: 640 }, '32px'],
+  ['desktop', { width: 1440, height: 900 }, '16px'],
+] as const)
+  test(`restored with nothing online yet: goes there only when it is agreed (${name})`, async ({
+    site,
+    context,
+  }, info) => {
+    const page = await device(site, context, []);
+    await page.setViewportSize(viewport);
+    await start(page);
+    await restoreLibrary(page, [spec(7, 'Old')]);
+    await openAccount(page);
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), font);
+    await expect(part(page)).toContainText('The library here was replaced by a backup.');
+    await button(page, 'Sync now').click();
+    await expect(question(page)).toContainText('nothing is online yet. Shall it go online?');
+    expect(await layoutProblems(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('question.png'), fullPage: true });
+    await tabTo(page, button(page, 'Not now'));
+    await page.keyboard.press('Enter');
+    await expect(question(page)).toHaveCount(0);
+    expect(site.requests).not.toContain('PUT copy');
+    await button(page, 'Sync now').click();
+    await tabTo(page, button(page, 'Put it online'));
+    await page.keyboard.press('Enter');
+    await expect(result(page)).toHaveText(DONE);
+    expect(site.requests.filter((request) => request === 'PUT copy')).toHaveLength(1);
+    expect(await titles(page)).toEqual(['Old']);
+  });
+
 test('replaced elsewhere, nothing unsent, but a safety copy: asked by keyboard, small phone, large text, Italian', async ({
   site,
   context,
@@ -298,6 +334,7 @@ test('offline, and an answer that is lost: nothing is lost or doubled', async ({
   await button(phone, 'Start syncing').click();
   await expect(result(phone)).toContainText('The server cannot be reached right now');
   await expect(part(phone).getByTestId('last-synced')).toHaveText('Not synced yet');
+  await byHand(phone);
 
   let lost = 0;
   site.wire = (_, method) => (method === 'PUT' && lost++ === 0 ? 'unanswered' : 'ok');

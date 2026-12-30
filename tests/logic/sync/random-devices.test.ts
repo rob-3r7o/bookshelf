@@ -95,8 +95,11 @@ async function play(seed: number, damages = false) {
       else if (what === 1) close = openEditor();
     };
     const mayJoin = () => random(3) > 0;
+    // Sometimes the device has asked enough for the day, wherever it is.
+    let asks = random(4) ? 99 : random(4);
+    const mayAsk = () => asks-- > 0;
     const before = await one.say();
-    const outcome = await checked(one, { itself: { link, mayJoin }, signal: ended.signal });
+    const outcome = await checked(one, { itself: { link, mayAsk, mayJoin }, signal: ended.signal });
     site.before = () => undefined;
     const ends = ['done', 'unavailable', 'too-many', ...(damages ? ['joining'] : [])];
     if (!ends.includes(outcome.kind)) throw new Error(outcome.kind);

@@ -210,6 +210,7 @@ test('names are in the language of the app, also of a genre typed in English', a
   await field(page).press('Enter');
   await expect(chips(page)).toHaveText(['Fantascienza']);
   await save(page);
+  await expect(page.getByTestId('book-form')).toHaveCount(0);
   await page.goto('/book/4');
   await expect(chips(page)).toHaveText(['Fantascienza']);
 });

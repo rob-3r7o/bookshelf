@@ -65,14 +65,12 @@ export const MAX_DEVICES = 30;
  * to objects: whose session it is, and the library. A sync that finds nothing asks once (head: 2);
  * a copy to fetch and one to save are one more each: up to 6, and a save writes five or six rows.
  *
- * The most that one account with four devices comes to in a day:
- *   50 saves, each after somebody else's                        50 x 6     = 300
- *   10 looks of each device without a change of its own
- *   (LOOKS_A_DAY, src/logic/sync/auto-sync.ts), all with a copy  4 x 10 x 4 = 160
- *   one save of each device that is refused after the 40th       4 x 6      =  24
- * With all of 200 accounts at 484 that is 96,800 requests, and 60,000 rows for the saves. An ordinary
- * day (three devices, 10 saves that the two others fetch, 30 looks) is 40 + 40 + 60 = 140, or 28,000.
- * On top, and not limited: "Sync now" (2 to 6) and the account page (1 or 2 each time it is seen).
+ * By itself a device asks at most 40 times a day, whatever for: looking, sending, trying again, joining
+ * (ASKS_A_DAY, src/logic/sync/auto-sync.ts). For 200 accounts with four devices each that is never more
+ * than 200 x 4 x 40 x 2 = 64,000 requests. The 36,000 that are left, 180 for each account, are for
+ * "Sync now" (2 to 6) and the account page (1 or 2 each time it is seen), which nothing else limits.
+ * A day on which each device is seen twelve times comes to about 31,000. Written rows: 200 x 50 saves x 6
+ * are 60,000.
  */
 export const MAX_SAVES_PER_DAY = 50;
 /** When so many of them are used up, the rest is kept for who presses "Sync now". */

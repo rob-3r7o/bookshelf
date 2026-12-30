@@ -73,6 +73,8 @@ export interface SyncStoreState {
   lastAt: number | null;
   /** The revision of the library here that is online too, as the last exchange found (`at`). */
   same: { readonly revision: number | null; readonly at: number } | null;
+  /** The start of syncing (`link`) whose "Sync automatically" the browser refused to keep. */
+  autoRefused: string | null;
   /** What came of the last exchange, until something else is started. */
   outcome: SyncOutcome | null;
   /** The reader has answered, but what was asked about had changed: it is asked anew. */
@@ -200,6 +202,8 @@ export function createSyncStore(
   } | null = null;
   /** The answers so far to the questions of one exchange: one can lead to the next. */
   let answers: SyncAnswer = {};
+  /** The last start from here: stopping ends it too, though it is not shown yet. */
+  let starting: { link: string; account: string; isStopped: boolean } | null = null;
   let reading = 0;
 
   return createStore<SyncStoreState>((set, get) => {
@@ -226,19 +230,22 @@ export function createSyncStore(
       (task === 'stop' || jobs.getState().job === null);
 
     /** What an exchange asked holds back what would run by itself, until one has ended well. */
-    function noteAttention(outcome: SyncOutcome | null | undefined) {
+    function noteAttention(outcome: SyncOutcome | null | undefined, itself: boolean) {
       const auto = readAutoSync();
       if (!outcome || !auto || auto.link !== get().synced?.link) return;
-      const { attention, fails } = auto;
+      // What the owner of the library has to decide is not for somebody else to replace.
+      if (auto.account !== account) return;
+      const { attention, fails, open } = auto;
       if (NEEDS_READER.includes(outcome.kind)) {
         if (attention !== outcome.kind)
           keepAutoSync({ ...auto, attention: outcome.kind, schema: WEB_SCHEMA_VERSION });
-      } else if (outcome.kind === 'done' && (attention || fails))
-        // It works again: what was waited for is over.
+      } else if (outcome.kind === 'done' && !itself && (attention || fails || open))
+        // It works again: what was waited for is over. (What ran by itself notes its own end.)
         keepAutoSync({
           ...auto,
           attention: undefined,
           fails: undefined,
+          open: undefined,
           ...(fails && { next: undefined }),
         });
     }
@@ -296,14 +303,11 @@ export function createSyncStore(
         if (task) set({ running: null });
         return null;
       }
-      noteAttention(end.outcome);
+      noteAttention(end.outcome, task === null);
       if (task) set({ running: null, ...end });
-      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind)) {
-        const { outcome } = end;
-        // With nothing online there is nothing to choose from: the account page says what to press.
-        if (outcome.kind !== 'after-restore' || outcome.question.number > 0)
-          set({ outcome, askedAgain: false });
-      } else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
+      else if (end.outcome && NEEDS_READER.includes(end.outcome.kind))
+        set({ outcome: end.outcome, askedAgain: false });
+      else if (end.outcome?.kind === 'done') set({ same: end.same ?? null });
       return end;
     }
     const pressed = async (...what: Parameters<typeof run>) => (await run(...what)) !== null;
@@ -371,6 +375,7 @@ export function createSyncStore(
       running: null,
       lastAt: null,
       same: null,
+      autoRefused: null,
       outcome: null,
       askedAgain: false,
       preview: null,
@@ -406,18 +411,24 @@ export function createSyncStore(
         const accountId = account;
         if (accountId === null) return Promise.resolve(false);
         answers = {};
+        const started = newSyncState(accountId);
+        const { link } = started;
         return pressed(
           'start',
           async (signal) => {
+            const mine = (starting = { link, account: accountId, isStopped: false });
             await withLibraryLock(async () => {
               const state = await readSyncState(lib.db);
               if (signal.aborted || (state && state.link !== insteadOf)) return;
-              const started = newSyncState(accountId);
               await lib.db.batch([writeSyncStateStatement(started)]);
+              if (mine.isStopped) return;
               // The text above the button says so.
-              const auto = { link: started.link, account: accountId };
-              if (!keepAutoSync(auto)) keepAutoSync(null);
+              if (keepAutoSync({ link, account: accountId })) return;
+              keepAutoSync(null);
+              set({ autoRefused: link });
             });
+            // Shown before it asks the server: it can be stopped, and switched off.
+            await refresh().catch(() => undefined);
             return look(signal, accountId);
           },
           { same: null },
@@ -440,10 +451,15 @@ export function createSyncStore(
       async stop(deleted) {
         if (get().running === 'stop') return false;
         const shown = get().synced?.link;
+        const made = starting;
+        const isMeant = (one: { link: string; account: string }) =>
+          deleted !== undefined
+            ? one.account === deleted
+            : one.link === shown || one.link === made?.link;
+        if (made && isMeant(made)) made.isStopped = true;
         // At once: whatever becomes of the rest, nothing runs by itself any more.
         const auto = readAutoSync();
-        if (auto && (deleted === undefined ? auto.link === shown : auto.account === deleted))
-          keepAutoSync(null);
+        if (auto && isMeant(auto)) keepAutoSync(null);
         set({ running: 'stop', outcome: null, askedAgain: false, preview: null, report: null });
         await interrupt();
         return pressed('stop', async () => {
@@ -451,8 +467,7 @@ export function createSyncStore(
           const isStopped = await withLibraryLock(async () => {
             const state = await readSyncState(lib.db);
             if (!state) return deleted === undefined;
-            if (deleted === undefined ? state.link !== shown : state.account !== deleted)
-              return false;
+            if (!isMeant(state)) return false;
             await lib.db.batch([stopSyncStatement]);
             return true;
           });

@@ -2,14 +2,24 @@
 // The part "Syncing" of the account page (plans/sync/screens.md): what it shows for each outcome of
 // an exchange, and that an answer goes back with what was shown. The exchange itself is played here;
 // tests/logic/sync has the real one, and e2e/phase-13/sync.spec.ts both together.
-import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  waitFor,
+  within,
+} from '@testing-library/react';
 import { MemoryRouter } from 'react-router';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { BackupError } from '../../src/core/helpers/backup/backup-general';
 import type { MergeReport } from '../../src/core/helpers/backup/backup-merge';
 import { restoreBackup } from '../../src/core/helpers/backup/backup-import';
-import { ACCOUNT_KEY } from '../../src/logic/account/account-device';
-import { keepAutoSync, readAutoSync } from '../../src/logic/sync/auto-pref';
+import { ACCOUNT_KEY, keepAccount } from '../../src/logic/account/account-device';
+import { AUTO_SYNC_KEY, keepAutoSync, readAutoSync } from '../../src/logic/sync/auto-pref';
+import { browserPage } from '../../src/logic/sync/auto-sync';
 import type { ExchangeOptions, Outcome, Question } from '../../src/logic/sync/exchange';
 import type { PreparedJoin } from '../../src/logic/sync/joining';
 import {
@@ -26,6 +36,7 @@ import {
   createAppStores,
   type AppStores,
 } from '../../src/ui/app-shell/app-stores';
+import { useAutoSyncing, useSyncAttention } from '../../src/ui/app-shell/use-auto-sync';
 import { SnackbarProvider } from '../../src/ui/app-shell/snackbar-provider';
 import { SettingsAccountScreen } from '../../src/ui/settings-screen/settings-account-screen';
 import { memoryLibrary, type TestLibrary } from '../helpers/library';
@@ -53,7 +64,7 @@ const JOINING: Outcome = {
   link: 'l',
   rev: 1,
   online: { number: 1, generation: 0, bytes: new Uint8Array() },
-  noBooks: false,
+  noBooks: null,
 };
 
 let lib: TestLibrary;
@@ -127,7 +138,7 @@ describe('syncing', () => {
   it('sends nothing before the first press, and says who could read it', async () => {
     const section = await show();
     expect(section.textContent).toContain('Cloudflare could technically read it');
-    expect(section.textContent).toContain('Cloudflare could technically read it.');
+    expect(section.textContent).toContain('From then on this device syncs automatically');
     expect(screen.queryByRole('switch')).toBeNull();
     expect(
       within(section)
@@ -206,6 +217,93 @@ describe('syncing', () => {
     refused.mockRestore();
     fireEvent.click(auto);
     expect(auto.checked).toBe(true);
+  });
+
+  it('goes off also when the browser takes nothing more: then all of it is forgotten', async () => {
+    await synced();
+    keepAutoSync({ link: 'l', account: 'a1', next: 5 });
+    await show();
+    const auto = screen.getByRole<HTMLInputElement>('switch');
+    expect(auto.checked).toBe(true);
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    fireEvent.click(auto);
+    refused.mockRestore();
+    expect(auto.checked).toBe(false);
+    expect(readAutoSync()).toBeNull();
+    expect(screen.queryByText('Could not save the change. Please try again.')).toBeNull();
+  });
+
+  it.each([
+    ['Start syncing', false],
+    ['Stop, and start with this account', true],
+  ])('%s: the setting cannot be kept, and it is said', async (name, isOther) => {
+    if (isOther) await synced('ok', 'b2');
+    const section = await show();
+    const refused = vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => {
+      throw new Error('full');
+    });
+    await press(name);
+    await shown('Done. Your changes are online now.');
+    await shown(/^This browser could not keep the setting “Sync automatically”/);
+    expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(false);
+    await waitFor(() => expect(said()).toMatch(/^Done\..*Press “Sync now” after changes/));
+    refused.mockRestore();
+    // It works now. Off again is what the reader wants.
+    for (const on of [true, false]) {
+      fireEvent.click(screen.getByRole('switch'));
+      expect(screen.getByRole<HTMLInputElement>('switch').checked).toBe(on);
+      expect(section.textContent).not.toContain('could not keep');
+    }
+  });
+
+  it('what syncs by itself could not be loaded: said, with what to do, as long as it is on', async () => {
+    await synced();
+    keepAutoSync({ link: 'l', account: 'a1' });
+    vi.spyOn(console, 'warn').mockImplementation(() => undefined);
+    const failing = () => Promise.reject<{ default: () => null }>(new Error('offline'));
+    const works = () => Promise.resolve({ default: () => null });
+    const { rerender } = renderHook(({ load }) => useAutoSyncing(true, load), {
+      initialProps: { load: failing },
+    });
+    const section = await show();
+    await shown(/^Automatic syncing could not be loaded.* press “Sync now”\.$/);
+    expect(button('Reload the page')).toBeTruthy();
+    fireEvent.click(screen.getByRole('switch'));
+    expect(section.textContent).not.toContain('could not be loaded');
+    fireEvent.click(screen.getByRole('switch'));
+    expect(section.textContent).toContain('could not be loaded');
+    rerender({ load: works });
+    await waitFor(() => expect(section.textContent).not.toContain('could not be loaded'));
+  });
+
+  it('the dot is for the account that has to decide, not for another one', () => {
+    keepAutoSync({ link: 'l', account: 'a1', attention: 'ask-goals' });
+    keepAccount({ accountId: 'a1', email: null });
+    const { result } = renderHook(useSyncAttention);
+    expect(result.current).toBe(true);
+    act(() => keepAccount({ accountId: 'b2', email: null }));
+    expect(result.current).toBe(false);
+    // Its own question waits for it.
+    act(() => keepAccount({ accountId: 'a1', email: null }));
+    expect(result.current).toBe(true);
+    act(() => keepAccount(null));
+    expect(result.current).toBe(false);
+    // Unless it is this that is needed: to sign in again.
+    act(() => void keepAutoSync({ link: 'l', account: 'a1', attention: 'signed-out' }));
+    expect(result.current).toBe(true);
+  });
+
+  it('hears of it when another tab changes what is agreed to', () => {
+    const heard: string[] = [];
+    const end = browserPage.watch((event) => heard.push(event));
+    for (const key of [AUTO_SYNC_KEY, 'something-else', null])
+      window.dispatchEvent(new StorageEvent('storage', { key }));
+    expect(heard).toEqual(['kept', 'kept']);
+    end();
+    window.dispatchEvent(new StorageEvent('storage', { key: AUTO_SYNC_KEY }));
+    expect(heard).toHaveLength(2);
   });
 
   it('is off for who started before, or for another start of syncing', async () => {
@@ -322,6 +420,19 @@ describe('questions', () => {
     expect(answers()[1]).toEqual({ choice: { question: QUESTION, take: 'add' } });
   });
 
+  it('after a restore with nothing online: only whether it shall go there', async () => {
+    const question = { ...QUESTION, number: 0 };
+    const panel = await asked({ kind: 'after-restore', question });
+    expect(within(panel).queryAllByRole('radio')).toHaveLength(0);
+    expect(panel.textContent).toContain('nothing is online yet. Shall it go online?');
+    expect(panel.textContent).toContain('Until you agree, it stays on this device only.');
+    await waitFor(() => expect(said()).toMatch(/Shall it go online\?$/));
+    expect(answers()).toHaveLength(1);
+    await press('Put it online');
+    await shown('Done. Your changes are online now.');
+    expect(answers()[1]).toEqual({ choice: { question, take: 'add' } });
+  });
+
   it('after a restore: replacing the library online is asked once more', async () => {
     await asked({ kind: 'after-restore', question: QUESTION });
     choose(/^This library, on all devices/);
@@ -359,6 +470,27 @@ describe('questions', () => {
     expect(screen.getByRole<HTMLInputElement>('radio', { name: /add my changes/ }).checked).toBe(
       true,
     );
+  });
+
+  it('replaced elsewhere, and it is not known what was changed here: nothing is claimed', async () => {
+    const panel = await asked({ kind: 'ask-generation', unsent: 'unknown', question: QUESTION });
+    expect(panel.textContent).toContain('the app cannot tell what was changed here');
+    expect(panel.textContent).not.toMatch(/not sent|my changes/);
+    expect(within(panel).getAllByRole('radio')).toHaveLength(2);
+    expect(within(panel).getByRole('radio', { name: /are compared and become one/ })).toBeTruthy();
+    choose(/^The library online/);
+    await press('Continue');
+    expect(answers()[1]).toEqual({ choice: { question: QUESTION, take: 'online' } });
+  });
+
+  it.each([
+    [null, 'Both this library and the one online have books'],
+    ['online', 'The library online has no books'],
+    ['here', 'Here are only reading goals, and online there are books'],
+  ] as const)('to compare, without books: %s', async (noBooks, text) => {
+    const panel = await asked({ ...JOINING, noBooks });
+    expect(within(panel).getByRole('heading').textContent).toBe(text);
+    await waitFor(() => expect(said()).toBe(text));
   });
 
   it('replaced elsewhere and nothing unsent: only the safety copy is at stake', async () => {

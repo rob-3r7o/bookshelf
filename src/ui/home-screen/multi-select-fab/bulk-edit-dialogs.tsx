@@ -28,12 +28,20 @@ const FORMATS: [BookFormat, StringKey][] = [
   [BookFormat.audiobook, 'book_format_audiobook'],
 ];
 
-export function HiddenNote({ hidden }: { hidden: number }) {
-  if (hidden <= 0) return null;
+export function Notes({ hidden, note }: Pick<DialogProps, 'hidden' | 'note'>) {
   return (
-    <Alert severity="info" sx={{ mb: 2 }} data-testid="bulk-hidden-note">
-      {t('bookshelf_bulk_hidden_note', [hidden])}
-    </Alert>
+    <>
+      {hidden > 0 && (
+        <Alert severity="info" sx={{ mb: 2 }} data-testid="bulk-hidden-note">
+          {t('bookshelf_bulk_hidden_note', [hidden])}
+        </Alert>
+      )}
+      {note && (
+        <Alert severity="warning" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
+          {note}
+        </Alert>
+      )}
+    </>
   );
 }
 
@@ -42,6 +50,8 @@ export interface DialogProps {
   onClose: () => void;
   onClosed: () => void;
   hidden: number;
+  /** Why nothing was written the last time. */
+  note?: string | undefined;
   /** True while the write is running: the buttons wait and the dialog cannot be dismissed. */
   busy: boolean;
 }
@@ -51,6 +61,7 @@ export function BulkFormatDialog({
   onClose,
   onClosed,
   hidden,
+  note,
   busy,
   onSubmit,
 }: DialogProps & { onSubmit: (format: BookFormat) => void }) {
@@ -78,7 +89,7 @@ export function BulkFormatDialog({
       }
     >
       <form id="bulk-format-form" onSubmit={submit}>
-        <HiddenNote hidden={hidden} />
+        <Notes hidden={hidden} note={note} />
         <RadioGroup
           aria-label={t('book_format')}
           value={String(format)}
@@ -117,6 +128,7 @@ export function BulkTextDialog({
   onClose,
   onClosed,
   hidden,
+  note,
   busy,
   kind,
   onSubmit,
@@ -157,7 +169,7 @@ export function BulkTextDialog({
     >
       {/* The room for the field's label, which stands on its border. */}
       <Box component="form" id={`bulk-${kind}-form`} onSubmit={submit} noValidate sx={{ pt: 1 }}>
-        <HiddenNote hidden={hidden} />
+        <Notes hidden={hidden} note={note} />
         <TextField
           autoFocus
           fullWidth
@@ -196,7 +208,7 @@ export function BulkDeleteDialog({
       <DialogTitle id="bulk-delete-title">{t('delete_books_question')}</DialogTitle>
       {hidden > 0 ? (
         <DialogContent>
-          <HiddenNote hidden={hidden} />
+          <Notes hidden={hidden} />
         </DialogContent>
       ) : null}
       <DialogActions sx={{ justifyContent: 'space-between', px: 3, pb: 2 }}>

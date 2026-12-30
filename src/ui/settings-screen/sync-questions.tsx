@@ -54,6 +54,8 @@ export function SyncQuestion(props: Props) {
       );
     case 'after-restore':
     case 'ask-generation':
+      if (outcome.kind === 'after-restore' && outcome.question.number === 0)
+        return <NothingOnline {...props} outcome={outcome} />;
       // Another question starts with its own first choice.
       return outcome.kind === 'ask-generation' && !outcome.unsent ? (
         <OnlyTheCopy {...props} outcome={outcome} />
@@ -138,23 +140,28 @@ function WhichLibrary({
 }: Props & { outcome: Of<'after-restore'> | Of<'ask-generation'> }) {
   const { question } = outcome;
   const [take, setTake] = useState<Take>('add');
+  const both = [
+    ['add', explained(ts('bookshelf_sync_take_add'), ts('bookshelf_sync_take_add_how'))],
+    ['online', explained(ts('bookshelf_sync_take_online'), ts('bookshelf_sync_take_online_how'))],
+  ] as const;
   const options =
     outcome.kind === 'after-restore'
       ? ([
-          ['add', explained(ts('bookshelf_sync_take_add'), ts('bookshelf_sync_take_add_how'))],
-          [
-            'online',
-            explained(ts('bookshelf_sync_take_online'), ts('bookshelf_sync_take_online_how')),
-          ],
+          ...both,
           ['mine', explained(ts('bookshelf_sync_take_mine'), ts('bookshelf_sync_take_mine_how'))],
         ] as const)
-      : ([
-          ['add', explained(ts('bookshelf_sync_unsent_add'), ts('bookshelf_sync_unsent_add_how'))],
-          [
-            'online',
-            explained(ts('bookshelf_sync_unsent_drop'), ts('bookshelf_sync_unsent_drop_how')),
-          ],
-        ] as const);
+      : outcome.unsent === 'unknown'
+        ? both
+        : ([
+            [
+              'add',
+              explained(ts('bookshelf_sync_unsent_add'), ts('bookshelf_sync_unsent_add_how')),
+            ],
+            [
+              'online',
+              explained(ts('bookshelf_sync_unsent_drop'), ts('bookshelf_sync_unsent_drop_how')),
+            ],
+          ] as const);
   return (
     <Panel
       {...props}
@@ -177,6 +184,20 @@ function WhichLibrary({
           {props.copyNote}
         </Typography>
       )}
+    </Panel>
+  );
+}
+
+/** After a restore, with nothing online yet: only whether the library goes there. */
+function NothingOnline({ outcome, ...props }: Props & { outcome: Of<'after-restore'> }) {
+  return (
+    <Panel
+      {...props}
+      outcome={outcome}
+      action={ts('bookshelf_sync_restored_send')}
+      onAction={() => props.onAnswer({ choice: { question: outcome.question, take: 'add' } })}
+    >
+      <Typography variant="body2">{ts('bookshelf_sync_restored_empty_how')}</Typography>
     </Panel>
   );
 }

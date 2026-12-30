@@ -2,6 +2,7 @@
 // large-phone and desktop sizes, including selected books that are not visible, validation, the
 // Delete key and keyboard-only operation. Synthetic data only.
 import { expect, test, type Locator, type Page } from '../fixtures';
+import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
 
 const VIEWPORTS = [
@@ -322,3 +323,36 @@ for (const vp of VIEWPORTS) {
     });
   });
 }
+
+// What syncing does to a book under the open dialog (src/resources/still-as-shown.ts).
+for (const [name, viewport, font] of [
+  ['small phone, text at 200 %', { width: 320, height: 640 }, '32px'],
+  ['desktop', { width: 1440, height: 900 }, '16px'],
+] as const)
+  test(`changed meanwhile: said, nothing written, and what was typed stays (${name})`, async ({
+    page,
+  }, info) => {
+    await page.setViewportSize(viewport);
+    await restoreLibrary(page, BOOKS);
+    await selectBooks(page, 'Alpha', 'Beta');
+    await chooseAction(page, 'Change books author');
+    const dialog = page.getByRole('dialog', { name: 'Change books author' });
+    const field = dialog.getByRole('textbox', { name: 'Enter the author' });
+    await field.fill('Mine');
+    await page.evaluate((size) => (document.documentElement.style.fontSize = size), font);
+    await page.evaluate(() =>
+      window.__bookshelf!.db.batch([
+        { sql: "UPDATE booksTable SET author = 'From afar' WHERE title = 'Beta'" },
+      ]),
+    );
+    const before = await rows(page);
+    await field.press('Enter');
+    await expect(dialog.getByRole('alert')).toContainText(/^Meanwhile 1 of these books.*Beta/);
+    await expect(field).toHaveValue('Mine');
+    expect(await rows(page)).toEqual(before);
+    expect(await layoutProblems(page)).toEqual([]);
+    await page.screenshot({ path: info.outputPath('note.png') });
+    await dialog.getByRole('button', { name: 'Save' }).click();
+    await expect(dialog).toHaveCount(0);
+    expect(await rows(page)).toMatchObject({ 1: { author: 'Mine' }, 2: { author: 'Mine' } });
+  });

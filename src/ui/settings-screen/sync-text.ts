@@ -30,13 +30,21 @@ function keyOf(outcome: Exclude<SyncOutcome, { kind: 'ask-goals' | 'ask-leaving'
     case 'stopped':
       return 'bookshelf_sync_stopped';
     case 'after-restore':
-      return 'bookshelf_sync_restored_title';
+      return outcome.question.number === 0
+        ? 'bookshelf_sync_restored_empty'
+        : 'bookshelf_sync_restored_title';
     case 'ask-generation':
-      return outcome.unsent ? 'bookshelf_sync_replaced_title' : 'bookshelf_sync_replaced_only';
+      return outcome.unsent === 'unknown'
+        ? 'bookshelf_sync_replaced_unknown'
+        : outcome.unsent
+          ? 'bookshelf_sync_replaced_title'
+          : 'bookshelf_sync_replaced_only';
     case 'joining':
-      return outcome.noBooks
+      return outcome.noBooks === 'online'
         ? 'bookshelf_sync_join_question_no_books'
-        : 'bookshelf_sync_join_question';
+        : outcome.noBooks === 'here'
+          ? 'bookshelf_sync_join_question_only_goals'
+          : 'bookshelf_sync_join_question';
     case 'newer':
       return 'bookshelf_sync_newer';
     case 'too-big':
@@ -68,9 +76,18 @@ export function syncSaid({
   outcome,
   askedAgain,
   preview,
-}: Pick<SyncStoreState, 'running' | 'outcome' | 'askedAgain' | 'preview'>): string {
+  autoRefused,
+}: Pick<SyncStoreState, 'running' | 'outcome' | 'askedAgain' | 'preview'> & {
+  autoRefused: boolean;
+}): string {
   if (running) return runningText(running);
   // The preview is a dialog, which is read by itself.
   if (!outcome || preview) return '';
-  return [askedAgain && ts('bookshelf_sync_again'), outcomeText(outcome)].filter(Boolean).join(' ');
+  return [
+    askedAgain && ts('bookshelf_sync_again'),
+    outcomeText(outcome),
+    autoRefused && outcome.kind === 'done' && ts('bookshelf_sync_auto_refused'),
+  ]
+    .filter(Boolean)
+    .join(' ');
 }

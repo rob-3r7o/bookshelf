@@ -362,6 +362,11 @@ test.describe('behaviour', () => {
     const mock = await mockOpenLibraryEditions(page);
     await page.goto('/');
     await expect(page.getByTestId('book-count')).toBeVisible();
+    // The app fetches this screen once it is shown; without it there is nothing to open offline.
+    await page.waitForFunction(() =>
+      performance.getEntriesByType('resource').some(({ name }) => /ol-editions-screen/.test(name)),
+    );
+    await page.waitForLoadState('networkidle');
     await setOffline(context, mock, true);
     await expect.poll(() => page.evaluate(() => navigator.onLine)).toBe(false);
     await page.evaluate(() => window.dispatchEvent(new Event('offline')));

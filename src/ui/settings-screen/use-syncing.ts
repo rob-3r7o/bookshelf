@@ -11,7 +11,7 @@ import { DartDateTime } from '../../model/dart-date-time';
 import { openSafetyCopy } from '../../resources/safety-copy';
 import { useAppLibrary, useAppStores, useLibraryJobs } from '../app-shell/app-stores';
 import { useSnackbar } from '../app-shell/snackbar-context';
-import { useAutoSyncLink, useSyncAttention } from '../app-shell/use-auto-sync';
+import { useAutoSyncLink, useAutoSyncMissing, useSyncAttention } from '../app-shell/use-auto-sync';
 
 export const dateText = (ms: number) => formatDateTime(DartDateTime.fromEpochMs(ms));
 
@@ -30,6 +30,7 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
   const { running, synced } = state;
   const isAuto = useAutoSyncLink() === (synced?.link ?? '');
   const attention = useSyncAttention() && isAuto;
+  const autoMissing = useAutoSyncMissing() && isAuto;
   const { notify } = useSnackbar();
 
   useEffect(() => store.getState().follow(accountId), [store, accountId]);
@@ -65,6 +66,10 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
     /** Syncs by itself, as long as nothing (`attention`) needs the reader. */
     isAuto,
     attention,
+    autoMissing,
+    /** The reader was told at the start that it would, and nothing was agreed to since. */
+    autoRefused:
+      !!synced && state.autoRefused === synced.link && readAutoSync()?.link !== synced.link,
     /** At once: what runs by itself ends with it (logic/sync/auto-sync.ts). */
     setAuto(on: boolean) {
       if (!synced) return;
@@ -73,8 +78,8 @@ export function useSyncing(store: StoreApi<SyncStoreState>, accountId: string | 
       // What waits for the reader, and the limits of the day, are not forgotten with it.
       const auto = before?.link === link ? before : { link, account };
       if (keepAutoSync({ ...auto, off: on ? undefined : true })) return;
-      // Off it is as long as the app is open; on it would do nothing.
-      if (on) keepAutoSync(before);
+      // Off is off: a storage that takes nothing more can still forget all of it.
+      if (!on && keepAutoSync(null)) return;
       notify(t('bookshelf_action_failed'));
     },
     // Only one copy is kept: the library from before a restore would be lost.

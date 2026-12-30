@@ -44,6 +44,9 @@ export interface CoverToken {
   file: string;
 }
 
+/** Before a bulk edit, under its lock: the books that it is to change. */
+export type BulkCheck = (c: DatabaseController, ids: Set<number>) => Promise<Set<number>>;
+
 /** Blurhash follows the cover (Phase 3 contract 1): only `set` and `remove` change it. */
 const keepsHash = (cover: CoverAction) => ({ keepBlurHash: cover.kind === 'keep' });
 
@@ -148,47 +151,38 @@ export class Repository {
     );
   };
   removeAllBooks = () => this.write((c) => c.removeAllBooks());
-  bulkUpdateBookFormat = (ids: Set<number>, bookFormat: BookFormat) => {
-    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
-    const touched = [...s];
+  /** One lock, one transaction, one event. `check` can throw, or leave some out (still-as-shown.ts). */
+  private bulk(
+    ids: Set<number>,
+    check: BulkCheck | undefined,
+    update: (c: DatabaseController, ids: Set<number>) => Promise<unknown>,
+  ) {
+    let s = new Set(ids); // snapshot: the caller may change its set meanwhile
     return this.write(
-      (c) => c.bulkUpdateBookFormat(s, bookFormat),
-      () => touched,
+      async (c) => {
+        if (check) s = await check(c, s);
+        await update(c, s);
+      },
+      () => [...s],
     );
-  };
-  bulkUpdateBookAuthor = (ids: Set<number>, author: string) => {
-    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
-    const touched = [...s];
-    return this.write(
-      (c) => c.bulkUpdateBookAuthor(s, author),
-      () => touched,
-    );
-  };
-  /** Phase 2 additions (one lock, one transaction, one event). */
-  bulkUpdateBookPublisher = (ids: Set<number>, publisher: string) => {
-    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
-    const touched = [...s];
-    return this.write(
-      (c) => c.bulkUpdateBookPublisher(s, publisher),
-      () => touched,
-    );
-  };
-  bulkUpdateBookSeries = (ids: Set<number>, series: string) => {
-    const s = new Set(ids); // snapshot: the caller may change its set meanwhile
-    const touched = [...s];
-    return this.write(
-      (c) => c.bulkUpdateBookSeries(s, series),
-      () => touched,
-    );
-  };
+  }
+  bulkUpdateBookFormat = (ids: Set<number>, bookFormat: BookFormat, check?: BulkCheck) =>
+    this.bulk(ids, check, (c, s) => c.bulkUpdateBookFormat(s, bookFormat));
+  bulkUpdateBookAuthor = (ids: Set<number>, author: string, check?: BulkCheck) =>
+    this.bulk(ids, check, (c, s) => c.bulkUpdateBookAuthor(s, author));
+  bulkUpdateBookPublisher = (ids: Set<number>, publisher: string, check?: BulkCheck) =>
+    this.bulk(ids, check, (c, s) => c.bulkUpdateBookPublisher(s, publisher));
+  bulkUpdateBookSeries = (ids: Set<number>, series: string, check?: BulkCheck) =>
+    this.bulk(ids, check, (c, s) => c.bulkUpdateBookSeries(s, series));
   bulkUpdateBookGenres = (
     ids: Set<number>,
     genres: readonly BookGenre[],
     how: 'add' | 'remove',
+    check?: BulkCheck,
   ) => {
     const s = new Set(ids); // snapshot: the caller may change its set meanwhile
     return this.write(
-      (c) => c.bulkUpdateBookGenres(s, genres, how),
+      async (c) => c.bulkUpdateBookGenres(check ? await check(c, s) : s, genres, how),
       (changed) => changed,
     );
   };

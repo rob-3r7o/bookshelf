@@ -144,6 +144,16 @@ export function prefPersistence<T>(
 export const isRecord = (v: unknown): v is Record<string, unknown> =>
   typeof v === 'object' && v !== null && !Array.isArray(v);
 
+/** What `localStorage` has under this name; null also when the browser refuses to say. */
+export function readRecord(key: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+    return isRecord(value) ? value : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Dart `json['k'] as bool? ?? fallback`: absent/null → fallback, wrong type → throw. */
 export function optBool(json: Record<string, unknown>, key: string, fallback: boolean): boolean {
   const v = json[key];

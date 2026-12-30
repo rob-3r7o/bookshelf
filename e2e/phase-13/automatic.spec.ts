@@ -6,8 +6,6 @@ import { device, openAccount, test } from '../helpers/devices';
 import { layoutProblems } from '../helpers/layout';
 import { restoreLibrary, type BookSpec } from '../helpers/library';
 
-// Not released yet: for a build made with VITE_AUTO_SYNC=1 (logic/sync/auto-pref.ts).
-test.skip(process.env.VITE_AUTO_SYNC !== '1', 'Syncing by itself is not released');
 test.describe.configure({ timeout: 90_000 });
 
 const WAITS = 'Syncing is waiting for you';
@@ -30,7 +28,22 @@ const dialog = (page: Page) => page.getByRole('dialog', { name: 'Reading progres
 /** The page keeps its own time from here on, which the tests can make pass. */
 const ownTime = (...contexts: BrowserContext[]) =>
   Promise.all(contexts.map((context) => context.clock.install()));
-const minutes = (page: Page, count: number) => page.clock.fastForward(count * 60_000);
+/** It is not in the middle of an attempt: each is written down when it begins and when it ends. */
+const quiet = (page: Page) =>
+  expect
+    .poll(() =>
+      page.evaluate(
+        (key) =>
+          (JSON.parse(localStorage.getItem(key) ?? 'null') as { open?: number } | null)?.open,
+        'bookshelf:autosync:v1',
+      ),
+    )
+    .toBeUndefined();
+/** Not while something is under way: the jump would end its time limit too, and it is sent again. */
+async function minutes(page: Page, count: number) {
+  await quiet(page);
+  await page.clock.fastForward(count * 60_000);
+}
 
 async function start(page: Page) {
   await button(page, 'Start syncing').click();
@@ -38,14 +51,16 @@ async function start(page: Page) {
 }
 
 /** The reader looks at something else, and comes back. */
-const setVisible = (page: Page, visible: boolean) =>
-  page.evaluate(
+async function setVisible(page: Page, visible: boolean) {
+  if (!visible) await quiet(page);
+  await page.evaluate(
     (state) => {
       Object.defineProperty(document, 'visibilityState', { configurable: true, value: state });
       document.dispatchEvent(new Event('visibilitychange'));
     },
     visible ? 'visible' : 'hidden',
   );
+}
 
 async function openBook(page: Page) {
   await page.goto('/book/1');
@@ -81,16 +96,19 @@ test('what is noted on one device is on the other when it is seen again, but not
   const sent = async (page: Page, before: number) => {
     await expect(async () => {
       await minutes(page, 6);
+      await quiet(page);
       expect(count('PUT copy')).toBe(before + 1);
     }).toPass();
   };
 
-  await minutes(laptop, 6);
-  await openBook(laptop);
-  // Opened: it looks by itself.
+  // An hour each time: the more a device has asked, the longer it waits.
+  // It looks for the first time when it may, and then has no reason to until the app is opened.
   let heads = count('GET head');
-  await minutes(laptop, 1);
+  await minutes(laptop, 60);
   await expect.poll(() => count('GET head')).toBe(heads + 1);
+  await minutes(laptop, 60);
+  await openBook(laptop);
+  await expect.poll(() => count('GET head')).toBe(heads + 2);
   await setVisible(laptop, false);
 
   await openBook(phone);
@@ -98,7 +116,7 @@ test('what is noted on one device is on the other when it is seen again, but not
   await note(phone, '120');
   await sent(phone, puts);
   await expect(line(laptop)).toHaveCount(0);
-  await minutes(laptop, 6);
+  await minutes(laptop, 60);
   await setVisible(laptop, true);
   await expect(line(laptop)).toHaveText('Page 120 of 300 · 40%');
 
@@ -107,7 +125,7 @@ test('what is noted on one device is on the other when it is seen again, but not
   puts = count('PUT copy');
   await note(phone, '150');
   await sent(phone, puts);
-  await minutes(laptop, 6);
+  await minutes(laptop, 60);
   await laptop.getByTestId('update-progress').click();
   await dialog(laptop).getByLabel('Current page').fill('130');
   heads = count('GET head');
@@ -143,6 +161,42 @@ test('switched off by keyboard: nothing is asked any more; on again, it goes on'
   await expect(async () => {
     await minutes(page, 1);
     expect(site.requests.slice(before)).toEqual(['GET head', 'PUT copy']);
+  }).toPass();
+});
+
+test('what syncs by itself cannot be loaded: said, and tried again when the app is online', async ({
+  site,
+  context,
+}, info) => {
+  await ownTime(context);
+  const page = await device(site, context, [reading(1, 'Alpha')]);
+  await start(page);
+  const files = /\/assets\/auto-syncing-[^/]*\.js/;
+  let asked = 0;
+  await context.route(files, (route) => {
+    asked++;
+    return route.abort();
+  });
+  await openAccount(page);
+  await expect(part(page)).not.toContainText('could not be loaded');
+  await expect(async () => {
+    await page.clock.fastForward(4000);
+    expect(asked).toBeGreaterThan(0);
+  }).toPass();
+  await expect(part(page)).toContainText('Automatic syncing could not be loaded');
+  await expect(button(page, 'Reload the page')).toBeVisible();
+  await page.setViewportSize({ width: 320, height: 640 });
+  await page.evaluate(() => (document.documentElement.style.fontSize = '32px'));
+  expect(await layoutProblems(page)).toEqual([]);
+  await page.screenshot({ path: info.outputPath('missing.png'), fullPage: true });
+
+  await context.unroute(files);
+  await page.evaluate(() => window.dispatchEvent(new Event('online')));
+  await expect(part(page)).not.toContainText('could not be loaded');
+  const before = site.requests.length;
+  await expect(async () => {
+    await minutes(page, 6);
+    expect(site.requests.slice(before)).toContain('GET head');
   }).toPass();
 });
 

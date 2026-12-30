@@ -44,6 +44,7 @@ export interface GenreProposal {
 }
 
 const textOrNull = (value: unknown) => (typeof value === 'string' ? value : null);
+const numberOrNull = (value: unknown) => (typeof value === 'number' ? value : null);
 /** Not one whose genres are there but cannot be read. */
 const hasNone = (raw: unknown) => parseGenres(raw).length === 0 && !hasDamagedGenres(raw);
 
@@ -65,7 +66,7 @@ export async function listGenreless(
       id: Number(row.id),
       isbn: textOrNull(row.isbn),
       olid: textOrNull(row.olid),
-      pages: typeof row.pages === 'number' ? row.pages : null,
+      pages: numberOrNull(row.pages),
       generation,
     }));
 }
@@ -83,8 +84,8 @@ export function expectedRequests(books: readonly GenrelessBook[]): {
 
 /**
  * Writes these genres in one transaction, all or nothing. Left out, and counted as `changed`: a book
- * that has a genre by now, wherever it came from, is gone or in the trash, or has another ISBN or
- * Open Library ID than when it was looked up.
+ * that has a genre by now, wherever it came from, is gone or in the trash, or has another ISBN, Open
+ * Library ID or number of pages than when it was looked up: the suggestion came from these.
  */
 export async function saveProposals(
   lib: Pick<Library, 'db' | 'covers' | 'events'>,
@@ -95,12 +96,13 @@ export async function saveProposals(
     Number(row.deleted) === 0 &&
     hasNone(row.bs_genres) &&
     textOrNull(row.isbn) === book.isbn &&
-    textOrNull(row.olid) === book.olid;
+    textOrNull(row.olid) === book.olid &&
+    numberOrNull(row.pages) === book.pages;
   const ids = await new Repository(lib).write(
     async () => {
       const generation = await currentCoverGeneration(lib.db);
       const rows = await lib.db.select(
-        'SELECT id, isbn, olid, deleted, bs_genres FROM booksTable ' +
+        'SELECT id, isbn, olid, pages, deleted, bs_genres FROM booksTable ' +
           'WHERE id IN (SELECT value FROM json_each(?))',
         [JSON.stringify(proposals.map(({ book }) => book.id))],
       );

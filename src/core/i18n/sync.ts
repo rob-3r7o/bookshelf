@@ -8,13 +8,16 @@ export const syncTexts = {
   bookshelf_sync_what:
     'Syncing keeps your library the same on your devices: books, notes, ratings, quotes and reading goals. Covers are not synced yet, and the app’s settings stay on each device.',
   bookshelf_sync_consent:
-    'When you start, a copy of your library is sent to Bookshelf’s server at Cloudflare. Cloudflare could technically read it.',
+    'When you start, a copy of your library is sent to Bookshelf’s server at Cloudflare. Cloudflare could technically read it. From then on this device syncs automatically, after changes and when you open the app; you can switch that off here.',
   bookshelf_sync_privacy_link: 'What is sent, and how long it is kept',
   bookshelf_sync_start: 'Start syncing',
-  bookshelf_sync_by_hand: 'Nothing is synced by itself yet: press “Sync now” on each device.',
   bookshelf_sync_auto: 'Sync automatically',
   bookshelf_sync_auto_how:
     'After changes and when you open the app or come back to it. Switched off, this device syncs only when you press “Sync now”, and what is online stays there.',
+  bookshelf_sync_auto_refused:
+    'This browser could not keep the setting “Sync automatically”, so this device does not sync by itself. Press “Sync now” after changes, or try the switch again.',
+  bookshelf_sync_auto_missing:
+    'Automatic syncing could not be loaded, so nothing is synced by itself at the moment. Reload the page when you are online, or press “Sync now”.',
   bookshelf_sync_hint_attention:
     'Nothing is synced automatically at the moment, because you are needed. Press “Sync now” to see what has to be decided.',
   bookshelf_sync_open: 'Open',
@@ -46,6 +49,8 @@ export const syncTexts = {
   bookshelf_sync_not_now: 'Not now',
   bookshelf_sync_continue: 'Continue',
   bookshelf_sync_join_question: 'Both this library and the one online have books',
+  bookshelf_sync_join_question_only_goals:
+    'Here are only reading goals, and online there are books',
   bookshelf_sync_join_question_no_books: 'The library online has no books',
   bookshelf_sync_join_how:
     'Compare them first: you see what belongs together and what is added. Nothing changes before you agree.',
@@ -69,6 +74,15 @@ export const syncTexts = {
   bookshelf_sync_join_goals_changed: 'Reading goals: added from the library online.',
   bookshelf_sync_join_without_copy: 'Bring together without a copy',
   bookshelf_sync_restored_title: 'The library here was replaced by a backup. What shall count?',
+  bookshelf_sync_restored_empty:
+    'The library here was replaced by a backup, and nothing is online yet. Shall it go online?',
+  bookshelf_sync_restored_empty_how:
+    'A copy of this library is sent to Bookshelf’s server. Until you agree, it stays on this device only.',
+  bookshelf_sync_restored_send: 'Put it online',
+  bookshelf_bulk_meanwhile:
+    'Meanwhile {} of these books were changed or deleted, so nothing was saved: {}. Press “Save” again to change them all the same.',
+  bookshelf_bulk_none_left:
+    'None of these books is in the library any more, so nothing was saved: {}.',
   bookshelf_sync_take_add: 'Both together',
   bookshelf_sync_take_add_how: 'The library here and the one online are compared and become one.',
   bookshelf_sync_take_online: 'The library online',
@@ -83,6 +97,8 @@ export const syncTexts = {
   bookshelf_sync_replace: 'Replace',
   bookshelf_sync_replaced_title:
     'The library online was replaced on another device, and here are changes that were not sent',
+  bookshelf_sync_replaced_unknown:
+    'The library online was replaced on another device, and the app cannot tell what was changed here since the last sync',
   bookshelf_sync_replaced_only: 'The library online was replaced on another device',
   bookshelf_sync_replaced_only_how:
     'It takes the place of the library here, where nothing is waiting to be sent.',

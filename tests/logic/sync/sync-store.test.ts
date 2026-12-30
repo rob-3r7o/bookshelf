@@ -150,6 +150,15 @@ describe('starting and stopping', () => {
     expect(b.now()).toMatchObject({ synced: null, running: null });
   });
 
+  it('a start is shown before the server has said anything, so that it can be ended', async () => {
+    const one = await reader();
+    let seen: SyncStoreState | undefined;
+    site.before = () => void (seen ??= one.now());
+    await one.now().start();
+    const { link } = (await readSyncState(one.device.lib.db))!;
+    expect(seen).toMatchObject({ running: 'start', synced: { link, mode: 'joining' } });
+  });
+
   it('stops only what is shown, not what another tab has started since', async () => {
     const [a] = await pair();
     const otherTab = createSyncStore(a.device.lib, { getState: () => ({ job: null }) as never });
