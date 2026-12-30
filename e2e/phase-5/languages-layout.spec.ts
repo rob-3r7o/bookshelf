@@ -77,6 +77,7 @@ const ROUTES: [string, string, string][] = [
   ['lists order', paths.settingsListsOrder, '[data-testid=route-settings-lists-order]'],
   ['default tags', paths.settingsDefaultTags, '[data-testid=route-settings-default-tags]'],
   ['missing covers', paths.settingsMissingCovers, '[data-testid=route-settings-missing-covers]'],
+  ['missing genres', paths.settingsMissingGenres, '[data-testid=route-settings-missing-genres]'],
   ['backup', paths.settingsBackup, '[data-testid=route-settings-backup]'],
   ['appearance', paths.settingsAppearance, '[data-testid=route-settings-appearance]'],
   ['accent', paths.settingsAccent, '[data-testid=route-settings-accent]'],

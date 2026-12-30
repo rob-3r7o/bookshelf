@@ -187,6 +187,12 @@ export const appRoutes: RouteObject[] = [
                 .DownloadMissingCoversScreen,
           ),
           settingsScreen(
+            'missing-genres',
+            async () =>
+              (await import('../settings-screen/find-missing-genres-screen'))
+                .FindMissingGenresScreen,
+          ),
+          settingsScreen(
             'backup',
             async () =>
               (await import('../settings-screen/settings-backup-screen')).SettingsBackupScreen,

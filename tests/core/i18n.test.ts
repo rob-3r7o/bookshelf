@@ -8,6 +8,7 @@ import { coverSearch, tc, type CoverSearchKey } from '../../src/core/i18n/cover-
 import { discover, td, type DiscoverKey } from '../../src/core/i18n/discover';
 import { progressTexts } from '../../src/core/i18n/progress';
 import { ratingTexts } from '../../src/core/i18n/rating';
+import { findGenres } from '../../src/core/i18n/find-genres';
 import { genreTexts } from '../../src/core/i18n/genres';
 import { mergeTexts } from '../../src/core/i18n/merge';
 import { saveFileTexts } from '../../src/core/i18n/save-file';
@@ -49,6 +50,7 @@ describe.skipIf(!hasUpstream)('en.ts against upstream en-US.json', () => {
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
       ...Object.keys(genreTexts),
+      ...Object.keys(findGenres),
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),
@@ -188,6 +190,7 @@ describe('t', () => {
       ...Object.keys(shareCover),
       ...Object.keys(saveFileTexts),
       ...Object.keys(genreTexts),
+      ...Object.keys(findGenres),
       ...Object.keys(mergeTexts),
       ...Object.keys(syncTexts),
       ...Object.keys(ratingTexts),

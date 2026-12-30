@@ -4,6 +4,7 @@
 // The version is plain text: Dart's only action on it unlocked the developer screen.
 import AccountCircleIcon from '@mui/icons-material/AccountCircle';
 import BookIcon from '@mui/icons-material/Book';
+import CategoryIcon from '@mui/icons-material/Category';
 import CodeIcon from '@mui/icons-material/Code';
 import ColorLensIcon from '@mui/icons-material/ColorLens';
 import CopyrightIcon from '@mui/icons-material/Copyright';
@@ -22,6 +23,7 @@ import { Badge, Box, ListItem, ListItemIcon, ListItemText } from '@mui/material'
 import { useState } from 'react';
 import { BookFormat } from '../../core/constants/enums/book-format';
 import { t, type StringKey } from '../../core/i18n/en';
+import { tg } from '../../core/i18n/genres';
 import {
   useAppLibrary,
   useAppStores,
@@ -74,6 +76,11 @@ export function SettingsScreen() {
             icon={<ImageIcon />}
             title={t('download_missing_covers')}
             to={paths.settingsMissingCovers}
+          />
+          <Tile
+            icon={<CategoryIcon />}
+            title={tg('bookshelf_genres_find')}
+            to={paths.settingsMissingGenres}
           />
         </Section>
         <Section title={t('app')}>
