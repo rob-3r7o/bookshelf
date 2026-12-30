@@ -39,7 +39,7 @@ export const genreKey = (genre: BookGenre): string =>
     ? genre
     : `c:${normalizeForSearch(plainName(genre)) || plainName(genre).toLowerCase()}`;
 
-const isGenre = (value: unknown): value is BookGenre =>
+export const isGenre = (value: unknown): value is BookGenre =>
   typeof value === 'string' &&
   (/^g:[a-z]{1,30}$/.test(value) ||
     (value.startsWith('c:') && typedGenre(value.slice(2)) === value));

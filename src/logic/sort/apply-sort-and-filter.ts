@@ -37,9 +37,10 @@ import {
   getTitleSortKey,
   removeDiacritics,
 } from '../../core/helpers/helpers';
+import { genreKey } from '../../model/book-genre';
 import type { Book } from '../../model/book';
 import { BookStatus } from '../../core/constants/enums/book-status';
-import { SELECTION_SEPARATOR, type ListKind, type SortState } from './sort-state';
+import { NO_GENRE, SELECTION_SEPARATOR, type ListKind, type SortState } from './sort-state';
 
 /** Returns a new array; neither the array nor the books are modified. */
 export function applySortAndFilter(
@@ -61,6 +62,8 @@ export function applySortAndFilter(
     const format = sortState.bookType;
     list = list.filter((b) => b.bookFormat === format);
   }
+
+  if (sortState.genres.length > 0) list = filterGenres(list, sortState.genres);
 
   return sortBooks(list, sortState.sortType, sortState.isAsc, sortState.ignoreArticles);
 }
@@ -89,6 +92,14 @@ function filterTags(list: Book[], tags: string, asAnd: boolean, exclude: boolean
     if (asAnd) return selected.every((t) => bookTags.includes(t));
     return bookTags.some((t) => selected.includes(t));
   });
+}
+
+/** Bookshelf only: any of them. */
+function filterGenres(list: Book[], genres: SortState['genres']): Book[] {
+  const chosen = new Set(genres.map((genre) => genre && genreKey(genre)));
+  return list.filter(({ genres: its }) =>
+    its.length === 0 ? chosen.has(NO_GENRE) : its.some((genre) => chosen.has(genreKey(genre))),
+  );
 }
 
 // --- Sorting (books_screen.dart:300-771) ---

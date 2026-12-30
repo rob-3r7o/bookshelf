@@ -32,6 +32,7 @@ import { SortFilterSheet } from './sort-bottom-sheet/sort-bottom-sheet';
 import { BulkSpeedDial, BulkToolbarButtons } from './multi-select-fab/bulk-actions';
 import { useBulkEdit } from './multi-select-fab/use-bulk-edit';
 import { SelectionAppBar } from './selection-app-bar';
+import { useGenreSections } from './use-genre-sections';
 import { useSelectionHistory } from './use-selection-history';
 
 const SIDE_PANEL_WIDTH = 380;
@@ -65,6 +66,8 @@ export function HomeScreen() {
     () => applySortAndFilter(listBooks, sortState, active),
     [listBooks, sortState, active],
   );
+
+  const { sections, closed, onToggleSection } = useGenreSections(active, books, sortState);
 
   // A `?list=` on load wins over the stored tab: bring the stored tab in line with it.
   useEffect(() => {
@@ -132,13 +135,7 @@ export function HomeScreen() {
   useShortcut('Escape', clearSelection, { enabled: selecting });
   const selectionHistory = useSelectionHistory(selecting, clearSelection);
 
-  const clearFilters = () => {
-    const s = sort[active].getState();
-    s.changeOnlyFavourite(false);
-    s.changeYears(null);
-    s.changeTags(null);
-    s.changeBookType(null);
-  };
+  const clearFilters = () => sort[active].getState().clearFilters();
 
   return (
     <Box sx={{ paddingInlineEnd: `${panelWidth}px`, transition: 'padding-inline-end 150ms' }}>
@@ -208,12 +205,15 @@ export function HomeScreen() {
         aria-labelledby={`list-tab-${listSlug(active)}`}
         sx={{ pt: 1.5, pb: 12 }}
       >
-        {banner.listReady ? (
+        {banner.listReady && sections !== null ? (
           <BookCollection
             key={active}
             books={books}
             totalCount={listBooks.length}
             selectable
+            sections={sections}
+            closed={closed}
+            onToggleSection={onToggleSection}
             focusKey={`home:${active}`}
             above={`${unfinishedBook !== null} ${showsReminder} ${filterCount > 0}`}
             empty={

@@ -3,6 +3,7 @@
 import { BookFormat } from '../../core/constants/enums/book-format';
 import { BookStatus } from '../../core/constants/enums/book-status';
 import { SortType } from '../../core/constants/enums/sort-type';
+import { isGenre, type BookGenre } from '../../model/book-genre';
 import { sortOptionsFor } from './sort-options';
 
 /** The four lists, keyed by the status of the books they show (Dart `BookStatus`). */
@@ -10,6 +11,9 @@ export type ListKind = BookStatus;
 
 /** Separator of `years`, `tags` (and of `Book.tags`). */
 export const SELECTION_SEPARATOR = '|||||';
+
+/** Among the chosen genres: books that have none. */
+export const NO_GENRE = '';
 
 export interface SortState {
   sortType: SortType;
@@ -24,6 +28,10 @@ export interface SortState {
   bookType: BookFormat | null;
   filterOutTags: boolean;
   ignoreArticles: boolean;
+  /** Bookshelf only: books of any of these; `NO_GENRE` for those without one. Empty = no filter. */
+  genres: readonly (BookGenre | typeof NO_GENRE)[];
+  /** Bookshelf only: the list in sections, one for each genre. */
+  groupByGenre: boolean;
 }
 
 /** `sort_*_books_bloc.dart:10`: the sort type each list starts with; all descending. */
@@ -45,6 +53,8 @@ export function defaultSortState(listKind: ListKind): SortState {
     bookType: null,
     filterOutTags: false,
     ignoreArticles: false,
+    genres: [],
+    groupByGenre: false,
   };
 }
 
@@ -59,6 +69,9 @@ export interface SortStateJSON {
   filter_book_type: string | null;
   filter_out_tags: boolean;
   ignore_articles: boolean;
+  /** Only when used, so that what is kept stays as Openreads has it. */
+  bs_genres?: string[];
+  bs_group_by_genre?: true;
 }
 
 const FORMAT_NAMES: Readonly<Record<BookFormat, string>> = {
@@ -79,6 +92,8 @@ export function sortStateToJson(state: SortState): SortStateJSON {
     filter_book_type: state.bookType === null ? null : FORMAT_NAMES[state.bookType],
     filter_out_tags: state.filterOutTags,
     ignore_articles: state.ignoreArticles,
+    ...(state.genres.length > 0 && { bs_genres: [...state.genres] }),
+    ...(state.groupByGenre && { bs_group_by_genre: true }),
   };
 }
 
@@ -162,6 +177,11 @@ function parseSortState(json: unknown, listKind: ListKind, strict: boolean): Sor
     bookType,
     filterOutTags,
     ignoreArticles,
+    // What is damaged of these costs nothing but itself.
+    genres: Array.isArray(j.bs_genres)
+      ? j.bs_genres.filter((genre) => genre === NO_GENRE || isGenre(genre))
+      : [],
+    groupByGenre: j.bs_group_by_genre === true,
   };
 }
 
@@ -194,6 +214,26 @@ export const changeIgnoreArticles = (s: SortState, ignoreArticles: boolean): Sor
 export const changeBookType = (s: SortState, bookType: BookFormat | null): SortState => ({
   ...s,
   bookType,
+});
+
+export const changeGenres = (s: SortState, genres: SortState['genres']): SortState => ({
+  ...s,
+  genres,
+});
+
+export const changeGroupByGenre = (s: SortState, groupByGenre: boolean): SortState => ({
+  ...s,
+  groupByGenre,
+});
+
+/** The order and the sections stay, and how several tags count. */
+export const clearFilters = (s: SortState): SortState => ({
+  ...s,
+  onlyFavourite: false,
+  years: null,
+  tags: null,
+  bookType: null,
+  genres: [],
 });
 
 /** `null` (or '') resets the filter. */

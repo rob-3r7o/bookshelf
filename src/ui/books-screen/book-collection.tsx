@@ -3,10 +3,14 @@
 // virtualized on the page scroll, with optional multi-selection (plans/phase-2.md contracts 9, 10).
 //
 // Keyboard: the cards form one roving tab stop (arrow keys move, Home/End jump, Enter opens,
-// Space toggles selection, Ctrl/Cmd+A selects all). Focus is tracked by book id, so it survives
-// rows being unmounted by the virtualizer. Pointer: Ctrl/Cmd+click toggles, Shift+click selects a
+// Space toggles selection, Ctrl/Cmd+A selects all). Focus is tracked by place (collection-rows.ts),
+// so it survives rows being unmounted by the virtualizer. Pointer: Ctrl/Cmd+click toggles, Shift+click selects a
 // range in view order, and while anything is selected a plain click toggles (like Dart's tap).
-import { Box } from '@mui/material';
+//
+// Bookshelf only: the collection can be in sections (genres), whose headings are part of the same
+// tab stop and open and close them. What is chosen are books, wherever they stand.
+import ExpandMoreIcon from '@mui/icons-material/ExpandMore';
+import { Box, ButtonBase, Typography } from '@mui/material';
 import { defaultRangeExtractor, useWindowVirtualizer } from '@tanstack/react-virtual';
 import {
   useCallback,
@@ -38,6 +42,7 @@ import { useShortcut } from '../app-shell/shortcuts-context';
 import { useLayout } from '../app-shell/use-layout';
 import { arrowStep } from '../common/rtl';
 import { BookCard } from './book-card';
+import { collectionRows, placeInRow, type CollectionSection } from './collection-rows';
 import { GRID_GAP, gridColumns, gridRowHeight } from './grid-layout';
 import { NumberOfBooks } from './number-of-books';
 
@@ -57,15 +62,21 @@ export interface BookCollectionProps {
   displayType?: DisplayType;
   /** Changes when something above the list comes or goes, so that its place is measured again. */
   above?: string;
+  /** Shows the books in these sections, each one as often as it is in them. */
+  sections?: readonly CollectionSection[];
+  /** The keys of the sections that are closed. */
+  closed?: ReadonlySet<string>;
+  onToggleSection?: (key: string) => void;
 }
 
 const LIST_ESTIMATE = 150;
 const COMPACT_ESTIMATE = 110;
+const HEADING_ESTIMATE = 56;
 const ROW_GAP = 8;
 const FALLBACK_WIDTH = 1024;
 // Sticky app bar (64) and tab strip (48) must not cover a card scrolled into view by focus.
 const SCROLL_MARGIN_TOP = 120;
-const lastFocused = new Map<string, number>();
+const lastFocused = new Map<string, string>();
 
 function useElementWidth(ref: React.RefObject<HTMLElement | null>): number {
   const [width, setWidth] = useState(0);
@@ -91,6 +102,9 @@ export function BookCollection({
   selectedTag,
   displayType,
   above,
+  sections,
+  closed = NONE_CLOSED,
+  onToggleSection,
 }: BookCollectionProps) {
   const { selected: selectedStore } = useAppStores();
   const layout = useLayout();
@@ -123,10 +137,13 @@ export function BookCollection({
   const width = useElementWidth(containerRef);
   const isGrid = type === DisplayType.grid || type === DisplayType.detailedGrid;
   const columns = isGrid ? gridColumns(width, layout, display.gridSize) : 1;
-  const rowCount = Math.ceil(books.length / columns);
-
-  const ids = useMemo(() => books.map((b) => b.id!), [books]);
-  const indexOfId = useMemo(() => new Map(ids.map((id, i) => [id, i])), [ids]);
+  const rows = useMemo(
+    () => collectionRows(books, sections, closed, columns),
+    [books, sections, closed, columns],
+  );
+  const { places, starts, indexOf } = rows;
+  const rowCount = starts.length - 1;
+  const isHeading = (row: number) => places[starts[row]!]?.book === null;
 
   // The list's distance from the top of the page, for the page-scroll virtualizer.
   const [scrollMargin, setScrollMargin] = useState(0);
@@ -147,130 +164,144 @@ export function BookCollection({
     scrollMargin,
     overscan: 4,
     rangeExtractor: (range) => {
-      const rows = defaultRangeExtractor(range);
+      const drawn = defaultRangeExtractor(range);
       const keep = focusedRow.current;
-      if (keep === null || keep >= rowCount || rows.includes(keep)) return rows;
-      return [...rows, keep].sort((a, b) => a - b);
+      if (keep === null || keep >= rowCount || drawn.includes(keep)) return drawn;
+      return [...drawn, keep].sort((a, b) => a - b);
     },
-    estimateSize: () =>
-      isGrid ? rowHeight : type === DisplayType.compactList ? COMPACT_ESTIMATE : LIST_ESTIMATE,
-    getItemKey: (row) => books[row * columns]?.id ?? `row-${row}`,
-    // jsdom and hidden tabs measure 0: keep the estimate then.
-    measureElement: isGrid
-      ? undefined
-      : (el) => Math.round(el.getBoundingClientRect().height) || LIST_ESTIMATE,
+    estimateSize: (row) =>
+      isHeading(row)
+        ? HEADING_ESTIMATE
+        : isGrid
+          ? rowHeight
+          : type === DisplayType.compactList
+            ? COMPACT_ESTIMATE
+            : LIST_ESTIMATE,
+    getItemKey: (row) => places[starts[row]!]?.key ?? `row-${row}`,
+    // jsdom and hidden tabs measure 0: keep the estimate then. In a grid only headings are measured.
+    measureElement: (el) =>
+      Math.round(el.getBoundingClientRect().height) || (isGrid ? HEADING_ESTIMATE : LIST_ESTIMATE),
   });
   // Row sizes follow the width and the display settings.
   useEffect(() => {
-    if (isGrid) virtualizer.measure();
+    if (!isGrid) return;
+    virtualizer.measure();
+    // That has forgotten the headings too, which have not changed.
+    containerRef.current
+      ?.querySelectorAll('[data-heading-row]')
+      .forEach((row) => virtualizer.measureElement(row));
   }, [virtualizer, isGrid, rowHeight]);
 
   const items = virtualizer.getVirtualItems();
-  const renderedIds = new Set<number>();
-  for (const item of items)
-    for (let i = item.index * columns; i < Math.min((item.index + 1) * columns, books.length); i++)
-      renderedIds.add(ids[i]!);
+  const isDrawn = (place: string) => {
+    const row = places[indexOf.get(place) ?? -1]?.row;
+    return row !== undefined && items.some((item) => item.index === row);
+  };
+  const elementOf = useCallback(
+    (place: string | undefined) =>
+      [...(containerRef.current?.querySelectorAll<HTMLElement>('[data-place]') ?? [])].find(
+        (element) => element.dataset.place === place,
+      ),
+    [],
+  );
 
-  // ---- focus, tracked by book id --------------------------------------------------------
+  // ---- focus, tracked by place ----------------------------------------------------------
   // Coming back with the browser's Back button: land on the card that was focused.
-  const [focusedId, setFocusedId] = useState<number | null>(() => {
-    const id = focusKey === undefined ? undefined : lastFocused.get(focusKey);
-    return navigationType === NavigationType.Pop && id !== undefined && indexOfId.has(id)
-      ? id
+  const [focused, setFocused] = useState<string | null>(() => {
+    const place = focusKey === undefined ? undefined : lastFocused.get(focusKey);
+    return navigationType === NavigationType.Pop && place !== undefined && indexOf.has(place)
+      ? place
       : null;
   });
-  const pendingFocus = useRef<number | null>(focusedId);
+  const pendingFocus = useRef<string | null>(focused);
   useEffect(() => {
-    const index = focusedId === null ? undefined : indexOfId.get(focusedId);
-    focusedRow.current = index === undefined ? null : Math.floor(index / columns);
-  }, [focusedId, indexOfId, columns]);
-  // The book that had the focus has left the list, for example deleted: the next one gets it.
+    const index = focused === null ? undefined : indexOf.get(focused);
+    focusedRow.current = index === undefined ? null : places[index]!.row;
+  }, [focused, indexOf, places]);
+  // What had the focus has left the list, for example a deleted book: the next one gets it.
   const focusedIndex = useRef<number | null>(null);
   useEffect(() => {
-    const index = focusedId === null ? undefined : indexOfId.get(focusedId);
+    const index = focused === null ? undefined : indexOf.get(focused);
     if (index === undefined && focusedIndex.current !== null) {
-      const next = ids[Math.min(focusedIndex.current, ids.length - 1)];
+      const next = places[Math.min(focusedIndex.current, places.length - 1)];
       if (document.activeElement === document.body)
-        containerRef.current
-          ?.querySelector<HTMLElement>(`[data-book-link="${next}"]`)
-          ?.focus({ preventScroll: true });
+        elementOf(next?.key)?.focus({ preventScroll: true });
     }
     focusedIndex.current = index ?? null;
-  }, [focusedId, indexOfId, ids]);
-  const tabStopId =
-    focusedId !== null && renderedIds.has(focusedId)
-      ? focusedId
+  }, [focused, indexOf, places, elementOf]);
+  const tabStop =
+    focused !== null && isDrawn(focused)
+      ? focused
       : items.length > 0
-        ? (ids[items[0]!.index * columns] ?? null)
-        : null;
+        ? places[starts[items[0]!.index]!]?.key
+        : undefined;
 
   useEffect(() => {
-    const id = pendingFocus.current;
-    if (id !== null && indexOfId.has(id))
-      virtualizer.scrollToIndex(Math.floor(indexOfId.get(id)! / columns), { align: 'center' });
+    const index = indexOf.get(pendingFocus.current ?? '');
+    if (index !== undefined) virtualizer.scrollToIndex(places[index]!.row, { align: 'center' });
     // Only the initial restore: later moves scroll through `moveFocus`.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
-    const id = pendingFocus.current;
-    if (id === null) return;
-    const link = containerRef.current?.querySelector<HTMLElement>(`[data-book-link="${id}"]`);
-    if (link) {
+    if (pendingFocus.current === null) return;
+    const element = elementOf(pendingFocus.current);
+    if (element) {
       pendingFocus.current = null;
-      link.focus({ preventScroll: true });
-      link.scrollIntoView({ block: 'nearest' }); // also when it had the focus already
+      element.focus({ preventScroll: true });
+      element.scrollIntoView({ block: 'nearest' }); // also when it had the focus already
     }
   });
 
   const moveFocus = useCallback(
     (index: number) => {
-      const target = Math.max(0, Math.min(books.length - 1, index));
-      const id = ids[target];
-      if (id === undefined) return;
-      const row = Math.floor(target / columns);
-      const linkOf = () =>
-        containerRef.current?.querySelector<HTMLElement>(`[data-book-link="${id}"]`);
-      const link = linkOf();
-      if (!link) {
+      const place = places[Math.max(0, Math.min(places.length - 1, index))];
+      if (place === undefined) return;
+      const { key, row } = place;
+      const element = elementOf(key);
+      if (!element) {
         // Draw its row now (see `rangeExtractor`), so that the next key press, for example Enter
         // right after End, already acts on this card.
         focusedRow.current = row;
-        flushSync(() => setFocusedId(id));
-        linkOf()?.focus({ preventScroll: true });
+        flushSync(() => setFocused(key));
+        elementOf(key)?.focus({ preventScroll: true });
         // And again when the list has moved: a mouse wheel still turning can carry it further.
-        pendingFocus.current = id;
+        pendingFocus.current = key;
         virtualizer.scrollToIndex(row, { align: 'auto' });
         return;
       }
-      setFocusedId(id);
+      setFocused(key);
       // Already rendered: focus now, so the key press has its effect before the next one.
-      link.focus();
+      element.focus();
     },
-    [books.length, ids, virtualizer, columns],
+    [places, virtualizer, elementOf],
   );
 
   // ---- selection ---------------------------------------------------------------------------
-  const anchor = useRef<number | null>(null);
+  const anchor = useRef<string | null>(null);
   const toggle = useCallback(
-    (id: number, range: boolean) => {
+    (id: number, place: string, range: boolean) => {
       const store = selectedStore.getState();
-      if (range && anchor.current !== null && anchor.current !== id) {
-        store.selectRange(ids, anchor.current, id);
+      const from = indexOf.get(anchor.current ?? '');
+      const to = indexOf.get(place)!;
+      if (range && from !== undefined && from !== to) {
+        const between = places.slice(Math.min(from, to), Math.max(from, to) + 1);
+        store.selectAll(between.flatMap(({ book }) => (book ? [book.id!] : [])));
       } else {
         store.toggle(id);
       }
-      anchor.current = id;
+      anchor.current = place;
     },
-    [selectedStore, ids],
+    [selectedStore, indexOf, places],
   );
 
-  useShortcut('Mod+a', () => selectedStore.getState().selectAll(ids), {
-    enabled: selectable && ids.length > 0,
+  // Also those in closed sections.
+  useShortcut('Mod+a', () => selectedStore.getState().selectAll(books.map((b) => b.id!)), {
+    enabled: selectable && books.length > 0,
   });
 
   const onLinkClick = useCallback(
-    (event: MouseEvent<HTMLAnchorElement>, book: Book) => {
+    (event: MouseEvent<HTMLAnchorElement>, book: Book, place: string) => {
       if (!selectable || event.button !== 0) return;
       if (
         !isSelecting(selectedStore.getState()) &&
@@ -280,22 +311,22 @@ export function BookCollection({
       )
         return; // open
       event.preventDefault();
-      toggle(book.id!, event.shiftKey);
+      toggle(book.id!, place, event.shiftKey);
     },
     [selectable, selectedStore, toggle],
   );
 
   const onLinkKeyDown = useCallback(
-    (event: KeyboardEvent<HTMLAnchorElement>, book: Book) => {
+    (event: KeyboardEvent<HTMLElement>, place: string, book?: Book) => {
       if (event.altKey || event.ctrlKey || event.metaKey) return;
-      const index = indexOfId.get(book.id!) ?? 0;
+      const index = indexOf.get(place) ?? 0;
       let target: number | null = null;
       switch (event.key) {
         case 'ArrowDown':
-          target = index + columns;
+          target = placeInRow(rows, index, 1);
           break;
         case 'ArrowUp':
-          target = index - columns;
+          target = placeInRow(rows, index, -1);
           break;
         case 'ArrowRight':
         case 'ArrowLeft':
@@ -305,18 +336,19 @@ export function BookCollection({
           target = 0;
           break;
         case 'End':
-          target = books.length - 1;
+          target = places.length - 1;
           break;
         case 'PageDown':
-          target = index + 5 * columns;
+          target = placeInRow(rows, index, 5);
           break;
         case 'PageUp':
-          target = index - 5 * columns;
+          target = placeInRow(rows, index, -5);
           break;
         case ' ':
-          if (selectable) {
+          // On a heading it opens or closes the section, as on any button.
+          if (selectable && book) {
             event.preventDefault();
-            toggle(book.id!, event.shiftKey);
+            toggle(book.id!, place, event.shiftKey);
           }
           return;
         default:
@@ -326,17 +358,20 @@ export function BookCollection({
       event.preventDefault();
       moveFocus(target);
     },
-    [indexOfId, columns, isGrid, books.length, selectable, toggle, moveFocus],
+    [indexOf, rows, places, isGrid, selectable, toggle, moveFocus],
   );
 
   const onFocusCard = useCallback(
-    (id: number) => {
-      setFocusedId(id);
-      if (focusKey !== undefined) lastFocused.set(focusKey, id);
+    (place: string) => {
+      setFocused(place);
+      if (focusKey !== undefined) lastFocused.set(focusKey, place);
     },
     [focusKey],
   );
-  const onToggle = useCallback((book: Book, range: boolean) => toggle(book.id!, range), [toggle]);
+  const onToggle = useCallback(
+    (book: Book, place: string, range: boolean) => toggle(book.id!, place, range),
+    [toggle],
+  );
 
   const handlers = { onLinkClick, onLinkKeyDown, onToggle, onFocusCard };
 
@@ -361,50 +396,96 @@ export function BookCollection({
             boxSizing: 'border-box',
           }}
         >
-          {items.map((row) => (
-            <Box
-              key={row.key}
-              role="presentation"
-              data-index={row.index}
-              ref={isGrid ? undefined : virtualizer.measureElement}
-              sx={{
-                position: 'absolute',
-                top: 0,
-                left: 8,
-                right: 8,
-                transform: `translateY(${row.start - virtualizer.options.scrollMargin}px)`,
-                display: isGrid ? 'grid' : 'block',
-                gridTemplateColumns: isGrid ? `repeat(${columns}, minmax(0, 1fr))` : undefined,
-                gap: isGrid ? `${GRID_GAP}px` : undefined,
-                height: isGrid ? rowHeight - GRID_GAP : undefined,
-                pb: isGrid ? 0 : `${ROW_GAP}px`,
-              }}
-            >
-              {books.slice(row.index * columns, (row.index + 1) * columns).map((book) => {
-                const id = book.id!;
-                return (
+          {items.map((row) => {
+            const inRow = places.slice(starts[row.index], starts[row.index + 1]);
+            const heading = isHeading(row.index);
+            const cells = isGrid && !heading;
+            return (
+              <Box
+                key={row.key}
+                role="presentation"
+                data-index={row.index}
+                data-heading-row={heading || undefined}
+                ref={cells ? undefined : virtualizer.measureElement}
+                sx={{
+                  position: 'absolute',
+                  top: 0,
+                  left: 8,
+                  right: 8,
+                  transform: `translateY(${row.start - virtualizer.options.scrollMargin}px)`,
+                  display: cells ? 'grid' : 'block',
+                  gridTemplateColumns: cells ? `repeat(${columns}, minmax(0, 1fr))` : undefined,
+                  gap: cells ? `${GRID_GAP}px` : undefined,
+                  height: cells ? rowHeight - GRID_GAP : undefined,
+                  pb: cells ? 0 : `${ROW_GAP}px`,
+                }}
+              >
+                {inRow.map(({ key, book, section }) => (
                   <Box
-                    key={id}
+                    key={key}
                     role="listitem"
                     sx={{ scrollMarginTop: SCROLL_MARGIN_TOP, minWidth: 0 }}
                   >
-                    <BookCard
-                      book={book}
-                      variant={type}
-                      display={display}
-                      ratingType={ratingType}
-                      sortType={sortTypes[book.status]}
-                      selected={selectedIds.has(id)}
-                      selectionActive={selectionActive}
-                      tabStop={id === tabStopId}
-                      selectedTag={selectedTag}
-                      {...handlers}
-                    />
+                    {book ? (
+                      <BookCard
+                        book={book}
+                        place={key}
+                        section={section?.title}
+                        variant={type}
+                        display={display}
+                        ratingType={ratingType}
+                        sortType={sortTypes[book.status]}
+                        selected={selectedIds.has(book.id!)}
+                        selectionActive={selectionActive}
+                        tabStop={key === tabStop}
+                        selectedTag={selectedTag}
+                        {...handlers}
+                      />
+                    ) : (
+                      <Typography component="h2" sx={{ fontWeight: 'bold' }}>
+                        <ButtonBase
+                          aria-expanded={!closed.has(section!.key)}
+                          tabIndex={key === tabStop ? 0 : -1}
+                          data-place={key}
+                          data-testid="section-heading"
+                          onClick={() => onToggleSection?.(section!.key)}
+                          onKeyDown={(e) => onLinkKeyDown(e, key)}
+                          onFocus={() => onFocusCard(key)}
+                          sx={{
+                            width: '100%',
+                            minHeight: 48,
+                            gap: 1,
+                            px: 1,
+                            borderRadius: 2,
+                            font: 'inherit',
+                            textAlign: 'start',
+                            justifyContent: 'flex-start',
+                            '&:focus-visible': {
+                              outline: '3px solid',
+                              outlineColor: 'primary.main',
+                            },
+                          }}
+                        >
+                          <ExpandMoreIcon
+                            sx={{ transform: closed.has(section!.key) ? 'rotate(180deg)' : null }}
+                          />
+                          <Box
+                            component="bdi"
+                            sx={{ flex: 1, minWidth: 0, overflowWrap: 'anywhere' }}
+                          >
+                            {section!.title}
+                          </Box>
+                          <Typography component="span" color="text.secondary" variant="body2">
+                            {section!.books.length}
+                          </Typography>
+                        </ButtonBase>
+                      </Typography>
+                    )}
                   </Box>
-                );
-              })}
-            </Box>
-          ))}
+                ))}
+              </Box>
+            );
+          })}
         </Box>
       )}
     </Box>
@@ -412,3 +493,4 @@ export function BookCollection({
 }
 
 const EMPTY_SET: ReadonlySet<number> = new Set<number>();
+const NONE_CLOSED: ReadonlySet<string> = new Set<string>();

@@ -8,7 +8,6 @@ import ArrowUpwardIcon from '@mui/icons-material/ArrowUpward';
 import {
   Box,
   Button,
-  Chip,
   FormControlLabel,
   IconButton,
   MenuItem,
@@ -16,9 +15,8 @@ import {
   Switch,
   TextField,
   Tooltip,
-  Typography,
 } from '@mui/material';
-import { useId } from 'react';
+import { lazy, Suspense, type ComponentType } from 'react';
 import { BookFormat } from '../../../core/constants/enums/book-format';
 import { BookStatus } from '../../../core/constants/enums/book-status';
 import { SortType } from '../../../core/constants/enums/sort-type';
@@ -29,10 +27,12 @@ import {
   toggleChip,
   type ChipStrip as ChipStripData,
 } from '../../../logic/sort/chip-selection';
+import { activeFilterCount } from '../../../logic/sort/active-filters';
 import { sortOptionsFor } from '../../../logic/sort/sort-options';
 import type { ListKind } from '../../../logic/sort/sort-state';
 import { useAppStores, useLibrary, useSort } from '../../app-shell/app-stores';
 import { ResponsiveSheet } from '../../app-shell/responsive-sheet';
+import { ChipStrip } from './chip-strip';
 
 const SORT_LABELS: Record<SortType, StringKey> = {
   [SortType.byTitle]: 'title',
@@ -56,50 +56,15 @@ const FORMAT_LABELS: [BookFormat, StringKey][] = [
 
 const ALL_FORMATS = 'all';
 
-function ChipStrip({
-  label,
-  strip,
-  onToggle,
-  onToggleAll,
-  testId,
-}: {
-  label: string;
-  strip: ChipStripData;
-  onToggle: (value: string, selected: boolean) => void;
-  onToggleAll: () => void;
-  testId: string;
-}) {
-  const id = useId();
-  return (
-    <Box component="section" aria-labelledby={id} data-testid={testId}>
-      <Typography id={id} component="h3" sx={{ fontSize: '0.875rem', fontWeight: 'bold', mb: 1 }}>
-        {label}
-      </Typography>
-      <Box role="group" aria-labelledby={id} sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-        <Chip
-          label={t('select_all')}
-          clickable
-          aria-pressed={strip.allSelected}
-          color={strip.allSelected ? 'primary' : 'default'}
-          variant={strip.allSelected ? 'filled' : 'outlined'}
-          onClick={onToggleAll}
-        />
-        {strip.chips.map((chip) => (
-          <Chip
-            key={chip.value}
-            label={chip.value}
-            clickable
-            aria-pressed={chip.selected}
-            color={chip.selected ? 'primary' : 'default'}
-            variant={chip.selected ? 'filled' : 'outlined'}
-            sx={{ maxWidth: '100%' }}
-            onClick={() => onToggle(chip.value, !chip.selected)}
-          />
-        ))}
-      </Box>
-    </Box>
-  );
-}
+/** Shows the tags and years as they are. */
+const named = ({ chips }: ChipStripData) => chips.map((chip) => ({ ...chip, label: chip.value }));
+
+const GenreControls = lazy<ComponentType<{ listKind: ListKind }>>(() =>
+  import('./genre-controls').catch((error: unknown) => {
+    console.error('The genres could not be loaded', error);
+    return { default: () => null };
+  }),
+);
 
 export function SortFilterSheet({
   open,
@@ -121,6 +86,12 @@ export function SortFilterSheet({
   const years = buildYearChips(libraryYears, state.years);
   const tags = buildTagChips(libraryTags, state.tags);
   const showYears = isRead && years.chips.length > 0;
+  const showGenres = useLibrary(
+    (s) =>
+      state.groupByGenre ||
+      state.genres.length > 0 ||
+      s.books.some(({ genres }) => genres.length > 0),
+  );
   const showTags = tags.chips.length > 0;
 
   return (
@@ -207,25 +178,37 @@ export function SortFilterSheet({
         {showYears ? (
           <ChipStrip
             label={t('filter_by_finish_year')}
-            strip={years}
+            chips={named(years)}
             testId="year-chips"
             onToggle={(value, selected) =>
               actions.changeYears(toggleChip(state.years, value, selected))
             }
-            onToggleAll={() => actions.changeYears(years.toggleAllResult)}
+            all={{
+              selected: years.allSelected,
+              onToggle: () => actions.changeYears(years.toggleAllResult),
+            }}
           />
+        ) : null}
+
+        {showGenres ? (
+          <Suspense fallback={null}>
+            <GenreControls listKind={listKind} />
+          </Suspense>
         ) : null}
 
         {showTags ? (
           <>
             <ChipStrip
               label={t('filter_by_tags')}
-              strip={tags}
+              chips={named(tags)}
               testId="tag-chips"
               onToggle={(value, selected) =>
                 actions.changeTags(toggleChip(state.tags, value, selected))
               }
-              onToggleAll={() => actions.changeTags(tags.toggleAllResult)}
+              all={{
+                selected: tags.allSelected,
+                onToggle: () => actions.changeTags(tags.toggleAllResult),
+              }}
             />
             <Box>
               <FormControlLabel
@@ -253,18 +236,8 @@ export function SortFilterSheet({
         <Button
           sx={{ alignSelf: 'flex-start', '&[aria-disabled=true]': { opacity: 0.5 } }}
           // Not `disabled`: that would drop the focus of whoever has just pressed it.
-          aria-disabled={
-            state.years === null &&
-            state.tags === null &&
-            state.bookType === null &&
-            !state.onlyFavourite
-          }
-          onClick={() => {
-            actions.changeOnlyFavourite(false);
-            actions.changeYears(null);
-            actions.changeTags(null);
-            actions.changeBookType(null);
-          }}
+          aria-disabled={activeFilterCount(state, listKind) === 0}
+          onClick={() => actions.clearFilters()}
         >
           {t('bookshelf_clear_filters')}
         </Button>

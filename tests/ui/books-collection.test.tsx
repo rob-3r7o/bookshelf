@@ -11,6 +11,7 @@ import {
   BookCollection,
   type BookCollectionProps,
 } from '../../src/ui/books-screen/book-collection';
+import type { Book } from '../../src/model/book';
 import { stubStores } from './helpers/app-harness';
 import {
   BookFormat,
@@ -539,5 +540,88 @@ describe('Ctrl+A in selection with filtered lists', () => {
     const { stores } = renderCollection({ books: [makeBook(10), makeBook(12)], selectable: true });
     fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
     expect(selectedIds(stores)).toEqual([10, 12]);
+  });
+});
+
+describe('sections', () => {
+  const [one, two, three] = makeBooks(3) as [Book, Book, Book];
+  const sections = [
+    { key: 'g:fantasy', title: 'Fantasy', books: [one, two] },
+    { key: 'g:horror', title: 'Horror', books: [two, three] },
+  ];
+  const all = { books: [one, two, three], totalCount: 3, sections, selectable: true };
+  const heading = (name: string) => screen.getByRole('button', { name: new RegExp(`^${name}`) });
+  const places = () =>
+    [...document.querySelectorAll<HTMLElement>('[data-place]')].map((e) => e.dataset.place);
+
+  it('show a book under each heading, with its count, and count each book once in all', () => {
+    renderCollection(all);
+    expect(cards().map((c) => c.getAttribute('data-book-id'))).toEqual(['1', '2', '2', '3']);
+    expect(heading('Fantasy').textContent).toBe('Fantasy2');
+    expect(heading('Fantasy').getAttribute('aria-expanded')).toBe('true');
+    expect(screen.getByRole('heading', { name: 'Horror 2' })).toBeTruthy();
+    expect(screen.getByTestId('number-of-books').textContent).toBe('3');
+    // Which of the two it is.
+    expect(
+      screen
+        .getAllByRole('link', { name: 'Title 2' })
+        .map((l) => l.getAttribute('aria-description')),
+    ).toEqual(['Fantasy', 'Horror']);
+  });
+
+  it('are closed and opened by their heading; a closed one hides its cards only', () => {
+    const toggled: string[] = [];
+    renderCollection({
+      ...all,
+      closed: new Set(['g:fantasy']),
+      onToggleSection: (key) => toggled.push(key),
+    });
+    expect(heading('Fantasy').getAttribute('aria-expanded')).toBe('false');
+    expect(cards().map((c) => c.getAttribute('data-book-id'))).toEqual(['2', '3']);
+    fireEvent.click(heading('Fantasy'));
+    fireEvent.click(heading('Horror'));
+    expect(toggled).toEqual(['g:fantasy', 'g:horror']);
+  });
+
+  it('choosing a book chooses it wherever it stands; Ctrl+A also takes closed sections', () => {
+    const { stores } = renderCollection({ ...all, closed: new Set(['g:fantasy']) });
+    fireEvent.keyDown(document.body, { key: 'a', ctrlKey: true });
+    expect(selectedIds(stores)).toEqual([1, 2, 3]);
+    cleanup();
+    const again = renderCollection(all).stores;
+    fireEvent.click(screen.getAllByRole('link', { name: 'Title 2' })[1]!, { ctrlKey: true });
+    expect(selectedIds(again)).toEqual([2]);
+    expect(cards().map((c) => c.getAttribute('data-selected'))).toEqual([
+      'false',
+      'true',
+      'true',
+      'false',
+    ]);
+  });
+
+  it('a range goes from place to place, over headings', () => {
+    const { stores } = renderCollection(all);
+    fireEvent.click(screen.getAllByRole('link', { name: 'Title 2' })[1]!, { ctrlKey: true });
+    fireEvent.click(link('Title 3'), { shiftKey: true });
+    expect(selectedIds(stores)).toEqual([2, 3]);
+    fireEvent.click(link('Title 1'), { shiftKey: true });
+    expect(selectedIds(stores)).toEqual([1, 2, 3]);
+  });
+
+  it('arrows go through headings and both cards of a book; there is one tab stop', () => {
+    renderCollection(all);
+    const [first] = document.querySelectorAll<HTMLElement>('[data-place]');
+    act(() => first!.focus());
+    const seen = [document.activeElement as HTMLElement];
+    for (let i = 0; i < 5; i++) {
+      fireEvent.keyDown(document.activeElement!, { key: 'ArrowDown' });
+      seen.push(document.activeElement as HTMLElement);
+    }
+    expect(seen.map((e) => e.dataset.place)).toEqual(places());
+    expect(document.querySelectorAll('[data-place][tabindex="0"]')).toHaveLength(1);
+    fireEvent.keyDown(document.activeElement!, { key: 'Home' });
+    expect(document.activeElement).toBe(heading('Fantasy'));
+    // The button's own keys are left to the browser.
+    expect(fireEvent.keyDown(document.activeElement!, { key: ' ' })).toBe(true);
   });
 });
